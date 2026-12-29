@@ -46,6 +46,7 @@ export function ConversationView(props: ConversationProps) {
     submitting,
     sideThreadOpen,
     fastModeConfirmationOpen,
+    managedVoiceNotice,
     confirmFastMode,
     cancelFastModeConfirmation,
     voicePhase,
@@ -221,6 +222,19 @@ export function ConversationView(props: ConversationProps) {
             />
           </Portal>
         </Show>
+        <ConfirmDialog
+          open={managedVoiceNotice.open()}
+          tone="default"
+          title={t("error.voice.managedNoticeTitle")}
+          description={t("error.voice.managedNotice")}
+          confirmLabel={t("error.voice.managedContinue")}
+          onConfirm={() => managedVoiceNotice.choose("cloud")}
+          onCancel={() => managedVoiceNotice.choose(null)}
+        >
+          <Button variant="outline" onClick={() => managedVoiceNotice.choose("local")}>
+            {t("error.voice.managedLocal")}
+          </Button>
+        </ConfirmDialog>
         <ConfirmDialog
           open={fastModeConfirmationOpen()}
           tone="default"

@@ -19,6 +19,7 @@ import {
   useComposerDictationWithSettings,
 } from "@/features/chat/components/use-composer-dictation";
 import { useLeaveChat } from "@/features/chat/components/use-leave-chat";
+import { useManagedVoice } from "@/features/chat/components/use-managed-voice";
 import { projectChatMessages } from "@/features/chat/model/chat-messages";
 import type { AgentChatTarget } from "@/features/chat/model/chat-target";
 import {
@@ -153,7 +154,9 @@ function SideQuestionChat({ target }: { target: AgentChatTarget }) {
   );
   // As in the agent's chat: the mic beside the main control dictates into the draft, and only Send
   // asks. Losing the server or a screen on top stops listening and keeps the words.
+  const managedVoice = useManagedVoice(`${target.id}/side-question`, target.name);
   const dictation = useComposerDictation({
+    managedVoice,
     enabled: isFocused && canAsk,
     focused: isFocused,
     draft,
@@ -186,6 +189,7 @@ function SideQuestionChat({ target }: { target: AgentChatTarget }) {
     Keyboard.dismiss();
     void haptics.impact();
     motion.beginSend();
+    managedVoice.learn(question);
     askSideQuestion(
       serverId,
       agentId,

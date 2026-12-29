@@ -6,6 +6,7 @@ import { Easing, ReduceMotion, type SharedValue, useSharedValue, withTiming } fr
 import { speechNative } from "@/features/voice/model/speech-native";
 import { holdRestart } from "@/shared/lib/restart-hold";
 import type { DictationPhase } from "../model/voice-dictation";
+import type { MobileManagedVoice } from "./use-managed-voice";
 import { useVoiceDictation } from "./use-voice-dictation";
 
 export interface ComposerDictation {
@@ -38,6 +39,7 @@ export function useComposerDictation({
   focused,
   draft,
   onDraft,
+  managedVoice,
 }: {
   /** False stops listening and keeps the text, for example when the chat goes offline. */
   enabled: boolean;
@@ -45,6 +47,7 @@ export function useComposerDictation({
   focused: boolean;
   draft: string;
   onDraft: (text: string) => void;
+  managedVoice?: MobileManagedVoice | undefined;
 }): ComposerDictation {
   const [active, setActive] = useState(false);
   const activeRef = useRef(false);
@@ -53,7 +56,7 @@ export function useComposerDictation({
     draftRef.current = draft;
   });
   const presence = useSharedValue(0);
-  const dictation = useVoiceDictation({ enabled, onDraft });
+  const dictation = useVoiceDictation({ enabled, onDraft, managedVoice });
   const { start: listen, finish: stop, phase } = dictation;
 
   const moveTo = useCallback(

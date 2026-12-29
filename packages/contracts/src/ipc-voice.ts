@@ -17,10 +17,13 @@ export interface VoiceTranscriptionInput {
   audio: Uint8Array;
   /** True for interim live previews while recording; skips optional AI cleanup. */
   preview?: boolean;
+  managed?: { accountId: string; terms: string[] };
+  onDevice?: boolean;
 }
 
 export interface VoiceTranscriptionResult {
   text: string;
+  managed?: boolean;
 }
 
 /** The local speech recognition models. Saved in `voice-preference.json`; never rename one. */
@@ -277,6 +280,8 @@ export type VoiceLanguage = typeof AUTOMATIC_VOICE_LANGUAGE | WhisperLanguage;
 
 export interface VoiceSettings {
   modelId: VoiceModelId;
+  /** Included only while signed in and the fresh default can use managed dictation. */
+  managedAccountId?: string;
   /** Used only by a model that `supportsLanguage`. */
   language: VoiceLanguage;
 }
@@ -652,6 +657,8 @@ export interface VoiceLiveStop {
 export interface GeminiLiveToken {
   token: string;
   taskSetup: boolean;
+  expiresAt?: number;
+  terms?: string[];
 }
 
 /** A spoken request that Gemini 4 Live gives to the agent of the chat, or to its open side thread. */

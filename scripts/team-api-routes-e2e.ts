@@ -379,7 +379,11 @@ import {
   FEEDBACK_WITHDRAW_CAPABILITY,
   FEEDBACK_WITHDRAW_ROUTES,
 } from "@pokebots/contracts/team-protocol/feedback-withdraw-v1";
-import { GEMINI_LIVE_CAPABILITY, GEMINI_LIVE_ROUTES } from "@pokebots/contracts/team-protocol/gemini-live-v1";
+import {
+  GEMINI_LIVE_CAPABILITY,
+  GEMINI_LIVE_ROUTES,
+  MANAGED_LIVE_TASK_CAPABILITY,
+} from "@pokebots/contracts/team-protocol/gemini-live-v1";
 import { GITHUB_SKILLS_CAPABILITY, GITHUB_SKILLS_ROUTES } from "@pokebots/contracts/team-protocol/github-skills-v1";
 import { HERMES_IMPORT_CAPABILITY, HERMES_IMPORT_ROUTES } from "@pokebots/contracts/team-protocol/hermes-import-v1";
 import {
@@ -14549,6 +14553,29 @@ async function runRouteChecks() {
       check(
         "Gemini Live is only advertised by configured hosts",
         !decodeTeamProtocolSupportExpanded(disabled.body).capabilities.includes(GEMINI_LIVE_CAPABILITY),
+      );
+      check(
+        "An updated host handles managed Live agent tasks without a provider key",
+        decodeTeamProtocolSupportExpanded(disabled.body).capabilities.includes(MANAGED_LIVE_TASK_CAPABILITY),
+      );
+      const managedHeaders = teamCapabilityHeaders(TEAM_PROTOCOL_V10, TEAM_CURRENT_CAPABILITIES);
+      const managedRequest = await call("POST", GEMINI_LIVE_ROUTES.ask, {
+        protocol: TEAM_PROTOCOL_V10,
+        headers: managedHeaders,
+        token: adaToken,
+        json: { agentId: "agent-ada", text: "Check a managed Live sample task" },
+      });
+      const managedId = field(managedRequest.body, "id");
+      const otherReply = await call("POST", GEMINI_LIVE_ROUTES.reply, {
+        protocol: TEAM_PROTOCOL_V10,
+        headers: managedHeaders,
+        token: owner.sessionToken,
+        json: { id: managedId },
+      });
+      check(
+        "Managed Live uses the member's chat access and binds agent replies to the initiating session",
+        managedRequest.status === 200 && otherReply.status === 404,
+        [summary(managedRequest), summary(otherReply)],
       );
       process.env.POKEBOTS_GEMINI_LIVE = "1";
       process.env.GEMINI_API_KEY = "gemini-test-key";

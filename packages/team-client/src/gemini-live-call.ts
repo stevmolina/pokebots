@@ -1,3 +1,4 @@
+import { managedVoiceTerms } from "@pokebots/contracts/managed-voice";
 import { isDynamicRecord } from "@pokebots/contracts/runtime-values";
 import {
   GEMINI_LIVE_ASK_AGENT,
@@ -30,7 +31,7 @@ export interface GeminiLiveTarget {
 
 /** The requests of a call to the host of the chat. The host keeps the Gemini key and mints a one-use token. */
 export interface GeminiLivePort {
-  token(): Promise<{ token: string; taskSetup?: boolean }>;
+  token(): Promise<{ token: string; taskSetup?: boolean; expiresAt?: number; terms?: string[] }>;
   ask(target: GeminiLiveTarget, text: string): Promise<string>;
   reply(id: string): Promise<string | null>;
   onReplyReady?(target: GeminiLiveTarget, listener: () => void): () => void;
@@ -76,7 +77,7 @@ export function geminiLiveHostRequests(
       ),
     vocabulary: () =>
       call("POST", VOICE_DICTIONARY_ROUTES.get, decodeVoiceDictionarySnapshotResponse, {})
-        .then((snapshot) => rankVoiceVocabulary(snapshot.dictionary, snapshot.workspaceTerms))
+        .then((snapshot) => rankVoiceVocabulary(snapshot.dictionary, [], 12))
         .catch(() => []),
   };
 }
@@ -127,6 +128,11 @@ const SOCKET_URL =
   "wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContentConstrained";
 /** A microphone frame louder than this RMS is voice. Voice Lab uses the same level. */
 const VOICE_RMS = 0.02;
+/** Require stronger audio during playback to ignore quiet residual speaker echo. */
+const BARGE_IN_RMS = 0.035;
+/** At 16 kHz, require 120 ms of loud audio and allow up to 40 ms of quiet between voiced frames. */
+const BARGE_IN_SAMPLES = 1920;
+const BARGE_IN_GAP_SAMPLES = 640;
 /** The caller stopped speaking after this much quiet. */
 const SPEECH_END_MS = 300;
 /** A request asked again within this time gets the answer of the first one. */
@@ -191,12 +197,14 @@ export function createGeminiLiveCall(options: GeminiLiveCallOptions) {
   /** The caller stopped the reply: the rest of this model turn does not play. */
   let silenced = false;
   let setupTimeout: ReturnType<typeof setTimeout> | undefined;
-  const limit = setTimeout(() => fail(), GEMINI_LIVE_LIMIT_MS);
+  let limit = setTimeout(() => fail(), GEMINI_LIVE_LIMIT_MS);
 
   // The caller, from the microphone levels.
   let callerSpeaking = false;
   let lastVoiceAt = 0;
   let bargeInStartedAt: number | null = null;
+  let bargeInSamples = 0;
+  let bargeInQuietSamples = 0;
   let speechEndAt: number | null = null;
   // The open model turn, from its first message to `turnComplete`.
   let turnOpen = false;
@@ -242,8 +250,14 @@ export function createGeminiLiveCall(options: GeminiLiveCallOptions) {
     send({ realtimeInput: { text: `(System note, not spoken by the user: ${text})` } });
   }
 
+  function resetBargeIn(): void {
+    bargeInSamples = 0;
+    bargeInQuietSamples = 0;
+  }
+
   function stopPlayback(): void {
     const wasPlaying = playing;
+    resetBargeIn();
     audio.stop();
     if (wasPlaying) playbackEndedAt = performance.now();
     playing = false;
@@ -287,6 +301,7 @@ export function createGeminiLiveCall(options: GeminiLiveCallOptions) {
   function playbackEnded(): void {
     if (!playing || closed) return;
     playing = false;
+    resetBargeIn();
     playbackEndedAt = performance.now();
     options.onPhase("listening");
     flushDeliveries();
@@ -585,7 +600,7 @@ export function createGeminiLiveCall(options: GeminiLiveCallOptions) {
       updateMetrics({ said: `${current.said}${gap}${output.text}` });
     }
     if (content.interrupted) {
-      stopPlayback();
+      if (playing) stopPlayback();
       staged.clear();
       spokeThisTurn = false;
       afterTurn(true);
@@ -614,6 +629,21 @@ export function createGeminiLiveCall(options: GeminiLiveCallOptions) {
     }
   }
 
+  function hearOverPlayback(sampleCount: number, rms: number, now: number): void {
+    if (rms <= BARGE_IN_RMS) {
+      bargeInQuietSamples += sampleCount;
+      if (bargeInQuietSamples > BARGE_IN_GAP_SAMPLES) resetBargeIn();
+      return;
+    }
+    if (bargeInSamples === 0) bargeInStartedAt = now;
+    bargeInQuietSamples = 0;
+    bargeInSamples += sampleCount;
+    if (bargeInSamples < BARGE_IN_SAMPLES) return;
+    // The provider may keep sending this turn after the local speaker queue stops.
+    silenced = turnOpen;
+    stopPlayback();
+  }
+
   /** Follows the caller's voice in the microphone frames: when a turn starts, ends, or talks over a reply. */
   function hearFrame(data: Int16Array): void {
     const now = performance.now();
@@ -624,7 +654,8 @@ export function createGeminiLiveCall(options: GeminiLiveCallOptions) {
       peak = Math.max(peak, Math.abs(sample));
     }
     const rms = Math.sqrt(sum / Math.max(1, data.length)) / 32768;
-    if (rms > VOICE_RMS || peak / 32768 > VOICE_RMS * 4) {
+    const voice = rms > VOICE_RMS || peak / 32768 > VOICE_RMS * 4;
+    if (voice) {
       if (!callerSpeaking) {
         callerSpeaking = true;
         // The caller talks over a reply: the time to stop it counts from here.
@@ -633,9 +664,9 @@ export function createGeminiLiveCall(options: GeminiLiveCallOptions) {
         promiseNudged = false;
       }
       lastVoiceAt = now;
-      return;
     }
-    if (!callerSpeaking || now - lastVoiceAt < SPEECH_END_MS) return;
+    if (playing) hearOverPlayback(data.length, rms, now);
+    if (voice || !callerSpeaking || now - lastVoiceAt < SPEECH_END_MS) return;
     callerSpeaking = false;
     speechEndAt = lastVoiceAt;
     callSinceSpeech = false;
@@ -660,8 +691,16 @@ export function createGeminiLiveCall(options: GeminiLiveCallOptions) {
         port.vocabulary ? port.vocabulary().catch(() => noTerms) : Promise.resolve(noTerms),
       ]);
       taskSetup = auth.taskSetup === true;
-      vocabularyNote = formatLiveVoiceVocabularyNote(terms);
+      vocabularyNote = formatLiveVoiceVocabularyNote(
+        auth.expiresAt === undefined ? terms : managedVoiceTerms([...terms, ...(auth.terms ?? [])]),
+      );
       if (closed) return;
+      if (auth.expiresAt !== undefined) {
+        clearTimeout(limit);
+        const remaining = auth.expiresAt - Date.now();
+        if (remaining <= 0) return fail();
+        limit = setTimeout(() => fail(), Math.min(remaining, GEMINI_LIVE_LIMIT_MS));
+      }
       const opened = new WebSocket(`${SOCKET_URL}?access_token=${encodeURIComponent(auth.token)}`);
       socket = opened;
       opened.binaryType = "arraybuffer";
@@ -702,6 +741,7 @@ export function createGeminiLiveCall(options: GeminiLiveCallOptions) {
     setMuted(next: boolean): void {
       if (closed) return;
       muted = next;
+      if (next) resetBargeIn();
       if (next && ready) send({ realtimeInput: { audioStreamEnd: true } });
     },
     fail,

@@ -49,6 +49,7 @@ const COMPANY_COOKIE = "__Host-openbot-company";
 const COMPANY_FLOW_SECONDS = 600;
 
 export interface BrowserApiServices {
+  managedVoice?: (request: Request, userId: string) => ReturnType<typeof import("./managed-voice").managedVoice>;
   integrationLinkStart?: (request: Request, userId: string, token: string) => ReturnType<typeof startIntegrationLink>;
   integrationLinkFinish?: (request: Request, userId: string, token: string) => ReturnType<typeof finishIntegrationLink>;
   integrationToken?: (
@@ -252,6 +253,7 @@ const manageBrowserAccounts = Effect.fn("BrowserApi.manageAccounts")(function* (
 
 const METHODS: ReadonlySet<string> = new Set(["GET", "POST", "PUT", "PATCH", "DELETE"]);
 const AVATAR_PATH = "v1/me/avatar";
+const MANAGED_VOICE_PATH = "v1/me/voice";
 
 /**
  * Every write sends JSON, except an avatar upload, which sends the image bytes as the bearer route
@@ -526,6 +528,8 @@ const handleBrowserOperation = Effect.fn("BrowserApi.handleOperation")(function*
   }
   if (path === "integration-link/start" && request.method === "POST" && services.integrationLinkStart)
     return json(yield* services.integrationLinkStart(request, user.id, token));
+  if (path === MANAGED_VOICE_PATH && services.managedVoice && (request.method === "GET" || request.method === "POST"))
+    return yield* services.managedVoice(request, user.id);
   if (path === "session" && request.method === "GET") return json({ user });
   if (path === "v2/remote/hosts" && request.method === "GET")
     return json({ hosts: yield* services.remote.listHosts(user.id) });

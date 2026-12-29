@@ -78,6 +78,7 @@ export type ElevenLabsSpeechModelId = (typeof ELEVENLABS_SPEECH_MODEL_IDS)[numbe
 interface VoiceSettings {
   engine: VoiceEngine;
   recognition: RecognitionEngine;
+  recognitionChosen: boolean;
   supertonicVoice: SpeechVoice;
   elevenLabsVoice: ElevenLabsVoice | null;
   /** The ElevenLabs model that reads replies. Flash v2.5, the fastest, read every reply before the choice. */
@@ -104,6 +105,7 @@ interface VoiceSettings {
 const DEFAULT_SETTINGS: VoiceSettings = {
   engine: "supertonic",
   recognition: "system",
+  recognitionChosen: false,
   supertonicVoice: "F1",
   elevenLabsVoice: null,
   elevenLabsModel: "elevenlabs-flash-v2.5",
@@ -139,6 +141,8 @@ function decodeSettings(raw: string | null): VoiceSettings {
   return {
     engine: value.engine === "elevenlabs" || value.engine === "voice-server" ? value.engine : "supertonic",
     recognition: isRecognitionEngine(value.recognition) ? value.recognition : DEFAULT_SETTINGS.recognition,
+    recognitionChosen:
+      typeof value.recognitionChosen === "boolean" ? value.recognitionChosen : isRecognitionEngine(value.recognition),
     supertonicVoice: isSpeechVoice(value.supertonicVoice) ? value.supertonicVoice : DEFAULT_SETTINGS.supertonicVoice,
     elevenLabsVoice:
       isDynamicRecord(voice) && isString(voice.id) && isString(voice.name) ? { id: voice.id, name: voice.name } : null,
@@ -192,6 +196,8 @@ export async function saveVoiceSettings(change: Partial<VoiceSettings>): Promise
     ...change,
   };
   const settings: VoiceSettings = {
+    recognitionChosen:
+      change.recognitionChosen ?? (change.recognition !== undefined || useVoiceSettings.getState().recognitionChosen),
     engine,
     recognition,
     supertonicVoice,

@@ -78,6 +78,7 @@ import {
 } from "@pokebots/contracts/team-protocol/v10";
 import { decodeTeamProtocolV10WebRtcHttpResponse } from "@pokebots/contracts/team-protocol/v10-webrtc-adapter";
 import { teeLogLines } from "@pokebots/logging";
+import { shortConnectionId } from "@pokebots/team-client/connection-log";
 import { hostGivesPreviews } from "@pokebots/team-client/conversation-preview";
 import { plugin } from "bun";
 import { Effect } from "effect";
@@ -662,10 +663,11 @@ try {
       { peerId, hostId: identity.serverId, localApiPort: port },
     );
     peers.push(peer);
+    const connectionId = randomUUID();
     await Effect.runPromise(
       peer.incoming({
         hostId: identity.serverId,
-        connectionId: randomUUID(),
+        connectionId,
         sessionId,
         userId: claims.userId,
         membershipId: memberId,
@@ -691,14 +693,14 @@ try {
       clientNonce,
       signature: sign(null, Buffer.from(transcript), clientKeys.privateKey).toString("base64url"),
     };
-    return { bridge, init, claims, sessionId };
+    return { bridge, init, claims, sessionId, connectionId };
   }
 
   await step("WebRTC logs the failed handshake check without the client credentials", async () => {
     const failures = ["missing-binding", "verify-ticket", "verify-proof", "check-completion"] as const;
     for (const failure of failures) {
       const peerId = randomUUID();
-      const { bridge, init } = await prepareWebRtc(peerId);
+      const { bridge, init, connectionId } = await prepareWebRtc(peerId);
       if (failure !== "missing-binding") bridge.emit("connected", peerId, fingerprints);
       if (failure === "verify-ticket") init.ticket = randomUUID();
       if (failure === "verify-proof") init.signature = randomBytes(64).toString("base64url");
@@ -727,7 +729,9 @@ try {
         stop();
       }
       const log = lines.join("\n");
+      assert.ok(log.includes(`"peer":"${shortConnectionId(connectionId)}"`));
       for (const secret of [
+        connectionId,
         peerId,
         init.ticket,
         init.signature,

@@ -53,6 +53,7 @@ import {
 } from "@pokebots/ui";
 import { useText } from "@pokebots/ui/text";
 import { createMemo, createSignal, For, Show } from "solid-js";
+import { managedVoiceChoice, saveManagedVoiceChoice } from "../conversation/managed-voice-notice";
 import {
   setGeminiLive,
   setGeminiLiveTimings,
@@ -737,6 +738,11 @@ export function SettingsVoiceTab(props: SettingsVoiceTabProps) {
 
       <SettingsSection title={t("settings.voice.live.section")}>
         <ItemGroup class="settings-modal-card">
+          <SwitchField
+            checked={managedVoiceChoice("desktop") === "local"}
+            onChange={(local) => saveManagedVoiceChoice("desktop", local ? "local" : null)}
+            label={t("error.voice.managedLocal")}
+          />
           {/* Gemini 4 Live is the main live voice: it comes first, and it wins over Codex when both are on. */}
           <SwitchField
             data-settings-row="settings.voice.geminiLive.title"

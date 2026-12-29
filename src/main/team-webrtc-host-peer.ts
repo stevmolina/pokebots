@@ -141,7 +141,12 @@ import type * as Ws from "ws";
 import type { VerifiedRemoteSessionTicket } from "./central-auth-manager";
 import { contentDispositionFileName } from "./content-disposition";
 import { pageChanges, pageTagOf, SentConversationPages, sentPage } from "./conversation-page-delta";
-import { type DevicePeerAuthStep, noteDevicePeerAuthenticated, noteDevicePeerAuthFailed } from "./device-peer-log";
+import {
+  type DevicePeerAuthStep,
+  noteDevicePeerAuthenticated,
+  noteDevicePeerAuthFailed,
+  noteDevicePeerConnection,
+} from "./device-peer-log";
 import {
   decodeRemoteDesktopSignalBinary,
   decodeRemoteDesktopSignalControl,
@@ -371,6 +376,7 @@ export class TeamWebRtcHostPeer {
     connection: IncomingConnection,
   ) {
     if (!this.#peerId || connection.hostId !== this.#hostId) return;
+    noteDevicePeerConnection(this.#peerId, connection.connectionId);
     if (connection.sessionId === this.#localSessionId && this.#localSessionToken) {
       this.#pendingConnection = connection;
       return;

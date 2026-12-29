@@ -271,7 +271,11 @@ export function ConversationComposer() {
   // one move, the way it came up. In a slot that stays open, a row that goes leaves on its own.
   const queueRows = () => (queueOpen() ? presentedQueueDeliveries() : renderedQueueDeliveries());
   // A channel has many speakers, so it has no voice input.
-  const voiceAvailable = () => !channel && !props.runtime;
+  const voiceAvailable = () =>
+    !channel &&
+    (!props.runtime ||
+      props.runtime.managedVoice?.dictation() === true ||
+      props.runtime.managedVoice?.localDictation?.() === true);
   const context = () =>
     props.contextState?.agentId === props.agent?.id && props.contextState?.threadId === props.agent?.threadId
       ? props.contextState

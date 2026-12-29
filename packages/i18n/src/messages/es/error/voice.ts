@@ -2,6 +2,14 @@ import type { PartialTranslation } from "../../../message";
 import type { messages as source } from "../../en/error/voice";
 
 export const messages = {
+  "error.voice.managedLimit": "Alcanzaste el límite gratuito de voz en la nube.",
+  "error.voice.managedUnavailable":
+    "La voz gratuita en la nube no está disponible. Si podés, usá la voz del dispositivo o escribí tu mensaje.",
+  "error.voice.managedNoticeTitle": "Voz en la nube",
+  "error.voice.managedNotice":
+    "El dictado en la nube envía a Google o Groq tu grabación, el nombre del agente actual y las grafías aprendidas. La voz en vivo envía a Google tu audio, los términos seleccionados y las respuestas que le pedís al agente. Google puede usar datos del plan gratuito para mejorar sus servicios. El uso gratuito tiene un límite fijo. Podés elegir la voz del dispositivo.",
+  "error.voice.managedContinue": "Usar voz en la nube",
+  "error.voice.managedLocal": "Usar voz del dispositivo",
   "error.voice.downloadFailed": "No se pudo descargar el modelo de voz. Inténtalo de nuevo.",
   "error.voice.downloadStopped": "Se detuvo la descarga del modelo de voz.",
   "error.voice.removeBusy": "Espera a que termine la transcripción de voz y luego quita el modelo.",

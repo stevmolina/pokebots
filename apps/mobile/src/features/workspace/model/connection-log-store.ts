@@ -55,13 +55,15 @@ export function mobileConnectionLog(): { records: ConnectionLogRecord[]; summary
   const summaryText = [
     `connections: ${summary.total} (online ${summary.byResult.online ?? 0}, failed ${summary.byResult.failed ?? 0}, interrupted ${summary.byResult.interrupted ?? 0})`,
     `time to usable: p50 ${summary.timeToUsableMs.p50} ms, p90 ${summary.timeToUsableMs.p90} ms`,
-    `relay share: ${relayShare}, blocked ${summary.blockedCount}, cached ${summary.cachedCount}`,
-    ...records
-      .slice(-20)
-      .map(
-        (r) =>
-          `${r.at} ${r.trigger} ${r.result} ${r.durationMs}ms attempt ${r.attempt}${r.errorCode ? ` [${r.errorCode}]` : ""}`,
-      ),
+    `relay share: ${relayShare}, blocked ${summary.blockedCount}, cached ${summary.cachedCount}, fresh ${summary.freshRetryCount}, rescued ${summary.rescuedCount}`,
+    ...records.slice(-20).map((record) => {
+      const stages = (["account", "signal", "ice", "auth", "reads"] as const).flatMap((stage) => {
+        const ms = record.stagesMs[stage];
+        return ms === undefined ? [] : [`${stage} ${ms}`];
+      });
+      const fresh = record.freshRetry ? (record.rescued ? " fresh rescued" : " fresh") : "";
+      return `${record.at} ${record.trigger} ${record.result} ${record.durationMs}ms attempt ${record.attempt} peer ${record.peer ?? "time"}${stages.length ? ` stages ${stages.join(" ")}` : ""}${fresh}${record.errorCode ? ` [${record.errorCode}]` : ""}`;
+    }),
   ].join("\n");
   return { records, summaryText };
 }

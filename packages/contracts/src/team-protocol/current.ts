@@ -129,7 +129,7 @@ import { DISCORD_ACCESS_CAPABILITY } from "./discord-access-v1";
 import { EVENTS_CAPABILITY } from "./events-v1";
 import { FEEDBACK_WITHDRAW_CAPABILITY } from "./feedback-withdraw-v1";
 import { FOCUS_USE_CAPABILITY } from "./focus-use-v1";
-import { GEMINI_LIVE_CAPABILITY } from "./gemini-live-v1";
+import { GEMINI_LIVE_CAPABILITY, MANAGED_LIVE_TASK_CAPABILITY } from "./gemini-live-v1";
 import { GITHUB_SKILLS_CAPABILITY } from "./github-skills-v1";
 import { HERMES_IMPORT_CAPABILITY } from "./hermes-import-v1";
 import { TEAM_HISTORY_EXTENT_CAPABILITY } from "./history-extent-v1";
@@ -174,6 +174,7 @@ import { MESSAGE_PINS_CAPABILITY } from "./message-pins-v1";
 import { MESSAGE_QUEUE_ONLY_CAPABILITY } from "./message-queue-only-v1";
 import { MISTRAL_CODE_SIGN_IN_CAPABILITY } from "./mistral-code-sign-in-v1";
 import { MOBILE_CONNECTION_METRICS_CAPABILITY } from "./mobile-connection-metrics-v1";
+import { MOBILE_CONNECTION_METRICS_V2_CAPABILITY } from "./mobile-connection-metrics-v2";
 import { MODEL_STEERING_CAPABILITY } from "./model-steering-v1";
 import { MODEL_VISIBILITY_CAPABILITY } from "./model-visibility-v1";
 import { ONEPASSWORD_CONNECTOR_CAPABILITY } from "./onepassword-connector-v1";
@@ -929,6 +930,7 @@ const TEAM_CAPABILITY_REGISTRY = [
   [CHANNEL_BRIDGE_CAPABILITY, POKEBOTS],
   [LIVE_VOICE_THREAD_CAPABILITY, POKEBOTS],
   [GEMINI_LIVE_CAPABILITY, POKEBOTS],
+  [MANAGED_LIVE_TASK_CAPABILITY, POKEBOTS],
   [INTEGRATION_STATUS_CAPABILITY, POKEBOTS],
   [VOICE_DICTIONARY_CAPABILITY, POKEBOTS],
   [AGENT_THREAD_RUNTIME_CAPABILITY, POKEBOTS],
@@ -969,6 +971,7 @@ const TEAM_CAPABILITY_REGISTRY = [
   [CONVERSATION_PREVIEW_CAPABILITY, V10],
   [AGENT_THREAD_ACCOUNT_CAPABILITY, V10],
   [HOST_UPDATE_PROGRESS_CAPABILITY, V10],
+  [MOBILE_CONNECTION_METRICS_V2_CAPABILITY, V10],
 ] as const satisfies readonly (readonly [string, TeamCapabilityPlacement])[];
 
 export const TEAM_CURRENT_CAPABILITIES = TEAM_CAPABILITY_REGISTRY.map(([capability]) => capability);
