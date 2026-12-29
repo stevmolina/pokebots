@@ -164,7 +164,7 @@ second Electron process of the same app (`start.ts` loads `team-bridge-child.ts`
 process speak JSON lines on a local socket with a token (`team-bridge-protocol.ts`,
 `src/runner/runner-files.ts`). The process ends when the host closes the socket or dies. When it
 dies, the host starts it again at the next connection, and the peers connect again. When it does not
-start, or ends three times in 10 minutes, a window of the host takes its place. It uses about 200 MB
+start, or ends three times in 10 minutes, a window of the host takes its place. It uses about 120 MB
 more memory, and a file transfer is about 30% slower.
 
 ## UI origin and UI updates

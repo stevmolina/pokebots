@@ -259,7 +259,6 @@ export function configureServerLogoProtocols({ teamStore, remoteServers }: Serve
 }
 
 /** `read` returns a UI file by its path in the renderer folder: embedded, or of a signed update. */
-
 export function configureApplicationProtocol(read?: (path: string) => Promise<Uint8Array<ArrayBuffer>>): void {
   serveApplicationProtocol(resolve(__dirname, "../renderer"), read);
 }
