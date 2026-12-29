@@ -1,4 +1,4 @@
-import * as Linking from "expo-linking";
+import { nativeApplication } from "@/shared/lib/native-application";
 import { currentText } from "@/shared/lib/text";
 import { emptyStatusWidget, type StatusWidgetProps, type StatusWidgetText } from "./status-widget-state";
 
@@ -14,15 +14,9 @@ export function statusWidgetText(): StatusWidgetText {
   };
 }
 
-/** `openbot://widget` on a store build, or `pokebots://widget` on TestFlight. */
+/** Match the installed app even when more than one app accepts the legacy scheme. */
 export function statusWidgetPrefix(): string {
-  try {
-    const url = new URL(Linking.createURL("widget"));
-    if (url.host === "widget") return `${url.protocol}//widget`;
-  } catch {
-    // The development scheme can be unset. The store build opens openbot://.
-  }
-  return "openbot://widget";
+  return nativeApplication?.applicationId === "xyz.pokebots.mobile" ? "pokebots://widget" : "openbot://widget";
 }
 
 /** The snapshot after sign-out, an expired session, or a start with no session. */
