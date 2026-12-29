@@ -193,10 +193,22 @@ function handle(message) {
 setInterval(() => {}, 1000);
 `;
 
-const report: { checks: { name: string; detail?: unknown }[]; passed: boolean; checkedAt?: string; error?: string } = {
-  checks: [],
-  passed: false,
-};
+const report: {
+  checks: { name: string; detail?: unknown }[];
+  passed: boolean;
+  totals?: { lostTurns: number; repeatedTurns: number };
+  checkedAt?: string;
+  error?: string;
+} = { checks: [], passed: false };
+
+/** Turns that a restart stopped and that did not continue, and turns that ran more than one time. */
+const restarts = { lostTurns: 0, repeatedTurns: 0 };
+
+/** `ran` turns after a restart, where `expected` must run. */
+function countRestart(ran: number, expected: number) {
+  restarts.lostTurns += Math.max(0, expected - ran);
+  restarts.repeatedTurns += Math.max(0, ran - expected);
+}
 
 async function check(name: string, run: () => Promise<unknown>) {
   const detail = await run();
@@ -502,6 +514,8 @@ async function checkProvider(provider: Provider) {
 
     const after = allTurns().slice(mark);
     const notes = after.filter((turn) => turn.text.includes(NOTE));
+    countRestart(notes.length, 3);
+    countRestart(after.length - notes.length, 1);
     assert.equal(notes.length, 3, "Each stopped turn continues one time.");
     assert.equal(after.length, 4, "Only the stopped turns and the waiting message run.");
     const [stopped] = loggedTurns(`HOLD own chat work ${provider}`);
@@ -719,6 +733,7 @@ async function checkMacUpdate() {
     const next = await start("codex");
     assert.equal(await settled(work), "completed");
     const after = allTurns().slice(mark);
+    countRestart(after.length, 1);
     assert.equal(after.length, 1, "One turn runs after the restart.");
     assert.ok(after[0]?.text.includes(NOTE));
     assert.equal(after[0]?.sessionId, loggedTurns("HOLD Mac work")[0]?.sessionId, "In the same provider session.");
@@ -806,6 +821,7 @@ async function checkIdleRestart() {
     const next = await start("codex");
     assert.equal(await settled(work), "completed");
     const after = allTurns().slice(before);
+    countRestart(after.length, 1);
     assert.equal(after.length, 1, "One turn runs after the restart.");
     assert.ok(after[0]?.text.includes(NOTE));
     assert.equal(existsSync(next.resumeFile), false, "The mark is used.");
@@ -978,6 +994,8 @@ try {
   await checkIdleRestart();
   await checkNight();
   report.passed = true;
+  // Only a full run has the totals: the update budgets refuse a report without them.
+  report.totals = restarts;
 } catch (error) {
   report.error = error instanceof Error ? (error.stack ?? error.message) : String(error);
   process.exitCode = 1;

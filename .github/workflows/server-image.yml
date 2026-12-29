@@ -150,10 +150,13 @@ jobs:
           set -euo pipefail
           short=${GITHUB_SHA::9}
           trap 'docker logs openbot' ERR
+          started=$(date +%s%3N)
           docker run --detach --name openbot --shm-size 1g \
             --security-opt seccomp=docker/seccomp.json --security-opt no-new-privileges:true "openbot-custom:$short"
           for _ in $(seq 1 120); do
             if docker exec openbot test -S /run/openbot/control.sock && docker exec openbot openbot status; then
+              mkdir -p .openbot-build/server-start
+              echo "{\"onlineMs\": $(($(date +%s%3N) - started))}" >.openbot-build/server-start/report.json
               docker stop --time 60 openbot
               exit 0
             fi
@@ -243,3 +246,8 @@ jobs:
           if [ "$(jq '.downloadMb > 80' "$report")" = true ]; then
             echo "::warning::An update downloads $(jq .downloadMb "$report") MB, more than 80 MB."
           fi
+
+      # These numbers exist only after the push, so they warn (scripts/update-budgets.json).
+      - name: Check the server image budgets
+        if: ${{ !cancelled() && steps.push.outcome == 'success' }}
+        run: bun scripts/update-budget.ts image

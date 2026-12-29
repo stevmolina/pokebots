@@ -100,7 +100,7 @@ Its main jobs are:
 | Catalogs and ratchets | `ubuntu-latest` | `bun run i18n:check`, `bun run types:ratchet`, `bun run check:agent-context`, `bun scripts/whats-new-translations.ts` and `bun run check:app-minimum-version` in parallel, when code changes |
 | Browser smoke (1/2, 2/2) | `ubuntu-latest` | Part 1: `xvfb-run -a bun run test:browser`. Part 2: `test:browser-agent-session` first, then `test:browser-steps`, `test:browser-dialogs`, `test:browser-fingerprint` and `test:browser-ambiguous-targets` |
 | Tests (desktop) | `ubuntu-latest` | `bun run test:desktop` |
-| Service E2E | `ubuntu-latest` | `bun run test:signal` when the `remote` lane runs; `bun run test:automation-cli`, `bun run test:team-api-routes` and the other Team API route checks when the `desktop` lane runs. One runner: each test is short, and on its own runner each spent as long on setup as on its test |
+| Service E2E | `ubuntu-latest` | `bun run test:signal` when the `remote` lane runs; `bun run test:automation-cli`, `bun scripts/update-budget-e2e.ts`, `bun run test:team-api-routes` and the other Team API route checks when the `desktop` lane runs. One runner: each test is short, and on its own runner each spent as long on setup as on its test |
 | Team API and reverse actions E2E (1/2, 2/2) | `ubuntu-latest` | `test:team-legacy-clients`, `test:team-protocol-v10`, `test:team-webrtc-wire-parity`, `test:remote-viewer-proxy`, `test:server-safe-mode`, `test:team-session-revoke`, `test:sign-in-relay-paste`, `test:server-mute`, `test:routine-pause-resume`, `test:agent-hide-restore`, `test:messaging-pause-resume`, `test:messaging-discord-access`, `test:messaging-discord-embeds`, `test:messaging-place-history`, `test:messaging-slack-ping-reply`, `test:turn-input`, `test:provider-update-busy`, `test:provider-update-after-app-upgrade`, `test:provider-automatic-update-retry`, `test:provider-runtime-remove`, `test:provider-exit-session`, `test:update-resume`, `test:acp-subagents`, `test:codex-subagent-steps`, `test:subagent-status`, `test:codex-hung-app-server`, `test:codex-missing-rollout`, `test:codex-idle-thread-release`, `test:zip-attachments`, `test:mp4-attachments`, `test:svg-attachments`, `test:any-file-attachments`, `test:channel-notifications`, `test:memory-review` and `test:skill-revision`, each with `bun run` in its own step, when the `desktop` lane runs. A matrix runs the steps on two runners: each step runs only on the shard that its `if` names, balanced by the measured step times |
 | Provider fakes E2E (1/2, 2/2) | `ubuntu-latest` | `test:custom-agents`, `test:custom-agents:login-path`, `test:acp-directories`, `test:acp-flavors`, `test:acp-turn-stall`, `test:agent-database-host-start`, `test:acp-mcp-names`, `test:provider-conformance`, `test:opencode-expired-key`, `test:opencode-downgraded-session`, `test:cline-free-models`, `test:cline-plan-limit-failover` and `test:provider-transcript-replay`, each with `bun run` in its own step, on two matrix shards, when the `desktop` lane runs. The fake agents are in `scripts/provider-fakes/`; the replayed transcripts of released CLIs are in `scripts/provider-fakes/transcripts/`, and `bun scripts/record-provider-transcript.ts` records a new one |
 | UI update E2E | `ubuntu-latest` | `scripts/renderer-bundle-e2e.ts` under `xvfb-run`, when the `desktop` lane runs. It builds the app and sends signed UI updates to it through a local fake of the publish Worker. Then `scripts/custom-app-delta-e2e.ts` runs the small Mac update of the update job |
@@ -210,6 +210,25 @@ needs the failed job runs `gh run cancel` (only that job has `actions: write`; t
 minutes instead of 4. `All required checks pass` runs
 on `always()` and fails on a cancelled job, so a cancelled run cannot merge. A push to main never
 cancels, because `deploy-production` needs every job.
+
+### Update budgets
+
+`scripts/update-budgets.json` holds the limits of an update, each with its last measured value, its
+unit and `block` or `warn`. `scripts/update-budget.ts <group>` compares them with the JSON reports
+that a CI job already makes, and writes one table to the job summary. Sizes and counts block. Times
+warn, and fail only above ten times the last value (a hang). A `block` budget with no measurement
+fails. On `main` the `build` group only warns: two pull requests that each fit can be too large together.
+
+| Group | Runs in | Measures |
+| --- | --- | --- |
+| `build` | `Check`, after the desktop build | UI bundle and `out/`, each file compressed |
+| `runner` | Team API and reverse actions E2E, each shard (one provider each) | runner size, lost turns, repeated events, database owners, restart gap (warn) |
+| `restart` | Team API and reverse actions E2E (1/2) | lost and repeated turns of an update restart |
+| `image` | Server image, after the push to `main` | app layer and server start (both warn) |
+| `updater` | Server updater E2E | time that the app is unavailable in an install (warn) |
+
+To raise a limit, change `limit` and `measured` in the pull request that needs it, and give the reason
+in its description.
 
 ### Flaky E2E tests
 

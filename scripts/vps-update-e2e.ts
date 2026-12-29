@@ -121,6 +121,9 @@ const DATABASE = ".config/OpenBot/openbot.db";
 const COPIES = "/work/backups/openbot-e2e-state";
 const COPY = /^\d{8}T\d{6}Z$/u;
 
+/** The time that the app was unavailable in an install after a prepare, for the update budgets. */
+let unavailableSeconds: number | undefined;
+
 function check(name: string, ok: boolean, detail: string): void {
   results.push({ name, ok, detail });
   process.stdout.write(`${ok ? "pass" : "FAIL"} ${name}: ${detail}\n`);
@@ -1068,6 +1071,7 @@ async function main(): Promise<void> {
       copies().length === 3 && !copies().includes(beforeStart[0] ?? "") && copies().at(-1) === prepInstall.backup,
       copies().join(", "),
     );
+    unavailableSeconds = prepInstall.unavailableSeconds;
     check(
       "the install after a prepare records the time that the app was unavailable",
       prepInstall.to === "0.73.0 7a7a7a7a7" &&
@@ -1283,7 +1287,7 @@ const passed = results.every((result) => result.ok);
 await mkdir(reportRoot, { recursive: true });
 await writeFile(
   join(reportRoot, "report.json"),
-  `${JSON.stringify({ passed, checkedAt: new Date().toISOString(), results }, null, 2)}\n`,
+  `${JSON.stringify({ passed, checkedAt: new Date().toISOString(), unavailableSeconds, results }, null, 2)}\n`,
 );
 process.stdout.write(`${passed ? "PASS" : "FAIL"} ${join(reportRoot, "report.json")}\n`);
 if (failure || !passed) process.exit(1);
