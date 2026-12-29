@@ -1,5 +1,5 @@
 import type { UpdateStatus } from "@pokebots/contracts/ipc";
-import { createSignal, flush, onSettled } from "solid-js";
+import { createEffect, createSignal, flush, onSettled } from "solid-js";
 import { desktopAnalytics } from "../../analytics";
 import { FALLBACK_UPDATE_STATUS } from "../../app-defaults";
 import { createSimpleContext } from "../../simple-context";
@@ -20,6 +20,15 @@ const Updates = createSimpleContext({
   name: "Updates",
   init: () => {
     const [status, setStatus] = createSignal<UpdateStatus>(FALLBACK_UPDATE_STATUS);
+
+    // Kept here, above the server scope, so a server switch does not show a hidden install again.
+    const [installHidden, setInstallHidden] = createSignal(false);
+    createEffect(
+      () => status().phase,
+      (phase) => {
+        if (phase !== "installing") setInstallHidden(false);
+      },
+    );
 
     onSettled(() => {
       const unsubscribe = updatesPort().update.onEvent((next) => {
@@ -109,7 +118,15 @@ const Updates = createSimpleContext({
 
     createIdleRestartToast({ status, cancel: cancelIdleRestart });
 
-    return { status, runAction, cancelScheduledRestart, restartWhenIdle, cancelIdleRestart };
+    return {
+      status,
+      runAction,
+      installHidden,
+      hideInstall: () => setInstallHidden(true),
+      cancelScheduledRestart,
+      restartWhenIdle,
+      cancelIdleRestart,
+    };
   },
 });
 

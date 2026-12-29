@@ -1,5 +1,5 @@
 import { AppUpdateScreen } from "@pokebots/ui/features/updates/AppUpdateScreen";
-import { createEffect, createSignal, Show } from "solid-js";
+import { Show } from "solid-js";
 import { appPort } from "../../app-port";
 import { useUpdates } from "./updates-context";
 
@@ -14,25 +14,16 @@ export interface AppUpdateOverlayProps {
  */
 export function AppUpdateOverlay(props: AppUpdateOverlayProps) {
   const updates = useUpdates();
-  const [dismissed, setDismissed] = createSignal(false);
-
   const active = () =>
     props.enabled && updates.status().phase === "installing" && updates.status().managedByHost !== true;
 
-  createEffect(
-    () => updates.status().phase,
-    (phase) => {
-      if (phase !== "installing") setDismissed(false);
-    },
-  );
-
   return (
-    <Show when={active() && !dismissed()}>
+    <Show when={active() && !updates.installHidden()}>
       <AppUpdateScreen
         status={updates.status()}
         onUpdate={updates.runAction}
         onOpenDownloadPage={() => void appPort().openExternal("download")}
-        onDismiss={() => setDismissed(true)}
+        onDismiss={() => updates.hideInstall()}
       />
     </Show>
   );
