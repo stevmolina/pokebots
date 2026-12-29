@@ -609,6 +609,9 @@ script fails or gets a signal, it starts the container again at once. When syste
 `openbot-vps-update resume` (`ExecStopPost` of each unit) or the next stage tick does. The new build stays
 when it answers. Else the old build starts, with the copy of the app state put back when there is one.
 
+Before each install, while the old server still serves, the script reads the database into the memory of
+the host. The new server then finds it there, and the agent list comes back sooner.
+
 #### Standby install (experimental, off)
 
 With `STANDBY=1` in `/etc/openbot-vps-update.env`, the new container starts while the old one still

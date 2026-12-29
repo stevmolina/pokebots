@@ -372,6 +372,14 @@ async function happyPath(): Promise<void> {
     calls.join("|") === expected.join("|"),
     calls.join(" | "),
   );
+  // The read fails here, as without `head` in an image, and the install goes on.
+  const log = (await at.read("fake/log")).split("\n");
+  const reads = log.flatMap((call, index) => (call.includes(" read-ahead /data/") ? [index] : []));
+  check(
+    "the database is read into memory one time, before the old server stops",
+    reads.length === 1 && (reads[0] ?? 0) < log.indexOf(`stop --time 60 ${SERVING}`),
+    `line ${reads.join(", ")} of ${log.length}`,
+  );
   const line = await at.read("update/host/installs.log");
   const record2 = readRecord(line);
   check(

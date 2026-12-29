@@ -214,6 +214,8 @@ case "$1" in
   exec)
     [ "$(cat "$F/running")" = true ] || exit 1
     id=$(cat "$F/container")
+    # The read-ahead of the database.
+    if [ "$3" = sh ]; then exit 0; fi
     # The boot marks of the app. Without $F/boot-marks, the image is an older one that writes none.
     if [ "$3" = head ]; then
       [ -f "$F/boot-marks" ] || exit 1
