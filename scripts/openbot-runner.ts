@@ -12,7 +12,10 @@ import { mkdirSync } from "node:fs";
 // docs/headless-runner.md.
 import { hostname } from "node:os";
 import { stdin, stdout } from "node:process";
+import { createInterface } from "node:readline";
 import { parseArgs } from "node:util";
+import { isAgentProvider } from "@pokebots/contracts/agent-providers";
+import { isDynamicRecord } from "@pokebots/contracts/runtime-values";
 import { redactText, registerSecretValue } from "@pokebots/logging";
 import packageJson from "../package.json";
 import { startHeadlessRunner } from "../src/main/headless-runner";
@@ -41,6 +44,7 @@ import {
 const USAGE = `Usage:
   openbot-runner join <home-url> [--name <name>] [--kind server|desktop] [--code-file <path>] [--dir <dir>]
   openbot-runner run [--dir <dir>] [--home <home-url>]
+  openbot-runner explain < server.log
   openbot-runner status [--dir <dir>]
   openbot-runner leave <home-url> [--dir <dir>]
   openbot-runner owner issue [--trust strict|owner-server] [--ttl-minutes <n>] [--store-dir <dir>]
@@ -382,8 +386,65 @@ async function ownerCommand(args: string[]): Promise<void> {
   fail(`owner is issue, list or revoke.\n\n${USAGE}`, 2);
 }
 
+const placementReasons = new Map([
+  ["selected", "selected"],
+  ["rank", "another machine ranked first on pressure or won a tie"],
+  ["busy", "resource pressure, startup or concurrency limit"],
+  ["offline", "no fresh heartbeat"],
+  ["session", "no active server session"],
+  ["provider", "provider missing or signed out"],
+  ["home-provider", "home cannot run this provider"],
+  ["github", "GitHub unavailable"],
+  ["manual-only", "manual selection only"],
+  ["folders", "requires home folders"],
+  ["account", "requires a home account"],
+  ["attachments", "attachments require the home"],
+  ["home-only", "restricted to the home"],
+  ["provider-tools", "no trusted tool bridge"],
+  ["waiting-for-link", "waiting for runner connection"],
+  ["no-reading", "no complete sample"],
+]);
+
+// Logs can also contain chat data. Print only validated fields and fixed descriptions.
+async function explainPlacement(): Promise<void> {
+  const lines = createInterface({ input: stdin, crlfDelay: Infinity });
+  const marker = "[session-runner-host] Auto placement ";
+  for await (const line of lines) {
+    const start = line.indexOf(marker);
+    if (start < 0) continue;
+    let entry: unknown;
+    try {
+      entry = JSON.parse(line.slice(start + marker.length));
+    } catch {
+      continue;
+    }
+    if (!isDynamicRecord(entry) || !Array.isArray(entry.readings) || !isAgentProvider(entry.provider)) continue;
+    const when = /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z/u.exec(line)?.[0] ?? "";
+    stdout.write(`${when} Auto ${entry.provider}\n`);
+    for (const reading of entry.readings) {
+      if (
+        !isDynamicRecord(reading) ||
+        typeof reading.machine !== "number" ||
+        !Number.isSafeInteger(reading.machine) ||
+        reading.machine < 0 ||
+        typeof reading.reason !== "string"
+      )
+        continue;
+      const reason = placementReasons.get(reading.reason);
+      if (!reason) continue;
+      const machine = reading.machine === 0 ? "Home" : `Runner ${reading.machine}`;
+      const score =
+        typeof reading.score === "number" && Number.isFinite(reading.score)
+          ? ` (pressure ${reading.score.toFixed(3)})`
+          : "";
+      stdout.write(`  ${machine}  ${reason}${score}\n`);
+    }
+  }
+}
+
 async function main(): Promise<void> {
   const [command, ...rest] = process.argv.slice(2);
+  if (command === "explain") return explainPlacement();
   if (command === "join") return joinCommand(rest);
   if (command === "run") return runCommand(rest);
   if (command === "status") return statusCommand(rest);

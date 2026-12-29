@@ -71,3 +71,12 @@ Under pressure, a runner can close sessions that did nothing for one minute. The
 A machine under pressure can suggest a quieter one. Wait for the current turn to finish, then open the machine menu and select the suggestion to move. On desktop and web, an amber dot on the machine icon marks it. A thread that already runs on a machine does not move automatically.
 
 If the selected runner goes offline, you can cancel the send or move the thread home and send there. A disconnected runner cannot push files. Its local work stays on that machine.
+
+## Explain an Auto decision
+
+On the authority, pipe the server log to `openbot runner explain`. With a source
+checkout, use `bun scripts/openbot-runner.ts explain < server.log`. The command
+reads standard input locally. It shows the time, provider, scores and exclusions.
+A lower score means less pressure. Home wins a tie. Runner numbers refer to the
+positions in the authorized machine list at that time, in name order after Home.
+Do not share the original log. Old logs without placement records have no scores.
