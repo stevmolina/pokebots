@@ -250,7 +250,6 @@ interface SessionRunnerHostOptions {
   pairingDir?: string | null;
   awayMs?: number;
   autoHomeServer?: boolean;
-  autoHomeExcluded?: boolean;
   autoHomeName?: () => string;
   autoHomeProviders?: () => readonly AgentProvider[];
   /** The memory guard of a server: how many turns can start on the home now. Null when there is no guard. */
@@ -562,7 +561,6 @@ export class SessionRunnerHost implements SessionRunnerPort {
 
   autoPlacement({ memberId, agentId, provider, homeOnly, needsGitHub }: AutoPlacementRequest): AutoPlacement {
     const machines = this.machines(memberId, agentId);
-    const home = machines.find((machine) => machine.kind === "home");
     // Only these providers can use the agent's private tools through a trusted server.
     const remote = !homeOnly && (provider === "codex" || provider === "claude") ? provider : null;
     // The queue drains before the Team API runs. Without this, a saved Auto chat always starts at home.
@@ -576,10 +574,7 @@ export class SessionRunnerHost implements SessionRunnerPort {
     const servers = remote
       ? machines.filter(
           (machine) =>
-            machine.kind === "computer" &&
-            machine.machineKind === "server" &&
-            machine.trust === "owner-server" &&
-            !/ovh/i.test(machine.name),
+            machine.kind === "computer" && machine.machineKind === "server" && machine.trust === "owner-server",
         )
       : [];
     /** A null score is a machine under pressure. `known` is false while it has no complete reading. */
@@ -587,15 +582,13 @@ export class SessionRunnerHost implements SessionRunnerPort {
     let offline = false;
 
     const homeAllowed =
-      !this.#options.autoHomeExcluded &&
-      !/ovh/i.test(home?.name ?? "") &&
       // The managed provider uses its own profile. A probe on PATH can see a different account.
       // Beside a trusted server, only a server home with that provider takes part.
-      (servers.length === 0
+      servers.length === 0
         ? !this.#options.autoHomeServer ||
           !this.#options.autoHomeProviders ||
           this.#options.autoHomeProviders().includes(provider)
-        : this.#options.autoHomeServer === true && this.#options.autoHomeProviders?.().includes(provider) === true);
+        : this.#options.autoHomeServer === true && this.#options.autoHomeProviders?.().includes(provider) === true;
     if (homeAllowed) {
       const found = this.#homePlacement();
       // The GitHub check is not known before the first reading, so the work waits for it.
