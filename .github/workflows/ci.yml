@@ -288,6 +288,10 @@ jobs:
         if: matrix.part == 2
         run: bash .github/scripts/ci-retry.sh "Browser smoke" xvfb-run -a bun run test:browser-ambiguous-targets
 
+      - name: Run the team WebRTC bridge process E2E
+        if: matrix.part == 2
+        run: bash .github/scripts/ci-retry.sh "Browser smoke" xvfb-run -a bun run test:team-bridge-process
+
       - name: Show the failed browser E2E reports
         if: failure()
         run: |
@@ -301,7 +305,9 @@ jobs:
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: browser-e2e-${{ matrix.part }}
-          path: .openbot-build/browser-*
+          path: |
+            .openbot-build/browser-*
+            .openbot-build/team-bridge-process-e2e
           if-no-files-found: ignore
           # `.openbot-build` is a hidden folder, and the action skips hidden files by default.
           include-hidden-files: true

@@ -5,15 +5,18 @@ import type { RemoteMemberRole } from "@pokebots/contracts/signal-protocol/ticke
 import { sourceText } from "@pokebots/i18n/source";
 import { createOpenBotLogger } from "@pokebots/logging";
 import { Deferred, Effect, Exit, Fiber, Scope } from "effect";
-import { BrowserWindow, MessageChannelMain, type MessagePortMain } from "electron";
+import { app, type BrowserWindow } from "electron";
 import { applyDevicePeerNotice, type DevicePeerCloseReason } from "./device-peer-log";
 import { RemoteWorkflowError, remoteCall, remoteDecode } from "./remote-service-effects";
+import { openTeamBridgeProcess, type TeamBridgeProcess, type TeamBridgeProcessOptions } from "./team-bridge-process";
+import type { TeamBridgeCommand, TeamBridgeRequest, TeamBridgeStats } from "./team-bridge-protocol";
 import {
   type BridgeMessage,
   parseBridgeMessage,
   type TeamWebRtcChannel,
   type TeamWebRtcIceCandidate,
 } from "./team-webrtc-bridge-message";
+import { createTeamWebRtcPort, createTeamWebRtcWindow, loadTeamWebRtcPage } from "./team-webrtc-window";
 
 export { parseBridgeMessage, type TeamWebRtcChannel, type TeamWebRtcIceCandidate };
 
@@ -70,34 +73,33 @@ interface TeamWebRtcBridgeOptions {
   developmentUrl?: string | null | undefined;
   preloadPath?: string;
   iceTransportPolicy?: "all" | "relay";
+  /**
+   * Set: the peer connections live in a bridge process, not in a window of this one. Not set: the
+   * `POKEBOTS_TEAM_BRIDGE` switch decides.
+   */
+  process?: Pick<TeamBridgeProcessOptions, "directory" | "appArguments" | "rendererRoot"> | null;
 }
 
-type BridgeCommand =
-  | {
-      type: "connect";
-      peerId: string;
-      signalUrl: string;
-      token: string;
-      peer: "host" | "client";
-      iceTransportPolicy: "all" | "relay";
-      privateNetwork?: boolean;
-      waitForHost?: boolean;
-    }
-  | { type: "prepare-signal"; peerId: string; signalUrl: string }
-  | { type: "set-private-network"; peerId: string; privateNetwork: boolean }
-  | {
-      type:
-        | "disconnect"
-        | "disconnect-peer"
-        | "restart-ice"
-        | "renew-host-signal"
-        | "close"
-        | "open-egress"
-        | "close-egress";
-      peerId: string;
-    }
-  | { type: "send-egress"; peerId: string; data: string | ArrayBuffer }
-  | { type: "send"; peerId: string; channel: TeamWebRtcChannel; data: string | ArrayBuffer };
+/** The process options when `POKEBOTS_TEAM_BRIDGE=process` on Linux, which the server hosts run. */
+function processFromEnvironment(): TeamWebRtcBridgeOptions["process"] {
+  if (process.env.POKEBOTS_TEAM_BRIDGE !== "process" || process.platform !== "linux") return null;
+  return {
+    directory: join(app.getPath("userData"), "team-bridge"),
+    appArguments: process.defaultApp ? [app.getAppPath()] : [],
+    rendererRoot: join(__dirname, "../renderer"),
+  };
+}
+
+/** Where the commands go: the port of the window in this process, or the bridge process. */
+interface BridgeLink {
+  post(command: TeamBridgeCommand): void;
+  close(): void;
+  readonly process?: TeamBridgeProcess;
+}
+
+/** A bridge process that ends this often in this time is not started again: a window takes its place. */
+const PROCESS_FAILURE_LIMIT = 3;
+const PROCESS_FAILURE_WINDOW_MS = 10 * 60_000;
 
 const COMMAND_TIMEOUT_MS = 15_000;
 const SEND_COMMAND_TIMEOUT_MS = 75_000;
@@ -108,7 +110,9 @@ export class TeamWebRtcBridge extends EventEmitter<TeamWebRtcBridgeEvents> {
   readonly #options: TeamWebRtcBridgeOptions;
   readonly #pending = new Map<string, Deferred.Deferred<void, RemoteWorkflowError>>();
   #window: BrowserWindow | null = null;
-  #port: MessagePortMain | null = null;
+  #link: BridgeLink | null = null;
+  /** When a bridge process did not start or ended. */
+  #processFailures: number[] = [];
   #ready: Fiber.Fiber<void, RemoteWorkflowError> | null = null;
   #scope = Scope.makeUnsafe();
   #stopping: Deferred.Deferred<void, RemoteWorkflowError> | null = null;
@@ -166,7 +170,7 @@ export class TeamWebRtcBridge extends EventEmitter<TeamWebRtcBridgeEvents> {
     peerId: string,
     privateNetwork: boolean,
   ) {
-    if (this.#port) yield* this.#command({ type: "set-private-network", peerId, privateNetwork });
+    if (this.#link) yield* this.#command({ type: "set-private-network", peerId, privateNetwork });
   }).bind(this);
 
   /**
@@ -185,14 +189,14 @@ export class TeamWebRtcBridge extends EventEmitter<TeamWebRtcBridgeEvents> {
 
   readonly disconnect = Effect.fn("TeamWebRtcBridge.disconnect")(function* (this: TeamWebRtcBridge, peerId: string) {
     this.#peers.delete(peerId);
-    if (this.#port) yield* this.#command({ type: "disconnect", peerId });
+    if (this.#link) yield* this.#command({ type: "disconnect", peerId });
   }).bind(this);
 
   readonly disconnectPeer = Effect.fn("TeamWebRtcBridge.disconnectPeer")(function* (
     this: TeamWebRtcBridge,
     peerId: string,
   ) {
-    if (this.#port) yield* this.#command({ type: "disconnect-peer", peerId });
+    if (this.#link) yield* this.#command({ type: "disconnect-peer", peerId });
   }).bind(this);
 
   readonly send = Effect.fn("TeamWebRtcBridge.send")(function* (
@@ -201,7 +205,7 @@ export class TeamWebRtcBridge extends EventEmitter<TeamWebRtcBridgeEvents> {
     channel: TeamWebRtcChannel,
     data: string | ArrayBuffer,
   ) {
-    if (!this.#port || this.#stopping) yield* this.start();
+    if (!this.#link || this.#stopping) yield* this.start();
     yield* this.#command({ type: "send", peerId, channel, data });
   }).bind(this);
 
@@ -212,7 +216,7 @@ export class TeamWebRtcBridge extends EventEmitter<TeamWebRtcBridgeEvents> {
 
   /** Closes the egress channel of a peer. The connection stays up. */
   readonly closeEgress = Effect.fn("TeamWebRtcBridge.closeEgress")(function* (this: TeamWebRtcBridge, peerId: string) {
-    if (this.#port) yield* this.#command({ type: "close-egress", peerId });
+    if (this.#link) yield* this.#command({ type: "close-egress", peerId });
   }).bind(this);
 
   /** Sends one egress frame. Frames go out in the order of the calls. */
@@ -234,7 +238,7 @@ export class TeamWebRtcBridge extends EventEmitter<TeamWebRtcBridgeEvents> {
    * computer. The host sends nothing on it for 45 minutes, and no device can reach it until then.
    */
   readonly renewHostSignal = Effect.fn("TeamWebRtcBridge.renewHostSignal")(function* (this: TeamWebRtcBridge) {
-    if (this.#port) yield* this.#command({ type: "renew-host-signal", peerId: "all" });
+    if (this.#link) yield* this.#command({ type: "renew-host-signal", peerId: "all" });
   }).bind(this);
 
   getIceServers(peerId: string): RemoteDesktopIceServer[] {
@@ -246,7 +250,7 @@ export class TeamWebRtcBridge extends EventEmitter<TeamWebRtcBridgeEvents> {
     const stopping = Deferred.makeUnsafe<void, RemoteWorkflowError>();
     this.#stopping = stopping;
     yield* Effect.gen({ self: this }, function* () {
-      if (this.#port) yield* this.#command({ type: "close", peerId: "all" }).pipe(Effect.ignore);
+      if (this.#link) yield* this.#command({ type: "close", peerId: "all" }).pipe(Effect.ignore);
       this.#ready = null;
       yield* Scope.close(this.#scope, Exit.void);
       yield* remoteDecode(() => this.#reset(sourceText("error.remote.bridgeStopped")));
@@ -261,11 +265,17 @@ export class TeamWebRtcBridge extends EventEmitter<TeamWebRtcBridgeEvents> {
     );
   }, Effect.uninterruptible).bind(this);
 
+  /** The memory and queue of the bridge process, or null while the window of this process holds the peers. */
+  processStats(): Promise<(TeamBridgeStats & { pid: number }) | null> {
+    const child = this.#link?.process;
+    return child ? child.stats().then((stats) => ({ ...stats, pid: child.pid })) : Promise.resolve(null);
+  }
+
   #reset(message: string): void {
-    // Before the close: the close of the port and the end of the window must not count as a loss.
-    const port = this.#port;
-    this.#port = null;
-    port?.close();
+    // Before the close: the close of the link and the end of the window must not count as a loss.
+    const link = this.#link;
+    this.#link = null;
+    link?.close();
     this.#window?.destroy();
     this.#window = null;
     this.#lostWindow?.destroy();
@@ -278,67 +288,128 @@ export class TeamWebRtcBridge extends EventEmitter<TeamWebRtcBridgeEvents> {
     this.#pending.clear();
   }
 
+  /**
+   * A crashed or killed bridge answers no command. Without this, each command waited for its timeout,
+   * the joined servers stopped answering until a restart, and the quit hit its deadline (#12547). The
+   * peers end with the bridge: their owners connect again, which starts a new one.
+   */
+  #lose(reason: string): void {
+    logger.warn(`The Team WebRTC bridge stopped (${reason}). The next connection starts it again.`);
+    const peers = [...this.#peers];
+    const window = this.#window;
+    this.#ready = null;
+    this.#window = null;
+    this.#reset(sourceText("error.remote.bridgeStopped"));
+    this.#lostWindow = window;
+    if (!this.#stopping) for (const peerId of peers) this.emit("disconnected", peerId);
+  }
+
+  #receive(raw: unknown, ready: Deferred.Deferred<void, RemoteWorkflowError> | null): void {
+    const message = parseBridgeMessage(raw);
+    this.#handleMessage(message);
+    if (message.type === "bridge-ready" && ready) Deferred.doneUnsafe(ready, Effect.void);
+  }
+
+  #processAllowed(): boolean {
+    const since = Date.now() - PROCESS_FAILURE_WINDOW_MS;
+    this.#processFailures = this.#processFailures.filter((at) => at > since);
+    return this.#processFailures.length < PROCESS_FAILURE_LIMIT;
+  }
+
   readonly #start = Effect.fn("TeamWebRtcBridge.load")(function* (this: TeamWebRtcBridge) {
-    const window = yield* remoteDecode(
-      () =>
-        new BrowserWindow({
-          show: false,
-          webPreferences: {
-            preload: this.#options.preloadPath ?? join(__dirname, "../preload/teamWebrtc.cjs"),
-            sandbox: true,
-            contextIsolation: true,
-            nodeIntegration: false,
-            webSecurity: true,
-            backgroundThrottling: false,
+    const options = this.#options.process === undefined ? processFromEnvironment() : this.#options.process;
+    if (options && this.#processAllowed()) {
+      const started = yield* Effect.exit(this.#startProcess(options));
+      if (Exit.isSuccess(started)) return;
+      if (Exit.hasInterrupts(started)) return yield* Effect.interrupt;
+      this.#processFailures.push(Date.now());
+      logger.warn("The Team WebRTC bridge process did not start. A window of this process takes its place.");
+    }
+    yield* this.#startWindow();
+  });
+
+  readonly #startProcess = Effect.fn("TeamWebRtcBridge.loadProcess")(function* (
+    this: TeamWebRtcBridge,
+    options: NonNullable<TeamWebRtcBridgeOptions["process"]>,
+  ) {
+    let child: TeamBridgeProcess | null = null;
+    // `bridge-ready` can arrive before the process is returned.
+    const ready = Deferred.makeUnsafe<void, RemoteWorkflowError>();
+    let attached = true;
+    const opened = yield* remoteCall((signal) =>
+      openTeamBridgeProcess(
+        {
+          ...options,
+          preloadPath: this.#options.preloadPath ?? join(__dirname, "../preload/teamWebrtc.cjs"),
+          developmentUrl: this.#options.developmentUrl ?? null,
+        },
+        {
+          onMessage: (raw) => {
+            if (attached) this.#receive(raw, ready);
           },
+          onLost: (reason) => {
+            attached = false;
+            Deferred.doneUnsafe(
+              ready,
+              Effect.fail(new RemoteWorkflowError({ cause: new Error(sourceText("error.remote.bridgeStopped")) })),
+            );
+            if (this.#link?.process !== child) return;
+            this.#processFailures.push(Date.now());
+            this.#lose(reason);
+          },
+        },
+        signal,
+      ),
+    );
+    child = opened;
+    this.#link = { post: opened.post, close: opened.close, process: opened };
+    yield* Deferred.await(ready).pipe(
+      Effect.timeoutOrElse({
+        duration: 10_000,
+        orElse: () =>
+          Effect.fail(new RemoteWorkflowError({ cause: new Error(sourceText("error.remote.bridgeDidNotStart")) })),
+      }),
+      Effect.onExit((exit) =>
+        Effect.sync(() => {
+          if (Exit.isSuccess(exit)) return;
+          attached = false;
+          if (this.#link?.process === opened) this.#link = null;
+          opened.close();
         }),
+      ),
+    );
+  });
+
+  readonly #startWindow = Effect.fn("TeamWebRtcBridge.loadWindow")(function* (this: TeamWebRtcBridge) {
+    const window = yield* remoteDecode(() =>
+      createTeamWebRtcWindow(this.#options.preloadPath ?? join(__dirname, "../preload/teamWebrtc.cjs")),
     );
     this.#window = window;
     this.#lostWindow?.destroy();
     this.#lostWindow = null;
-    yield* remoteDecode(() => {
-      window.webContents.setBackgroundThrottling(false);
-      window.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
-    });
-    yield* remoteCall(() =>
-      this.#options.developmentUrl
-        ? window.loadURL(new URL("team-webrtc.html", `${this.#options.developmentUrl}/`).toString())
-        : window.loadURL("openbot-app://app/team-webrtc.html"),
-    );
-    const { port1, port2 } = yield* remoteDecode(() => new MessageChannelMain());
-    this.#port = port1;
+    yield* remoteCall(() => loadTeamWebRtcPage(window, this.#options.developmentUrl));
+    const { port, give } = yield* remoteDecode(() => createTeamWebRtcPort());
+    const link: BridgeLink = { post: (command) => port.postMessage(command), close: () => port.close() };
+    this.#link = link;
     const ready = Deferred.makeUnsafe<void, RemoteWorkflowError>();
-    const listener = (event: { data: unknown }) => {
-      const message = parseBridgeMessage(event.data);
-      this.#handleMessage(message);
-      if (message.type === "bridge-ready") Deferred.doneUnsafe(ready, Effect.void);
-    };
-    // A crashed or killed bridge window answers no command. Without this, each command waited for its
-    // timeout, the joined servers stopped answering until a restart, and the quit hit its deadline
-    // (#12547). The peers end with the window: their owners connect again, which starts a new one.
+    const listener = (event: { data: unknown }) => this.#receive(event.data, ready);
     const lost = (reason: string) => {
-      if (this.#port !== port1) return;
-      logger.warn(`The Team WebRTC bridge stopped (${reason}). The next connection starts it again.`);
-      const peers = [...this.#peers];
-      this.#ready = null;
-      this.#window = null;
-      this.#reset(sourceText("error.remote.bridgeStopped"));
-      this.#lostWindow = window;
+      if (this.#link !== link) return;
+      this.#lose(reason);
       // A start that waits for this window ends now, not at its timeout.
       Deferred.doneUnsafe(
         ready,
         Effect.fail(new RemoteWorkflowError({ cause: new Error(sourceText("error.remote.bridgeStopped")) })),
       );
-      if (!this.#stopping) for (const peerId of peers) this.emit("disconnected", peerId);
     };
     yield* remoteDecode(() => {
-      port1.on("message", listener);
-      port1.on("close", () => lost("port closed"));
+      port.on("message", listener);
+      port.on("close", () => lost("port closed"));
       window.webContents.on("render-process-gone", (_event, details) => lost(details.reason));
-      port1.start();
+      port.start();
     });
     yield* Effect.gen(function* () {
-      yield* remoteDecode(() => window.webContents.postMessage("openbot-team-webrtc-port", null, [port2]));
+      yield* remoteDecode(() => give(window));
       yield* Deferred.await(ready).pipe(
         Effect.timeoutOrElse({
           duration: 10_000,
@@ -348,14 +419,17 @@ export class TeamWebRtcBridge extends EventEmitter<TeamWebRtcBridgeEvents> {
       );
     }).pipe(
       Effect.onExit((exit) =>
-        Exit.isFailure(exit) ? remoteDecode(() => port1.off("message", listener)).pipe(Effect.orDie) : Effect.void,
+        Exit.isFailure(exit) ? remoteDecode(() => port.off("message", listener)).pipe(Effect.orDie) : Effect.void,
       ),
     );
   });
 
-  readonly #command = Effect.fn("TeamWebRtcBridge.command")(function* (this: TeamWebRtcBridge, command: BridgeCommand) {
-    const port = this.#port;
-    if (!port) return yield* new RemoteWorkflowError({ cause: new Error(sourceText("error.remote.bridgeNotReady")) });
+  readonly #command = Effect.fn("TeamWebRtcBridge.command")(function* (
+    this: TeamWebRtcBridge,
+    command: TeamBridgeRequest,
+  ) {
+    const link = this.#link;
+    if (!link) return yield* new RemoteWorkflowError({ cause: new Error(sourceText("error.remote.bridgeNotReady")) });
     const commandId = String(++this.#nextCommandId);
     yield* Effect.acquireUseRelease(
       Effect.sync(() => {
@@ -365,7 +439,7 @@ export class TeamWebRtcBridge extends EventEmitter<TeamWebRtcBridgeEvents> {
       }),
       (pending) =>
         Effect.gen(function* () {
-          yield* remoteDecode(() => port.postMessage({ ...command, commandId }));
+          yield* remoteDecode(() => link.post({ ...command, commandId }));
           yield* Deferred.await(pending).pipe(
             Effect.timeoutOrElse({
               duration:

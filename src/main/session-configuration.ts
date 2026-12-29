@@ -11,66 +11,26 @@
  */
 
 import { readFile, stat } from "node:fs/promises";
-import { isAbsolute, relative, resolve, sep } from "node:path";
+import { resolve } from "node:path";
 import { CHAT_VISUAL_PAGE_LIMIT, isHtmlPageFile } from "@pokebots/contracts/chat-visual";
 import { LOCAL_SERVER_ID } from "@pokebots/contracts/ipc";
 import { createOpenBotLogger, toLogValue } from "@pokebots/logging";
-import { app, session } from "electron";
+import { session } from "electron";
 import type { AgentService } from "../backend/agent-service";
 import { runCauseEffect } from "../backend/effect-boundary";
 import type { MailboxStore } from "../backend/mailbox-store";
-import { applicationContentType } from "./application-content-type";
 import type { AttachmentPreviews } from "./attachment-previews";
 import { attachmentCorsHeaders, attachmentDocumentHeaders, chatVisualResponse } from "./chat-visual-protocol";
 import { inlineContentDisposition } from "./content-disposition";
-import { buildContentSecurityPolicy, readSelfHostedSignalOrigin } from "./content-security-policy";
 import { filePreviewPages } from "./file-preview-pages";
 import { bytesResponse, fileResponse } from "./file-response";
 import { canAnswerRemoteRanges } from "./remote-attachment-cache";
 import type { RemoteServerManager } from "./remote-server-manager";
 import { parseRemoteAvatarUrl, remoteAttachmentPreviewSize } from "./remote-server-urls";
-import { canCheckRendererPermission, canRequestRendererPermission } from "./renderer-permissions";
+import { serveApplicationProtocol } from "./renderer-session";
 import type { TeamStore } from "./team-store";
-import { isTrustedRendererUrl } from "./trusted-renderer";
 
-export function configureContentSecurityPolicy(): void {
-  const policy = buildContentSecurityPolicy(
-    app.isPackaged,
-    process.env.REMOTE_SIGNAL_URL,
-    readSelfHostedSignalOrigin(process.env.OPENBOT_AUTH_API_URL, process.env.OPENBOT_REMOTE_SIGNAL_URL),
-  );
-
-  session.defaultSession.webRequest.onHeadersReceived((details, callback) => {
-    if (details.resourceType !== "mainFrame" || !isTrustedRendererUrl(details.url)) {
-      callback(details.responseHeaders === undefined ? {} : { responseHeaders: details.responseHeaders });
-      return;
-    }
-    callback({
-      responseHeaders: {
-        ...details.responseHeaders,
-        "Content-Security-Policy": [policy],
-      },
-    });
-  });
-}
-
-export function configureRendererPermissions(): void {
-  session.defaultSession.setPermissionCheckHandler((_webContents, permission, requestingOrigin, details) =>
-    canCheckRendererPermission(permission, requestingOrigin, details),
-  );
-  // The frame that asks decides, not its window: a visual reply frame inside the trusted window
-  // must not get the microphone or the clipboard.
-  session.defaultSession.setPermissionRequestHandler((_webContents, permission, callback, details) => {
-    const mediaTypes = ("mediaTypes" in details ? details.mediaTypes : undefined) ?? [];
-    callback(
-      canRequestRendererPermission(permission, {
-        requestingUrl: details.requestingUrl,
-        isMainFrame: details.isMainFrame,
-        mediaTypes,
-      }),
-    );
-  });
-}
+export { configureContentSecurityPolicy, configureRendererPermissions } from "./renderer-session";
 
 export interface AttachmentProtocolDependencies {
   mailbox: MailboxStore;
@@ -300,26 +260,5 @@ export function configureServerLogoProtocols({ teamStore, remoteServers }: Serve
 
 /** `read` returns a UI file by its path in the renderer folder: embedded, or of a signed update. */
 export function configureApplicationProtocol(read?: (path: string) => Promise<Uint8Array<ArrayBuffer>>): void {
-  const rendererRoot = resolve(__dirname, "../renderer");
-  session.defaultSession.protocol.handle("openbot-app", async (request) => {
-    try {
-      const url = new URL(request.url);
-      if (url.host !== "app") return new Response("Not found", { status: 404 });
-      const pathname = decodeURIComponent(url.pathname === "/" ? "/index.html" : url.pathname);
-      const filePath = resolve(rendererRoot, `.${pathname}`);
-      const candidate = relative(rendererRoot, filePath);
-      if (candidate.startsWith("..") || isAbsolute(candidate)) {
-        return new Response("Not found", { status: 404 });
-      }
-      return new Response(read ? await read(candidate.split(sep).join("/")) : await readFile(filePath), {
-        headers: {
-          "Content-Type": applicationContentType(filePath),
-          "Cache-Control": "no-store",
-          "X-Content-Type-Options": "nosniff",
-        },
-      });
-    } catch {
-      return new Response("Not found", { status: 404 });
-    }
-  });
+  serveApplicationProtocol(resolve(__dirname, "../renderer"), read);
 }

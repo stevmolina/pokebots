@@ -3,7 +3,7 @@
  * socket and the endpoint file with the token. A file that another user can write here would give
  * that user the agents, so each folder is checked for its owner and mode before use.
  */
-import { randomBytes } from "node:crypto";
+import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
 import { chmodSync, lstatSync, mkdirSync, mkdtempSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
@@ -31,8 +31,8 @@ function requirePrivateDir(dir: string): void {
 }
 
 /** Null when another broker holds the lock. The operating system frees it when the process ends. */
-function lock(dir: string): DatabaseSync | null {
-  const path = join(dir, "runner.lock");
+function lock(dir: string, name: string): DatabaseSync | null {
+  const path = join(dir, `${name}.lock`);
   const database = new DatabaseSync(path);
   try {
     database.exec("PRAGMA locking_mode = EXCLUSIVE; BEGIN EXCLUSIVE");
@@ -44,24 +44,31 @@ function lock(dir: string): DatabaseSync | null {
   return database;
 }
 
-export function openRunnerFiles(dir: string): RunnerFiles | null {
+/** Compares a token in the same time for each wrong value. */
+export function sameSecret(given: string, expected: string): boolean {
+  const digest = (value: string) => createHash("sha256").update(value).digest();
+  return timingSafeEqual(digest(given), digest(expected));
+}
+
+/** `name` names the files, for a second broker such as the team WebRTC bridge process. */
+export function openRunnerFiles(dir: string, name = "runner"): RunnerFiles | null {
   mkdirSync(dir, { recursive: true, mode: 0o700 });
   requirePrivateDir(dir);
-  const held = lock(dir);
+  const held = lock(dir, name);
   if (!held) return null;
 
   let socketDir: string | null = null;
-  let socketPath = join(dir, "runner.sock");
+  let socketPath = join(dir, `${name}.sock`);
   if (Buffer.byteLength(socketPath) > SOCKET_PATH_LIMIT_BYTES) {
     // A new folder with a random name: no other user can make it first.
-    socketDir = mkdtempSync("/tmp/pokebots-runner-");
+    socketDir = mkdtempSync(`/tmp/pokebots-${name}-`);
     requirePrivateDir(socketDir);
-    socketPath = join(socketDir, "runner.sock");
+    socketPath = join(socketDir, `${name}.sock`);
   }
   // The lock shows that no broker listens on a socket that is still there.
   rmSync(socketPath, { force: true });
 
-  const endpoint = join(dir, "runner.json");
+  const endpoint = join(dir, `${name}.json`);
   // So the file always names the holder of the lock, or a broker that ended.
   rmSync(endpoint, { force: true });
   const token = randomBytes(32).toString("hex");

@@ -153,6 +153,20 @@ SolidJS, provider, Cloudflare, and application code; and the account server to d
   in-flight attachments keep their existing controller lifetime. The conversation view scope
   composes behavior stores. Search requests, highlights, timers, and cleanup belong to the search store.
 
+## Team WebRTC bridge
+
+The peer connections of phones and other computers live in a hidden window of the main process
+(`src/main/team-webrtc-bridge.ts`, the page is `team-webrtc.html`). The main process decides each
+request; the window only moves bytes.
+
+With `POKEBOTS_TEAM_BRIDGE=process` on Linux (off by default, for server hosts) the window lives in a
+second Electron process of the same app (`start.ts` loads `team-bridge-child.ts`). The host and that
+process speak JSON lines on a local socket with a token (`team-bridge-protocol.ts`,
+`src/runner/runner-files.ts`). The process ends when the host closes the socket or dies. When it
+dies, the host starts it again at the next connection, and the peers connect again. When it does not
+start, or ends three times in 10 minutes, a window of the host takes its place. It uses about 120 MB
+more memory, and a file transfer is about 30% slower.
+
 ## UI origin and UI updates
 
 The app windows load from one private origin, `openbot-app://app`
