@@ -1122,6 +1122,51 @@ export class ConversationRuntime {
     );
   }
 
+  /** Appends one message without replacing the snapshot that a finishing turn still uses. */
+  appendThreadMessage(
+    agentId: string,
+    threadId: string,
+    message: ConversationMessage,
+    eventType: string,
+    finishing: boolean,
+  ): void {
+    const database = this.#store.database;
+    const persist = (snapshot: ConversationSnapshot) =>
+      database.persistConversationChanges({
+        agentId,
+        threadId,
+        activeTurnId: snapshot.activeTurnId,
+        changedMessages: [message],
+        eventType,
+      });
+    const append = (snapshot: ConversationSnapshot, revision: number) => {
+      snapshot.messages.push(message);
+      sortConversationMessages(snapshot.messages);
+      snapshot.revision = revision;
+    };
+    if (!finishing) {
+      this.withThreadTransaction(agentId, threadId, ({ snapshot }) => {
+        append(snapshot, persist(snapshot));
+        return { result: undefined, snapshot };
+      });
+      return;
+    }
+    const current = this.ensureSnapshot(agentId, threadId);
+    let revision = current.revision;
+    withDatabaseTransaction(
+      database,
+      () => {
+        revision = persist(current);
+      },
+      undefined,
+      () => {
+        append(current, revision);
+        // The turn end uses the old cache signatures to save its pending changes.
+        this.publishConversation(current);
+      },
+    );
+  }
+
   /**
    * As `withConversationTransaction`, for one side thread of the agent. The cached snapshot changes,
    * and the conversation is published, only after the commit, so a rollback has nothing to restore.

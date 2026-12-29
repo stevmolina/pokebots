@@ -2429,6 +2429,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         emitError: (code, error, agentId, context, link) => this.#emitError(code, error, agentId, context, link),
         emitRuntimeSnapshot: () => this.#emitRuntimeSnapshot(),
         scheduleDrain: (agentId) => this.#drain.scheduleDrain(agentId),
+        holdFinishingLane: (agentId, laneId) => this.#drain.holdFinishingLane(agentId, laneId),
         steerAgentMessage: (recipientAgentId, deliveryId) =>
           this.#steerAgentMessage(recipientAgentId, deliveryId, false).pipe(Effect.asVoid),
         dropRefusedSession: (agentId, externalThreadId) =>
@@ -5649,19 +5650,11 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
 
   /** Appends a message to one specific thread of the agent. */
   #appendThreadMessage(agentId: string, threadId: string, message: ConversationMessage, eventType: string): void {
-    const database = this.#store.database;
-    this.#conversation.withThreadTransaction(agentId, threadId, ({ threadId: transactionThreadId, snapshot }) => {
-      snapshot.messages.push(message);
-      sortConversationMessages(snapshot.messages);
-      snapshot.revision = database.persistConversationChanges({
-        agentId,
-        threadId: transactionThreadId,
-        activeTurnId: snapshot.activeTurnId,
-        changedMessages: [message],
-        eventType,
-      });
-      return { result: undefined, snapshot };
-    });
+    const taskId = this.#tasks.taskForThread(threadId);
+    const finishing =
+      (taskId !== null || this.#store.get(agentId)?.threadId === threadId) &&
+      this.#drain.laneFinishing(agentId, taskId);
+    this.#conversation.appendThreadMessage(agentId, threadId, message, eventType, finishing);
   }
 
   /** A context reset keeps the result with the old turn but must not start work in the new chat. */
