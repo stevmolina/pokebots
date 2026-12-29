@@ -10,6 +10,7 @@ import {
   type TeamRealtimeEvent,
   type TestRoutineInput,
 } from "@pokebots/contracts/ipc";
+import type { ManagedVoiceStatus } from "@pokebots/contracts/managed-voice";
 import { AGENT_FOLDERS_CAPABILITY } from "@pokebots/contracts/team-protocol/agent-folders-v1";
 import { AGENT_INSTRUCTIONS_CAPABILITY } from "@pokebots/contracts/team-protocol/agent-instructions-v1";
 import { AGENT_MEMORY_LIMIT_CAPABILITY } from "@pokebots/contracts/team-protocol/agent-memory-limit-v1";
@@ -21,7 +22,7 @@ import {
   FEEDBACK_WITHDRAW_CAPABILITY,
   FEEDBACK_WITHDRAW_ROUTES,
 } from "@pokebots/contracts/team-protocol/feedback-withdraw-v1";
-import { GEMINI_LIVE_CAPABILITY } from "@pokebots/contracts/team-protocol/gemini-live-v1";
+import { GEMINI_LIVE_CAPABILITY, MANAGED_LIVE_TASK_CAPABILITY } from "@pokebots/contracts/team-protocol/gemini-live-v1";
 import { LIVE_VOICE_THREAD_CAPABILITY } from "@pokebots/contracts/team-protocol/live-voice-thread-v1";
 import { LIVE_VOICE_CAPABILITY } from "@pokebots/contracts/team-protocol/live-voice-v1";
 import {
@@ -68,8 +69,10 @@ import { Effect } from "effect";
 import { createEffect, onCleanup } from "solid-js";
 import type { SkillCatalogCalls } from "../../skills-port";
 import type { ConversationRuntime } from "../conversation/conversation-runtime";
+import { managedVoiceChoice } from "../conversation/managed-voice-notice";
 import { webEventRoutinesApi } from "../conversation/routine-webhooks-api";
 import { useGeminiLive } from "../conversation/stores/gemini-live-preference";
+import { transcribeWebLocally } from "../conversation/web-local-dictation";
 import type { FilesPort } from "../files/files-port";
 import {
   webAgentFoldersApi,
@@ -195,6 +198,10 @@ export function createWebConversationRuntime(
   storageCalls?: () => FilesPort,
   /** The marketplace skills catalog of the account service that serves this page. */
   skillCatalog?: () => SkillCatalogCalls,
+  managedVoice?: NonNullable<ConversationRuntime["managedVoice"]> & {
+    status: () => ManagedVoiceStatus | undefined;
+    terms: () => string[];
+  },
 ): ConversationRuntime {
   const routinesOnceEnabled = () => hasCapability?.(ROUTINES_ONCE_CAPABILITY) === true;
   const routinePauseReasonsEnabled = () => hasCapability?.(ROUTINE_PAUSE_REASONS_CAPABILITY) === true;
@@ -445,11 +452,11 @@ export function createWebConversationRuntime(
       setVisible: async () => {},
     },
     voice: {
-      getSettings: unavailable,
+      getSettings: async () => ({ modelId: "parakeet-tdt-0.6b-v3", language: "automatic" }),
       getServer: async () => null,
       onModelStatus: () => () => {},
-      prepareModel: unavailable,
-      transcribe: unavailable,
+      prepareModel: async () => ({ modelId: "parakeet-tdt-0.6b-v3", phase: "ready", progress: 100, message: null }),
+      transcribe: ({ audio }) => transcribeWebLocally(audio),
       startStream: unavailable,
       appendStream: unavailable,
       finishStream: unavailable,
@@ -457,13 +464,30 @@ export function createWebConversationRuntime(
       onStreamTranscript: () => () => {},
     },
     openUrl: openWebLink,
+    managedVoice,
     // Any member who can chat with the agent can talk to it, so the request is not limited to an admin.
     get geminiLive() {
-      if (!adminRequest || hasCapability?.(GEMINI_LIVE_CAPABILITY) !== true || !useGeminiLive()) return undefined;
-      return geminiLivePort(adminRequest, onHostEvent);
+      if (!adminRequest || !useGeminiLive() || (managedVoice && managedVoiceChoice(managedVoice.accountId) === "local"))
+        return undefined;
+      const managedLive = managedVoice?.status()?.live && hasCapability?.(MANAGED_LIVE_TASK_CAPABILITY) === true;
+      if (!managedLive && hasCapability?.(GEMINI_LIVE_CAPABILITY) !== true) return undefined;
+      const host = geminiLivePort(adminRequest, onHostEvent);
+      if (!managedLive || !managedVoice) return host;
+      const terms = managedVoice.terms();
+      return {
+        ...host,
+        token: managedVoice.calls.token,
+        vocabulary: async () => [...terms, ...((await host.vocabulary?.()) ?? [])],
+      };
     },
     get liveVoice() {
-      if (!adminRequest || !onHostEvent || hasCapability?.(LIVE_VOICE_CAPABILITY) !== true || !webLiveVoice())
+      if (
+        !adminRequest ||
+        !onHostEvent ||
+        hasCapability?.(LIVE_VOICE_CAPABILITY) !== true ||
+        !webLiveVoice() ||
+        (managedVoice && managedVoiceChoice(managedVoice.accountId) === "local")
+      )
         return undefined;
       return webLiveVoicePort(adminRequest, onHostEvent);
     },

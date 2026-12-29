@@ -2,14 +2,17 @@
 // It drives the same function the WebRTC bridge calls after it checks the message.
 // Run: bun scripts/device-peer-log-e2e.ts
 // Writes .openbot-build/device-peer-log-e2e/report.json.
+
 import assert from "node:assert/strict";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { createOpenBotLogger, teeLogLines } from "@pokebots/logging";
+import { shortConnectionId } from "@pokebots/team-client/connection-log";
 import {
   applyDevicePeerNotice,
   noteDevicePeerAuthenticated,
   noteDevicePeerAuthFailed,
+  noteDevicePeerConnection,
   shortDevicePeerId,
 } from "../src/main/device-peer-log";
 
@@ -18,6 +21,8 @@ const lines: string[] = [];
 const stop = teeLogLines(["device-peer"], (line) => lines.push(line));
 
 const connectedId = "peer-connected-e2e";
+const signalId = "independent-signal-connection";
+noteDevicePeerConnection(connectedId, signalId);
 applyDevicePeerNotice({
   peerId: connectedId,
   deviceEvent: "channels",
@@ -75,6 +80,8 @@ assert.match(text, /"remoteCandidate":"host"/);
 assert.match(text, /"client":"mobile"/);
 assert.match(text, /"reason":"remote-close"/);
 assert.match(text, /"stage":"auth"/);
+assert.ok(lines.some((line) => line.includes("device peer connected") && line.includes(shortConnectionId(signalId))));
+assert.ok(!text.includes(signalId));
 assert.match(text, /"authStep":"verify-proof"/);
 assert.doesNotMatch(text, /unexpected-frame/);
 assert.match(text, /"remoteCandidate":"relay"/);

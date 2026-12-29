@@ -27,6 +27,7 @@ export interface VoiceDictionarySnapshot {
 export interface VoiceDictionaryLearnInput {
   raw: string;
   edited: string;
+  managedAccountId?: string;
 }
 
 export interface VoiceDictionaryCleanupInput {

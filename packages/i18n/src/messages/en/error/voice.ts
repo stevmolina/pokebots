@@ -1,6 +1,14 @@
 import { defineMessages } from "../../../message";
 
 export const messages = defineMessages("error.voice", {
+  "error.voice.managedLimit": "The free cloud voice limit was reached.",
+  "error.voice.managedUnavailable":
+    "Free cloud voice is unavailable. Use on-device voice if available, or type your message.",
+  "error.voice.managedNoticeTitle": "Cloud voice",
+  "error.voice.managedNotice":
+    "Cloud dictation sends your recording, the current agent’s name and learned spellings to Google or Groq. Live voice sends audio, selected terms and requested agent replies to Google. Google may use free-tier data to improve its services. Free usage has a fixed limit. You can choose on-device voice.",
+  "error.voice.managedContinue": "Use cloud voice",
+  "error.voice.managedLocal": "Use on-device voice",
   // Voice transcription errors.
   "error.voice.downloadFailed": "Could not download the voice model. Try again.",
   "error.voice.downloadStopped": "Voice model download was stopped.",

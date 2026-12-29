@@ -68,6 +68,7 @@ import type {
   RightPanelMode,
   SidePanelPane,
 } from "./conversation-types";
+import { desktopGeminiLiveAvailable } from "./desktop-gemini-live";
 import { lastAgentReply, lastCodeBlock } from "./last-reply";
 import {
   invalidateSoleServerOwner,
@@ -76,6 +77,7 @@ import {
   prefetchSoleServerOwner,
   soleServerOwner,
 } from "./link-panel-handlers";
+import { createManagedVoiceNotice } from "./managed-voice-notice";
 import { openSettingsModelPicker } from "./open-model-picker";
 import { isPhoneWeb } from "./phone-web";
 import {
@@ -92,6 +94,7 @@ import { createActivityStore } from "./stores/activity-store";
 import { createBrowserStore } from "./stores/browser-store";
 import { createComposerActions } from "./stores/composer-actions";
 import { conversationOwnerId, createComposerStore, currentConversationTarget } from "./stores/composer-store";
+import { useGeminiLive } from "./stores/gemini-live-preference";
 import { createLostSendMatches } from "./stores/lost-send-matches";
 import { createMcpServersStore } from "./stores/mcp-servers-store";
 import { createMessageActions } from "./stores/message-actions";
@@ -1204,8 +1207,10 @@ export function createConversationViewScope(props: ConversationProps) {
   const [threadFocusRequest, setThreadFocusRequest] = createSignal(0);
   /** Moves the focus to the open thread's message box, as text from a page does in the agent's chat. */
   const requestThreadFocus = () => setThreadFocusRequest((current) => current + 1);
+  const managedVoiceNotice = createManagedVoiceNotice();
   const voice = createVoiceStore({
     props,
+    managedVoiceNotice,
     resources,
     voicePhase,
     setVoicePhase,
@@ -3116,11 +3121,26 @@ export function createConversationViewScope(props: ConversationProps) {
     return Boolean(target && controller.voiceSessions.active(target));
   };
   /** Starts the voice conversation with this chat or side thread, or ends it. Another one ends first. */
-  function toggleVoiceConversation() {
+  async function toggleVoiceConversation() {
     const target = voiceTarget();
     if (!target) return;
     if (controller.voiceSessions.active(target)) controller.voiceSessions.stop(target);
-    else if (voiceConversationAvailable()) controller.voiceSessions.start(target);
+    else if (voiceConversationAvailable()) {
+      if (!props.runtime && useGeminiLive() && (await desktopGeminiLiveAvailable(props.server?.id ?? "local")))
+        if ((await managedVoiceNotice.ask("desktop")) === null) return;
+      if (props.runtime?.geminiLive) {
+        const choice = await managedVoiceNotice.ask(props.runtime.managedVoice?.accountId ?? "desktop");
+        if (choice !== "cloud") return;
+      }
+      const current = voiceTarget();
+      if (
+        current?.agentId === target.agentId &&
+        current.taskId === target.taskId &&
+        viewIsMounted() &&
+        !controller.voiceSessions.active(target)
+      )
+        controller.voiceSessions.start(target);
+    }
   }
   function endVoiceConversation() {
     const target = voiceTarget();
@@ -3186,6 +3206,7 @@ export function createConversationViewScope(props: ConversationProps) {
     replyJump,
     messagePins,
     voiceTarget,
+    managedVoiceNotice,
     conversationTarget,
     voiceConversationAvailable,
     voiceConversationOpen,

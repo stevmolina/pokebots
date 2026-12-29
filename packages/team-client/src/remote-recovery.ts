@@ -35,8 +35,8 @@ const recoveryCall = <A>(operation: () => Promise<A>) =>
       }),
   });
 
-/** Base for the later retry waits of 4, 8 and 16 seconds. */
-export const REMOTE_RETRY_INTERVAL_MS = 2_000;
+/** Base for the later retry waits of 1, 2 and 4 seconds. */
+export const REMOTE_RETRY_INTERVAL_MS = 1_000;
 export const REMOTE_RETRY_LIMIT = 5;
 /**
  * The wait after `REMOTE_RETRY_LIMIT` failed attempts. Then the attempts start again from the first wait.
@@ -48,10 +48,10 @@ const REMOTE_RETRY_JITTER = 0.2;
 
 function remoteRetryDelay(attempt: number): number {
   // The first retry after a drop, or after the first failed rebuild, starts at once.
-  // Later attempts keep the 4, 8 and 16 second waits, and the cooldown after the limit.
+  // Later attempts wait 1, 2 and 4 seconds, and the cooldown after the limit.
   if (attempt <= 1) return 0;
   const delay =
-    attempt >= REMOTE_RETRY_LIMIT ? REMOTE_RETRY_COOLDOWN_MS : REMOTE_RETRY_INTERVAL_MS * 2 ** Math.max(0, attempt - 1);
+    attempt >= REMOTE_RETRY_LIMIT ? REMOTE_RETRY_COOLDOWN_MS : REMOTE_RETRY_INTERVAL_MS * 2 ** Math.max(0, attempt - 2);
   return Math.round(delay + delay * REMOTE_RETRY_JITTER * Math.random());
 }
 

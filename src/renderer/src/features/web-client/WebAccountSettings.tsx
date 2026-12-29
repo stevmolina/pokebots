@@ -40,6 +40,7 @@ import { playSoundChoice, readTaskSound, setTaskSound } from "../../completion-s
 import { webReportsEnabled } from "../../error-reports";
 import { useLayout } from "../../layout";
 import { currentDevicePlatform, setSendShortcutMode, useSendShortcutMode } from "../../send-shortcut-preference";
+import { managedVoiceChoice, saveManagedVoiceChoice } from "../conversation/managed-voice-notice";
 import {
   setGeminiLive,
   setGeminiLiveTimings,
@@ -373,6 +374,11 @@ export default function WebAccountSettings(props: WebAccountSettingsProps) {
           {/* The choice is kept in this browser and holds for each server that serves live voice. */}
           <SettingsSection title={t("settings.voice.live.section")}>
             <ItemGroup class="settings-modal-card">
+              <SwitchField
+                checked={managedVoiceChoice(props.account.id) === "local"}
+                onChange={(local) => saveManagedVoiceChoice(props.account.id, local ? "local" : null)}
+                label={t("error.voice.managedLocal")}
+              />
               {/* Gemini 4 Live is the main live voice: it comes first, and it wins over Codex when both are on. */}
               <Show when={props.geminiLiveAvailable}>
                 <SwitchField

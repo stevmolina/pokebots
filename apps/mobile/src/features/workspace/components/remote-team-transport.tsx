@@ -47,6 +47,7 @@ import type {
   RemoteDesktopRelayEvent,
 } from "@/features/remote-desktop/model/remote-desktop-relay";
 import { supportLog } from "@/features/support/model/support-log";
+import type { ConnectionAttempt } from "@/features/workspace/model/connection-attempt";
 import { KEPT_PATH_PROBE_MS } from "@/features/workspace/model/connection-waits";
 import type { PeerHintCache, PeerHints } from "@/features/workspace/model/peer-hints";
 import { InactiveRequestError } from "@/features/workspace/model/pending-approvals";
@@ -64,7 +65,7 @@ import RemoteTeamBridge, { type RemoteTeamBridgeHandle } from "./remote-team-bri
 
 export interface RemoteTeamTransportRef {
   /** `kept`: the authenticated connection from before stays, and its event stream lost no event. */
-  connect(hostId: string, hostPublicKey: string): Promise<{ kept: boolean }>;
+  connect(hostId: string, hostPublicKey: string, attempt: ConnectionAttempt): Promise<{ kept: boolean }>;
   disconnect(): Promise<void>;
   /** The phone moved to another network, such as from Wi-Fi to mobile data. The peer makes a new connection. */
   networkChanged(): void;
@@ -206,6 +207,7 @@ export const RemoteTeamTransport = memo(
     if (!mailboxRef.current) mailboxRef.current = createRemoteCommandMailbox((command) => deliverCommands([command]));
     const mailbox = mailboxRef.current;
     // The server of this transport, for support log lines. Requests do not name it.
+    const currentAttempt = useRef<ConnectionAttempt | null>(null);
     const hostIdRef = useRef<string | null>(null);
     const keptPath = useRef(false);
     useEffect(() => () => mailbox.dispose(), [mailbox]);
@@ -298,10 +300,15 @@ export const RemoteTeamTransport = memo(
     useImperativeHandle(
       ref,
       () => ({
-        connect: async (hostId, hostPublicKey) => {
+        connect: async (hostId, hostPublicKey, attempt) => {
           hostIdRef.current = hostId;
           keptPath.current = false;
+          currentAttempt.current = attempt;
           const result = await enqueue({ type: "connect", hostId, hostPublicKey });
+          if (result.timing) {
+            Object.assign(attempt.stagesMs, result.timing.stagesMs);
+            if (result.timing.peer) attempt.peer = result.timing.peer;
+          }
           if (!result.ok)
             throw referencedError(
               result.error ?? currentText().t("mobile.workspace.error.connectFailed"),
@@ -479,16 +486,20 @@ export const RemoteTeamTransport = memo(
     const earlySession = useRef<{
       hostId: string;
       directory: RemoteTeamDirectoryClient;
+      startedAt: number;
       sessionId: Promise<string | null>;
     } | null>(null);
     const earlySessionAsked = useRef(false);
     useEffect(() => {
       if (!props.active || earlySessionAsked.current) return;
       earlySessionAsked.current = true;
+      const startedAt = Date.now();
+      const hostId = props.hostId;
       earlySession.current = {
-        hostId: props.hostId,
+        hostId,
         directory: props.directory,
-        sessionId: runTeamEffect(props.directory.startSession(props.hostId)).catch(() => null),
+        startedAt,
+        sessionId: runTeamEffect(props.directory.startSession(hostId)).catch(() => null),
       };
     }, [props.active, props.hostId, props.directory]);
     const uploadFile = (ref: string) => {
@@ -519,21 +530,21 @@ export const RemoteTeamTransport = memo(
         const { directory } = latest.current.props;
         const early = earlySession.current;
         earlySession.current = null;
-        const earlySessionId =
-          existingSessionId === null && early?.hostId === hostId && early.directory === directory
-            ? await early.sessionId
-            : null;
-        // A failed early request leaves the bootstrap as it was: it asks for the session itself.
-        if (earlySessionId === null)
-          return runTeamEffect(directory.createBootstrap(hostId, clientPublicKey, existingSessionId));
-        // A session that ended meanwhile gets a new one in `createBootstrap`. As there, a failed
-        // ticket ends the session that the bootstrap asked for.
-        return runTeamEffect(directory.createBootstrap(hostId, clientPublicKey, earlySessionId)).catch(
-          async (error: unknown) => {
-            await runTeamEffect(directory.endSession(earlySessionId)).catch(() => undefined);
-            throw error;
-          },
-        );
+        const usesEarly = existingSessionId === null && early?.hostId === hostId && early.directory === directory;
+        const attempt = currentAttempt.current;
+        const startedAt = usesEarly ? early.startedAt : Date.now();
+        if (attempt) attempt.accountStartedAt = startedAt;
+        const earlySessionId = usesEarly ? await early.sessionId : null;
+        try {
+          return await runTeamEffect(
+            directory.createBootstrap(hostId, clientPublicKey, earlySessionId ?? existingSessionId, attempt?.retry),
+          );
+        } catch (error) {
+          if (earlySessionId !== null) await runTeamEffect(directory.endSession(earlySessionId)).catch(() => undefined);
+          throw error;
+        } finally {
+          if (attempt) attempt.stagesMs.account ??= Date.now() - startedAt;
+        }
       },
       onUploadProgress: async ({ commandId, sent, total }: RemoteUploadProgress) =>
         uploadListeners.current.get(commandId)?.(total > 0 ? sent / total : 1),
@@ -552,12 +563,15 @@ export const RemoteTeamTransport = memo(
       },
       onAccountServersChanged: async () => latest.current.props.onMembershipChanged?.(),
       onConnectionUpdate: async (update: RemoteTeamConnectionUpdate) => latest.current.props.onConnectionUpdate(update),
-      onDiagnostic: async ({ hostId, step, detail }: RemoteTeamDiagnostic) =>
+      onDiagnostic: async ({ hostId, step, detail, stage, ms, peer }: RemoteTeamDiagnostic) => {
+        const measured = stage && ms !== undefined ? ` ${stage} ${ms}ms` : "";
+        const hash = peer && /^[a-f0-9]{8}$/.test(peer) ? ` peer ${peer}` : "";
         supportLog.add(
           step === "failed" || step === "stalled" || step === "signal-error" || step === "slow-rpc" ? "warn" : "info",
           "connection",
-          `${hashServerId(hostId)} peer ${step}${detail ? `: ${detail}` : ""}`,
-        ),
+          `${hashServerId(hostId)} peer ${step}${detail ? `: ${detail}` : ""}${measured}${hash}`,
+        );
+      },
       onNetworkRestored: async () => latest.current.props.onNetworkRestored?.(),
       onTeamEvent: async (hostId: string, event: RemoteTeamEvent) => latest.current.props.onTeamEvent(hostId, event),
     }));

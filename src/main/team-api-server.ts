@@ -237,7 +237,7 @@ import { CUSTOM_PROVIDER_HARNESS_CHOICE_CAPABILITY } from "@pokebots/contracts/t
 import { CUSTOM_PROVIDER_HARNESS_CAPABILITY } from "@pokebots/contracts/team-protocol/custom-provider-harness-v1";
 import { DEVICE_VIEW_CAPABILITY } from "@pokebots/contracts/team-protocol/device-view-v1";
 import { FOCUS_USE_INTERVAL_MS } from "@pokebots/contracts/team-protocol/focus-use-v1";
-import { GEMINI_LIVE_CAPABILITY } from "@pokebots/contracts/team-protocol/gemini-live-v1";
+import { GEMINI_LIVE_CAPABILITY, MANAGED_LIVE_TASK_CAPABILITY } from "@pokebots/contracts/team-protocol/gemini-live-v1";
 import { GITHUB_SKILLS_CAPABILITY } from "@pokebots/contracts/team-protocol/github-skills-v1";
 import { HERMES_IMPORT_CAPABILITY } from "@pokebots/contracts/team-protocol/hermes-import-v1";
 import { HOME_AGENT_RULES_CAPABILITY } from "@pokebots/contracts/team-protocol/home-agent-rules-v1";
@@ -275,6 +275,10 @@ import {
   MOBILE_CONNECTION_METRICS_CAPABILITY,
   MOBILE_CONNECTION_METRICS_ROUTES,
 } from "@pokebots/contracts/team-protocol/mobile-connection-metrics-v1";
+import {
+  MOBILE_CONNECTION_METRICS_V2_CAPABILITY,
+  MOBILE_CONNECTION_METRICS_V2_ROUTES,
+} from "@pokebots/contracts/team-protocol/mobile-connection-metrics-v2";
 import { MODEL_STEERING_CAPABILITY } from "@pokebots/contracts/team-protocol/model-steering-v1";
 import { type OptionalTeamEvent, optionalTeamEvent } from "@pokebots/contracts/team-protocol/optional-events";
 import { POKEBOTS_INTEGRATIONS_CAPABILITY } from "@pokebots/contracts/team-protocol/pokebots-integrations-v1";
@@ -1642,6 +1646,16 @@ export class TeamApiServer {
           return this.#json(response, 404, { error: sourceText("error.team.routeNotFound") });
         // readJson projects only the fixed fields of the side protocol. Keep one sample per
         // line under the logger's size limit. Skip the agent roster on this diagnostic path.
+        const { device, samples } = await readJson(request);
+        if (Array.isArray(samples)) {
+          for (const sample of samples) deviceLogger.info("Mobile connection", toLogValue({ device, sample }));
+        }
+        return this.#json(response, 200, {});
+      }
+      if (method === "POST" && url.pathname === MOBILE_CONNECTION_METRICS_V2_ROUTES.report) {
+        requireOwner(context.member);
+        if (context.protocol < TEAM_PROTOCOL_V10 || !context.capabilities.has(MOBILE_CONNECTION_METRICS_V2_CAPABILITY))
+          return this.#json(response, 404, { error: sourceText("error.team.routeNotFound") });
         const { device, samples } = await readJson(request);
         if (Array.isArray(samples)) {
           for (const sample of samples) deviceLogger.info("Mobile connection", toLogValue({ device, sample }));
@@ -3591,6 +3605,7 @@ export class TeamApiServer {
         if (capability === MCP_SERVERS_CAPABILITY) return this.#options.mcpServers !== undefined;
         if (capability === ATTACHMENT_PREVIEW_CAPABILITY) return this.#options.attachmentPreviews !== undefined;
         if (capability === ATTACHMENT_POSTER_CAPABILITY) return this.#options.attachmentPosters !== undefined;
+        if (capability === MANAGED_LIVE_TASK_CAPABILITY) return this.#options.liveVoice?.gemini !== undefined;
         if (capability === GEMINI_LIVE_CAPABILITY)
           return this.#options.liveVoice?.gemini !== undefined && geminiLiveEnabled();
         if (capability === LIVE_VOICE_CAPABILITY || capability === LIVE_VOICE_THREAD_CAPABILITY)
@@ -3694,6 +3709,7 @@ export class TeamApiServer {
         // The read uses the agent operations, which every host has.
         if (capability === AGENT_QUEUE_WAITS_CAPABILITY) return true;
         if (capability === MOBILE_CONNECTION_METRICS_CAPABILITY) return true;
+        if (capability === MOBILE_CONNECTION_METRICS_V2_CAPABILITY) return true;
         // The read and the action use the agent operations, which every host has.
         if (capability === AGENT_STEER_WAITS_CAPABILITY) return true;
         // The create route reads the id itself, and the mailbox keeps the key with the initial message.

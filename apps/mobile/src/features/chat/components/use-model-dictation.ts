@@ -1,3 +1,5 @@
+import { MANAGED_VOICE_MAX_SECONDS } from "@pokebots/contracts/managed-voice";
+import { encodeVoiceServerWav } from "@pokebots/contracts/voice-server";
 import { sourceText } from "@pokebots/i18n/source";
 import { referenceFrom } from "@pokebots/user-errors";
 import { CodedError } from "expo";
@@ -14,10 +16,12 @@ import { speechNative } from "@/features/voice/model/speech-native";
 import { transcribeWithVoiceServer, useVoiceServer, VoiceServerError } from "@/features/voice/model/voice-server";
 import { readElevenLabsKey, useVoiceSettings } from "@/features/voice/model/voice-settings";
 import { haptics } from "@/shared/lib/haptics";
+import { phoneLanguages } from "@/shared/lib/phone-languages";
 import { speechRecognition } from "@/shared/lib/speech-recognition";
 import { currentText } from "@/shared/lib/text";
 import { useAppForeground } from "@/shared/lib/use-app-foreground";
 import { base64Bytes } from "../model/base64-bytes";
+import { transcribeMobileLocally } from "../model/offline-dictation";
 import {
   applyDictationResult,
   type DictationNotice,
@@ -29,10 +33,11 @@ import {
   microphoneOffNotice,
   spokenText,
 } from "../model/voice-dictation";
+import type { MobileManagedVoice } from "./use-managed-voice";
 import type { VoiceDictation } from "./use-voice-dictation";
 
 /** The engines that capture the microphone in the speech module, not in the phone's recognizer. */
-export type ModelRecognition = LocalRecognition | "elevenlabs" | "voice-server";
+export type ModelRecognition = LocalRecognition | "elevenlabs" | "voice-server" | "managed";
 
 /** A model on the phone decodes faster with more threads, and a phone has four or more cores. */
 const LOCAL_MODEL_THREADS = 4;
@@ -48,6 +53,7 @@ const STOP_TIMEOUT_MS = {
   elevenlabs: 12_000,
   // The whole recording goes at the end, and a server without a GPU can take two minutes.
   "voice-server": 125_000,
+  managed: 90_000,
 } as const;
 
 const SCRIBE_NOTICES: Record<ScribeFailure | ElevenLabsError["code"], DictationNotice> = {
@@ -84,6 +90,7 @@ interface CaptureSession {
   scribe: ScribeRealtimeSession | null;
   /** The voice server: the audio so far, as Base64 PCM chunks. It goes to the server at the end. */
   recording: string[] | null;
+  managed?: { voice: MobileManagedVoice; cloud: boolean };
   /** When the user last spoke, for the end of a turn after a pause. Null before the first word. */
   spokeAt: number | null;
   /** The token request, which a cancel stops. */
@@ -181,9 +188,11 @@ export function useModelDictation({
   enabled,
   onDraft,
   endsOnPause = false,
+  managedVoice,
 }: {
   /** Null while the phone's recognizer is in use. */
   engine: ModelRecognition | null;
+  managedVoice?: MobileManagedVoice | undefined;
   enabled: boolean;
   onDraft: (text: string) => void;
   /** The voice server ends the capture after the pause of a voice conversation. */
@@ -197,6 +206,7 @@ export function useModelDictation({
   const session = useRef<CaptureSession | null>(null);
   const finished = useRef<(() => void)[]>([]);
   const stopTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const recordTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const onDraftRef = useRef(onDraft);
   const endsOnPauseRef = useRef(endsOnPause);
   const finishRef = useRef<() => Promise<void>>(() => Promise.resolve());
@@ -214,6 +224,7 @@ export function useModelDictation({
     if (session.current) trackTurn(session.current);
     if (owner === id) owner = null;
     session.current = null;
+    if (recordTimer.current) clearTimeout(recordTimer.current);
     if (stopTimer.current) clearTimeout(stopTimer.current);
     stopTimer.current = null;
     level.set(0);
@@ -261,7 +272,13 @@ export function useModelDictation({
       }),
       module.addListener("onCaptureText", ({ text, final }) => {
         const current = session.current;
-        if (owner !== id || !current?.native || current.engine === "elevenlabs" || current.engine === "voice-server")
+        if (
+          owner !== id ||
+          !current?.native ||
+          current.engine === "elevenlabs" ||
+          current.engine === "voice-server" ||
+          current.engine === "managed"
+        )
           return;
         current.transcript = applyDictationResult(current.transcript, { isFinal: final, text });
         showText(current, spokenText(current.transcript));
@@ -293,7 +310,30 @@ export function useModelDictation({
             settle();
             return;
           }
-          void transcribeWithVoiceServer(pcm, voiceServerLanguage(), current.abort.signal).then(
+          const signal = current.abort.signal;
+          const managed = current.managed;
+          const wav = managed
+            ? encodeVoiceServerWav(pcm.subarray(0, 32_000 * MANAGED_VOICE_MAX_SECONDS), 16_000)
+            : null;
+          const chosen = useDictationLanguage.getState().value;
+          const locale = chosen === AUTOMATIC_DICTATION_LANGUAGE ? (phoneLanguages()[0] ?? "en-US") : chosen;
+          const local = () => transcribeMobileLocally(wav ?? new Uint8Array(), locale, signal).then(({ text }) => text);
+          const request =
+            !managed || !wav
+              ? transcribeWithVoiceServer(pcm, voiceServerLanguage(), signal)
+              : managed.cloud && managed.voice.calls
+                ? managed.voice.calls
+                    .transcribe(wav, managed.voice.terms, signal, voiceServerLanguage() ?? undefined)
+                    .then(
+                      ({ text }) => {
+                        if (text.trim() && session.current === current && !signal.aborted)
+                          managed.voice.noteDraft(dictationDraft(current.base, text));
+                        return text;
+                      },
+                      () => local(),
+                    )
+                : local();
+          void request.then(
             (text) => {
               if (session.current !== current) return;
               showText(current, text);
@@ -326,7 +366,7 @@ export function useModelDictation({
         base,
         transcript: emptyDictationTranscript,
         scribe: null,
-        recording: engine === "voice-server" ? [] : null,
+        recording: engine === "voice-server" || engine === "managed" ? [] : null,
         spokeAt: null,
         abort: new AbortController(),
         native: false,
@@ -341,6 +381,15 @@ export function useModelDictation({
       const stillCurrent = () => owner === id && session.current === current && phaseRef.current === "starting";
       void (async () => {
         try {
+          if (engine === "managed") {
+            const choice = managedVoice?.status?.dictation ? await managedVoice.ask() : "local";
+            if (!stillCurrent()) return;
+            if (!choice || !managedVoice) {
+              settle();
+              return;
+            }
+            current.managed = { voice: managedVoice, cloud: choice === "cloud" };
+          }
           const permission = await recognizer.requestMicrophonePermissionsAsync();
           if (!stillCurrent()) return;
           if (!permission.granted) {
@@ -352,7 +401,7 @@ export function useModelDictation({
           if (engine === "voice-server") {
             if (!useVoiceServer.getState().server?.routes.dictation)
               throw new VoiceServerError("address", sourceText("error.voice.server.routeOff"));
-          } else if (engine !== "elevenlabs") {
+          } else if (engine !== "elevenlabs" && engine !== "managed") {
             try {
               // The first start loads about 650 MB, or 1 GB for Qwen3-ASR, which takes a few seconds.
               await loadLocalRecognizer(engine, LOCAL_MODEL_THREADS);
@@ -363,7 +412,7 @@ export function useModelDictation({
               showNotice(modelLoadNotice, error);
               return;
             }
-          } else {
+          } else if (engine === "elevenlabs") {
             const key = await readElevenLabsKey();
             if (!key) throw new ElevenLabsError("invalid-key");
             const token = await scribeToken(key, current.abort.signal);
@@ -382,10 +431,14 @@ export function useModelDictation({
             return;
           }
           current.native = true;
-          await module.startCapture?.(engine === "elevenlabs" || engine === "voice-server" ? "stream" : "transcribe");
+          await module.startCapture?.(
+            engine === "elevenlabs" || engine === "voice-server" || engine === "managed" ? "stream" : "transcribe",
+          );
           if (!stillCurrent()) return;
           current.listeningAt = performance.now();
           update("listening");
+          if (engine === "managed")
+            recordTimer.current = setTimeout(() => void finishRef.current(), MANAGED_VOICE_MAX_SECONDS * 1000);
           void haptics.impact("light");
         } catch (error) {
           if (session.current !== current) return;
@@ -403,7 +456,7 @@ export function useModelDictation({
       })();
       return true;
     },
-    [engine, fail, id, settle, showText, update],
+    [engine, fail, id, managedVoice, settle, showText, update],
   );
 
   const cancelNative = useCallback((current: CaptureSession) => {
@@ -464,6 +517,7 @@ export function useModelDictation({
       if (session.current) cancelNative(session.current);
       owner = null;
       if (stopTimer.current) clearTimeout(stopTimer.current);
+      if (recordTimer.current) clearTimeout(recordTimer.current);
     },
     [cancelNative, id],
   );
