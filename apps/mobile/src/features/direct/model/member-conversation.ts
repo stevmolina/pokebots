@@ -251,6 +251,7 @@ export function withDirectMessage(
   if (!samePair(event.memberIds, selfId, otherId)) return null;
   const message = event.message;
   if (!samePair([message.senderMemberId, message.recipientMemberId], selfId, otherId)) return null;
+  if (page.threadId !== message.threadId) return null;
   if (page.messages.some((item) => item.id === message.id)) return page;
   const messages = [...page.messages, message].sort((left, right) => left.sequence - right.sequence);
   return { ...page, messages, revision: Math.max(page.revision, message.sequence) };
@@ -258,6 +259,7 @@ export function withDirectMessage(
 
 /** Puts an older page in front of the current one and keeps the older page's cursor. */
 export function withOlderPage(current: DirectConversationPage, older: DirectConversationPage): DirectConversationPage {
+  if (older.threadId !== current.threadId || older.otherMemberId !== current.otherMemberId) return current;
   const seen = new Set(current.messages.map((message) => message.id));
   const prefix = older.messages.filter((message) => !seen.has(message.id));
   return {

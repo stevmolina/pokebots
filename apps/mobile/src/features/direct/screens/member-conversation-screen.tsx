@@ -1,11 +1,12 @@
-import type { DirectConversationPage, DirectMessage } from "@pokebots/contracts/ipc";
+import type { DirectConversationPage, DirectMessage, DirectMessageRealtimeEvent } from "@pokebots/contracts/ipc";
 import { randomUUID } from "expo-crypto";
-import { Stack, useLocalSearchParams } from "expo-router";
+import { Stack, useIsFocused, useLocalSearchParams } from "expo-router";
 import { Button, Input, Typography } from "heroui-native";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { FlatList, Text, View } from "react-native";
+import { AppState, FlatList, Text, View } from "react-native";
 import { KeyboardAvoidingView } from "react-native-keyboard-controller";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { useAppLock } from "@/features/app-lock/model/app-lock";
 import { CHAT_TEXT_STYLES } from "@/features/chat/components/chat-text-styles";
 import {
   type DirectFailure,
@@ -34,18 +35,16 @@ function hostRequest(fetchRaw: DirectHostRequest["fetch"]): DirectHostRequest {
 }
 
 /**
- * The conversation a direct-message alert opens. The server is the one the alert selected, or the
- * open server. A host that has no member conversation keeps the limit note and hides the reply field.
+ * The conversation a direct-message alert opens. Only the named server can answer it. A host that has no member conversation keeps the limit note and hides the reply field.
  */
 export function MemberConversationScreen() {
   const params = useLocalSearchParams<{ memberId?: string | string[]; serverId?: string | string[] }>();
   const memberId = one(params.memberId);
+  const [attempt, setAttempt] = useState(0);
   const requestedServerId = one(params.serverId);
   const { t } = useText();
-  const { servers, activeServer, remoteDesktopConnection } = useMobileWorkspace();
-  const server =
-    servers.find((candidate) => candidate.id === requestedServerId) ??
-    servers.find((candidate) => candidate.id === activeServer.id);
+  const { servers, remoteDesktopConnection } = useMobileWorkspace();
+  const server = servers.find((candidate) => candidate.id === requestedServerId);
   const directory = useServerMembers(server?.id ?? "");
   const person = directory.members.data?.find((member) => member.membershipId === memberId);
   const title = person?.name || person?.email || t("mobile.chat.direct.title");
@@ -55,6 +54,8 @@ export function MemberConversationScreen() {
       <Stack.Screen options={{ title }} />
       {server ? (
         <Conversation
+          key={JSON.stringify([server.id, server.membershipId, memberId, attempt])}
+          retry={() => setAttempt((value) => value + 1)}
           server={server}
           memberId={memberId}
           selfId={server.membershipId}
@@ -71,6 +72,7 @@ export function MemberConversationScreen() {
 }
 
 function Conversation({
+  retry,
   server,
   memberId,
   selfId,
@@ -79,6 +81,7 @@ function Conversation({
   connected,
   request,
 }: {
+  retry: () => void;
   server: MobileServer;
   memberId: string;
   selfId: string;
@@ -90,42 +93,39 @@ function Conversation({
   const { t, sourceText } = useText();
   const insets = useSafeAreaInsets();
   const knownMembers = membersPending ? null : members;
-  const block = memberConversationBlock({ selfId, otherId: memberId, members: knownMembers });
+  const block = useMemo(
+    () => memberConversationBlock({ selfId, otherId: memberId, members: knownMembers }),
+    [selfId, memberId, knownMembers],
+  );
   const [page, setPage] = useState<DirectConversationPage | null>(null);
   const [gate, setGate] = useState<"loading" | "offline" | "blocked" | "unsupported" | "failed" | "ready">("loading");
   const [failure, setFailure] = useState<DirectFailure | null>(null);
   const [canReply, setCanReply] = useState(false);
-  const [attempt, setAttempt] = useState(0);
   const [draft, setDraft] = useState("");
   const [sending, setSending] = useState(false);
   const [sendError, setSendError] = useState<string | null>(null);
   const [loadingOlder, setLoadingOlder] = useState(false);
   const [typing, setTyping] = useState(false);
   const marked = useRef(0);
-  const shown = `${server.id}:${memberId}`;
-  const [shownKey, setShownKey] = useState(shown);
-  if (shownKey !== shown) {
-    setShownKey(shown);
-    setPage(null);
-    setGate("loading");
-    setCanReply(false);
-    setFailure(null);
-    setSendError(null);
-    setTyping(false);
-    marked.current = 0;
-  }
+  const focused = useIsFocused();
+  const unlocked = useAppLock((state) => state.status === "ready" && !state.locked && !state.covered);
+  const [active, setActive] = useState(AppState.currentState === "active");
+  const [visibleThrough, setVisibleThrough] = useState(0);
+  useEffect(() => {
+    const listener = AppState.addEventListener("change", (state) => setActive(state === "active"));
+    return () => listener.remove();
+  }, []);
+  const onVisible = useCallback(({ viewableItems }: { viewableItems: { item: DirectMessage }[] }) => {
+    setVisibleThrough(Math.max(0, ...viewableItems.map(({ item }) => item.sequence)));
+  }, []);
   const list = useRef<FlatList<DirectMessage>>(null);
   const stick = useRef(true);
   const client = useMemo(() => (request ? hostRequest(request.fetchRaw) : null), [request]);
-  // The block object is new each render. The kind and the host sentence stay the same.
-  const blockKey = block ? `${block.kind}:${block.message}` : "";
-  const blockRef = useRef(block);
-  blockRef.current = block;
-  const loadToken = `${attempt}:${blockKey}:${memberId}:${connected}:${membersPending}:${server.state}:${client ? "up" : "down"}`;
+  const pending = useRef<DirectMessageRealtimeEvent[] | null>(null);
 
   useEffect(() => {
-    if (loadToken.length === 0) return;
-    const currentBlock = blockRef.current;
+    setVisibleThrough(0);
+    const currentBlock = block;
     if (currentBlock && (currentBlock.kind === "self" || !membersPending)) {
       setFailure(currentBlock);
       setGate("blocked");
@@ -142,16 +142,36 @@ function Conversation({
       return;
     }
     let cancelled = false;
+    const arrivals: DirectMessageRealtimeEvent[] = [];
+    pending.current = arrivals;
     setGate("loading");
     void readMemberConversationPage(client, memberId)
       .then((next) => {
         if (cancelled) return;
-        setPage(next);
+        if (
+          next.otherMemberId !== memberId ||
+          next.messages.some(
+            (item) =>
+              item.threadId !== next.threadId ||
+              !(
+                (item.senderMemberId === selfId && item.recipientMemberId === memberId) ||
+                (item.senderMemberId === memberId && item.recipientMemberId === selfId)
+              ),
+          )
+        ) {
+          setGate("failed");
+          return;
+        }
+        let updated = next;
+        for (const event of arrivals) updated = withDirectMessage(updated, event, selfId, memberId) ?? updated;
+        pending.current = null;
+        setPage(updated);
         setCanReply(true);
         setGate("ready");
       })
       .catch((error: unknown) => {
         if (cancelled) return;
+        pending.current = null;
         if (isDirectRequestError(error) && error.failure.kind === "unsupported") {
           setCanReply(false);
           setGate("unsupported");
@@ -166,15 +186,21 @@ function Conversation({
         setGate(isDirectRequestError(error) ? "failed" : "offline");
       });
     return () => {
+      pending.current = null;
       cancelled = true;
     };
-  }, [client, connected, loadToken, memberId, membersPending, server.state]);
+  }, [block, client, connected, memberId, membersPending, selfId, server.state]);
 
   useEffect(() => {
     return subscribeTeamEvents((eventServerId, event) => {
       if (eventServerId !== server.id) return;
       const typingNow = directTypingFor(event, selfId, memberId);
       if (typingNow !== null) setTyping(typingNow);
+      if (event.type !== "team-direct-message" || !event.memberIds.includes(memberId)) return;
+      if (pending.current) {
+        pending.current.push(event);
+        return;
+      }
       setPage((current) => {
         if (!current) return current;
         return withDirectMessage(current, event, selfId, memberId) ?? current;
@@ -183,15 +209,15 @@ function Conversation({
   }, [memberId, selfId, server.id]);
 
   useEffect(() => {
-    const last = page?.messages.at(-1);
-    if (!last || !client || last.sequence <= marked.current) return;
-    const sequence = last.sequence;
+    if (!focused || !active || !unlocked || !connected || gate !== "ready" || !client || !page || block) return;
+    if (visibleThrough <= Math.max(marked.current, page.readState?.throughSequence ?? 0)) return;
+    const sequence = visibleThrough;
     marked.current = sequence;
     // A failed read leaves the messages on screen. The next new message tries again.
     void markMemberRead(client, { memberId, throughSequence: sequence }).catch(() => {
       if (marked.current === sequence) marked.current = 0;
     });
-  }, [client, memberId, page]);
+  }, [active, block, client, connected, focused, gate, memberId, page, unlocked, visibleThrough]);
 
   const messageCount = page?.messages.length ?? 0;
   useEffect(() => {
@@ -239,6 +265,13 @@ function Conversation({
           setCanReply(false);
           return;
         }
+        if (isDirectRequestError(error) && (error.failure.kind === "access" || error.failure.kind === "unavailable")) {
+          setPage(null);
+          setCanReply(false);
+          setFailure(error.failure);
+          setGate("blocked");
+          return;
+        }
         if (isDirectRequestError(error) && "message" in error.failure) {
           setSendError(sourceText(error.failure.message));
           return;
@@ -249,20 +282,15 @@ function Conversation({
   }, [canReply, client, draft, memberId, selfId, sending, sourceText, t]);
 
   if (gate === "loading") return <Status text={t("mobile.chat.direct.loading")} />;
-  if (gate === "offline") return <Status text={t("mobile.chat.direct.offline")} />;
+  if (gate === "offline")
+    return <Status text={t("mobile.chat.direct.offline")} action={t("mobile.chat.direct.retry")} onAction={retry} />;
   if (gate === "unsupported") return <Status text={t("mobile.chat.direct.limit")} />;
   if (gate === "blocked") {
     const text = failure && "message" in failure ? sourceText(failure.message) : t("mobile.chat.direct.failed");
     return <Status text={text} />;
   }
   if (gate === "failed" || !page) {
-    return (
-      <Status
-        text={t("mobile.chat.direct.failed")}
-        action={t("mobile.chat.direct.retry")}
-        onAction={() => setAttempt((value) => value + 1)}
-      />
-    );
+    return <Status text={t("mobile.chat.direct.failed")} action={t("mobile.chat.direct.retry")} onAction={retry} />;
   }
 
   const firstUnread = page.readState?.firstUnreadMessageId ?? null;
@@ -271,6 +299,10 @@ function Conversation({
       <FlatList
         ref={list}
         data={page.messages}
+        onViewableItemsChanged={onVisible}
+        onContentSizeChange={() => {
+          if (stick.current) list.current?.scrollToEnd({ animated: false });
+        }}
         keyExtractor={(message) => message.id}
         contentInsetAdjustmentBehavior="automatic"
         keyboardShouldPersistTaps="handled"
@@ -289,7 +321,7 @@ function Conversation({
                 </Button.Label>
               </Button>
             </View>
-          ) : null
+          ) : undefined
         }
         ListEmptyComponent={<Status text={t("mobile.chat.direct.empty")} />}
         renderItem={({ item }) => (
