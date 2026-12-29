@@ -443,7 +443,11 @@ const OPENCODE_PROVIDER_NAMES: Readonly<Record<string, string>> = {
  * provider id, `opencode/Big Pickle` and `mylab/Lab Model`. The model picker groups by that part,
  * so a custom endpoint showed its id and not the name the user gave it.
  */
-export function openCodeModelName(id: string, name: string, source: CustomProviderSource): string {
+export function openCodeModelName(
+  id: string,
+  name: string,
+  source: () => readonly Pick<CustomProviderConfig, "id" | "name">[],
+): string {
   const separator = id.indexOf("/");
   if (separator <= 0) return name;
   const providerId = id.slice(0, separator);

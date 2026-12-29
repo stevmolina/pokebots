@@ -62,6 +62,8 @@ export type RunnerProviderError =
   | { kind: "session-busy"; providerName: string }
   | { kind: "stopped"; providerName: string; message: string }
   | { kind: "exit"; message: string; detail: string | null }
+  /** Only for a provider that an older host does not put in a runner. */
+  | { kind: "sign-in"; message: string }
   | { kind: "error"; message: string };
 
 export type RunnerHostMessage =

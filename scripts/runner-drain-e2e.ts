@@ -23,11 +23,13 @@ import {
   PROXY_HOLDS,
   PROXY_SECRET,
   type Provider,
+  providerArgument,
   type State,
   testCase,
   until,
 } from "./runner-e2e-harness";
 import { FAKE_CLAUDE, run } from "./runner-fake-claude";
+import { FAKE_OPENCODE } from "./runner-fake-opencode";
 
 const OUT = resolve(import.meta.dirname, "../.openbot-build/runner-drain-e2e");
 const PARALLEL = 4;
@@ -190,8 +192,8 @@ async function thirdUpdate(test: Case, builds: Builds): Promise<Result> {
   return clean(test.turns().length, test, 7);
 }
 
-/** Codex has one process for all chats, so it stays in the earlier runner until it is idle. */
-async function codexWhenIdle(test: Case, builds: Builds): Promise<Result> {
+/** Codex and OpenCode have one process for all chats, so each stays in the earlier runner until it is idle. */
+async function oneProcessWhenIdle(test: Case, builds: Builds): Promise<Result> {
   let host = await test.start(builds.a);
   const first = await host.create("First");
   const second = await host.create("Second");
@@ -203,7 +205,7 @@ async function codexWhenIdle(test: Case, builds: Builds): Promise<Result> {
   host = await test.start(builds.b);
   await host.call("send", { agentId: second, text: quick("other") });
   await whole(test, host, second, "other ok");
-  assert.equal(runnerOf(test, "other ok"), old, "One Codex process while it has a turn.");
+  assert.equal(runnerOf(test, "other ok"), old, "One process while it has a turn.");
   test.open("long");
   await whole(test, host, first, "long done");
   await ended(old);
@@ -362,7 +364,7 @@ async function killedOld(test: Case, builds: Builds): Promise<Result> {
 
 async function main(): Promise<void> {
   const root = await mkdtemp(join(tmpdir(), "pokebots-runner-drain-"));
-  const clis = { codex: join(root, "codex"), claude: join(root, "claude") };
+  const clis = { codex: join(root, "codex"), claude: join(root, "claude"), opencode: join(root, "opencode") };
   const script = resolve(import.meta.dirname, "../out/main/pokebots-runner.js");
   const host = join(OUT, "host.js");
   const started = performance.now();
@@ -371,6 +373,7 @@ async function main(): Promise<void> {
   try {
     await writeFile(clis.codex, FAKE_CODEX);
     await writeFile(clis.claude, FAKE_CLAUDE);
+    await writeFile(clis.opencode, FAKE_OPENCODE);
     for (const cli of Object.values(clis)) await chmod(cli, 0o755);
     execFileSync(process.execPath, ["run", "build:pokebots-runner"], {
       cwd: resolve(import.meta.dirname, ".."),
@@ -397,7 +400,8 @@ async function main(): Promise<void> {
       ["claude: third update", "claude", thirdUpdate],
       ["claude: killed earlier runner", "claude", killedOld],
       ["claude: proxy port", "claude", proxyPort],
-      ["codex: change over when idle", "codex", codexWhenIdle],
+      ["codex: change over when idle", "codex", oneProcessWhenIdle],
+      ["opencode: change over when idle", "opencode", oneProcessWhenIdle],
       ["codex: runner of protocol 2", "codex", releasedProtocol],
     ];
     const only = process.argv[2];
@@ -447,7 +451,7 @@ async function main(): Promise<void> {
 }
 
 if (process.argv[2] === "host")
-  await hostProcess(process.argv[3] ?? "", process.argv[4] ?? "", process.argv[5] === "claude" ? "claude" : "codex");
+  await hostProcess(process.argv[3] ?? "", process.argv[4] ?? "", providerArgument(process.argv[5]));
 else {
   await main();
   process.exit(0);

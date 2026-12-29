@@ -287,7 +287,8 @@ function providerRunner(
   };
   const openConnections = () => live().flatMap((slot) => slot.opened ?? []);
 
-  const source = { connection, connectionFor, stale, fail, takeAdoption };
+  const own = (opened: RunnerConnection) => opened.build === build;
+  const source = { connection, connectionFor, own, stale, fail, takeAdoption };
   return {
     fronts,
     runs: (provider: RunnerProvider) => providers.has(provider),

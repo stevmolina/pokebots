@@ -591,7 +591,7 @@ export const messages = {
     "Pokebots가 다운로드한 공급자 CLI의 새 버전이 준비되면 Pokebots가 설치합니다. 진행 중인 채팅이 먼저 끝납니다. 직접 설치한 CLI는 그대로 유지됩니다.",
   "settings.updates.keepAgentsRunning.title": "업데이트 중에도 에이전트 계속 실행",
   "settings.updates.keepAgentsRunning.description":
-    "Pokebots가 업데이트를 위해 다시 시작하는 동안에도 Codex 및 Claude 응답은 계속됩니다. 다른 제공업체는 이전처럼 중지했다가 다시 이어집니다. 변경 사항은 Pokebots를 다시 시작한 후 적용됩니다.",
+    "Pokebots가 업데이트를 위해 다시 시작하는 동안에도 Codex, Claude, OpenCode 응답은 계속됩니다. 다른 제공업체와 “워크스페이스만” 액세스를 사용하는 OpenCode 에이전트는 이전처럼 중지했다가 다시 이어집니다. 변경 사항은 Pokebots를 다시 시작한 후 적용됩니다.",
   "settings.updates.idleRestart.title": "Pokebots 다시 시작",
   "settings.updates.idleRestart.relaunchDescription":
     "작업 중인 에이전트가 없을 때 Pokebots이 다시 시작돼요. 새 루틴 실행은 그때까지 기다려요.",

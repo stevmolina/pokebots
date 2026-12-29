@@ -1169,11 +1169,11 @@ jobs:
     # `scripts/provider-fakes/`. The fakes speak ACP on stdio as the released CLIs do, or replay a
     # recorded transcript of a released CLI, so the job needs no provider account, network or display.
     # It also runs the agent database host start test, which starts the real host with Node.
-    name: Provider fakes E2E (${{ matrix.shard }}/2)
+    name: Provider fakes E2E (${{ matrix.shard }}/3)
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2]
+        shard: [1, 2, 3]
     needs: detect
     if: needs.detect.outputs.desktop == 'true'
     runs-on: ubuntu-latest
@@ -1335,6 +1335,16 @@ jobs:
         if: ${{ !cancelled() && matrix.shard == 1 }}
         run: bash .github/scripts/ci-retry.sh "Provider fakes E2E" bun run test:provider-transcript-replay
 
+      # The OpenCode half of the restart check has its own shard: Codex and Claude run in "Team API
+      # and reverse actions E2E", and no job gets longer.
+      - name: Run the OpenCode restart during a turn E2E test
+        if: ${{ !cancelled() && matrix.shard == 3 }}
+        run: bash .github/scripts/ci-retry.sh "Provider fakes E2E" bun run test:runner-restart "opencode:"
+
+      - name: Check the runner restart budgets
+        if: ${{ !cancelled() && matrix.shard == 3 }}
+        run: bun scripts/update-budget.ts runner
+
       - name: Upload the reports
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -1378,6 +1388,7 @@ jobs:
             .openbot-build/cline-free-models-e2e/
             .openbot-build/cline-plan-limit-failover-e2e/
             .openbot-build/provider-transcript-replay-e2e/
+            .openbot-build/runner-restart-e2e/
           if-no-files-found: ignore
 
   surfaces:

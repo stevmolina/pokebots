@@ -1919,7 +1919,7 @@ without confinement support.
 ## The runner process
 
 The setting **Keep agents running during updates** (Settings > Updates, off by default) or
-`POKEBOTS_RUNNER` (a list of `codex` and `claude`) puts each Codex and Claude client, or each client of
+`POKEBOTS_RUNNER` (a list of `codex`, `claude` and `opencode`) puts each client of these providers, or of
 a listed provider, in `pokebots-runner` (`src/runner/`), a process of its own. The variable wins over the setting. A change of the setting applies at the next start of the app.
 The runner is always off on Windows and on a server: an update of a server stops the service or the
 container, and the runner with it (`src/main/agent-runner-support.ts`).
@@ -1946,6 +1946,15 @@ secret store stays in the app: tool calls, questions and approvals are callbacks
 `runner/claude-thread-setup` asks for the user's MCP servers, the agent screen and the login `PATH` of
 each new query. The app reads session history from its files itself. The values that `AgentClient`
 reads at once, such as the background work, come with the `state` message.
+
+For OpenCode, the runner has the ACP client (`acp-client.ts`) and `opencode acp`. The context holds the
+environment and the endpoint names as plain data; the API key is only inside that environment, on the
+private socket. The MCP servers of a session, the history that a new session gets and the session
+settings are requests with their own method names (`runner-client/acp-setup.ts`), so the protocol does
+not change. Rate limits and history reads stay in the app. Only a runner of the app's own build gets a
+new OpenCode session: with an earlier runner, the client runs in the app until the change over. An
+agent with Workspace only access has a CLI of its own that stays in the app. The other ACP CLIs are not
+in the runner.
 
 A restart into an update leaves the runner alive, so the running turns and background work of the
 shared client of each provider go on (`src/backend/agent/runner-handoff.ts`):
@@ -2003,6 +2012,8 @@ build in the second folder (`<userData>/runner` and `runner-2`), and drains the 
   background work, background terminal or callback. Two `codex app-server` processes on one Codex home
   run separate threads, but each holds a writer lock on the threads that it loaded and frees one about
   60 s after `thread/unsubscribe`. A token refresh in two processes at once is not proven safe.
+- OpenCode also has one process for all chats, so it changes over when it is idle, as Codex does. Its
+  processes share one data folder, and no test proves that two of them can run turns at once.
 - The earlier runner stops when no client is left in it and no call of its proxy ports runs. The app
   then removes its copy. One with work after 24 hours is named in the log, not stopped.
 - At most two runners live. With two earlier ones, the newer takes new work until the older ends.

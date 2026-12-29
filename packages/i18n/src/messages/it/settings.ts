@@ -610,7 +610,7 @@ export const messages = {
     "Quando è pronta una nuova versione di una CLI del provider scaricata da Pokebots, Pokebots la installa. Una chat in corso termina prima. Le tue CLI restano come sono.",
   "settings.updates.keepAgentsRunning.title": "Mantieni attivi gli agenti durante gli aggiornamenti",
   "settings.updates.keepAgentsRunning.description":
-    "Le risposte di Codex e Claude continuano mentre Pokebots si riavvia per un aggiornamento. Gli altri provider si fermano e riprendono come prima. La modifica si applica dopo il riavvio di Pokebots.",
+    "Le risposte di Codex, Claude e OpenCode continuano mentre Pokebots si riavvia per un aggiornamento. Gli altri provider, e gli agenti OpenCode con l’accesso “Solo workspace”, si fermano e riprendono come prima. La modifica si applica dopo il riavvio di Pokebots.",
   "settings.updates.idleRestart.title": "Riavvia Pokebots",
   "settings.updates.idleRestart.relaunchDescription":
     "Pokebots si riavvia quando nessun agente sta lavorando. Le nuove esecuzioni delle routine attendono fino ad allora.",

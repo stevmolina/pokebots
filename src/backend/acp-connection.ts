@@ -39,6 +39,10 @@ export interface AcpConnectionOptions {
   argv: readonly string[];
   env: Record<string, string>;
   extraEnv?: (() => Record<string, string>) | undefined;
+  /** The environment below the values above. Absent: the environment of this process. */
+  baseEnv?: (() => NodeJS.ProcessEnv) | undefined;
+  /** A CLI process started or ended. `pokebots-runner` tells the app, which counts its memory. */
+  processChanged?: ((pid: number, running: boolean) => void) | undefined;
   confine?: ((target: SpawnTarget) => SpawnTarget) | undefined;
   /** A temporary folder of its own for each process, in this root (`provider-temp.ts`). */
   privateTemp?: Omit<ProviderTempOptions, "provider"> | undefined;
@@ -85,7 +89,7 @@ export class AcpConnection {
       spawn(target.command, target.args, {
         stdio: ["pipe", "pipe", "pipe"],
         env: {
-          ...process.env,
+          ...(this.options.baseEnv?.() ?? process.env),
           ...cliPathEnvironment(this.options.cli),
           ...this.options.env,
           ...this.options.extraEnv?.(),
@@ -103,6 +107,12 @@ export class AcpConnection {
     child.stdout.on("data", wrote);
     child.stderr.on("data", wrote);
     registerProviderProcess(child, this.options.provider);
+    const { pid } = child;
+    const changed = this.options.processChanged;
+    if (changed && pid !== undefined) {
+      changed(pid, true);
+      child.once("exit", () => changed(pid, false));
+    }
     // A start that times out says nothing of the process. These lines show whether it ran, how long
     // it took to write anything, and how it ended, such as a Windows server that unpacks itself (#2311).
     const startedAt = performance.now();
@@ -189,7 +199,7 @@ export class AcpConnection {
           timeout: timeoutMs,
           maxBuffer: 64 * 1024,
           env: {
-            ...process.env,
+            ...(this.options.baseEnv?.() ?? process.env),
             ...cliPathEnvironment(this.options.cli),
             ...this.options.env,
             ...this.options.extraEnv?.(),

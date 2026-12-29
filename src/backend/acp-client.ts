@@ -83,16 +83,16 @@ import {
   type AcpMcpServer,
   acpMcpServerName,
   acpMcpServers,
-  agentMcpServers,
   computerUseParam,
   type McpDropReporter,
   type McpEndpointSource,
   type McpServerSource,
   type McpToolRuntimeSource,
   mcpAgentParam,
-  mcpAudience,
   mcpThreadParam,
-  usableMcpServers,
+  type SessionMcpInput,
+  sessionMcpServers,
+  type UsableMcpServer,
 } from "./mcp-provider-shapes";
 import { type StdioMcpRelay, startStdioMcpRelay } from "./mcp-stdio-relay";
 import { PendingServerRequests } from "./pending-server-requests";
@@ -127,6 +127,7 @@ import type {
   ProviderHistoryRequest,
   ReadProviderHistory,
 } from "./provider-history";
+import { ACP_READ_SESSION_SETTINGS, ACP_SET_SESSION_SETTING } from "./runner-client/acp-setup";
 import { TimeoutError } from "./with-timeout";
 
 const logger = createOpenBotLogger("acp-client");
@@ -654,6 +655,13 @@ export interface AcpProviderOptions {
   reportMcpDrops?: McpDropReporter | undefined;
   mcpToolRuntimes?: McpToolRuntimeSource | undefined;
   mcpEndpoint?: McpEndpointSource | undefined;
+  /** In `pokebots-runner`: the app answers what the three sources above give in the app. */
+  mcpSetup?: ((input: SessionMcpInput) => Effect.Effect<UsableMcpServer[], ProviderClientOperationError>) | undefined;
+  /** See `AcpConnectionOptions`. */
+  baseEnv?: AcpConnectionOptions["baseEnv"];
+  processChanged?: AcpConnectionOptions["processChanged"];
+  /** A value of `backgroundState` can have changed with no notification. */
+  stateChanged?: (() => void) | undefined;
   authenticate?(
     connection: ClientSideConnection,
     initialization: InitializeResponse,
@@ -896,6 +904,8 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
       argv: this.options.argv,
       env: this.options.env,
       extraEnv: this.options.extraEnv,
+      baseEnv: this.options.baseEnv,
+      processChanged: this.options.processChanged,
       confine: this.options.confine,
       privateTemp: this.options.privateTemp,
       label: () => this.#label,
@@ -958,7 +968,8 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
     }
     // `session/resume` intentionally returns no history. A complete stored import is handled
     // above; without one, a session/load capable agent is the only replay source.
-    if (!request.cwd) {
+    // A client that runs no CLI, such as the reader of the app beside `pokebots-runner`, has only the store.
+    if (!request.cwd || !this.running) {
       if (stored && durableReplay) yield* readStored(request);
       return;
     }
@@ -1623,10 +1634,41 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
       }
       case "thread/compact/start":
         return yield* providerSync(() => decoder({}));
+      // The members of `AgentClient` of the same names, for the app beside `pokebots-runner`.
+      case ACP_READ_SESSION_SETTINGS: {
+        const settings = yield* this.readSessionSettings(yield* providerSync(() => requiredString(params, "threadId")));
+        return yield* providerSync(() => decoder(settings));
+      }
+      case ACP_SET_SESSION_SETTING: {
+        const settings = yield* providerSync(() => ({
+          threadId: requiredString(params, "threadId"),
+          configId: requiredString(params, "configId"),
+          value: isRecord(params) ? params.value : undefined,
+        }));
+        const { value } = settings;
+        if (typeof value !== "string" && typeof value !== "boolean")
+          return yield* providerFailure(new Error("The session setting has no value."));
+        const snapshot = yield* this.setSessionSetting(settings.threadId, settings.configId, value);
+        return yield* providerSync(() => decoder(snapshot));
+      }
       default:
         return yield* providerFailure(new Error(`ACP adapter does not implement ${method}.`));
     }
   });
+
+  /** A request to the app that only `pokebots-runner` makes, for what reads the database. */
+  askHost(method: string, params: unknown): Effect.Effect<unknown, ProviderClientOperationError> {
+    return this.#serverRequests.call(method, params).pipe(toProviderClientOperationError);
+  }
+
+  /** What `pokebots-runner` tells the app about work that goes on after a turn. */
+  backgroundState() {
+    const holding = [...this.#threads.ids()].filter((id) => {
+      const thread = this.#threads.get(id);
+      return thread !== undefined && (thread.workHold !== null || this.#heldByBackgroundSubagent(thread));
+    });
+    return { work: {}, holding, releasable: this.canReleaseProcess() };
+  }
 
   notify(): void {
     // ACP initialization is a request/response exchange without a follow-up notification.
@@ -2062,7 +2104,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
     const computerUse = computerUseParam(params);
     const agentId = mcpAgentParam(params);
     const openbotThreadId = mcpThreadParam(params);
-    const audience = mcpAudience(agentId, openbotThreadId, computerUse);
+    const mcpInput = { agentId, threadId: openbotThreadId, computerUse };
     let threadRef: AcpThread | null = null;
     let transport: AcpConnection | null = null;
     let closeRelays: Effect.Effect<void> | null = null;
@@ -2117,12 +2159,8 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
             const handoff = acpMcpServers(
               providerResult(
                 yield* Effect.result(
-                  usableMcpServers(
-                    agentMcpServers(this.options.mcpServers?.(agentId, audience) ?? [], computerUse, agentId),
-                    this.options.mcpToolRuntimes?.(),
-                    this.options.mcpEndpoint,
-                    agentId,
-                  ).pipe(toProviderClientOperationError),
+                  this.options.mcpSetup?.(mcpInput) ??
+                    sessionMcpServers(this.options, mcpInput).pipe(toProviderClientOperationError),
                 ),
               ),
               this.#ownMcpServerNames(cwd),
@@ -2323,7 +2361,8 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
     );
     const environment = () => {
       const values: Record<string, string> = {};
-      for (const [key, value] of Object.entries(process.env)) if (value !== undefined) values[key] = value;
+      const base = this.options.baseEnv?.() ?? process.env;
+      for (const [key, value] of Object.entries(base)) if (value !== undefined) values[key] = value;
       return Object.assign(values, cliPathEnvironment(this.#cli), this.options.env, this.options.extraEnv?.());
     };
     const relayed = yield* Effect.forEach(servers, (server) =>
@@ -4764,6 +4803,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
     const watching = thread.workHold !== null;
     const now = Date.now();
     thread.workHold = { since: now, changedAt: now };
+    if (!watching) this.options.stateChanged?.();
     if (!watching) Effect.runFork(this.#watchHeldWork(thread).pipe(Effect.forkIn(this.#scope)));
   }
 
@@ -4793,6 +4833,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
       const now = Date.now();
       if (now - hold.changedAt < ACP_BACKGROUND_WATCH_MS && now - hold.since < ACP_WORK_HOLD_MAX_MS) continue;
       thread.workHold = null;
+      this.options.stateChanged?.();
       if (!thread.activeTurn) yield* this.#threads.markIdle(thread);
       return;
     }
