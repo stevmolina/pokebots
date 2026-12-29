@@ -114,7 +114,7 @@ export const DEFAULT_GENERAL_SETTINGS: GeneralSettingsValue = {
   soundTheme: "default",
   autoDownloadUpdates: true,
   allowRemoteUpdates: true,
-  autoInstallUpdates: false,
+  autoInstallUpdates: true,
   autoUpdateProviders: true,
   keepAgentsRunning: null,
   // Opt-in: main reads the saved choice, and an older install with no choice reads as on.

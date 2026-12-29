@@ -1429,8 +1429,8 @@ default on) and can cancel a restart that waits. The host still advertises the c
 setting is off, so the client can show why. A Host Manager tenant refuses the routes. The client
 reads the status again every second while a check, a download or a restart runs. An admin can also
 set the host's automatic download and automatic install through the settings route; an
-automatic install is a schedule with no requester. It installs at night (`src/main/night-window.ts`):
-from 4:00 in the time zone of the host, for two hours, or from the hour in
+automatic install is a schedule with no requester. It is on until someone turns it off. It installs at
+night (`src/main/night-window.ts`): from 4:00 in the time zone of the host, for two hours, or from the hour in
 `OPENBOT_NIGHT_UPDATE_HOUR`. An automatic install waits until no work runs, background work included,
 with no time limit. When the night ends while it waits, the schedule stays and the server restarts at the
 first moment with no work. The night brings one schedule, so the versions of a day go in together. The
