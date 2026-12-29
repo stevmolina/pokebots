@@ -24,6 +24,8 @@
 //   the host checks the disk space. The container is not stopped, and the app does not shut down
 //   before the host reports "ready". Work that starts during the check makes the restart wait for
 //   idle again. The record of the install in installs.log has the time that the app was unavailable;
+// - an install does not wait for a pull or a live backup, restarts at once when nothing is staged, and
+//   an install that is killed leaves the container running; two prunes at once are no error;
 // - an old host (no capability) and an old app (no prepare request) install as before, a prepare
 //   that the host never takes ends and removes its request, and the wait for the new build compares
 //   the image, not only "online".
@@ -59,10 +61,11 @@ const fake = join(work, "fake");
 const container = `vps-update-e2e-${randomBytes(4).toString("hex")}`;
 const results: Array<{ name: string; ok: boolean; detail: string }> = [];
 
+type Image = { id: string; labels: string; schema: string };
 const OLD = { id: "sha256:aaaa", labels: "0.73.0-custom|5dfb288b7|2026-11-26T02:29:12Z" };
 const NEW = { id: "sha256:bbbb", labels: "0.73.0-custom|9c41d2e07|2026-11-26T19:04:00Z" };
 const OLDER = { id: "sha256:cccc", labels: "0.73.0-custom|1503cf943|2026-11-18T01:30:00Z" };
-const BROKEN = { id: "sha256:dddd", labels: "0.73.0-custom|e0e0e0e0e|2026-11-27T08:00:00Z", schema: "70-1" };
+const BROKEN = { id: "sha256:dddd", labels: "0.73.0-custom|e0e0e0e0e|2026-11-27T08:00:00Z", schema: "71-1" };
 const NEXT = { id: "sha256:eeee", labels: "0.74.0-custom|f1f1f1f1f|2026-11-28T08:00:00Z" };
 /** A build that the timer stages after the app downloaded NEW. */
 const LATER = { id: "sha256:ffff", labels: "0.73.0-custom|a1b2c3d4e|2026-11-26T20:00:00Z" };
@@ -71,6 +74,17 @@ const PREP = { id: "sha256:1111", labels: "0.73.0-custom|7a7a7a7a7|2026-11-26T21
 /** A build with the database format of PREP that does not come back online, and one that does. */
 const BROKEN_SAME = { id: "sha256:2222", labels: "0.73.0-custom|b2b2b2b2b|2026-11-27T09:00:00Z", schema: "70-1" };
 const SAME = { id: "sha256:3333", labels: "0.73.0-custom|c3c3c3c3c|2026-11-27T10:00:00Z", schema: "70-1" };
+/** The builds of the concurrency and watchdog cases, oldest first. The last one has another database format. */
+const overlapBuild = (index: number, schema: string): Image => ({
+  id: `sha256:9${index}`,
+  labels: `0.73.0-custom|9${index}9${index}9${index}9|2026-11-29T0${index}:00:00Z`,
+  schema,
+});
+const P1 = overlapBuild(1, "70-1");
+const P2 = overlapBuild(2, "70-1");
+const P3 = overlapBuild(3, "70-1");
+const P4 = overlapBuild(4, "70-1");
+const P5 = overlapBuild(5, "72-1");
 /** The app state: a copy has it, and a rollback restores it. */
 const STATE_FILES = [
   ".config/OpenBot/openbot.db-wal",
@@ -127,10 +141,12 @@ function script(...args: string[]) {
   return shell(`OPENBOT_VPS_UPDATE_CONFIG=/work/env /opt/vps-update/openbot-vps-update ${args.join(" ")}`);
 }
 
+// The script writes as root with umask 077, which a Linux host cannot read through the bind mount.
 const read = (path: string) =>
   readFile(path, "utf8").then(
     (text) => text.trim(),
-    () => "",
+    (error: NodeJS.ErrnoException) =>
+      error.code === "EACCES" && path.startsWith(work) ? readIn(`/work${path.slice(work.length)}`) : "",
   );
 
 /** The paths of `paths` that are files in folder `folder` of the Ubuntu container. */
@@ -168,11 +184,18 @@ resolve() {
 }
 for last; do :; done
 case "$1" in
-  pull) cp "$F/registry" "$(tagfile "$last")" ;;
+  pull)
+    pulled=$(cat "$F/registry")
+    if [ -e "$F/slow-pull" ]; then touch "$F/pulling"; sleep "$(cat "$F/slow-pull")"; rm -f "$F/pulling"; fi
+    echo "$pulled" >"$(tagfile "$last")" ;;
   image)
     case "$2" in
       inspect) resolve "$last" || exit 1 ;;
-      rm) echo "$3" >>"$F/removed" ;;
+      rm) echo "$3" >>"$F/removed"; if [ ! -f "$F/images/$3" ]; then rm -f "$(tagfile "$3")"; fi ;;
+      prune)
+        if ! mkdir "$F/prune-running" 2>/dev/null; then echo "a prune operation is already running" >&2; exit 1; fi
+        if [ -e "$F/slow-prune" ]; then sleep "$(cat "$F/slow-prune")"; fi
+        rmdir "$F/prune-running" ;;
     esac ;;
   inspect)
     case "$3" in
@@ -212,10 +235,17 @@ case "$1" in
     case "$2" in
       config) echo openbot-vps:current ;;
       up)
+        if [ -e "$F/slow-up" ]; then touch "$F/upping"; sleep "$(cat "$F/slow-up")"; rm -f "$F/upping"; fi
         cat "$(tagfile openbot-vps:current)" >"$F/container"
         echo true >"$F/running"
         ls "/work/backups/openbot-e2e-state" >"$F/copies-at-start"
         # A new version with another database format changes its data when it starts, as a migration does.
+        if [ -e "$F/die-after-up" ] && [ "$(cat "$F/container")" = "$(cat "$F/die-after-up")" ]; then
+          echo false >"$F/running"
+          echo migrated >/work/data/.config/OpenBot/openbot.db
+          touch "$F/died"
+          sleep 30
+        fi
         if [ "$(cat "$F/container")" = sha256:dddd ]; then
           echo migrated >/work/data/.config/OpenBot/openbot.db
           echo migrated >/work/data/.config/OpenBot/settings.json
@@ -327,6 +357,151 @@ async function ruleParity(): Promise<void> {
   });
 }
 
+/**
+ * Runs beside an install, and installs that die. Slow stand-ins for the pull, the copy and `compose
+ * up` hold each run at a known point.
+ */
+const OVERLAPS = String.raw`
+export OPENBOT_VPS_UPDATE_CONFIG=/work/env
+U=/opt/vps-update/openbot-vps-update
+F=/work/fake
+UP=/work/update
+ms() { date +%s%3N; }
+report() { if eval "$2"; then ok=1; else ok=0; fi; printf 'CASE|%s|%s|%s
+' "$1" "$ok" "$3"; }
+wait_for() { for _ in $(seq 200); do if eval "$1"; then return 0; fi; sleep 0.05; done; return 1; }
+running() { cat $F/running; }
+image() { cat $F/container; }
+stage_build() { echo "$1" >$F/registry; $U stage >>/work/overlaps.log 2>&1; }
+# Writes the request as the app does, runs it as the path unit does, and sets ELAPSED to the time
+# until the condition holds.
+install_until() {
+  local start
+  start=$(ms)
+  touch $UP/requests/update-install
+  $U request >/work/install.log 2>&1 &
+  INSTALL=$!
+  wait_for "$1"
+  ELAPSED=$(($(ms) - start))
+}
+
+for kind in timer request; do
+  if [ $kind = timer ]; then first=sha256:91 second=sha256:92; else first=sha256:93 second=sha256:94; fi
+  stage_build $first
+  echo $second >$F/registry
+  echo 4 >$F/slow-pull
+  if [ $kind = timer ]; then $U stage >/work/stage.log 2>&1 & else
+    touch $UP/requests/update-stage
+    $U request >/work/stage.log 2>&1 &
+  fi
+  STAGE=$!
+  wait_for '[ -e $F/pulling ]'
+  install_until '[ "$(image)" = '$first' ]'
+  pulling=$([ -e $F/pulling ] && echo yes || echo no)
+  wait $INSTALL; installed=$?
+  wait $STAGE; staged=$?
+  rm -f $F/slow-pull
+  report "an install does not wait for the pull of a stage $kind"     "[ $ELAPSED -lt 2000 ] && [ $pulling = yes ] && [ $installed = 0 ] && [ $staged = 0 ]"     "$ELAPSED ms, pull still running: $pulling, exits $installed $staged"
+  report "the stage $kind then offers the newer build and leaves no state"     "[ \$(cat $UP/host/staged-image) = $second ] && [ -e $UP/status/staged.ready ] && [ ! -e $UP/status/state ] && [ \$(cat $F/tags/openbot-vps_staged) = $second ]"     "staged $(cat $UP/host/staged-image 2>/dev/null), state $(cat $UP/status/state 2>/dev/null || echo none)"
+done
+
+# A live backup: its first copy takes 4 s.
+printf '#!/bin/bash
+case "$*" in *partial.live*) if [ -e /work/fake/slow-copy ]; then touch /work/fake/copying; sleep 4; rm /work/fake/slow-copy; fi ;; esac
+exec /usr/bin/rsync "$@"
+' >/usr/local/bin/rsync
+chmod 0755 /usr/local/bin/rsync
+copies_before=$(ls /work/backups/openbot-e2e-state)
+touch $F/slow-copy
+$U backup >/work/backup.log 2>&1 &
+BACKUP=$!
+wait_for '[ -e $F/copying ]'
+install_until '[ "$(image)" = sha256:94 ]'
+wait $INSTALL; installed=$?
+wait $BACKUP; backup=$?
+rm -f /usr/local/bin/rsync $F/copying
+report "an install does not wait for a live backup" "[ $ELAPSED -lt 2000 ] && [ $installed = 0 ]" "$ELAPSED ms, exit $installed"
+report "the backup that an install overlapped keeps no copy"   "[ $backup = 0 ] && grep -q 'an install ran during it' /work/backup.log && [ \"\$(ls /work/backups/openbot-e2e-state)\" = \"$copies_before\" ]"   "exit $backup, $(tail -n 1 /work/backup.log)"
+
+# Nothing staged: the app has stopped its work, so no download.
+echo 4 >$F/slow-pull
+pulls=$(grep -c '^pull' $F/log)
+restarts=$(grep -c '^restart' $F/log)
+install_until '[ "$(grep -c "^restart" '$F'/log)" -gt '$restarts' ]'
+wait $INSTALL; installed=$?
+rm -f $F/slow-pull
+report "with nothing staged the container restarts at once, without a pull"   "[ $ELAPSED -lt 2000 ] && [ $installed = 0 ] && [ $(grep -c '^pull' $F/log) = $pulls ] && [ $(running) = true ]"   "$ELAPSED ms, $(($(grep -c '^pull' $F/log) - pulls)) pulls"
+
+# A script that dies after the stop. TERM runs its trap; KILL leaves the repair to "resume".
+for signal in TERM KILL; do
+  stage_build sha256:95
+  echo 30 >$F/slow-up
+  rm -f $F/upping
+  touch $UP/requests/update-install
+  setsid $U request >/work/killed.log 2>&1 &
+  RUN=$!
+  wait_for '[ -e $F/upping ]'
+  stopped=$(running)
+  rm $F/slow-up
+  kill -$signal -- -$RUN
+  wait $RUN 2>/dev/null
+  if [ $signal = KILL ]; then
+    report "a killed install leaves a record of itself" "[ -e $UP/host/open-install ] && [ $(running) = false ]" "running $(running)"
+    $U resume >>/work/killed.log 2>&1
+  fi
+  report "an install that gets $signal after the stop leaves the old build running"     "[ $stopped = false ] && [ $(running) = true ] && [ \$(image) = sha256:94 ] && [ ! -e $UP/host/open-install ]"     "running $(running), image $(image), $(tail -n 1 /work/killed.log)"
+  rm -f $UP/status/state
+done
+
+# The new build changes the database and dies, and then the host script is killed.
+stage_build sha256:95
+printf 'before the install
+' >/work/data/.config/OpenBot/openbot.db
+echo sha256:95 >$F/die-after-up
+rm -f $F/died
+touch $UP/requests/update-install
+setsid $U request >/work/killed.log 2>&1 &
+RUN=$!
+wait_for '[ -e $F/died ]'
+kill -KILL -- -$RUN
+wait $RUN 2>/dev/null
+rm $F/die-after-up
+$U resume >>/work/killed.log 2>&1
+report "a killed install of a build that died goes back to the old build and its data"   "[ $(running) = true ] && [ $(image) = sha256:94 ] && [ \"\$(cat /work/data/.config/OpenBot/openbot.db)\" = 'before the install' ]"   "running $(running), image $(image), database $(cat /work/data/.config/OpenBot/openbot.db)"
+rm -f $UP/status/state
+
+# A prepare holds its image, also when a tick pulls a newer one.
+stage_build sha256:95
+touch $UP/requests/update-prepare
+$U request >/work/prepare.log 2>&1
+stage_build sha256:2222
+echo sha256:aaaa >$F/registry
+$U stage >>/work/overlaps.log 2>&1
+report "a stage keeps the prepared image"   "[ \$(cat $UP/host/staged-image) = sha256:95 ] && [ \$(cat $F/tags/openbot-vps_staged) = sha256:95 ]"   "staged $(cat $UP/host/staged-image 2>/dev/null)"
+
+# Two prunes: another script holds the shared lock, then Docker itself refuses.
+flock /work/prune-lock sleep 3 &
+HOLDER=$!
+sleep 0.2
+$U stage >/work/prune.log 2>&1; locked=$?
+wait $HOLDER
+mkdir $F/prune-running
+$U stage >>/work/prune.log 2>&1; refused=$?
+rmdir $F/prune-running
+report "a prune beside another prune is skipped without an error"   "[ $locked = 0 ] && [ $refused = 0 ] && [ $(grep -c 'another image prune runs' /work/prune.log) -ge 3 ] && ! grep -qE 'ERROR|Could not delete' /work/prune.log"   "exits $locked $refused, $(grep -c 'another image prune runs' /work/prune.log) skips"
+`;
+
+async function overlaps(): Promise<void> {
+  await writeFile(join(work, "overlaps.sh"), OVERLAPS);
+  const result = shell("bash /work/overlaps.sh");
+  const cases = result.stdout.split("\n").filter((line) => line.startsWith("CASE|"));
+  for (const line of cases) {
+    const [, name = "", ok, detail = ""] = line.split("|");
+    check(name, ok === "1", detail);
+  }
+  check("all overlap cases ran", cases.length === 13, `${cases.length} cases, ${result.stderr.slice(-800)}`);
+}
+
 async function main(): Promise<void> {
   await rm(reportRoot, { recursive: true, force: true });
   for (const folder of [
@@ -341,7 +516,7 @@ async function main(): Promise<void> {
     "data",
   ])
     await mkdir(join(work, folder), { recursive: true });
-  for (const image of [OLD, NEW, OLDER, BROKEN, NEXT, LATER, PREP, BROKEN_SAME, SAME]) {
+  for (const image of [OLD, NEW, OLDER, BROKEN, NEXT, LATER, PREP, BROKEN_SAME, SAME, P1, P2, P3, P4, P5]) {
     await writeFile(join(fake, "images", image.id), `${image.labels}\n`);
     if ("schema" in image) await writeFile(join(fake, "schemas", image.id), `${image.schema}\n`);
   }
@@ -375,6 +550,7 @@ async function main(): Promise<void> {
       "BACKUP_KEEP=3",
       "VOLUME_DIR=/work/data",
       "LOCK_FILE=/work/lock",
+      "PRUNE_LOCK_FILE=/work/prune-lock",
       "HEALTH_TIMEOUT_SECONDS=4",
       "POLL_SECONDS=0.2",
       // The container has no curl, so the account service probe fails. Without this, a build that
@@ -417,7 +593,7 @@ async function main(): Promise<void> {
     await setRegistry(NEW);
     const pullsBefore = (await fakeLog()).filter((line) => line.startsWith("pull")).length;
     const full = shell(
-      "PULL_MIN_FREE_BYTES=999999999999999 OPENBOT_VPS_UPDATE_CONFIG=/dev/null DOCKER=/work/fake/docker STACK_DIR=/work/stack UPDATE_DIR=/work/update LOCK_FILE=/work/lock PULL_SPACE_DIR=/work /opt/vps-update/openbot-vps-update stage",
+      "PULL_MIN_FREE_BYTES=999999999999999 OPENBOT_VPS_UPDATE_CONFIG=/dev/null DOCKER=/work/fake/docker STACK_DIR=/work/stack UPDATE_DIR=/work/update LOCK_FILE=/work/lock PRUNE_LOCK_FILE=/work/prune-lock PULL_SPACE_DIR=/work /opt/vps-update/openbot-vps-update stage",
     );
     check(
       "stage skips the download on a nearly full disk",
@@ -929,7 +1105,7 @@ async function main(): Promise<void> {
 
     // An image that does not come back online is rolled back with the app state from before.
     await setRegistry(BROKEN);
-    await writeFile(join(work, "update/host/server-state"), "online\n");
+    shell("echo online >/work/update/host/server-state");
     result = script("stage");
     const offered = await read(join(work, "update/status/staged.ready"));
     for (const readiness of ["busy", "missing", "unavailable", "race"]) {
@@ -1059,9 +1235,12 @@ async function main(): Promise<void> {
         !restartLog.some((line) => line.startsWith("compose up")),
       JSON.stringify(restartLog.filter((line) => /^(restart|compose)/u.test(line))),
     );
+    await overlaps();
   } finally {
     for (const log of ["path-unit.log"])
       await writeFile(join(reportRoot, log.split("/").at(-1) ?? log), await read(join(work, log)));
+    // Root made files in the work folder, which the next run of this user must delete.
+    shell(`chown -R ${process.getuid?.() ?? 0}:${process.getgid?.() ?? 0} /work`);
     run("docker", ["rm", "--force", container]);
   }
 }

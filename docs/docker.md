@@ -271,7 +271,8 @@ There is no command to remove an instance. To remove one and delete its data: `r
 
 The owner or an admin updates an instance in Server settings › Updates, or in the update dialog, as on a
 hosted server. The container never gets the Docker socket. Pokebots writes an empty request file to
-`/srv/openbot/<name>/update-requests`. `openbot-instance-update@<name>.path` sees it and runs
+`/srv/openbot/<name>/update-requests`. `openbot-instance-update@<name>.path`, or
+`openbot-instance-install@<name>.path` for an install, sees it and runs
 `openbot-instance update-request <name>` as root. Root only tests and removes the request; it never
 reads or follows it. It pulls the image of the instance and writes its build (version, commit and commit
 time) to `update-status` only when it is newer than the container. All Pokebots images of one release
@@ -281,7 +282,36 @@ When the new build does not come back, it starts the old image again and does no
 again. An instance without `OPENBOT_BACKUP_DIR` updates without a copy and without a rollback. It writes the state of the request to `update-status`, which the container mounts
 read-only.
 
-`setup` installs the units. `create`, `up` and `upgrade` make the folders, add the tmpfs of the
+Before an install, the app asks for a prepare while it still serves. The host checks that a newer build
+is staged and that a copy that it needs has room, and writes `ready <time>` or `failed <time>` to
+`update-status/prepare`. For 10 minutes after `ready`, a later pull does not replace the staged build.
+
+The app has stopped its work when it asks for an install, so the server must not stay down:
+
+- An install never downloads. When no newer build is staged, the container starts again at once.
+- An install does not wait for a download. A download holds its own lock (`openbot-instance-pull.lock`),
+  and an install has its own path unit, so a stage request that still pulls cannot delay it. The staged
+  image has the tag `openbot-instance-staged:<name>`, so a later pull cannot move or delete it.
+- When the install fails or is killed, the container starts again: the new build when it answers, else
+  the old build, with the copy put back when there is one. `ExecStopPost` of the units runs
+  `openbot-instance resume <name>` for this, and each later run of the script does it too.
+- The daily copy holds the lock of the instance while it pauses the container, for 30 seconds at most.
+  An install can wait that long. A full backup by hand (`openbot-instance backup <name>`) can take
+  minutes.
+
+`setup` installs the units, and restarts the path units of the instances that offer updates, so they
+watch the new request files. No container restarts. After a `git pull` of this repository on the host,
+run it once, as root:
+
+```sh
+sudo /opt/openbot-docker/instances/openbot-instance setup
+```
+
+Use the folder of your `openbot-instance` when it is not `/opt/openbot-docker/instances`. Until then the
+new script runs with the old units: an install can wait for the download of a stage request, and no
+prepare is offered.
+
+`create`, `up` and `upgrade` make the folders, add the tmpfs of the
 requests to `/etc/fstab` and enable the path unit of the instance. An instance with `OPENBOT_TAG` in
 its env file keeps that tag and offers no update in the app. An instance made before this release gets them with `setup`, then
 `openbot-instance upgrade <name>` once. A container started with `docker/compose.yaml` or
@@ -295,7 +325,7 @@ last update. `OPENBOT_AUTO_UPDATE_HOURS` in the env file changes the time; `0` i
 An update from the app and `openbot-instance upgrade <name>` do not wait. A push to `main` publishes
 `ghcr.io/stevmolina/pokebots:latest`, the default image of the instances. For each instance it:
 
-1. pulls the image and stops when the container already runs it, or when it is older than the
+1. pulls the image, without the lock of the instance, and stops when the container already runs it, or when it is older than the
    container (an older Pokebots cannot open a database that a newer one migrated);
 2. waits while agents work (`restart_ready` of `/v1/status`, or agent processes on older images);
 3. copies the app state when the new image has another database format, see below. When the copy
@@ -466,7 +496,8 @@ it changes to `/var/lib/openbot-vps-update/setup-backups/<time>/`. It removes th
 | Part | What it does |
 | --- | --- |
 | `openbot-vps-update-stage.timer` | Every 15 minutes, pulls `IMAGE_REF` and writes `<version> <commit> <commit time>` to `/var/lib/openbot-vps-update/status/staged.ready` when it is a newer build. It never replaces the container. It also makes the daily copy of the app state (see below). Before and after each pull it deletes the OpenBot images that lost their tag, and it downloads nothing when `/var/lib` has less than 6 GiB free (`PULL_MIN_FREE_BYTES`). |
-| `openbot-vps-update.path` | Runs `openbot-vps-update request` as root when the app writes `update-stage`, `update-prepare` or `update-install` to `/var/lib/openbot-vps-update/requests`, a tmpfs of 64 KiB that the container can write. |
+| `openbot-vps-update.path` | Runs `openbot-vps-update request` as root when the app writes `update-stage` or `update-prepare` to `/var/lib/openbot-vps-update/requests`, a tmpfs of 64 KiB that the container can write. |
+| `openbot-vps-update-install.path` | The same for `update-install`. It has its own service, because systemd does not start a service that already runs: a stage request that still pulls would delay the install. |
 | `compose.update.yaml` | Runs the local tag `openbot-vps:current`, so a pull or a `docker compose up -d` never changes the image. Mounts the request folder, and the status folder read-only. Gives the server more processor and disk weight than other containers (see below). |
 | `status/enabled` | Pokebots offers updates from the app only when this file is there. |
 | `status/capabilities` | `setup` writes `update-prepare-v1` here, after it restarts the path unit so that it watches `update-prepare`. The app asks for a prepare only when it reads that word. |
@@ -528,8 +559,8 @@ installs in the old order: shut down, then `update-install`. An older app writes
 The host then:
 
 1. takes the staged image without a new download, so it installs the build that the app showed
-   (the app reads `staged.ready` again when the install starts). When nothing is staged, it pulls the
-   image and checks that it is a newer build; when it is not, it only restarts the container;
+   (the app reads `staged.ready` again when the install starts). When nothing is staged, it only starts
+   the container again, and the next stage tick downloads;
 2. tags the running image `openbot-vps:previous` and stops the container;
 3. copies the app state when the database format changes. A failed copy starts the old container again and changes nothing;
 4. moves `openbot-vps:current` to the new image, makes the container again and waits until that
@@ -542,6 +573,26 @@ On the Personal VPS (39 GB, 1.1 million files), the copy is 448 MB and took 5 s 
 mirror of the whole volume that this replaced took 20 minutes to make, and then 178 s with the server
 stopped. The script checks a starting container every 0.25 s (`POLL_SECONDS`).
 
+#### An install never leaves the server down
+
+The script has two locks. The stage lock (`/run/openbot-vps-update-stage.lock`) covers a pull and the
+copy of a live backup. The install lock (`/run/openbot-vps-update.lock`) covers each change of the tags,
+the container, `staged.ready` and `status/state`, and each pause. A run never takes the stage lock while
+it holds the install lock. So an install does not wait for a pull. It waits for a live backup only while
+the container is paused, and that backup then discards its copy. An install of the app never downloads:
+with nothing staged, the container starts again at once.
+
+The staged image has the tag `openbot-vps:staged`, so no prune deletes it when a later pull moves the
+tag of `IMAGE_REF`. For 10 minutes after a prepare says `ready`, a stage keeps that image.
+
+An install writes `host/open-install` before the stop and removes it when a container runs. When the
+script fails or gets a signal, it starts the container again at once. When systemd or the host kills it,
+`openbot-vps-update resume` (`ExecStopPost` of each unit) or the next stage tick does. The new build stays
+when it answers. Else the old build starts, with the copy of the app state put back when there is one.
+
+`openbot-vps-update` and `openbot-instance` share the lock `/run/lock/openbot-image-prune.lock`, because
+Docker refuses two prunes at once. A run that finds another prune skips its own.
+
 `sudo openbot-vps-update status` shows the running and the staged build, the copies, and the last
 install. `sudo openbot-vps-update install` checks `restart_ready` first
 and again just before the stop. A busy or unreachable server leaves the build staged and returns
@@ -553,7 +604,7 @@ install request file to online (`unavailableSeconds`) and of each phase. The app
 before it writes that file, so `unavailableSeconds` leaves out those few seconds of shutdown. Each
 prepare writes one line to `host/prepares.log`. A rolled back install has `"result":"rolled-back"`;
 the app then runs the old build again, and nothing reports a success.
-`journalctl -u openbot-vps-update -u openbot-vps-update-stage` shows what the host did. To restore a
+`journalctl -u openbot-vps-update -u openbot-vps-update-install -u openbot-vps-update-stage` shows what the host did. To restore a
 copy by hand, stop the container and put the files of the copy back with
 `rsync --archive --numeric-ids <copy>/ <volume folder>/`. `scripts/vps-update-e2e.ts` checks the request
 flow, the prepare step, the build rule, the copies and the rollback.
@@ -567,15 +618,16 @@ sudo BACKUP_NAME="<existing backup name>" docker/vps-update/openbot-vps-update s
 sudo openbot-vps-update status
 ```
 
-This installs the new script and units, restarts `openbot-vps-update.path` and writes
-`status/capabilities`. The app and the host roll out in any order: a new app with an old host installs
+This installs the new script and units, restarts `openbot-vps-update.path` and
+`openbot-vps-update-install.path`, and writes `status/capabilities`. The `git pull` alone changes
+nothing, because the units run the installed copy in `/usr/local/sbin`. The app and the host roll out in any order: a new app with an old host installs
 in the old order, and an old app with a new host sends only `update-install`. The slow, double
 disconnect is gone only when both are new. Before reverting to a script without prepare support,
 remove `status/capabilities` so the app uses the old install order. A script before 2026-12-22 kept a
 mirror of the whole volume (`BACKUP_DIR/openbot-<BACKUP_NAME>-mirror`) and archives of it
 (`openbot-<BACKUP_NAME>-<time>.tar.zst`). Nothing uses them now, and `setup` does not delete them.
 
-To undo it: `systemctl disable --now openbot-vps-update.path openbot-vps-update-stage.timer`, remove
+To undo it: `systemctl disable --now openbot-vps-update.path openbot-vps-update-install.path openbot-vps-update-stage.timer`, remove
 `COMPOSE_FILE` from the `.env` of the stack and the requests line from `/etc/fstab`, then
 `docker compose up -d`.
 

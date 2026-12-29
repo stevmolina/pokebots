@@ -1,0 +1,10 @@
+# The app asks for an install with this file. The app has stopped its work then, so the install does
+# not wait for a stage request of openbot-vps-update.service. `openbot-vps-update setup` enables it.
+[Unit]
+Description=Install requests of the Pokebots VPS container
+
+[Path]
+PathExists=/var/lib/openbot-vps-update/requests/update-install
+
+[Install]
+WantedBy=paths.target

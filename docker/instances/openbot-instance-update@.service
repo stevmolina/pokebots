@@ -8,3 +8,6 @@ After=docker.service
 Type=oneshot
 ExecStart=/opt/openbot-docker/instances/openbot-instance update-request %i
 TimeoutStartSec=45min
+# A killed run can leave the container paused or stopped. The repair needs time for a health wait.
+ExecStopPost=-/opt/openbot-docker/instances/openbot-instance resume %i
+TimeoutStopSec=10min

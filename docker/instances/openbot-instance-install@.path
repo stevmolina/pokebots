@@ -1,0 +1,10 @@
+# The app of instance %i asks for an install with this file. It has stopped its work then, so the
+# install does not wait for a stage request of openbot-instance-update@.service.
+[Unit]
+Description=Install requests of Pokebots instance %i
+
+[Path]
+PathExists=/srv/openbot/%i/update-requests/update-install
+
+[Install]
+WantedBy=paths.target
