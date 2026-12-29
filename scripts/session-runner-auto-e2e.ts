@@ -149,8 +149,20 @@ try {
   assert.equal(readings.find((item) => item.machine === 0)?.score, 0.5);
   check("home only work stays home", ready(null), { homeOnly: true, homeReason: "attachments" });
   assert(readings.some((item) => item.reason === "attachments"));
-  check("provider without a tool bridge", unavailable, { provider: "muse" });
+  check("provider without a tool bridge", unavailable, { provider: "pi" });
   assert(readings.some((item) => item.reason === "provider-tools"));
+  for (const provider of ["muse", "grok", "antigravity"] as const) {
+    check(`${provider} requires a live provider`, unavailable, { provider });
+    report("east", { providers: [provider] });
+    check(`${provider} on a trusted server`, ready("east"), { provider });
+    check(`${provider} cannot bypass GitHub readiness`, unavailable, { provider, needsGitHub: true });
+    check(`${provider} cannot bypass workspace restrictions`, unavailable, { provider, homeOnly: true });
+    report("east");
+  }
+  check("an old runner does not get attachments", ready(null), { needsAttachments: true });
+  report("east", { readiness: { codex: true, claude: false, github: false, managedAttachments: true } });
+  check("a capable trusted runner can receive attachments", ready("east"), { needsAttachments: true });
+  report("east");
   check("GitHub work waits for a machine with GitHub access", unavailable, { needsGitHub: true });
   report("east", { readiness: { claude: false, codex: true, github: true } });
   check("GitHub work goes to the machine with access", ready("east"), { needsGitHub: true });

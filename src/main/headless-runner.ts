@@ -267,7 +267,13 @@ export async function startHeadlessRunner(options: HeadlessRunnerOptions): Promi
       expire();
       const epoch = link;
       if (path === SESSION_RUNNER_V2_ROUTES.desktopState && "available" in body) {
-        const state = { ...body, kind: options.kind };
+        const state = {
+          ...body,
+          kind: options.kind,
+          ...(body.readiness && options.kind === "server"
+            ? { readiness: { ...body.readiness, managedAttachments: true } }
+            : {}),
+        };
         if (body.available) {
           latestState = state;
           if (!linkUp || stopped.current) return Effect.void;
@@ -307,6 +313,7 @@ export async function startHeadlessRunner(options: HeadlessRunnerOptions): Promi
       );
     });
   const client = new SessionRunnerClient({
+    acceptManagedAttachments: options.kind === "server",
     servers,
     disable: () => Effect.sync(markStopped),
     send,
