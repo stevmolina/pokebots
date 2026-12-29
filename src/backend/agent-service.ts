@@ -6378,6 +6378,15 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     } = {},
   ) {
     this.#stopping = false;
+    // The first agent list of each client waits for these steps, so a slow start names its step.
+    const startedAt = Math.round(performance.now());
+    const steps: Record<string, number> = {};
+    let stepAt = performance.now();
+    const step = (name: string) => {
+      const now = performance.now();
+      steps[name] = Math.round(now - stepAt);
+      stepAt = now;
+    };
     yield* this.#store
       .initialize()
       .pipe(
@@ -6385,6 +6394,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
           (failure) => new AgentLifecycleFailed({ operation: "initialize agent store", cause: failure.cause }),
         ),
       );
+    step("store");
     yield* this.#mailbox
       .initialize()
       .pipe(
@@ -6392,6 +6402,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
           (failure) => new AgentLifecycleFailed({ operation: "initialize mailbox", cause: failure.cause }),
         ),
       );
+    step("mailbox");
     // Before any drain, so an agent does not go back to a model that its plan still refuses.
     yield* this.#usageLimits.restore();
     yield* lifecycleStep("restore channel links", () => {
@@ -6411,6 +6422,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       this.channels.restoreDeliveryLinks();
       this.channels.removeDeletedMembers(new Set(this.#store.list().map((agent) => agent.id)));
     });
+    step("channelLinks");
     yield* this.#threads
       .reconcileProviderSessionFiles()
       .pipe(
@@ -6418,6 +6430,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
           (failure) => new AgentLifecycleFailed({ operation: "reconcile provider sessions", cause: failure.cause }),
         ),
       );
+    step("sessionFiles");
     yield* this.#codingJobs
       .recover(this.listAgents())
       .pipe(
@@ -6425,16 +6438,20 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
           (failure) => new AgentLifecycleFailed({ operation: "recover remote coding jobs", cause: failure.cause }),
         ),
       );
+    step("codingJobs");
     // Before the recovery, which must leave the adopted turns open.
     const adopted = yield* this.#handoff.adopt();
     if (adopted.length > 0) yield* this.#mcp.startProxy();
     yield* lifecycleStep("recover agent state", () => {
+      step("runnerTurns");
       // Before the recovery loads a chat, so no loaded copy has the old senders.
       this.#repairThreadOwnership();
+      step("threadOwners");
       this.#boot.recoverPersistedTurns(
         options.continueTurns === true ? openTurnsResume() : options.continueTurns || undefined,
         adopted,
       );
+      step("openTurns");
       this.#hostedSites.restore();
       // Before the timer reads the due routines, so an agent hidden by an earlier version starts none.
       const paused = this.#routines.pauseForAgentsHiddenBeforeWork();
@@ -6442,9 +6459,11 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         logger.info("Routines of agents hidden by an earlier version were turned off.", { count: paused });
       this.#routines.skipMissed(new Date(), options.heldRoutines);
       this.#channelRoutines.skipMissed(new Date(), options.heldRoutines);
+      step("routines");
       this.#initialized = true;
       this.#memoryHold.start();
     });
+    logger.info("The agents are loaded.", { startedAt, ms: Math.round(performance.now()) - startedAt, steps });
     if (options.rosterLoaded) yield* options.rosterLoaded;
     if (options.beforeProviderStart) yield* options.beforeProviderStart;
     yield* this.#providers
