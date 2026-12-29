@@ -1,5 +1,6 @@
 import { DEFAULT_TEAM_MEMBER_LIMIT } from "@pokebots/contracts/input-limits";
 import { WAKE_RECONNECT_STATES } from "@pokebots/team-client/hosted-server-wake";
+import { updateAvailable } from "@pokebots/team-client/server-updates";
 import { router } from "expo-router";
 import { Typography } from "heroui-native";
 import type { LucideIcon } from "lucide-react-native";
@@ -47,7 +48,7 @@ import { useServerBrowserProfiles } from "@/features/servers/model/use-server-br
 import { useServerProviders } from "@/features/servers/model/use-server-providers";
 import { useServerSites } from "@/features/servers/model/use-server-sites";
 import { useServerTimezone } from "@/features/servers/model/use-server-timezone";
-import { updateAvailable, useServerUpdate } from "@/features/servers/model/use-server-update";
+import { useServerUpdate } from "@/features/servers/model/use-server-update";
 import { SettingsRow, SettingsSection } from "@/features/settings/components/settings-content";
 import { RowIcon } from "@/features/settings/components/settings-row-icon";
 import { useMobileWorkspace, useMobileWorkspaceActions } from "@/features/workspace/context/mobile-workspace-context";
