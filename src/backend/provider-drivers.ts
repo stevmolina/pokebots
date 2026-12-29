@@ -126,8 +126,8 @@ import {
 } from "./process-confinement";
 import { type AccountReadResult, isCodexLoginType, type ModelListResponse } from "./protocol";
 import { type ProviderClientOperationError, providerCall, providerFailure } from "./provider-client-effects";
-import { CLAUDE_THREAD_SETUP, isClaudeThreadSetupInput } from "./runner-client/claude-thread-setup";
 import { answerAcpRunner } from "./runner-client/acp-setup";
+import { CLAUDE_THREAD_SETUP, isClaudeThreadSetupInput } from "./runner-client/claude-thread-setup";
 import type { ProviderRunner } from "./runner-client/provider-runner";
 
 /** One command OpenBot runs against a provider's own CLI, waiting for the process to exit. */

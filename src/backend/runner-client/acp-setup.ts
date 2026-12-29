@@ -9,10 +9,10 @@ import { Effect } from "effect";
 import type { AcpHistoryPersistence } from "../acp-client";
 import {
   type McpDropReporter,
+  type McpEndpointSource,
   type McpServerDrop,
   type McpServerSource,
   type McpToolRuntimeSource,
-  type McpEndpointSource,
   type SessionMcpInput,
   sessionMcpServers,
   type UsableMcpServer,

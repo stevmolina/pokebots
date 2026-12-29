@@ -4833,7 +4833,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
       const now = Date.now();
       if (now - hold.changedAt < ACP_BACKGROUND_WATCH_MS && now - hold.since < ACP_WORK_HOLD_MAX_MS) continue;
       thread.workHold = null;
-        this.options.stateChanged?.();
+      this.options.stateChanged?.();
       if (!thread.activeTurn) yield* this.#threads.markIdle(thread);
       return;
     }

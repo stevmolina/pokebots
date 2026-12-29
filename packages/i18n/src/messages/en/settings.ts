@@ -613,7 +613,7 @@ export const messages = defineMessages("settings", {
     "When a newer version of a provider CLI that Pokebots downloaded is ready, Pokebots installs it. A running chat finishes first. Your own CLIs stay as they are.",
   "settings.updates.keepAgentsRunning.title": "Keep agents running during updates",
   "settings.updates.keepAgentsRunning.description":
-    "Codex and Claude answers continue while Pokebots restarts into an update. Other providers stop and resume as before. A change applies after you restart Pokebots.",
+    "Codex, Claude and OpenCode answers continue while Pokebots restarts into an update. Other providers, and OpenCode agents with “Workspace only” access, stop and resume as before. A change applies after you restart Pokebots.",
   // Restart OpenBot, or install a downloaded update, when no agent works.
   "settings.updates.idleRestart.title": "Restart Pokebots",
   "settings.updates.idleRestart.relaunchDescription":

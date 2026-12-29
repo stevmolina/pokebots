@@ -181,7 +181,9 @@ function opencodeClient(first: DynamicRecord): RunnerClient {
 }
 
 function isOpenCodeEndpoint(value: unknown): value is OpenCodeEndpoint {
-  return isDynamicRecord(value) && isString(value.id) && isString(value.name) && typeof value.hasCredentials === "boolean";
+  return (
+    isDynamicRecord(value) && isString(value.id) && isString(value.name) && typeof value.hasCredentials === "boolean"
+  );
 }
 
 const dir = flags.get("dir");

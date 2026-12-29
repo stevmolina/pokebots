@@ -45,8 +45,7 @@ export function openCodeClientOptions(values: OpenCodeClientValues) {
     // OpenCode 2.3.0 sends a provider's 403 as a missing sign-in, also with a saved key (#10166).
     providerKeyStored: (provider) => Effect.runSync(hasOpenCodeProviderKey(provider, values.environment())),
     // OpenCode 2.2.5 sends a 401 and a 403 as the same `-32000`; its database keeps the status (#12281).
-    providerRefusalStatus: (sessionId) =>
-      Effect.runSync(readOpenCodeRefusalStatus(sessionId, values.environment())),
+    providerRefusalStatus: (sessionId) => Effect.runSync(readOpenCodeRefusalStatus(sessionId, values.environment())),
     servesModel: values.servesModel,
     steer: steerAcpSession,
     steers: acpSessionSteers,

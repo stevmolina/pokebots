@@ -8,13 +8,13 @@ import { EventEmitter } from "node:events";
 import type { RunnerMember } from "@pokebots/contracts/runner-protocol";
 import { type DynamicRecord, isDynamicRecord, isNumber, isString } from "@pokebots/contracts/runtime-values";
 import { Effect } from "effect";
+import { OPENCODE_ACP_FLAVOR } from "../acp-flavor-opencode";
 import {
   type AgentClient,
   type ProviderBackgroundWork,
   ProviderStoppedError,
   RequestTimeoutError,
 } from "../agent-client";
-import { OPENCODE_ACP_FLAVOR } from "../acp-flavor-opencode";
 import { readCodexHistory } from "../app-server-client";
 import {
   type AppServerNotification,

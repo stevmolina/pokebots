@@ -26,8 +26,8 @@
       "report": ".openbot-build/runner-restart-e2e/report.json",
       "path": "runnerBytes",
       "unit": "bytes",
-      "measured": 9342136,
-      "limit": 9810000,
+      "measured": 10077486,
+      "limit": 10580000,
       "gate": "block"
     },
     {
