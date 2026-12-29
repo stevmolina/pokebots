@@ -33,36 +33,52 @@ function ComposerStack(props: { children: JSX.Element }) {
 /** A fixed moment, so the story reads the same on every run and in every review screenshot. */
 const USAGE_RESETS_AT = Date.UTC(2026, 8, 21, 9, 0) / 1_000;
 
-export const SignInRequired: Story = {
-  render: (args) => (
+function card(args: Parameters<typeof ComposerSignInNotice>[0]) {
+  return (
     <ComposerStack>
-      <ComposerSignInNotice {...args} />
+      <div class="composer-stack">
+        <ComposerSignInNotice {...args} />
+      </div>
     </ComposerStack>
-  ),
+  );
+}
+
+/** Signed out before a send. */
+export const SignInRequired: Story = { render: card };
+
+/** A turn failed because the sign-in expired. */
+export const ConnectExpired: Story = {
+  args: { expired: true, onSignInWithCode: fn(), browserAlternative: false },
+  render: card,
 };
 
-export const ClaudeSignInRequired: Story = {
-  args: { provider: "claude" },
-  render: (args) => (
-    <ComposerStack>
-      <ComposerSignInNotice {...args} />
-    </ComposerStack>
-  ),
-};
+export const ClaudeSignInRequired: Story = { args: { provider: "claude", expired: true }, render: card };
 
 /** The provider already reports `connecting`, so the action cannot be pressed a second time. */
-export const SigningIn: Story = {
-  args: { signingIn: true },
-  render: (args) => (
-    <ComposerStack>
-      <ComposerSignInNotice {...args} />
-    </ComposerStack>
-  ),
+export const SigningIn: Story = { args: { signingIn: true, onSignInWithCode: fn() }, render: card };
+
+export const Connected: Story = { args: { connected: "resending" }, render: card };
+
+/** The failed message is left to the person. */
+export const ConnectedSendAgain: Story = { args: { connected: "send-again", onSendAgain: fn() }, render: card };
+
+export const CouldNotConnect: Story = {
+  args: { expired: true, failure: "The sign-in window closed before it finished." },
+  render: card,
 };
+
+/** A member who cannot sign in the server reads who can. */
+export const AskAnAdmin: Story = {
+  args: { expired: true, onSignIn: undefined, blocked: "Ask an admin of Studio to connect ChatGPT." },
+  render: card,
+};
+
+/** The session runs on another computer: the home sign-in does not help. */
+export const OtherComputer: Story = { args: { machine: "Ada's MacBook", onRunOnServer: fn() }, render: card };
 
 /** Select Sign in: after 25 s of `connecting`, the notice offers the code sign-in beside it. */
 export const SigningInWithCodeFallback: Story = {
-  args: { onSignInWithCode: fn() },
+  args: { provider: "claude", onSignInWithCode: fn() },
   render: (args) => {
     const [signingIn, setSigningIn] = createSignal(false);
     return (
@@ -72,6 +88,36 @@ export const SigningInWithCodeFallback: Story = {
     );
   },
 };
+
+const ALL_STATES: Partial<Parameters<typeof ComposerSignInNotice>[0]>[] = [
+  { expired: true, onSignInWithCode: () => undefined },
+  { signingIn: true, onSignInWithCode: () => undefined },
+  { connected: "resending" },
+  { connected: "send-again", onSendAgain: () => undefined },
+  { failure: "The sign-in window closed before it finished." },
+  { onSignIn: undefined, blocked: "Ask an admin of Studio to connect ChatGPT." },
+  { machine: "Ada's MacBook", onRunOnServer: () => undefined },
+  { provider: "claude", expired: true },
+];
+
+/** Every state of the sign-in card, at the width of the chat column or of the screen. */
+export const AllConnectStates: Story = {
+  parameters: { layout: "fullscreen" },
+  render: (args) => (
+    <div
+      class="composer-wrap"
+      style={{ display: "grid", gap: "12px", width: "min(640px, 100%)", margin: "0 auto", padding: "12px" }}
+    >
+      {ALL_STATES.map((state) => (
+        <div class="composer-stack">
+          <ComposerSignInNotice {...args} {...state} />
+        </div>
+      ))}
+    </div>
+  ),
+};
+
+export const AllConnectStatesLight: Story = { ...AllConnectStates, globals: { colorScheme: "light" } };
 
 /** A spent plan notice can be dismissed without changing the provider's quota reading. */
 export const UsageLimitReached: Story = {

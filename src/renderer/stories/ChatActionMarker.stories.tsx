@@ -15,7 +15,6 @@ const agents: AgentProfile[] = [
 const onSelectAgent = fn();
 const onOpenRoutine = fn();
 const onOpenHostedSite = fn();
-const onSignInProvider = fn();
 
 const meta = {
   title: "Conversation/Chat Action Marker",
@@ -122,7 +121,6 @@ export const AllStates: Story = {
           }}
           agents={agents}
           onSelectAgent={onSelectAgent}
-          onSignInProvider={onSignInProvider}
         />
       </section>
     </main>

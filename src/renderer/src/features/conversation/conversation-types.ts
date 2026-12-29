@@ -309,6 +309,8 @@ export interface ConversationProps {
    * needs a way in whether or not OpenBot manages its CLI.
    */
   onSignInProvider?: ((provider: AgentProviderId) => void | Promise<void>) | undefined;
+  /** The sign-in of one account of a provider. Absent where this person cannot sign accounts in. */
+  onSignInProviderAccount?: ((provider: AgentProviderId, accountId: string) => void | Promise<void>) | undefined;
   /** The code sign-in, for a provider that has one, when the browser sign-in is slow or fails. */
   browserAlternative?: boolean | undefined;
   onSignInWithCodeProvider?: ((provider: AgentProviderId) => void) | undefined;

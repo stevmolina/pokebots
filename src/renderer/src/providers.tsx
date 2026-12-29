@@ -408,7 +408,7 @@ const Providers = createSimpleContext({
           await refreshHostAccounts();
         };
         return {
-          connect: async (provider, accountId) => connection.connectAccount(provider, accountId),
+          connect: async (provider, accountId, from) => connection.connectAccount(provider, accountId, from),
           // The host runs one account sign-in for each provider, so the released cancel names only the provider.
           // It does not stop a code sign-in, which the code route stops by its account.
           cancel: async (provider, accountId) => {

@@ -115,8 +115,161 @@
 }
 
 /* The code sign-in is the second way in: outlined beside the tinted Sign in button. */
-.composer-notice .composer-notice-code-fallback {
+/*
+ * The sign-in card: the provider's mark, two short lines and one button. It is a notice, so the
+ * composer stack frames it as the others; it has no tone dot, because the mark leads it.
+ */
+.composer-notice.connect-card {
+  --notice-inset: var(--pokebots-space-2);
+
+  flex-wrap: wrap;
+  row-gap: var(--pokebots-space-2);
+  padding-inline: var(--pokebots-space-3) var(--pokebots-space-2);
+}
+
+.composer-notice.connect-card::before {
+  content: none;
+}
+
+.connect-card-mark {
+  position: relative;
+  display: grid;
+  width: 32px;
+  height: 32px;
   flex: none;
-  border-color: color-mix(in srgb, var(--notice-accent) 45%, transparent);
+  border-radius: var(--pokebots-radius-pill);
+  background: color-mix(in srgb, var(--pokebots-text-primary) 8%, transparent);
+  color: var(--pokebots-text-primary);
+  place-items: center;
+}
+
+.connect-card-logo {
+  width: var(--pokebots-icon-md);
+  height: var(--pokebots-icon-md);
+}
+
+.connect-card-check {
+  position: absolute;
+  inset-inline-end: -2px;
+  bottom: -2px;
+  display: grid;
+  width: 14px;
+  height: 14px;
+  border-radius: var(--pokebots-radius-pill);
+  background: var(--pokebots-success);
+  color: var(--pokebots-text-on-status);
+  place-items: center;
+}
+
+.connect-card-check svg {
+  width: 10px;
+  height: 10px;
+}
+
+.connect-card-copy {
+  display: flex;
+  min-width: 0;
+  flex: 1 1 200px;
+  flex-direction: column;
+}
+
+.connect-card-copy strong {
+  color: var(--pokebots-text-primary);
+  font-size: var(--pokebots-text-sm);
+  font-weight: 600;
+  line-height: 1.35;
+}
+
+.connect-card-copy p {
+  margin: 0;
+  color: var(--pokebots-text-muted);
+  font-size: var(--pokebots-text-sm);
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+
+.connect-card-actions {
+  display: flex;
+  margin-inline-start: auto;
+  gap: var(--pokebots-space-1-5);
+}
+
+.connect-card-actions:empty {
+  display: none;
+}
+
+/* The one main button keeps the look of a primary button, not the tint of a notice. */
+.composer-notice.connect-card .ui-button[data-variant="default"] {
+  background: var(--pokebots-text-primary);
+  color: var(--pokebots-bg-canvas);
+}
+
+.composer-notice.connect-card .ui-button[data-variant="ghost"] {
   background: transparent;
+  color: var(--pokebots-text-muted);
+}
+
+.composer-notice.connect-card .ui-button[data-variant="outline"] {
+  background: color-mix(in srgb, var(--pokebots-text-primary) 8%, transparent);
+  color: var(--pokebots-text-primary);
+}
+
+@media (hover: hover) {
+  .composer-notice.connect-card .ui-button[data-variant="default"]:hover:not(:disabled):not([data-disabled]) {
+    background: color-mix(in srgb, var(--pokebots-text-primary) 85%, transparent);
+    color: var(--pokebots-bg-canvas);
+  }
+
+  .composer-notice.connect-card .ui-button[data-variant="ghost"]:hover:not(:disabled):not([data-disabled]) {
+    background: color-mix(in srgb, var(--pokebots-text-primary) 8%, transparent);
+    color: var(--pokebots-text-primary);
+  }
+
+  .composer-notice.connect-card .ui-button[data-variant="outline"]:hover:not(:disabled):not([data-disabled]) {
+    background: color-mix(in srgb, var(--pokebots-text-primary) 14%, transparent);
+    color: var(--pokebots-text-primary);
+  }
+}
+
+/* The one playful touch: the mark hops, the check pops in and a ring leaves it, one time. */
+@media (prefers-reduced-motion: no-preference) {
+  .connect-card[data-state="connected"] .connect-card-mark {
+    animation: connect-card-hop var(--pokebots-duration-overlay) var(--pokebots-ease-out) 2;
+  }
+
+  .connect-card[data-state="connected"] .connect-card-mark::after {
+    position: absolute;
+    border: 2px solid var(--pokebots-success);
+    border-radius: var(--pokebots-radius-pill);
+    animation: connect-card-ring 700ms var(--pokebots-ease-out) both;
+    content: "";
+    inset: 0;
+  }
+
+  .connect-card-check {
+    animation: connect-card-pop 360ms cubic-bezier(0.34, 1.8, 0.64, 1) both;
+  }
+}
+
+@keyframes connect-card-hop {
+  50% {
+    transform: translateY(-3px);
+  }
+}
+
+@keyframes connect-card-ring {
+  from {
+    opacity: 0.8;
+    transform: scale(1);
+  }
+  to {
+    opacity: 0;
+    transform: scale(1.7);
+  }
+}
+
+@keyframes connect-card-pop {
+  from {
+    transform: scale(0);
+  }
 }

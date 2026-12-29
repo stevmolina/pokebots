@@ -316,6 +316,13 @@ export interface AgentThreadViewProps {
    */
   surface?: ComposerSurface | undefined;
   /**
+   * The provider sign-in card above the message box. The failed notice leaves out an error that the
+   * card states, so one failure shows one time.
+   */
+  connectCard?:
+    | { shown: () => boolean; handles: (error: string | null) => boolean; Card: () => JSX.Element }
+    | undefined;
+  /**
    * The messages that were unread when the thread opened: a line before the first of them, and a bar
    * that jumps to it while the line is out of view.
    */
@@ -903,7 +910,7 @@ export function AgentThreadView(props: AgentThreadViewProps) {
           deliveryUnconfirmed={pendingStatus.deliveryUnconfirmed}
           check={pendingStatus.check}
           serverName={pending.serverName}
-          error={pendingStatus.error}
+          error={props.connectCard?.handles(pendingStatus.error) ? null : pendingStatus.error}
           errorReference={pendingStatus.errorReference}
           retrySafe={pendingStatus.retrySafe}
           canEdit={pending.canEdit && !pendingStatus.deliveryUnconfirmed}
@@ -1574,7 +1581,13 @@ export function AgentThreadView(props: AgentThreadViewProps) {
             )}
           </Show>
           {props.surface?.notices}
-          <ComposerStackCard when={failed()}>
+          <ComposerStackCard when={props.connectCard?.shown() ? props.connectCard : undefined}>
+            {(connect) => {
+              const Card = connect().Card;
+              return <Card />;
+            }}
+          </ComposerStackCard>
+          <ComposerStackCard when={failed() && !props.connectCard?.handles(failed()?.error ?? null) && failed()}>
             {(task) => {
               const shown = () => failure(task().error);
               return (

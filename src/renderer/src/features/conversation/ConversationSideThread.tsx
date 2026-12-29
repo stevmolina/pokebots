@@ -20,6 +20,7 @@ import { deviceQuoteShortcut } from "../../send-shortcut-preference";
 import { useThreadVisualReplyCard } from "./ChatVisualReply";
 import { useThreadComputerLiveViewCard } from "./ComputerLiveViewChatCard";
 import { ConversationRunOn } from "./ConversationRunOn";
+import { createThreadConnectCard } from "./connect-card";
 import { latestVisibleAgentMessageId } from "./conversation-read-state";
 import { conversationRuntime } from "./conversation-runtime";
 import { useConversationViewScope } from "./conversation-scope";
@@ -91,6 +92,26 @@ export function ConversationSideThread(props: { threadId: string; resizer: JSX.E
     [],
     { key: "id" },
   );
+  const draftKey = () => threadComposer.sideDraftKey(props.threadId);
+  const connectCard = createThreadConnectCard(view, pendingSends, () => {
+    const side = thread();
+    if (!side) return undefined;
+    const deliver = side.onDeliver;
+    return {
+      task: side.task,
+      messages,
+      discontinuous: Boolean(side.newerMessages),
+      placement: side.placement,
+      draftKey: draftKey(),
+      deliver:
+        deliver &&
+        ((text, replyTo, clientMessageId) => deliver(text, [], replyTo, false, false, false, clientMessageId)),
+      retry: (clientMessageId) => {
+        const key = draftKey();
+        if (key) threadComposer.retryPendingSend(key, clientMessageId, thread());
+      },
+    };
+  });
   const turnSteps = createTurnSteps({
     messages: () => messages,
     lines: () => undefined,
@@ -114,7 +135,6 @@ export function ConversationSideThread(props: { threadId: string; resizer: JSX.E
       if (messageId && read) read(messageId);
     },
   );
-  const draftKey = () => threadComposer.sideDraftKey(props.threadId);
   const rowImages = () => {
     const key = draftKey();
     return key ? threadComposer.rowImages(key) : [];
@@ -310,6 +330,7 @@ export function ConversationSideThread(props: { threadId: string; resizer: JSX.E
                 liveViewCard(message)
               }
               surface={surface}
+              connectCard={{ shown: connectCard.shown, handles: connectCard.handles, Card: connectCard.Card }}
               workers={extras.workers()}
               olderMessages={current().thread.olderMessages}
               newerMessages={current().thread.newerMessages}

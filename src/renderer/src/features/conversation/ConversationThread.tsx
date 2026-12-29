@@ -28,6 +28,7 @@ import { useThreadComputerLiveViewCard } from "./ComputerLiveViewChatCard";
 import { ConversationBrowserTakeover } from "./ConversationBrowserTakeover";
 import { ConversationQuestionPrompt } from "./ConversationQuestionPrompt";
 import { chatSearchOpensMessage } from "./chat-search";
+import { createThreadConnectCard } from "./connect-card";
 import { latestVisibleAgentMessageId } from "./conversation-read-state";
 import { conversationRuntime } from "./conversation-runtime";
 import { useConversationViewScope } from "./conversation-scope";
@@ -129,6 +130,26 @@ export function ConversationThread() {
     responseStyle: () => props.responseStyle,
     provider: () => props.threads?.open?.runtime?.provider ?? props.agent?.provider,
     activeTurnId: () => props.threads?.open?.activeTurnId,
+  });
+  const connectCard = createThreadConnectCard(props, pendingSends, () => {
+    const threads = props.threads;
+    const task = threads?.open;
+    if (!threads || !task) return undefined;
+    const deliver = threads.onDeliver;
+    return {
+      task,
+      messages,
+      discontinuous: Boolean(threads.newerMessages),
+      placement: threads.placement,
+      draftKey: threadComposer.openDraftKey(),
+      deliver:
+        deliver &&
+        ((text, replyTo, clientMessageId) => deliver(text, [], replyTo, false, false, false, clientMessageId)),
+      retry: (clientMessageId) => {
+        const key = threadComposer.openDraftKey();
+        if (key) threadComposer.retryPendingSend(key, clientMessageId, threads);
+      },
+    };
   });
   /** The rows, with the agent's text above the question that waits, as in the agent's chat (#12544). */
   const hostShownMessages = createMemo(() => withQuestionContext(progressRows(), messages, props.prompt?.turnId));
@@ -489,6 +510,7 @@ export function ConversationThread() {
             onSideQuestion={askSideQuestion()}
             voice={voice()}
             surface={composerSurface(current().threads)}
+            connectCard={{ shown: connectCard.shown, handles: connectCard.handles, Card: connectCard.Card }}
             focusRequest={focusRequest()}
             onSend={(text) => {
               // While a queued message is in the message box, Send saves it in its place.

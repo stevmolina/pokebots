@@ -20,8 +20,11 @@ export interface ProviderPickerAccount extends ProviderAccountStatus {
  * rejection is shown beside the account.
  */
 export interface ProviderAccountActions {
-  /** Signs a new account in when `accountId` is null, or signs that account in again. */
-  connect: (provider: AgentProviderId, accountId: string | null) => Promise<void>;
+  /**
+   * Signs a new account in when `accountId` is null, or signs that account in again. With `from`, the
+   * sign-in dialog shows above the message box and not in Settings.
+   */
+  connect: (provider: AgentProviderId, accountId: string | null, from?: "composer") => Promise<void>;
   /**
    * Gives an account of a provider whose accounts are API keys its key: a new account when
    * `accountId` is null. It answers when the provider accepted the key, and rejects with the reason

@@ -1,6 +1,7 @@
+import { ProviderLogo } from "@pokebots/brand";
 import { type AgentProviderId, agentProviderName } from "@pokebots/contracts/agent-providers";
 import type { AppFormat } from "@pokebots/i18n";
-import { Button, ErrorReference, TriangleAlert } from "@pokebots/ui";
+import { Button, Check, ErrorReference, TriangleAlert } from "@pokebots/ui";
 import type { JSX } from "@solidjs/web";
 import { createEffect, createSignal, Show } from "solid-js";
 import { createCodeSignInFallback } from "../../components/createCodeSignInFallback";
@@ -94,104 +95,171 @@ function NoticeContent(props: {
   );
 }
 
+/** What the card does about the failed message after a connect that started from it. */
+export type ConnectCardAfter = "resending" | "left" | "send-again";
+
 /**
- * The signed-out provider, stated before the user sends rather than after the send fails.
+ * A dead or missing provider sign-in, stated in the chat with the one button that fixes it. The same
+ * card is for the agent's own chat and for side threads.
  *
- * The wording matches the provider picker's `sign-in-required` label on purpose - a user who has
- * seen "Sign in required" in the model picker should not have to work out that this is the same
- * state.
- *
- * There is no retry action here. The composer keeps the draft across a sign-in, so sending again is
- * the retry, and a button that re-sent silently would be a second send the user did not ask for.
+ * The card never sends by itself: the consumer decides whether a failed message runs again.
  */
 export function ComposerSignInNotice(props: {
   provider: AgentProviderId;
-  onSignIn: (provider: AgentProviderId) => void | Promise<void>;
+  /** Absent where this person cannot sign the provider in: the card then says who can. */
+  onSignIn?: ((provider: AgentProviderId) => void | Promise<void>) | undefined;
   /** Whether the second action opens the browser instead of requesting a device code. */
   browserAlternative?: boolean | undefined;
   onSignInWithCode?: ((provider: AgentProviderId) => void) | undefined;
   signingIn?: boolean;
   onShown?: () => void;
+  /** A turn failed because the sign-in expired. Without it, the provider is only signed out. */
+  expired?: boolean | undefined;
+  /** Why the sign-in failed. The button then says Try again. */
+  failure?: string | null | undefined;
+  /** Set when the sign-in that started here worked. */
+  connected?: ConnectCardAfter | undefined;
+  onSendAgain?: (() => void) | undefined;
+  /** Who can sign in, for a person who cannot. */
+  blocked?: string | undefined;
+  /** The other computer that runs the session: only a sign-in on that computer helps. */
+  machine?: string | undefined;
+  /** Moves the session to the home server. Absent where the session cannot move. */
+  onRunOnServer?: (() => void) | undefined;
+  moving?: boolean | undefined;
 }) {
   const { t, errorMessage } = useText();
   createEffect(
     () => props.provider,
     () => props.onShown?.(),
   );
-  const providerName = () => agentProviderName(props.provider);
+  const providerName = () => (props.provider === "antigravity" ? "Antigravity" : agentProviderName(props.provider));
   /**
    * Opening the sign-in guide is a round trip to the main process, and the provider only reports
    * `connecting` once it answers. Without a local pending flag the button looks unpressed for that
    * whole gap, so the user presses it again and opens a second guide.
    */
   const [starting, setStarting] = createSignal(false);
-  /** Why the last sign-in could not start. It replaces the body until the next attempt. */
-  const [failure, setFailure] = createSignal<string | null>(null);
+  /** Why the last sign-in could not start. It stays until the next attempt. */
+  const [startFailure, setStartFailure] = createSignal<string | null>(null);
   const busy = () => starting() || Boolean(props.signingIn);
   const codeFallback = createCodeSignInFallback(() => Boolean(props.signingIn));
+  const failure = () => (busy() ? null : (startFailure() ?? props.failure ?? null));
+  const state = () => {
+    if (props.machine !== undefined) return "elsewhere";
+    if (props.connected) return "connected";
+    if (props.blocked !== undefined) return "blocked";
+    if (busy()) return "connecting";
+    return failure() ? "failed" : "ready";
+  };
   const signIn = async () => {
-    if (busy()) return;
+    if (busy() || !props.onSignIn) return;
     setStarting(true);
-    setFailure(null);
+    setStartFailure(null);
     codeFallback.startedInBrowser();
     try {
       await props.onSignIn(props.provider);
     } catch (error) {
-      setFailure(errorMessage(error, t("app.provider.connectFailedRetry", { name: providerName() })));
+      setStartFailure(errorMessage(error, t("app.provider.connectFailedRetry", { name: providerName() })));
     } finally {
-      // A failed sign-in leaves the notice in place, so the button has to become pressable again.
+      // A failed sign-in leaves the card in place, so the button has to become pressable again.
       setStarting(false);
     }
   };
+  const title = () => {
+    switch (state()) {
+      case "elsewhere":
+        return t("composer.connect.elsewhereTitle", { machine: props.machine ?? "" });
+      case "connected":
+        return t("composer.connect.connected", { provider: providerName() });
+      case "failed":
+        return t("composer.connect.failed", { provider: providerName() });
+      default:
+        return t("composer.connect.title", { provider: providerName() });
+    }
+  };
+  const line = () => {
+    switch (state()) {
+      case "elsewhere":
+        return t("composer.connect.elsewhereBody", { provider: providerName() });
+      case "connected":
+        if (props.connected === "resending") return t("composer.connect.resending");
+        return t("composer.connect.sendWhenReady");
+      case "blocked":
+        return props.blocked ?? "";
+      case "connecting":
+        return t("composer.connect.finish");
+      case "failed":
+        return failure() ?? "";
+      default:
+        return props.expired ? t("composer.connect.expired") : t("composer.signIn.body", { provider: providerName() });
+    }
+  };
+  const signInState = () => state() === "ready" || state() === "connecting" || state() === "failed";
   return (
-    <ComposerNotice
-      title={t("composer.signIn.title")}
-      body={failure() ?? t("composer.signIn.body", { provider: providerName() })}
-      action={
-        <>
+    <section class="composer-notice connect-card" data-state={state()} aria-label={title()}>
+      <span class="connect-card-mark" aria-hidden="true">
+        <ProviderLogo provider={props.provider} class="connect-card-logo" />
+        <Show when={state() === "connected"}>
+          <span class="connect-card-check">
+            <Check />
+          </span>
+        </Show>
+      </span>
+      <div class="connect-card-copy" role="status">
+        <strong>{title()}</strong>
+        <p>{line()}</p>
+      </div>
+      <div class="connect-card-actions">
+        <Show when={signInState() && props.onSignInWithCode}>
+          <Show when={props.provider === "codex" || codeFallback.offered()}>
+            <Button
+              variant="ghost"
+              size="sm"
+              type="button"
+              aria-label={
+                props.browserAlternative
+                  ? t("provider.action.useBrowser")
+                  : t("provider.aria.codeFallback", { name: providerName() })
+              }
+              onClick={() => {
+                codeFallback.startedWithCode();
+                props.onSignInWithCode?.(props.provider);
+              }}
+            >
+              {t(props.browserAlternative ? "provider.action.useBrowser" : "provider.action.signInWithCode")}
+            </Button>
+          </Show>
+        </Show>
+        <Show when={signInState() && props.onSignIn}>
+          <Button
+            size="sm"
+            type="button"
+            loading={busy()}
+            loadingLabel={t("composer.connect.connecting")}
+            onClick={() => void signIn()}
+          >
+            {state() === "failed" ? t("common.tryAgain") : t("composer.connect.action")}
+          </Button>
+        </Show>
+        <Show when={state() === "elsewhere" && props.onRunOnServer}>
           <Button
             variant="outline"
             size="sm"
             type="button"
-            loading={busy()}
-            loadingLabel={t("composer.signIn.pending")}
-            aria-label={t("composer.signIn.label", { provider: providerName() })}
-            onClick={() => void signIn()}
+            disabled={props.moving}
+            onClick={() => props.onRunOnServer?.()}
           >
-            {props.provider === "codex" && props.onSignInWithCode
-              ? t(props.browserAlternative ? "provider.action.signInWithCode" : "provider.action.useBrowser")
-              : t("composer.signIn.action")}
+            {t("composer.connect.runOnServer")}
           </Button>
-          <Show
-            when={
-              props.onSignInWithCode && (props.provider === "codex" || codeFallback.offered())
-                ? props.onSignInWithCode
-                : undefined
-            }
-          >
-            {(signInWithCode) => (
-              <Button
-                variant="outline"
-                size="sm"
-                type="button"
-                class="composer-notice-code-fallback"
-                aria-label={
-                  props.browserAlternative
-                    ? t("provider.action.useBrowser")
-                    : t("provider.aria.codeFallback", { name: providerName() })
-                }
-                onClick={() => {
-                  codeFallback.startedWithCode();
-                  signInWithCode()(props.provider);
-                }}
-              >
-                {t(props.browserAlternative ? "provider.action.useBrowser" : "provider.action.signInWithCode")}
-              </Button>
-            )}
-          </Show>
-        </>
-      }
-    />
+        </Show>
+        <Show when={props.connected === "send-again" && props.onSendAgain}>
+          <Button variant="outline" size="sm" type="button" onClick={() => props.onSendAgain?.()}>
+            {t("chat.send.sendAgain")}
+          </Button>
+        </Show>
+      </div>
+    </section>
   );
 }
 

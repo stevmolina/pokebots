@@ -1567,6 +1567,8 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
   });
   const connectFromComposer = (provider: AgentProviderId) =>
     providerSettings()?.connection?.connect(provider, "composer");
+  const signInAccount = (provider: AgentProviderId, accountId: string) =>
+    providerSettings()?.accountActions?.connect(provider, accountId, "composer");
   /** Whether the composer's sign-in notice can connect the agent's provider from this tab. */
   const composerSignIn = () => {
     const provider = conversationAgent()?.provider;
@@ -5602,6 +5604,7 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
                     (providerSettings()?.connection?.connectKind(provider) ?? null) !== null
                   }
                   onSignInProvider={composerSignIn() ? connectFromComposer : undefined}
+                  onSignInProviderAccount={providerSettings()?.accountActions ? signInAccount : undefined}
                   onManageProviders={providerSettings() ? openProviderSettings : undefined}
                   onManageBrowserProfiles={browserProfiles() ? openBrowserProfileSettings : undefined}
                   onOpenNotificationSettings={(serverId) => openNotificationSettings(serverId)}
