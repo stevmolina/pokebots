@@ -212,6 +212,7 @@ async function main(): Promise<void> {
       const changed = { ok: true, texts: ["First", "Third, edited", "Fourth"], references: ["quoted"] };
       const failed = { ok: false, texts: [], references: [] };
       assert.deepEqual(result.reads, [first, changed, changed, failed, first]);
+      assert.deepEqual(result.resumedMarks, { reads: [] });
       const [a, b] = ["A".repeat(43), "B".repeat(43)];
       assert.deepEqual(
         result.asks.map(({ pageTag, pageDelta }) => [pageTag, pageDelta === true]),

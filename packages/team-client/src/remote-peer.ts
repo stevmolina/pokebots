@@ -34,6 +34,11 @@ import {
   teamProtocolV2AuthenticationTranscript,
   teamWebRtcClientProtocol,
 } from "@pokebots/contracts/team-protocol";
+import { AGENT_TASKS_SUMMARIES_ROUTES } from "@pokebots/contracts/team-protocol/agent-tasks-summaries-v1";
+import { AGENT_TASKS_SUMMARY_ROUTES } from "@pokebots/contracts/team-protocol/agent-tasks-summary-v1";
+import { AGENT_TASKS_ROUTES } from "@pokebots/contracts/team-protocol/agent-tasks-v1";
+import { AGENT_THREAD_PENDING_RUNTIME_ROUTES } from "@pokebots/contracts/team-protocol/agent-thread-pending-runtime-v1";
+import { AGENT_THREAD_READS_ROUTES } from "@pokebots/contracts/team-protocol/agent-thread-reads-v1";
 import {
   COMPACT_RPC_CAPABILITY,
   COMPACT_RPC_UNKNOWN_KEY_CODE,
@@ -189,6 +194,21 @@ export interface RemoteTeamCommandResult {
   kept?: boolean;
 }
 
+// The phone reads side threads with POST. A suspended bridge can lose a reply, so the
+// next visit must be free to start a new query. Never cancel a send or a read-mark write.
+const THREAD_READS: ReadonlySet<string> = new Set([
+  AGENT_TASKS_ROUTES.read,
+  AGENT_TASKS_ROUTES.list,
+  AGENT_TASKS_SUMMARY_ROUTES.summary,
+  AGENT_TASKS_SUMMARIES_ROUTES.list,
+  AGENT_THREAD_PENDING_RUNTIME_ROUTES.list,
+  AGENT_THREAD_READS_ROUTES.list,
+]);
+
+function isThreadRead(method: string, path: string): boolean {
+  return method === "POST" && THREAD_READS.has(path.split("?", 1)[0] ?? path);
+}
+
 /**
  * Keeps every outstanding command of the native/DOM bridge, keyed by request ID. `deliver` sends one
  * new command to the page. A page that loads again does not have the commands of the page before it,
@@ -253,7 +273,11 @@ export function createRemoteCommandMailbox(deliver: (command: RemoteTeamCommand)
       for (const [commandId, { command }] of pending) {
         if (
           command.type === "connect" ||
-          (command.type === "request" && (command.method === "GET" || command.method === "HEAD" || command.hardTimeout))
+          (command.type === "request" &&
+            (command.method === "GET" ||
+              command.method === "HEAD" ||
+              command.hardTimeout ||
+              isThreadRead(command.method, command.path)))
         ) {
           receive({ commandId, ok: false, error: sourceText("error.remote.appInBackground") });
         }
@@ -853,6 +877,7 @@ export function createRemoteTeamPeer(
         state.turnRefreshTimer = null;
         // The host can commit a sent write while the app is inactive. Keep its
         // response registered so the caller does not offer to send it again.
+        // Side-thread queries restart when the phone goes online. They do not need a full workspace reload.
         state.needsResync ||= [...pendingRequests.values()].some(
           (request) => request.method === "GET" || request.method === "HEAD",
         );
@@ -2358,6 +2383,9 @@ export function createRemoteTeamPeer(
     hardTimeout = false,
   ): Effect.Effect<{ status: number; body: TeamProtocolV2Json }, RemotePeerError | FileTransferError> {
     return Effect.fn("RemotePeer.request")(function* () {
+      // A queued list read can take its slot just after the phone went to the background.
+      if (!active && isThreadRead(method, path))
+        return yield* new RemotePeerError({ message: sourceText("error.remote.appInBackground") });
       const state = peer;
       if (!state || !isPeerOnline(state)) {
         if (state && (method === "GET" || method === "HEAD")) state.needsResync = true;
@@ -3027,7 +3055,13 @@ export function createRemoteTeamPeer(
 
   function rejectRequests(error: Error, readsOnly = false): void {
     for (const [id, pending] of pendingRequests) {
-      if (readsOnly && pending.method !== "GET" && pending.method !== "HEAD") continue;
+      if (
+        readsOnly &&
+        pending.method !== "GET" &&
+        pending.method !== "HEAD" &&
+        !isThreadRead(pending.method, pending.path)
+      )
+        continue;
       pendingRequests.delete(id);
       clearTimeout(pending.timer);
       pending.reject(error);
