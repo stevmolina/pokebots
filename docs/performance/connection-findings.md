@@ -1,5 +1,40 @@
 # Connection findings
 
+## Reconnect checks on 2026-12-29
+
+The original client at `ed3077aa7` took 15.0 seconds to fail when a local HTTP server
+accepted a second request on a reused socket and sent no answer. It also took 15.0 seconds
+to fail when the server sent headers and only part of the JSON. A working answer after
+4.5 seconds succeeded. On Redroid, with the account service returning four errors and
+then a ticket, the fifth request arrived after 32.0 seconds. These are separate tests.
+
+The installed Expo 58.0.17 source in `ios/Expo/Fetch/ExpoFetchModule.swift` keeps a lazy
+`URLSession` for requests from the module. This allows reuse. The test does not show
+whether iOS reused a dead connection on a real network change.
+
+To check the working path separately, run
+`bun scripts/mobile-reconnect-e2e.ts --latency=175 --runs=3`. Its two modes compare
+the peer with and without saved connection hints. Both modes use the current code.
+Compare the same mode across revisions. The test uses local WebRTC and simulated
+network delays. It does not measure an iPhone in Buenos Aires or compare with T3 Code.
+
+### Read the phone report
+
+On the phone, open Settings → Support. Use the UTC time and attempt number for requests that failed
+before Signal assigned a connection. After that, match the eight hex digits in `peer` with the
+host's `device-peer` line. The host's `id` is local to the host. A phone without a connection
+cannot send a report. An owner's phone sends recent attempts to that server after it connects.
+An older server still receives the original report without these extra fields.
+
+The durations are in milliseconds. Account time includes any early session request. Signal time
+includes opening the socket and waiting for the ready message. These can overlap. ICE measures
+the path from the offer to connectivity. Authentication starts when the data channels open.
+Reads end when the agent list is available, or after the compatibility check on a kept path.
+Do not add these times to get the total. A missing stage was skipped or did not report a time.
+A fresh retry can get a ticket while a later stage still fails.
+
+## Earlier measurements
+
 Why desktop and iOS show "Reconnecting, retry 1 of 5" and stay unusable for seconds.
 Measured 2026-12-06. Diagnostics landed in PR #434: every attempt and drop now writes a safe
 record (see `packages/team-client/src/connection-log.ts`), so the next round of numbers comes

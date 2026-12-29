@@ -98,6 +98,7 @@ import {
   MESSAGE_QUEUE_ONLY_ROUTE,
 } from "@pokebots/contracts/team-protocol/message-queue-only-v1";
 import { MOBILE_CONNECTION_METRICS_CAPABILITY } from "@pokebots/contracts/team-protocol/mobile-connection-metrics-v1";
+import { MOBILE_CONNECTION_METRICS_V2_CAPABILITY } from "@pokebots/contracts/team-protocol/mobile-connection-metrics-v2";
 import { ONEPASSWORD_CONNECTOR_CAPABILITY } from "@pokebots/contracts/team-protocol/onepassword-connector-v1";
 import { PASSWORD_MANAGERS_CAPABILITY } from "@pokebots/contracts/team-protocol/password-managers-v1";
 import { PENDING_APPROVAL_CAPABILITY } from "@pokebots/contracts/team-protocol/pending-approval-v1";
@@ -219,6 +220,7 @@ import { useChatListView } from "@/features/settings/model/chat-list-view";
 import { setSyncedNotificationLevels } from "@/features/settings/model/notification-levels";
 import { ShareExtensionSync } from "@/features/share/share-extension-sync";
 import { ShortcutsSync } from "@/features/shortcuts/shortcuts-sync";
+import { freshDirectoryFetch } from "@/features/support/model/fresh-directory-fetch";
 import { fetch } from "@/features/support/model/logged-fetch";
 import { supportLog } from "@/features/support/model/support-log";
 import { forgetPhoneFeedback, shownPhoneFeedback } from "@/features/support/model/support-log-capture";
@@ -400,6 +402,19 @@ const EMPTY_SERVER: MobileServer = {
   role: "member",
 };
 
+/** Prefer the stage report when the host lists it. Otherwise keep the older report. */
+function noteConnectionReport(context: ServerLoadContext, capabilities: readonly string[]): void {
+  if (capabilities.includes(MOBILE_CONNECTION_METRICS_V2_CAPABILITY)) {
+    context.metricsReady = context.stage;
+    context.metricsReport = "v2";
+    return;
+  }
+  if (capabilities.includes(MOBILE_CONNECTION_METRICS_CAPABILITY)) {
+    context.metricsReady = context.stage;
+    context.metricsReport = "v1";
+  }
+}
+
 /** Load the hidden list with the agents, so a hidden agent does not show for a moment. */
 function startWorkspaceReads(client: RemoteTeamTransportRef, capabilities: readonly string[]) {
   const agents = client.request("GET", TEAM_API_ROUTES.agents.all, decodeAgentSummaries);
@@ -443,18 +458,18 @@ export function MobileWorkspaceProvider({ children }: PropsWithChildren) {
     [session.apiUrl, session.user.id, sessionScope],
   );
 
-  const directory = useMemo(
-    () =>
-      new RemoteTeamDirectoryClient({
-        apiUrl: session.apiUrl,
-        token: session.sessionToken,
-        fetch,
-        hostKeys: trustedHostKeys(session.apiUrl, session.user.id),
-        pairedHost: session.host,
-        verifyHostKeySignature: verifyEd25519Base64Url,
-      }),
-    [session.apiUrl, session.sessionToken, session.user.id, session.host],
-  );
+  const directory = useMemo(() => {
+    const freshFetch = session.apiUrl.startsWith("https://") ? freshDirectoryFetch() : undefined;
+    return new RemoteTeamDirectoryClient({
+      apiUrl: session.apiUrl,
+      token: session.sessionToken,
+      fetch,
+      ...(freshFetch ? { freshFetch } : {}),
+      hostKeys: trustedHostKeys(session.apiUrl, session.user.id),
+      pairedHost: session.host,
+      verifyHostKeySignature: verifyEd25519Base64Url,
+    });
+  }, [session.apiUrl, session.sessionToken, session.user.id, session.host]);
   const directRoomsClient = useMemo(
     () =>
       new DirectRoomsClient({
@@ -1466,7 +1481,7 @@ export function MobileWorkspaceProvider({ children }: PropsWithChildren) {
       const saved = preferenceStore.read(serverId);
       setPreferences((current) => ({ ...current, [serverId]: saved }));
       context.stage = "connection";
-      const { kept } = await client.connect(serverId, publicKey);
+      const { kept } = await client.connect(serverId, publicKey, context.timing);
       if (!context.isCurrent()) return;
       context.connectedAt = Date.now();
       context.stage = "compatibility";
@@ -1481,8 +1496,8 @@ export function MobileWorkspaceProvider({ children }: PropsWithChildren) {
       if (context.check && kept) {
         const { support, negotiated } = await compatibilityRead;
         if (!context.isCurrent()) return;
-        if (!negotiated.update && support.capabilities.includes(MOBILE_CONNECTION_METRICS_CAPABILITY))
-          context.metricsReady = context.stage;
+        if (!negotiated.update) noteConnectionReport(context, support.capabilities);
+        context.timing.stagesMs.reads = Date.now() - context.connectedAt;
         // The background stopped the chat reads that were running, and an open chat reads its page again.
         loadOpenChats(
           serverId,
@@ -1607,6 +1622,7 @@ export function MobileWorkspaceProvider({ children }: PropsWithChildren) {
       if (!context.isCurrent()) return;
       if (hiddenAgents !== undefined) applyHostHidden(serverId, hiddenAgents);
       replaceServerAgents(serverId, summaries);
+      context.timing.stagesMs.reads = Date.now() - context.connectedAt;
 
       // Optional workspace data updates independently of chat history and outgoing messages.
       void loadReads().catch(() => undefined);
@@ -1651,8 +1667,7 @@ export function MobileWorkspaceProvider({ children }: PropsWithChildren) {
         client,
         context,
       );
-      if (compatibility.capabilities.includes(MOBILE_CONNECTION_METRICS_CAPABILITY))
-        context.metricsReady = context.stage;
+      noteConnectionReport(context, compatibility.capabilities);
       context.stage = "connection";
     },
     [

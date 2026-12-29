@@ -22,7 +22,7 @@ import {
 } from "@pokebots/contracts/team-protocol/host-appearance-v1";
 import { sourceText } from "@pokebots/i18n/source";
 import { referenceFrom, safeReference } from "@pokebots/user-errors/reference";
-import { Deferred, Effect, Schema, Semaphore } from "effect";
+import { Deferred, Effect, Result, Schema, Semaphore } from "effect";
 import { runTeamEffect } from "./effect-boundary";
 import {
   followHostKeyHandovers,
@@ -136,6 +136,13 @@ function directoryFailure(message: string, reference: string | null = null): Rem
   return new RemoteDirectoryOperationError({ message, reference });
 }
 
+/** The account request keeps this long, whether or not a second connection is opened. */
+const DIRECTORY_BUDGET_MS = 15_000;
+/** A silent ticket request may open a second transport after this long. */
+const DIRECTORY_FRESH_AFTER_MS = 3_000;
+
+type FreshRetryListener = (rescued: boolean) => void;
+
 /** The account service codes that have their own sentence. Any other code keeps the service's text. */
 const DIRECTORY_ERROR_TEXT = new Map<string, string>([
   ["invite_already_used", sourceText("error.remote.inviteAlreadyUsed")],
@@ -168,6 +175,7 @@ export class RemoteTeamDirectoryClient {
   readonly #apiUrl: string;
   readonly #authentication: { kind: "bearer"; token: string } | { kind: "browser" };
   readonly #fetch: TeamClientFetch;
+  readonly #freshFetch: TeamClientFetch | null;
   readonly #hostKeys: RemoteHostKeyStore;
   readonly #pairedHost: MobileConnectHostBinding | undefined;
   readonly #inviteLinks: InviteLinkOptions;
@@ -178,6 +186,8 @@ export class RemoteTeamDirectoryClient {
     input: {
       apiUrl: string;
       fetch: TeamClientFetch;
+      /** A transport that does not share the caller's connection pool. The phone passes one. Desktop does not. */
+      freshFetch?: TeamClientFetch;
       hostKeys?: RemoteHostKeyStore;
       pairedHost?: MobileConnectHostBinding;
       /** A development client passes `allowLocalDevelopmentApiUrl` to use a local account service. */
@@ -190,6 +200,7 @@ export class RemoteTeamDirectoryClient {
     if (!input.authentication && !input.token) throw new Error(sourceText("error.remote.accountAuthRequired"));
     this.#authentication = input.authentication ?? { kind: "bearer", token: input.token ?? "" };
     this.#fetch = input.fetch;
+    this.#freshFetch = input.freshFetch ?? null;
     this.#pairedHost = input.pairedHost;
     this.#verifyHostKeySignature = input.verifyHostKeySignature;
     // A self-hosted account service accepts invitations that name it. `previewInvite` still refuses
@@ -427,10 +438,12 @@ export class RemoteTeamDirectoryClient {
     hostId: string,
     clientPublicKey: string,
     existingSessionId: string | null = null,
+    /** Runs once when a second connection was opened. True means that connection supplied a valid ticket. */
+    onFreshRetry?: FreshRetryListener,
   ): Effect.Effect<RemoteTeamBootstrap, DirectoryFailure> {
     return Effect.gen({ self: this }, function* (): Effect.fn.Return<RemoteTeamBootstrap, DirectoryFailure> {
       if (existingSessionId) {
-        const existing = yield* this.#ticket(existingSessionId, clientPublicKey).pipe(
+        const existing = yield* this.#ticket(existingSessionId, clientPublicKey, onFreshRetry).pipe(
           Effect.catch((error) =>
             error instanceof RemoteDirectoryError && (error.status === 403 || error.status === 404)
               ? Effect.succeed(null)
@@ -439,16 +452,18 @@ export class RemoteTeamDirectoryClient {
         );
         if (existing) return existing;
       }
+      // Never race creation. A late POST could recreate a session after the winner was closed.
       // The key in the session request gets the first ticket in the same answer. An older account
       // service ignores it and answers the session alone.
       const started = yield* this.#request("/v2/remote/sessions/", {
         method: "POST",
         body: { hostId, clientPublicKey },
+        transport: this.#freshFetch ?? this.#fetch,
       });
       const { session, ticket } = yield* directoryDecode(() => decodeRemoteSessionWithTicket(started));
       const sessionId = session.sessionId;
       if (ticket) return { sessionId, signalUrl: ticket.signalUrl, ticket: ticket.ticket };
-      return yield* this.#ticket(sessionId, clientPublicKey).pipe(
+      return yield* this.#ticket(sessionId, clientPublicKey, onFreshRetry).pipe(
         Effect.catch((error) =>
           this.endSession(sessionId).pipe(
             Effect.catch(() => Effect.void),
@@ -465,7 +480,11 @@ export class RemoteTeamDirectoryClient {
    */
   startSession(hostId: string): Effect.Effect<string, DirectoryFailure> {
     return Effect.gen({ self: this }, function* (): Effect.fn.Return<string, DirectoryFailure> {
-      const value = yield* this.#request("/v2/remote/sessions/", { method: "POST", body: { hostId } });
+      const value = yield* this.#request("/v2/remote/sessions/", {
+        method: "POST",
+        body: { hostId },
+        transport: this.#freshFetch ?? this.#fetch,
+      });
       return (yield* directoryDecode(() => decodeRemoteSession(value))).sessionId;
     });
   }
@@ -603,14 +622,65 @@ export class RemoteTeamDirectoryClient {
     );
   }
 
-  #ticket(sessionId: string, clientPublicKey: string): Effect.Effect<RemoteTeamBootstrap, DirectoryFailure> {
-    return Effect.gen({ self: this }, function* () {
-      const value = yield* this.#request(`/v2/remote/sessions/${encodeURIComponent(sessionId)}/ticket`, {
+  #ticket(
+    sessionId: string,
+    clientPublicKey: string,
+    onFreshRetry?: FreshRetryListener,
+  ): Effect.Effect<RemoteTeamBootstrap, DirectoryFailure> {
+    const read = (transport: TeamClientFetch) =>
+      this.#request(`/v2/remote/sessions/${encodeURIComponent(sessionId)}/ticket`, {
         method: "POST",
         body: { clientPublicKey },
+        transport,
+      }).pipe(
+        Effect.flatMap((value) => directoryDecode(() => decodeRemoteSessionTicket(value))),
+        Effect.map(({ signalUrl, ticket }) => ({ sessionId, signalUrl, ticket })),
+      );
+    const fresh = this.#freshFetch;
+    if (!fresh) return read(this.#fetch);
+    return Effect.gen({ self: this }, function* () {
+      let retried = false;
+      let rescued = false;
+      // Race complete, decoded answers. A refusal is final. A broken transport or invalid
+      // response cannot cancel a working request on the other connection.
+      const attempt = (transport: TeamClientFetch, retry: boolean) =>
+        read(transport).pipe(
+          Effect.result,
+          Effect.flatMap((result) => {
+            if (
+              retried &&
+              Result.isFailure(result) &&
+              (!(result.failure instanceof RemoteDirectoryError) || result.failure.status >= 500)
+            )
+              return Effect.fail(result.failure);
+            return Effect.succeed({ result, retry });
+          }),
+        );
+      const delayed = Effect.gen(function* () {
+        yield* Effect.sleep(DIRECTORY_FRESH_AFTER_MS);
+        retried = true;
+        return yield* attempt(fresh, true);
       });
-      const ticket = yield* directoryDecode(() => decodeRemoteSessionTicket(value));
-      return { sessionId, signalUrl: ticket.signalUrl, ticket: ticket.ticket };
+      return yield* Effect.race(attempt(this.#fetch, false), delayed).pipe(
+        Effect.timeoutOrElse({
+          duration: DIRECTORY_BUDGET_MS,
+          orElse: () => Effect.fail(directoryFailure(sourceText("error.remote.directoryTimeout"), "timeout/directory")),
+        }),
+        Effect.flatMap(({ result, retry }) => {
+          rescued = retry && Result.isSuccess(result);
+          return Effect.fromResult(result);
+        }),
+        Effect.ensuring(
+          Effect.sync(() => {
+            if (!retried) return;
+            try {
+              onFreshRetry?.(rescued);
+            } catch {
+              // Diagnostics do not change the result.
+            }
+          }),
+        ),
+      );
     });
   }
 
@@ -645,6 +715,7 @@ export class RemoteTeamDirectoryClient {
   #request(
     path: string,
     options: {
+      transport?: TeamClientFetch;
       method?: string;
       body?: object;
       authenticated?: boolean;
@@ -654,7 +725,7 @@ export class RemoteTeamDirectoryClient {
     return Effect.acquireUseRelease(
       Effect.sync(() => {
         const controller = new AbortController();
-        const timer = setTimeout(() => controller.abort(), 15_000);
+        const timer = setTimeout(() => controller.abort(), DIRECTORY_BUDGET_MS);
         return { controller, timer };
       }),
       ({ controller }) =>
@@ -662,7 +733,7 @@ export class RemoteTeamDirectoryClient {
           const browser = this.#authentication.kind === "browser";
           const response = yield* Effect.tryPromise({
             try: () =>
-              this.#fetch(new URL(browser ? `/api/browser${path}` : path, this.#apiUrl), {
+              (options.transport ?? this.#fetch)(new URL(browser ? `/api/browser${path}` : path, this.#apiUrl), {
                 ...(browser ? { credentials: "same-origin" as const } : {}),
                 ...(options.redirect ? { redirect: options.redirect } : {}),
                 method: options.method ?? "GET",

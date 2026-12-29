@@ -699,6 +699,12 @@ lines of the log in one case only: when you select **Send** on a bug report abou
 (see [bug reports](#bug-reports-about-the-phone-app)). It sends no other part of the log, and never
 without that Send.
 
+After a connection succeeds, the owner's phone can send a separate report of up to 16 recent
+attempts to that server. It includes the device type, time, result, failure category, attempt
+number and whether the app had a saved copy or had to wait. Newer servers can also receive
+the time for each step, whether a fresh connection helped and a short hash to match an attempt
+to the server log. The report contains no account names, addresses, tickets, chats or files.
+
 #### Bug reports about the phone app
 
 When an agent offers a bug report about the phone app, only the phone app can send it. With **Send**,

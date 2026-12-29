@@ -1,3 +1,5 @@
+import { sha256 } from "@noble/hashes/sha2.js";
+import { utf8ToBytes } from "@noble/hashes/utils.js";
 import { isDynamicRecord } from "@pokebots/contracts/runtime-values";
 import { safeReference } from "@pokebots/user-errors/reference";
 
@@ -20,7 +22,17 @@ export type ConnectionTrigger =
   | "manual_refresh"
   | "workspace_open"
   | "unknown";
-export type ConnectionStage = "ticket" | "signalOpen" | "iceConnected" | "compatibility" | "agents" | "reads";
+export type ConnectionStage =
+  | "ticket"
+  | "signalOpen"
+  | "iceConnected"
+  | "compatibility"
+  | "agents"
+  | "reads"
+  | "account"
+  | "signal"
+  | "ice"
+  | "auth";
 export type ConnectionIceCandidate = "host" | "srflx" | "relay" | "unknown";
 export type ConnectionResult = "online" | "failed" | "interrupted";
 
@@ -37,6 +49,15 @@ export interface ConnectionLogRecord {
   errorCode: string | null;
   blocked: boolean;
   cached: boolean;
+  /**
+   * Eight hex characters from SHA-256 of the Signal connection id, the same function as the host
+   * device-peer log. Absent when this attempt has no connection id: match the records on `at`.
+   */
+  peer?: string;
+  /** The phone tried a second connection to the account service. */
+  freshRetry?: boolean;
+  /** The fresh connection supplied the answer. */
+  rescued?: boolean;
 }
 
 export const CONNECTION_TRIGGERS: readonly ConnectionTrigger[] = [
@@ -60,6 +81,10 @@ export const CONNECTION_STAGES: readonly ConnectionStage[] = [
   "compatibility",
   "agents",
   "reads",
+  "account",
+  "signal",
+  "ice",
+  "auth",
 ];
 export const CONNECTION_LOG_LIMIT = 200;
 
@@ -73,6 +98,15 @@ export function hashServerId(serverId: string): string {
     second = Math.imul(second ^ (code + index), 0x85ebca6b) >>> 0;
   }
   return `${first.toString(16).padStart(8, "0")}${second.toString(16).padStart(8, "0")}`;
+}
+
+/**
+ * Eight hex characters from SHA-256 of a connection id. The host device-peer log uses the same
+ * slice of SHA-256, so both sides match when they hash the same id. The raw id never leaves here.
+ */
+export function shortConnectionId(connectionId: string): string {
+  const digest = sha256(utf8ToBytes(connectionId));
+  return Array.from(digest.subarray(0, 4), (byte) => byte.toString(16).padStart(2, "0")).join("");
 }
 
 function isMs(value: unknown): value is number {
@@ -91,6 +125,9 @@ function resultKind(value: unknown): ConnectionResult | null {
 }
 function iceKind(value: unknown): ConnectionIceCandidate {
   return value === "host" || value === "srflx" || value === "relay" ? value : "unknown";
+}
+function peerHash(value: unknown): string | undefined {
+  return typeof value === "string" && /^[a-f0-9]{8}$/.test(value) ? value : undefined;
 }
 
 /** Drop every field that is not in the record contract. Returns null when the core fields are wrong. */
@@ -111,6 +148,8 @@ export function sanitizeConnectionRecord(value: unknown): ConnectionLogRecord | 
       if (isMs(ms)) stagesMs[stage] = Math.round(ms);
     }
   }
+  const peer = peerHash(input.peer);
+  const freshRetry = input.freshRetry === true;
   return {
     at: input.at,
     client,
@@ -127,6 +166,8 @@ export function sanitizeConnectionRecord(value: unknown): ConnectionLogRecord | 
     errorCode: safeReference(input.errorCode),
     blocked: input.blocked === true,
     cached: input.cached === true,
+    ...(peer ? { peer } : {}),
+    ...(freshRetry ? { freshRetry: true, rescued: input.rescued === true } : {}),
   };
 }
 
@@ -184,6 +225,8 @@ export interface ConnectionLogSummary {
   relayShare: number | null;
   blockedCount: number;
   cachedCount: number;
+  freshRetryCount: number;
+  rescuedCount: number;
   timeToUsableMs: { count: number; p50: number; p90: number };
   stages: Record<ConnectionStage, { count: number; p50: number; p90: number }>;
 }
@@ -212,6 +255,10 @@ export function summarizeConnectionRecords(records: readonly ConnectionLogRecord
     compatibility: stageStats("compatibility"),
     agents: stageStats("agents"),
     reads: stageStats("reads"),
+    account: stageStats("account"),
+    signal: stageStats("signal"),
+    ice: stageStats("ice"),
+    auth: stageStats("auth"),
   };
   return {
     total: records.length,
@@ -220,6 +267,8 @@ export function summarizeConnectionRecords(records: readonly ConnectionLogRecord
     relayShare: iceKnown.length ? iceKnown.filter((r) => r.iceCandidate === "relay").length / iceKnown.length : null,
     blockedCount: records.filter((r) => r.blocked).length,
     cachedCount: records.filter((r) => r.cached).length,
+    freshRetryCount: records.filter((r) => r.freshRetry).length,
+    rescuedCount: records.filter((r) => r.rescued).length,
     timeToUsableMs: { count: usable.length, p50: percentile(usable, 0.5), p90: percentile(usable, 0.9) },
     stages,
   };

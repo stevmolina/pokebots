@@ -508,6 +508,7 @@ let t0 = 0;
 const at = () => Math.round(performance.now() - t0);
 
 interface PhonePage {
+  tickets: number;
   hostId: string;
   peer: ReturnType<typeof createRemoteTeamPeer>;
   steps: StepTimes;
@@ -533,7 +534,7 @@ function emptySteps(): StepTimes {
 }
 
 function openPage(hostId: string, mode: Mode): PhonePage {
-  const page = { steps: emptySteps() };
+  const page = { steps: emptySteps(), tickets: 0 };
   const mark = (step: keyof StepTimes) => {
     page.steps[step] ??= at();
   };
@@ -552,6 +553,7 @@ function openPage(hostId: string, mode: Mode): PhonePage {
     current: {
       getBootstrap: async (id, _key, existing) => {
         await sleep(rt);
+        page.tickets++;
         mark("ticket");
         const sessionId = existing ?? sessions.get(id) ?? `session-${++sessionCount}`;
         sessions.set(id, sessionId);
@@ -593,7 +595,9 @@ function checked(result: RemoteTeamCommandResult, what: string): RemoteTeamComma
 async function connectAndLoad(page: PhonePage): Promise<void> {
   const host = hosts.get(page.hostId);
   if (!host) throw new Error("Unknown host.");
-  checked(
+  // A chat read can call connect again on the same page. Its first ticket time stays in steps.
+  const ticketsBefore = page.tickets;
+  const connected = checked(
     await page.peer.execute({
       id: commandId(),
       type: "connect",
@@ -602,6 +606,13 @@ async function connectAndLoad(page: PhonePage): Promise<void> {
     }),
     "connect",
   );
+  const timing = connected.timing;
+  if (!timing?.peer || !/^[a-f0-9]{8}$/.test(timing.peer)) throw new Error("Missing connection hash.");
+  const { signal, ice, auth } = timing.stagesMs;
+  if (page.tickets !== ticketsBefore && (signal === undefined || ice === undefined || auth === undefined))
+    throw new Error("Incomplete timing for a new connection.");
+  if (connected.kept && (signal !== undefined || auth !== undefined))
+    throw new Error("A kept connection repeated old timing.");
   page.steps.connect ??= at();
   const request = (path: string) =>
     page.peer

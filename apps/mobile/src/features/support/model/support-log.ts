@@ -39,7 +39,10 @@ function supportLogMessage(text: string): string {
 
 /** The origin and path of a request. A query, a fragment or user info can hold a credential. */
 export function supportLogUrl(url: string): string {
-  return url.replace(/[?#].*$/su, "").replace(/^([a-z][a-z0-9+.-]*:\/\/)[^/@]*@/iu, "$1");
+  return url
+    .replace(/[?#].*$/su, "")
+    .replace(/(\/v2\/remote\/sessions\/)[^/]+(\/(?:ticket|end))$/u, "$1:session$2")
+    .replace(/^([a-z][a-z0-9+.-]*:\/\/)[^/@]*@/iu, "$1");
 }
 
 /** Text from any thrown value or console argument, without reading more than its message. */
