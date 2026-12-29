@@ -74,7 +74,7 @@ parts to other agents thus notifies once, at its end. The desktop reads the agen
 notification only when a reply is new, and it reads no channel list for a server whose replies
 cannot notify. The title of a prompt, an approval or
 a takeover on a channel thread names the agent and the channel (`notification.channelTitle`), and a
-click opens the channel. A phone gets the same channel reply: the host seals the channel thread
+click opens the channel. A phone gets the same channel reply: the host seals the channel ID and the thread
 of the replying agent, and a tap opens that channel. For a phone that sends
 `channel-attention-v1`, the host names the channel in the title of a prompt, an approval or a
 takeover on a channel thread (`PushNotificationService` reads `HostService.channelForThread`), and a

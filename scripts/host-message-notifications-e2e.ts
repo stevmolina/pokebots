@@ -406,23 +406,33 @@ try {
     assert.equal(iphone.body, english("notification.channelMessage"));
     assert.equal(iphone.body.includes(SECRET), false);
     assert.equal(iphone.threadId, CHANNEL_THREAD);
+    assert.equal(iphone.channelId, "channel-1");
     assert.equal(iphone.kind, "reply");
     assert.equal(ipad.body.includes(SECRET), true);
     assert.equal(ipad.title, english("notification.channelTitle", { agent: "Agent A", channel: "Ops" }));
     for (const request of first) assertRelay(request, iphone.title);
     const againFrom = sent.length;
+    channels = channels.map((channel) => ({ ...channel, openTasks: 1 }));
+    events.emit("event", { type: "channels-changed", channelId: "channel-1", revision: 2 });
+    channels = channels.map((channel) => ({ ...channel, openTasks: 0 }));
     events.emit("event", { type: "channels-changed", channelId: "channel-1", revision: 2 });
     channels = channelList("completed", 1, "2026-10-30T00:00:02.500Z").map((channel) => ({ ...channel, threads: [] }));
     events.emit("event", { type: "channels-changed", channelId: "channel-1", revision: 3 });
+    channels = channelList("completed", 1, "2026-10-30T00:00:02.500Z");
+    const recovered = await changed(2);
+    assert.deepEqual(
+      recovered.map((item) => opened(item).threadId),
+      [CHANNEL_THREAD, CHANNEL_THREAD],
+    );
     channels = channelList("completed", 1, "2026-10-30T00:00:02.750Z").map((channel) => ({
       ...channel,
       threads: [{ agentId: AGENT, threadId: "owner-only" }],
     }));
     events.emit("event", { type: "channels-changed", channelId: "channel-1", revision: 4 });
     events.emit("event", startFailure());
-    const again = await sendsUntil(againFrom, 2);
-    assert.equal(again.length, 2, "The same channel reply was sent again.");
-    assert.equal(sent.length - baseline, 4);
+    const again = await sendsUntil(againFrom, 4);
+    assert.equal(again.length, 4, "The same channel reply was sent again.");
+    assert.equal(sent.length - baseline, 6);
     return { body: iphone.body, threadId: iphone.threadId };
   });
 

@@ -711,17 +711,31 @@ export class PushNotificationService {
         continue;
       }
       const previous = this.#channelBaselines.get(memberId) ?? null;
-      // A second change for the same settled reply sees this list and sends nothing.
-      this.#channelBaselines.set(memberId, next.slice());
+      // Keep the last settled reply through task updates. A later list can supply a missing thread.
+      const prior = new Map(previous?.map((channel) => [channel.id, channel]));
+      const deferred = new Set<string>();
       for (const { channel, reply } of newChannelReplies(previous, next)) {
         const threadId = channel.threads?.find((thread) => thread.agentId === reply.author.id)?.threadId ?? null;
         // A missing execution thread cannot be checked for access or opened by a notification tap.
-        if (!threadId) continue;
+        if (!threadId) {
+          deferred.add(channel.id);
+          continue;
+        }
         for (const registration of registrations) {
           const notice = this.#channelNotice(registration, previous, channel, reply, agents, threadId, now);
           if (notice) queued.push({ registration, ...notice });
         }
       }
+      this.#channelBaselines.set(
+        memberId,
+        next.flatMap((channel) => {
+          const earlier = prior.get(channel.id);
+          if (deferred.has(channel.id)) return earlier ? [earlier] : [];
+          if (earlier && (channel.openTasks ?? channel.activeTasks) > 0 && channel.unreadCount > 0 && !channel.archived)
+            return [earlier];
+          return [channel];
+        }),
+      );
     }
     return queued;
   }
@@ -777,6 +791,7 @@ export class PushNotificationService {
       content: {
         serverId: value.serverId,
         agentId: shown.agentId,
+        channelId: channel.id,
         threadId,
         kind: reply.status === "failed" ? "failed" : "reply",
         title: shown.title,
