@@ -1,0 +1,13 @@
+# Installs the staged image of instance %i, or starts its container again when there is none. `setup`
+# replaces /opt/openbot-docker/instances/ with the folder of openbot-instance.
+[Unit]
+Description=Install an update of Pokebots instance %i
+After=docker.service
+
+[Service]
+Type=oneshot
+ExecStart=/opt/openbot-docker/instances/openbot-instance update-request %i
+TimeoutStartSec=45min
+# A killed run can leave the container paused or stopped. The repair needs time for a health wait.
+ExecStopPost=-/opt/openbot-docker/instances/openbot-instance resume %i
+TimeoutStopSec=10min

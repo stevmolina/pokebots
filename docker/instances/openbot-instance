@@ -12,9 +12,17 @@
 #
 # The owner can update an instance from the app. OpenBot writes an empty request file to
 # /srv/openbot/<name>/update-requests, which the container can write, and
-# openbot-instance-update@<name>.path runs `update-request <name>` as root. That pulls the image, and
-# for an install makes the container again, as an automatic update does. Root reports in /srv/openbot/<name>/update-status, which
-# the container can only read. The container never gets the Docker socket.
+# openbot-instance-update@<name>.path (openbot-instance-install@<name>.path for an install) runs
+# `update-request <name>` as root. That pulls the image, checks that an install can run (prepare), or
+# makes the container again, as an automatic update does. Root reports in
+# /srv/openbot/<name>/update-status, which the container can only read. The container never gets the
+# Docker socket.
+#
+# Locks. The pull lock covers each download, one at a time for all instances. The instance lock covers
+# each change of the container, its image tags and its update status. A run takes the pull lock first,
+# and an install never waits for it, because the app has stopped its work by then. An install that ends
+# early leaves <folder>/install-open. The next run that takes the instance lock, and `resume`, which
+# the units run after each stop, then start the container again.
 #
 # Pokebots: `auto-update --all`, which openbot-instance-auto-update.timer runs every 10 minutes,
 # updates each instance by itself as the Mac app and the main VPS server do. It waits until no agent
@@ -39,9 +47,17 @@ SLICE=openbot.slice
 LOG_SOCKET=/var/lib/openbot-docker/dev/log
 UNIT_DIRECTORY=/etc/systemd/system
 UPDATE_UNIT=openbot-instance-update
+# A unit of its own, so a stage request that still pulls cannot delay an install.
+INSTALL_UNIT=openbot-instance-install
 BACKUP_UNIT=openbot-instance-backup
 AUTO_UPDATE_UNIT=openbot-instance-auto-update
 LOCKS=/run
+# openbot-vps-update uses the same file: Docker refuses two prunes at once.
+PRUNE_LOCK_FILE=${PRUNE_LOCK_FILE:-/run/lock/openbot-image-prune.lock}
+# What update_folders writes to status/capabilities when the path unit watches `update-prepare`.
+PREPARE_CAPABILITY=update-prepare-v1
+# The app shuts down within this time after "ready".
+PREPARE_HOLD_SECONDS=${PREPARE_HOLD_SECONDS:-600}
 # LXCFS shows each container its own CPU and memory limits in these files. See lxcfs.yaml.
 LXCFS=/var/lib/lxcfs
 LXCFS_FILES=(proc/cpuinfo proc/stat proc/meminfo proc/swaps)
@@ -171,7 +187,8 @@ compose() {
   # Without LXCFS, an instance still starts, so an update from the app works. OpenBot then limits
   # only the Node programs of agents to the CPU limit (resources/agent-runtime/cpu-limit.cjs).
   if lxcfs_ready; then files+=(--file "$HERE/lxcfs.yaml"); fi
-  docker compose --project-name "openbot-$name" "${files[@]}" --env-file "$(env_file "$name")" "$@"
+  # A child never keeps a lock open: a child that outlives this script would hold it.
+  docker compose --project-name "openbot-$name" "${files[@]}" --env-file "$(env_file "$name")" "$@" 8>&- 9>&-
 }
 
 # LXCFS runs and has all the files of lxcfs.yaml. Docker cannot start a container whose mount source
@@ -247,6 +264,8 @@ setup() {
   # The update requests of the app. `start` enables the path unit of each instance.
   install -m 0644 "$HERE/$UPDATE_UNIT@.path" "$UNIT_DIRECTORY/"
   sed "s#/opt/openbot-docker/instances/#$HERE/#" "$HERE/$UPDATE_UNIT@.service" >"$UNIT_DIRECTORY/$UPDATE_UNIT@.service"
+  install -m 0644 "$HERE/$INSTALL_UNIT@.path" "$UNIT_DIRECTORY/"
+  sed "s#/opt/openbot-docker/instances/#$HERE/#" "$HERE/$INSTALL_UNIT@.service" >"$UNIT_DIRECTORY/$INSTALL_UNIT@.service"
   # Backups. `create` enables the timer of each new instance.
   install -m 0644 "$HERE/$BACKUP_UNIT@.timer" "$UNIT_DIRECTORY/"
   sed "s#/opt/openbot-docker/instances/#$HERE/#" "$HERE/$BACKUP_UNIT@.service" >"$UNIT_DIRECTORY/$BACKUP_UNIT@.service"
@@ -254,6 +273,14 @@ setup() {
   install -m 0644 "$HERE/$AUTO_UPDATE_UNIT.timer" "$UNIT_DIRECTORY/"
   sed "s#/opt/openbot-docker/instances/#$HERE/#" "$HERE/$AUTO_UPDATE_UNIT.service" >"$UNIT_DIRECTORY/$AUTO_UPDATE_UNIT.service"
   systemctl daemon-reload
+  # The instances that offer updates get the new watches. Their containers keep running.
+  local env instance
+  for env in "$HERE"/*.env; do
+    [ -e "$env" ] || continue
+    instance=$(basename "$env" .env)
+    [ -d "$DATA/$instance/update-status" ] || continue
+    (update_folders "$instance") || echo "The update units of $instance did not start. Run: openbot-instance up $instance" >&2
+  done
   systemctl start "$SLICE"
   systemctl enable --now --quiet openbot-logrotate.timer "$AUTO_UPDATE_UNIT.timer"
   if ! cmp --silent "$HERE/openbot-rsyslog.conf" /etc/rsyslog.d/30-openbot-docker.conf || [ ! -S "$LOG_SOCKET" ]; then
@@ -319,6 +346,16 @@ update_folders() {
   fi
   mountpoint -q "$requests" || mount "$requests" || return
   systemctl enable --now --quiet "$UPDATE_UNIT@$1.path" || return
+  # A running path unit keeps the files it watched before.
+  systemctl restart --quiet "$UPDATE_UNIT@$1.path" || return
+  if [ -e "$UNIT_DIRECTORY/$INSTALL_UNIT@.path" ]; then
+    systemctl enable --now --quiet "$INSTALL_UNIT@$1.path" || return
+    systemctl restart --quiet "$INSTALL_UNIT@$1.path" || return
+  fi
+  # Only now does the app ask for a prepare: a unit watches for it.
+  if grep -qs '/update-prepare$' "$UNIT_DIRECTORY/$UPDATE_UNIT@.path"; then
+    set_state "$folder/update-status/capabilities" "$PREPARE_CAPABILITY" || return
+  fi
   # OpenBot offers updates only when this file is there. An instance with a fixed OPENBOT_TAG keeps
   # the version that the administrator chose.
   if grep -q '^OPENBOT_TAG=' "$(env_file "$1")"; then
@@ -381,29 +418,101 @@ instance_image() {
 }
 
 # Each pull leaves the image before it without a tag. Deletes those that no container uses, so they do
-# not fill the disk. Tagged images stay. Docker refuses a second prune at the same time.
+# not fill the disk. Tagged images stay. Docker refuses a second prune at the same time, so a run that
+# finds one skips its own. It never waits, so it holds no other lock longer.
 prune_images() {
-  docker image prune --force --filter "label=$IMAGE_LABEL" >/dev/null 2>&1 ||
-    echo "Could not delete the old images." >&2
+  (
+    exec 7>"$PRUNE_LOCK_FILE"
+    if ! flock --nonblock 7; then
+      echo "info: another image prune runs, so this one is skipped."
+      exit 0
+    fi
+    if ! error=$(docker image prune --force --filter "label=$IMAGE_LABEL" 2>&1 >/dev/null 7>&- 8>&- 9>&-); then
+      case $error in
+        *"already running"*) echo "info: another image prune runs, so this one is skipped." ;;
+        *) echo "Could not delete the old images." >&2 ;;
+      esac
+    fi
+  ) || echo "Could not delete the old images." >&2
 }
 
-# Pulls the image of instance $1, except when $2 is "local". Writes its build to staged.ready only when
-# it is newer than the container: an older OpenBot cannot open a database that a newer one migrated.
-# An image that did not come back after an automatic update or an install is not offered again.
-stage() {
-  local name=$1 status=$DATA/$1/update-status failed=$DATA/$1/auto-update-failed running pulled image
-  rm -f "$status/staged.ready"
+pull_lock() {
+  exec 8>"$LOCKS/openbot-instance-pull.lock"
+}
+
+# Downloads the image of instance $1. The caller does not hold the instance lock: an install must
+# never wait for a download.
+pull_image() {
+  local result=0
+  pull_lock
+  flock 8
+  prune_images
+  compose "$1" pull --quiet || result=$?
+  prune_images
+  exec 8>&-
+  return "$result"
+}
+
+image_id() {
+  docker image inspect --format '{{.Id}}' "$1" 2>/dev/null || true
+}
+
+# The tag that keeps the staged image of instance $1 from a prune, after a pull moved the tag of the
+# env file.
+staged_tag() {
+  echo "openbot-instance-staged:$1"
+}
+
+clear_staged() {
+  local instance=${1:?}
+  rm -f "${DATA:?}/${instance:?}/update-status/staged.ready"
+  docker image rm "$(staged_tag "$instance")" >/dev/null 2>&1 || true
+}
+
+# True when image $2 is a build that instance $1 can update to. An image that did not come back after
+# an automatic update or an install is not offered again.
+installable() {
+  local failed=$DATA/$1/auto-update-failed
+  newer_build "$(build_of "$2")" "$(build_of "openbot-$1")" || return 1
+  ! { [ -f "$failed" ] && [ "$(cat "$failed")" = "$(image_id "$2")" ]; }
+}
+
+# The image that an install takes: the one that staged.ready names, so the build that the app showed.
+# Fails when nothing is staged.
+staged_image() {
+  local image
+  [ -e "$DATA/$1/update-status/staged.ready" ] || return 1
+  image=$(staged_tag "$1")
+  # A script from before the tag staged the image of the env file.
+  [ -n "$(image_id "$image")" ] || image=$(instance_image "$1")
+  installable "$1" "$image" || return 1
+  echo "$image"
+}
+
+# A prepare said "ready" for the staged image a short time ago. Another image would not be the build
+# that the update window shows.
+held_for_install() {
+  local marker=$DATA/$1/prepared image
+  [ -e "$marker" ] && image=$(staged_image "$1") && [ "$(cat "$marker")" = "$(image_id "$image")" ] &&
+    [ $(($(date +%s) - $(stat -c %Y -- "$marker"))) -lt "$PREPARE_HOLD_SECONDS" ]
+}
+
+# Writes the build of the pulled image of instance $1 to staged.ready when it is newer than the
+# container: an older OpenBot cannot open a database that a newer one migrated. The caller holds the
+# instance lock.
+publish_staged() {
+  local name=$1 status=$DATA/$1/update-status running pulled image
   running=$(build_of "openbot-$name")
   [ "${running%% *}" != - ] || fail "The container openbot-$name has no release version."
-  if [ "${2:-}" != local ]; then
-    compose "$name" pull --quiet || fail "The image of $name did not download."
-    prune_images
-  fi
+  if held_for_install "$name"; then return 0; fi
   image=$(instance_image "$name")
   pulled=$(build_of "$image")
-  [ "${pulled%% *}" != - ] || fail "The image $image has no release version."
-  newer_build "$pulled" "$running" || return 0
-  if [ -f "$failed" ] && [ "$(cat "$failed")" = "$(docker image inspect --format '{{.Id}}' "$image")" ]; then return 0; fi
+  [ "${pulled%% *}" != - ] || { clear_staged "$name"; fail "The image $image has no release version."; }
+  if ! installable "$name" "$image"; then
+    clear_staged "$name"
+    return 0
+  fi
+  docker tag "$(image_id "$image")" "$(staged_tag "$name")" || fail "The image $image did not get a tag."
   # An OpenBot that does not know its own commit reads one word only.
   if docker inspect --format '{{range .Config.Env}}{{println .}}{{end}}' "openbot-$name" |
     grep -qE '^OPENBOT_IMAGE_REVISION=[0-9a-f]{7,40}$'; then
@@ -414,36 +523,198 @@ stage() {
   set_state "$status/staged.ready" "$pulled"
 }
 
+# Pulls, then stages. Each failure keeps the offer that was there: its image still has its tag.
+stage() {
+  local name=$1
+  pull_image "$name" || fail "The image of $name did not download."
+  lock_instance "$name"
+  publish_staged "$name"
+  unlock_instance
+}
+
+# Starts instance $1 from the image ID $2. A pull can move the tag of the env file at any time, so
+# the env file is used only while no pull runs and its tag is still on that image.
+start_image() {
+  local name=$1 id=$2 result=0
+  pull_lock
+  if flock --nonblock 8 && [ "$(image_id "$(instance_image "$name")")" = "$id" ]; then
+    start "$name" || result=$?
+  else
+    docker tag "$id" "$(staged_tag "$name")" || return 1
+    # Variables of the environment come before the env file in compose.
+    (export OPENBOT_IMAGE=openbot-instance-staged OPENBOT_TAG="$name" && start "$name") || result=$?
+  fi
+  exec 8>&-
+  return "$result"
+}
+
+# Records an install of instance $1 from before the stop to its good end: old image, new image and
+# copy ("-" when there is none). See `recover_install`.
+open_install() {
+  set_state "$DATA/$1/install-open" "${2:--} ${3:--} ${4:--}"
+}
+
+close_install() {
+  local instance=${1:?}
+  rm -f "${DATA:?}/${instance:?}/install-open"
+}
+
+# Starts the old image of instance $1 again. $2 is its image ID.
+start_old() {
+  docker tag "$2" "openbot-instance-rollback:$1" || return 1
+  (export OPENBOT_IMAGE=openbot-instance-rollback OPENBOT_TAG="$1" && start "$1")
+}
+
+# Starts the container again after an install that ended early: the new build when it answers, else
+# the old one. The caller holds the instance lock.
+recover_install() {
+  local name=$1 marker=$DATA/$1/install-open old new copy current
+  [ -e "$marker" ] || return 0
+  read -r old new copy <"$marker" || return 1
+  current=$(docker inspect --format '{{.Image}}' "openbot-$name" 2>/dev/null || true)
+  # A run that died in its own rollback wrote auto-update-failed: that build does not stay.
+  if [ "$new" != - ] && [ "$current" = "$new" ] && [ "$(cat "$DATA/$name/auto-update-failed" 2>/dev/null || true)" != "$new" ] &&
+    container_running "openbot-$name" &&
+    wait_healthy "$name" "$(release_version "openbot-$name")" 0 "${OPENBOT_UPDATE_HEALTH_TIMEOUT:-300}"; then
+    echo "$name: the install ended early. The new build answers, so it stays."
+  elif [ "$new" != - ] && { [ "$current" = "$new" ] || [ -z "$current" ]; }; then
+    echo "$name: the install ended early and the new build did not come up. Going back." >&2
+    docker stop --time 60 "openbot-$name" >/dev/null 2>&1 || true
+    # The copy is from after the stop, so it loses nothing that the old build wrote.
+    if [ "$copy" != - ]; then
+      restore_state "$name" "$copy" || { echo "CRITICAL: the restore of $copy failed." >&2; return 1; }
+    fi
+    start_old "$name" "$old" || true
+  else
+    echo "$name: the install ended early. Starting the container again." >&2
+    docker restart --time 60 "openbot-$name" >/dev/null || start_old "$name" "$old" || true
+  fi
+  # A container that still does not run is tried again by the next run.
+  container_running "openbot-$name" || { echo "CRITICAL: openbot-$name does not run." >&2; return 1; }
+  close_install "$name"
+}
+
+has_request() {
+  [ -e "$DATA/$1/update-requests/$2" ] || [ -L "$DATA/$1/update-requests/$2" ]
+}
+
+# Removes the request file $2 of instance $1 without a read of it.
+take_request() {
+  local instance=${1:?} request=${2:?}
+  rm -rf -- "${DATA:?}/${instance:?}/update-requests/${request:?}"
+}
+
+# OpenBot sees that a request runs while the time of the state changes.
+start_keeper() {
+  # -c: a touch that runs during the end of the request does not make the state again. The keeper must
+  # not hold a lock: its `sleep` outlives the request by up to 5 s.
+  (exec 8>&- 9>&-; while sleep 5; do touch -c "$DATA/$1/update-status/state"; done) >/dev/null 2>&1 &
+  keeper=$!
+}
+
 # The container owns the request folder, so root only tests a request and removes it. It never reads
-# or follows one. An install makes the container again only from a newer image. It takes the image
-# that the app showed, without a new download, and undoes an update that does not come back.
+# or follows one.
 update_request() {
   check_name "$1"
-  local name=$1 requests=$DATA/$1/update-requests status=$DATA/$1/update-status install=0 result=0 source=pull keeper
-  exec 9>"$LOCKS/$UPDATE_UNIT-$name.lock"
-  flock 9
-  resume "$name" || return 1
-  if [ -e "$requests/update-install" ] || [ -L "$requests/update-install" ]; then install=1; fi
+  if has_request "$1" update-install; then
+    install_request "$1"
+  elif has_request "$1" update-prepare; then
+    check_request "$1" prepare
+  elif has_request "$1" update-stage; then
+    check_request "$1" stage
+  fi
+}
+
+# A stage or a prepare: the server serves all the time, so the instance lock is taken only to report.
+check_request() {
+  local name=$1 kind=$2 status=$DATA/$1/update-status result=0 keeper
+  lock_instance "$name"
+  # The other path unit can have taken it.
+  if ! has_request "$name" "update-$kind"; then return 0; fi
   # OpenBot waits while the request is there, then reads the state. So the state comes first.
-  if [ "$install" -eq 1 ]; then set_state "$status/state" installing; else set_state "$status/state" waiting; fi
-  rm -rf -- "$requests/update-stage" "$requests/update-install"
-  # OpenBot sees that the request runs while the time of the state changes. `set -e` does not apply
-  # in the subshells below, so each step checks its own result.
-  # -c: a touch that runs during the end of the request does not make the state again.
-  (while sleep 5; do touch -c "$status/state"; done) >/dev/null 2>&1 &
-  keeper=$!
-  if [ "$install" -eq 1 ] && [ -e "$status/staged.ready" ]; then source=local; fi
-  (stage "$name" "$source") || result=$?
-  if [ "$install" -eq 1 ] && [ -e "$status/staged.ready" ]; then
-    rm -f "$status/staged.ready"
-    if [ -n "$(setting "$name" OPENBOT_BACKUP_DIR)" ]; then
-      (replace_container "$name" "$(instance_status "$name")") || result=$?
-    else
-      (start "$name") || result=$?
-    fi
+  if [ "$kind" = prepare ]; then
+    set_state "$status/prepare" "running $(date +%s)"
+    set_state "$status/state" preparing
+  else
+    set_state "$status/state" waiting
+  fi
+  take_request "$name" "update-$kind"
+  unlock_instance
+  start_keeper "$name"
+  if [ "$kind" = prepare ]; then
+    prepare_install "$name" || result=$?
+  else
+    (stage "$name") || result=$?
   fi
   kill "$keeper" 2>/dev/null || true
-  rm -f "$status/state"
+  lock_instance "$name"
+  # An install that started meanwhile owns the state now.
+  case $(cat "$status/state" 2>/dev/null || true) in
+    waiting | preparing) rm -f "${status:?}/state" ;;
+  esac
+  unlock_instance
+  return "$result"
+}
+
+# Checks, while the server still serves, that an install can run. Writes "ready <time>" or
+# "failed <time>" to status/prepare.
+prepare_install() {
+  local name=$1 status=$DATA/$1/update-status outcome=failed image id
+  [ -e "$status/staged.ready" ] || (stage "$name") || true
+  lock_instance "$name"
+  if image=$(staged_image "$name"); then
+    id=$(image_id "$image")
+    # Without OPENBOT_BACKUP_DIR, an install makes no copy.
+    if [ -z "$(setting "$name" OPENBOT_BACKUP_DIR)" ] ||
+      ! needs_copy "$(docker inspect --format '{{.Image}}' "openbot-$name")" "$id" ||
+      (state_check "$name"); then
+      outcome=ready
+      set_state "$DATA/$name/prepared" "$id"
+    fi
+  fi
+  set_state "$status/prepare" "$outcome $(date +%s)"
+  unlock_instance
+  echo "Prepare of $name: $outcome. The server kept serving."
+}
+
+# The app has stopped its work, so this never downloads. It takes the image that the app showed, and
+# undoes an update that does not come back. With nothing staged, or when the start fails, the
+# container starts again.
+install_request() {
+  local name=$1 status=$DATA/$1/update-status result=0 keeper image old id
+  lock_instance "$name"
+  resume "$name" || return 1
+  if ! has_request "$name" update-install; then return 0; fi
+  old=$(docker inspect --format '{{.Image}}' "openbot-$name" 2>/dev/null || true)
+  # Before the request file goes: a kill before this line leaves the file, and the path unit runs again.
+  open_install "$name" "$old"
+  # shellcheck disable=SC2064 # The value is fixed now.
+  trap "(recover_install '$name') || true" EXIT
+  # The signals become an exit, so that the EXIT trap runs.
+  trap 'exit 143' TERM INT HUP
+  set_state "$status/state" installing
+  take_request "$name" update-install
+  start_keeper "$name"
+  if image=$(staged_image "$name"); then
+    rm -f "${status:?}/staged.ready" "${DATA:?}/${name:?}/prepared"
+    if [ -n "$(setting "$name" OPENBOT_BACKUP_DIR)" ]; then
+      (replace_container "$name" "$(instance_status "$name")" "$image") || result=$?
+    else
+      id=$(image_id "$image")
+      open_install "$name" "$old" "$id"
+      if (start_image "$name" "$id"); then close_install "$name"; else result=1; fi
+    fi
+  else
+    echo "Nothing newer to install for $name. Starting it again on its image."
+    rm -f "${DATA:?}/${name:?}/prepared"
+    if docker restart --time 60 "openbot-$name" >/dev/null 8>&- 9>&-; then close_install "$name"; else result=1; fi
+  fi
+  # Nothing to do after a good end.
+  (recover_install "$name") || result=1
+  trap - EXIT TERM INT HUP
+  kill "$keeper" 2>/dev/null || true
+  rm -f "${status:?}/state"
+  unlock_instance
   return "$result"
 }
 
@@ -704,6 +975,11 @@ lock_instance() {
   check_name "$1"
   exec 9>"$LOCKS/$UPDATE_UNIT-$1.lock"
   flock 9
+  (recover_install "$1") || true
+}
+
+unlock_instance() {
+  exec 9>&-
 }
 
 backup() {
@@ -901,7 +1177,7 @@ copy_state() {
   for rule in "${STATE_FILTER[@]}"; do filters+=("--filter=$rule"); done
   if [ -n "${4:-}" ]; then filters+=("--link-dest=$4"); fi
   timeout --kill-after=5 "$3" rsync --archive --sparse --hard-links --numeric-ids --one-file-system --delete \
-    --modify-window=-1 "${filters[@]}" -- "$1/" "$2/"
+    --modify-window=-1 "${filters[@]}" -- "$1/" "$2/" 8>&- 9>&-
 }
 
 # Unpauses the container of instance $1 that state_steps paused. The unit of the daily copy also runs it
@@ -1108,6 +1384,12 @@ auto_update_one() {
   env=$(env_file "$name")
   folder=$DATA/$name
   failed=$folder/auto-update-failed
+  # An install that ended early, for example at a restart of the host, left the container stopped. The
+  # lock repairs it, also for an instance that does not update by itself.
+  if [ -e "$folder/install-open" ]; then
+    lock_instance "$name"
+    unlock_instance
+  fi
   if [ "$(setting "$name" OPENBOT_AUTO_UPDATE)" = off ]; then return 0; fi
   # An administrator who chose a tag keeps it.
   if grep -q '^OPENBOT_TAG=' "$env"; then return 0; fi
@@ -1115,14 +1397,15 @@ auto_update_one() {
     auto_log "$name" "skipped: set OPENBOT_BACKUP_DIR in $env, so an update can be undone."
     return 0
   fi
+  container_running "openbot-$name" || return 0
+  auto_update_due "$name" || return 0
+  # Also while busy agents delay the update. The pull runs without the instance lock.
+  pull_image "$name" || { auto_log "$name" "the image did not download."; return 1; }
   lock_instance "$name"
   # A paused container answers nothing, and would look idle.
   resume "$name" || return 1
   container_running "openbot-$name" || return 0
   auto_update_due "$name" || return 0
-  # Also while busy agents delay the update.
-  prune_images
-  compose "$name" pull --quiet || { auto_log "$name" "the image did not download."; return 1; }
   image=$(compose "$name" config --images | head -n 1)
   pulled_id=$(docker image inspect --format '{{.Id}}' "$image")
   running_id=$(docker inspect --format '{{.Image}}' "openbot-$name")
@@ -1151,12 +1434,13 @@ auto_update_one() {
 # Makes the container of instance $1 again from the image that is on the host, and checks that it comes
 # back. When it does not, it starts the old image again and notes the new one, so that nothing installs it
 # again. With the same database format in both images, the old one opens the data as it is, so the update
-# is only a restart. Otherwise it copies the app state first, and puts it back with the old image. $2 is the status before the update. The
+# is only a restart. Otherwise it copies the app state first, and puts it back with the old image. $2 is
+# the status before the update, and $3 the new image, the one of the env file when it is not given. The
 # caller holds the lock of the instance.
 replace_container() {
   local name=$1 before=$2 folder=$DATA/$1 failed=$DATA/$1/auto-update-failed image pulled_id running_id
   local running pulled online=0 made final='' rollback
-  image=$(instance_image "$name")
+  image=${3:-$(instance_image "$name")}
   pulled_id=$(docker image inspect --format '{{.Id}}' "$image")
   running_id=$(docker inspect --format '{{.Image}}' "openbot-$name")
   running=$(release_version "openbot-$name")
@@ -1178,9 +1462,13 @@ replace_container() {
     trap "rm -f -- '$made'; if ! container_running 'openbot-$name'; then docker start 'openbot-$name' >/dev/null; fi" EXIT
     # A copy that cannot work must not stop the server, or each run of the timer would stop it again.
     (state_check "$name") || { auto_log "$name" "a copy cannot be made, so nothing changed."; return 1; }
-    docker stop "openbot-$name" >/dev/null || { auto_log "$name" "did not stop, so nothing changed."; return 1; }
-    (run_step "$folder/backup-status" backup state_steps "$name" "$made") ||
-      { auto_log "$name" "the copy failed, so nothing changed."; return 1; }
+    open_install "$name" "$running_id"
+    docker stop "openbot-$name" >/dev/null 8>&- 9>&- || { auto_log "$name" "did not stop, so nothing changed."; return 1; }
+    (run_step "$folder/backup-status" backup state_steps "$name" "$made") || {
+      if docker start "openbot-$name" >/dev/null; then close_install "$name"; fi
+      auto_log "$name" "the copy failed, so nothing changed."
+      return 1
+    }
     final=$(cat "$made")
     [ -f "$final/state.json" ] || { auto_log "$name" "the copy is missing, so nothing changed."; return 1; }
     prune_state_copies "$name" "$final"
@@ -1189,7 +1477,9 @@ replace_container() {
     trap "rm -f -- '$made'" EXIT
   fi
 
-  if (start "$name") && wait_healthy "$name" "$pulled" "$online" "${OPENBOT_UPDATE_HEALTH_TIMEOUT:-300}"; then
+  open_install "$name" "$running_id" "$pulled_id" "$final"
+  if (start_image "$name" "$pulled_id") && wait_healthy "$name" "$pulled" "$online" "${OPENBOT_UPDATE_HEALTH_TIMEOUT:-300}"; then
+    close_install "$name"
     rm -f "$failed"
     auto_log "$name" "updated to $pulled."
     return 0
@@ -1208,6 +1498,7 @@ replace_container() {
   (export OPENBOT_IMAGE=${rollback%:*} OPENBOT_TAG=${rollback#*:} && start "$name") &&
     wait_healthy "$name" "$running" "$online" 300 ||
     { auto_log "$name" "CRITICAL: $running did not come back."; return 1; }
+  close_install "$name"
   auto_log "$name" "back on $running."
   return 1
 }
@@ -1516,20 +1807,30 @@ case $command in
       for env in "$HERE"/*.env; do
         [ -e "$env" ] || continue
         name=$(basename "$env" .env)
+        pull_image "$name"
         lock_instance "$name"
-        compose "$name" pull
         start "$name"
+        unlock_instance
       done
     else
-      lock_instance "${1:-}"
-      compose "$1" pull
+      check_name "${1:-}"
+      pull_image "$1"
+      lock_instance "$1"
       start "$1"
     fi
     ;;
   update-request) update_request "${1:-}" ;;
   auto-update) auto_update "${1:-}" ;;
   backup) backup "$@" ;;
-  resume) lock_instance "${1:-}"; resume "$1" ;;
+  resume)
+    # Another run holds the lock: a pause or an install is its own, and it ends that itself.
+    check_name "${1:-}"
+    exec 9>"$LOCKS/$UPDATE_UNIT-$1.lock"
+    if flock --nonblock 9; then
+      (recover_install "$1") || true
+      resume "$1"
+    fi
+    ;;
   verify) verify "$@" ;;
   restore) restore "$@" ;;
   backups) backups "$@" ;;
