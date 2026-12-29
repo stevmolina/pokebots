@@ -1,4 +1,5 @@
 import { EventEmitter } from "node:events";
+import { lstat, readFile } from "node:fs/promises";
 import { isDynamicRecord } from "@pokebots/contracts/runtime-values";
 import type { SessionRunnerFailure, SessionRunnerOpened } from "@pokebots/contracts/team-protocol/session-runner-v1";
 import { Effect } from "effect";
@@ -14,6 +15,7 @@ import {
 } from "../agent-client";
 import type { AppServerNotification, AppServerRequest, RequestId, ResponseDecoder, RpcError } from "../protocol";
 import { ProviderClientOperationError, providerFailure } from "../provider-client-effects";
+import { inlineTurnAttachments, MAX_RUNNER_ATTACHMENT_BYTES, RunnerAttachmentError } from "./runner-attachments";
 import { isRunnerRequestMethod, withoutHomeValues } from "./runner-requests";
 import { RUNNER_FULL_MESSAGE } from "./session-runner-port";
 
@@ -88,6 +90,14 @@ export class RemoteSessionClient extends EventEmitter<ClientEvents> implements A
    */
   readonly canUseHomeMcp: (agentId: string) => boolean;
 
+  /**
+   * Whether the home may inline the files that a turn explicitly carries for this runner: `true`
+   * only on a runner the home trusts (`owner-server`). Absent it answers false, so no file of the
+   * home is read and the runner keeps dropping each named file to a note, as today. The home wires
+   * it; this client reads only a path that an item of the current turn names.
+   */
+  readonly #canSendAttachments: () => boolean;
+
   constructor(options: {
     provider: AgentProvider;
     runnerId: string;
@@ -95,6 +105,7 @@ export class RemoteSessionClient extends EventEmitter<ClientEvents> implements A
     transport: RemoteSessionTransport;
     requestTimeoutMs?: number;
     canUseHomeMcp?: ((agentId: string) => boolean) | undefined;
+    canSendAttachments?: (() => boolean) | undefined;
   }) {
     super();
     this.provider = options.provider;
@@ -108,6 +119,32 @@ export class RemoteSessionClient extends EventEmitter<ClientEvents> implements A
     this.#transport = options.transport;
     this.#timeoutMs = options.requestTimeoutMs ?? DEFAULT_TIMEOUT_MS;
     this.canUseHomeMcp = options.canUseHomeMcp ?? (() => false);
+    this.#canSendAttachments = options.canSendAttachments ?? (() => false);
+  }
+
+  /** The files of this turn inlined for a trusted runner, or the params as they are. */
+  async #withAttachments(method: string, params: unknown): Promise<unknown> {
+    if (method !== "turn/start" && method !== "turn/steer") return params;
+    if (!isDynamicRecord(params)) return params;
+    let trusted = false;
+    try {
+      trusted = this.#canSendAttachments();
+    } catch {
+      trusted = false;
+    }
+    if (!trusted) return params;
+    const result = await inlineTurnAttachments(params, async (path) => {
+      const stat = await lstat(path).catch(() => null);
+      if (!stat || stat.isSymbolicLink() || !stat.isFile())
+        throw new RunnerAttachmentError(
+          "An attachment of this turn cannot run on the computer: it is not a plain file.",
+        );
+      if (stat.size > MAX_RUNNER_ATTACHMENT_BYTES)
+        throw new RunnerAttachmentError("An attachment of this turn cannot run on the computer: it is too large.");
+      return readFile(path);
+    });
+    if (result !== params && !this.#canSendAttachments()) throw new RunnerAttachmentError("Access ended");
+    return result;
   }
 
   get running(): boolean {
@@ -203,7 +240,13 @@ export class RemoteSessionClient extends EventEmitter<ClientEvents> implements A
         : null;
     return Effect.tryPromise({
       // The runner has its own timeout of `wait`; the host waits a little longer for the answer to come back.
-      try: () => this.#transport.call("request", { method, params: sent, timeoutMs: wait }, wait + 15_000),
+      // A file that this turn cannot carry fails here, before any call reaches the runner.
+      try: async () =>
+        this.#transport.call(
+          "request",
+          { method, params: await this.#withAttachments(method, sent), timeoutMs: wait },
+          wait + 15_000,
+        ),
       catch: (error) => providerFailure(localError(this.provider, method, error, threadId)),
     }).pipe(Effect.flatMap((result) => Effect.try({ try: () => decoder(result), catch: providerFailure })));
   }

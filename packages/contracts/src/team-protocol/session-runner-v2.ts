@@ -96,6 +96,7 @@ export interface SessionRunnerReadiness {
   claude: boolean;
   codex: boolean;
   github: boolean;
+  managedAttachments?: boolean;
 }
 
 /**
@@ -118,7 +119,8 @@ export function isSessionRunnerReadiness(value: unknown): value is SessionRunner
     isDynamicRecord(value) &&
     typeof value.claude === "boolean" &&
     typeof value.codex === "boolean" &&
-    typeof value.github === "boolean"
+    typeof value.github === "boolean" &&
+    (value.managedAttachments === undefined || typeof value.managedAttachments === "boolean")
   );
 }
 
@@ -209,7 +211,7 @@ const nonNegativeNumber: AdminDecoder = (value) => {
   return value;
 };
 
-const readiness = fields({ claude: boolean, codex: boolean, github: boolean });
+const readiness = fields({ claude: boolean, codex: boolean, github: boolean }, { managedAttachments: boolean });
 const load = fields({
   cpuPercent: nullable(nonNegativeNumber),
   memoryAvailableBytes: nullable(count),

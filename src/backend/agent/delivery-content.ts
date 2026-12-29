@@ -18,6 +18,7 @@ import { redactSecrets, redactText } from "@pokebots/logging";
 import { wokenWaitsPromptText } from "../agent-waits/agent-waits";
 import { homeSkillRoot, homeSkillTagSlug } from "../home-skills";
 import type { DeliveryContext } from "../mailbox-store";
+import { managedRunnerInput } from "../session-runner/runner-attachments";
 import { readSharedRoomLaunchMark } from "../shared-room-proposals";
 import type { StoppedWork } from "./restart-checkpoint";
 import { quietRoutineRun, ROUTINE_NO_UPDATE_TOOL, ROUTINE_REPORT_FAILURE_TOOL } from "./routine-quiet-runs";
@@ -614,12 +615,7 @@ export function deliveryPromptInput(context: DeliveryContext, sources: DeliveryP
   }
   return [
     { type: "text", text },
-    ...managedAttachments.map(
-      (attachment): DeliveryInputItem =>
-        attachment.kind === "image"
-          ? { type: "localImage", path: attachment.path }
-          : { type: "mention", name: attachment.name, path: attachment.path },
-    ),
+    ...managedAttachments.map((attachment): DeliveryInputItem => managedRunnerInput(attachment)),
   ];
 }
 

@@ -1923,7 +1923,13 @@ runner stores a private token and reports its name, machine type and providers t
 home. The same conversation, provider and git data described above can reach that
 machine. The home keeps a hash of the token. Revoke the runner on the home to end access.
 
-With `owner-server` trust, a Claude or Codex session on the runner can ask the home
+With `owner-server` trust, a compatible headless server can receive the files attached
+to a turn, including when Auto selects it. The runner checks each file and makes a
+private temporary copy outside the work folder. It removes the copy when it closes
+the session. A crash can leave temporary files on that server. The provider can read
+the files. The home keeps the original files.
+
+With `owner-server` trust, a Claude, Codex, Grok or Muse session on the runner can ask the home
 to call MCP tools for its agent. The home applies its approval rules. Tool names,
 descriptions, schemas and results can reach the runner and its provider. Server
 credentials stay on the home. Only grant this access to a machine that you trust.

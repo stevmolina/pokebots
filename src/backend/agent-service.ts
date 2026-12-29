@@ -7844,6 +7844,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         memberId: sender?.id ?? null,
         text: input.text,
         attachments: input.attachmentDraftIds?.length ?? 0,
+        portable: this.#mailbox.portableDrafts(input.attachmentDraftIds ?? []),
       });
       // Only a setup that the person must change refuses. A busy or offline machine queues the message.
       if (placement.state === "unavailable") throw new AgentSettingsRefused(sourceText("error.agent.autoUnavailable"));
@@ -8865,7 +8866,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
   /** Where the first turn of an Auto chat can start now. Without runners, it is this server. */
   #autoPlacementFor(
     agent: AgentSummary,
-    work: { memberId: string | null; text: string; attachments: number },
+    work: { memberId: string | null; text: string; attachments: number; portable: boolean },
   ): AutoPlacement {
     const folders =
       agent.access === "workspace" ||
@@ -8876,13 +8877,20 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       agent.pinnedAccountId ||
       threadAccountOf(agent) !== null ||
       (agent.providerAccountId && agent.providerAccountId !== DEFAULT_PROVIDER_ACCOUNT_ID);
-    const homeReason = folders ? "folders" : work.attachments ? "attachments" : account ? "account" : undefined;
+    const homeReason = folders
+      ? "folders"
+      : work.attachments && !work.portable
+        ? "attachments"
+        : account
+          ? "account"
+          : undefined;
     const placement = this.#sessionRunners?.autoPlacement?.({
       memberId: work.memberId,
       agentId: agent.id,
       provider: providerForAgent(agent),
       // Only a runner with an isolated folder and its own account is available remotely.
       homeOnly: homeReason !== undefined,
+      needsAttachments: work.attachments > 0,
       ...(homeReason ? { homeReason } : {}),
       // A repository address requires GitHub reachability. Never send the text to candidate machines.
       needsGitHub: /\bgithub\.com[/:][\w.-]+\/[\w.-]+/iu.test(work.text),

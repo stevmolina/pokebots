@@ -52,6 +52,7 @@ import {
   type StoredGeneratedAttachment,
   toAttachmentSummary,
 } from "./attachment-files";
+import { canCarryAttachments } from "./session-runner/runner-attachments";
 import { StoredStateFailure, storedIO, storedSync, toStoredStateFailure } from "./stored-state-effects";
 
 export type { ExportedAttachmentFile, GeneratedAttachmentSource } from "./attachment-files";
@@ -361,7 +362,7 @@ export interface DeliveryContext {
   delivery: QueueDelivery;
   agentTaskRequest?: AgentTaskRequest;
   taskRequesterIds?: string[];
-  managedAttachments: Array<AttachmentSummary & { path: string }>;
+  managedAttachments: Array<AttachmentSummary & { path: string; sha256?: string }>;
   resumeAfterUsageLimit?: UsageLimitContinuation;
   planContinuation?: PlanContinuationMarker;
   channelId?: string;
@@ -1508,12 +1509,13 @@ export class MailboxStore {
   }
 
   /** The text and the attachments of all messages that wait in one lane: one turn can take several. */
-  queuedWork(agentId: string, taskId: string | null): { text: string; attachments: number } {
+  queuedWork(agentId: string, taskId: string | null): { text: string; attachments: number; portable: boolean } {
     const messages = this.#messagesById();
     const waiting = this.#queuedFor(agentId).filter((delivery) => this.#laneOf(delivery, messages) === taskId);
     const read = waiting.map((delivery) => this.#requireMessage(delivery.messageId, messages));
     return {
       text: read.map((message) => message.text).join("\n"),
+      portable: canCarryAttachments(read.flatMap((message) => message.attachments)),
       attachments: read.reduce((count, message) => count + message.attachments.length, 0),
     };
   }
@@ -2459,6 +2461,11 @@ export class MailboxStore {
       .filter((delivery) => delivery.recipientAgentId === agentId && delivery.status === "queued")
       .sort(compareQueueOrder)
       .map((delivery) => delivery.id);
+  }
+
+  portableDrafts(ids: readonly string[]): boolean {
+    const drafts = this.#state.drafts.filter((draft) => ids.includes(draft.id));
+    return drafts.length === ids.length && canCarryAttachments(drafts);
   }
 
   /** The file name of an attachment draft, or null when the draft is gone. */
@@ -4635,6 +4642,7 @@ export class MailboxStore {
         : {}),
       managedAttachments: message.attachments.map((attachment) => ({
         ...toAttachmentSummary(attachment),
+        sha256: attachment.sha256,
         path: attachment.path,
       })),
     };

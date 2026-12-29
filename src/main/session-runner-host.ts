@@ -572,11 +572,12 @@ export class SessionRunnerHost implements SessionRunnerPort {
     provider,
     homeOnly,
     homeReason,
+    needsAttachments,
     needsGitHub,
   }: AutoPlacementRequest): AutoPlacement {
     const machines = this.machines(memberId, agentId);
     // Only these providers can use the agent's private tools through a trusted server.
-    const remote = !homeOnly && (provider === "codex" || provider === "claude") ? provider : null;
+    const remote = !homeOnly && ["codex", "claude", "muse", "grok", "antigravity"].includes(provider) ? provider : null;
     // Use positions in the authorized machine list. Names and session IDs stay out of logs.
     const readings: PlacementReading[] = [];
     const record = (id: string | null, reason: string, score: number | null = null) => {
@@ -642,12 +643,19 @@ export class SessionRunnerHost implements SessionRunnerPort {
         record(machine.id, "session");
         continue;
       }
-      if (!remote || !machine.readiness?.[remote] || this.providerRefusal(machine.id, provider)) {
+      // The signed-in provider list comes from the live runtime. Only Codex and Claude
+      // also have a separate CLI sign-in probe in the released heartbeat.
+      const probe = provider === "claude" || provider === "codex" ? machine.readiness?.[provider] : true;
+      if (!remote || !probe || this.providerRefusal(machine.id, provider)) {
         record(machine.id, "provider");
         continue;
       }
-      if (needsGitHub && !machine.readiness.github) {
+      if (needsGitHub && !machine.readiness?.github) {
         record(machine.id, "github");
+        continue;
+      }
+      if (needsAttachments && !live.state.readiness?.managedAttachments) {
+        record(machine.id, "attachments");
         continue;
       }
       const load = hasRunnerLoad(machine.load) ? machine.load : null;
@@ -905,6 +913,10 @@ export class SessionRunnerHost implements SessionRunnerPort {
       runnerId: runOn,
       opened,
       canUseHomeMcp,
+      canSendAttachments: () =>
+        canUseHomeMcp(input.agentId) &&
+        runner?.state.kind === "server" &&
+        runner.state.readiness?.managedAttachments === true,
       transport: {
         call: (operation, payload, timeoutMs) => {
           if (this.#notAllowed(runOn, input.agentId)) end();
