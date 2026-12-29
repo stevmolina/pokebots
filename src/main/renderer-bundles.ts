@@ -96,9 +96,12 @@ export interface RendererBundlesOptions {
   /** The pages of the app windows. */
   appPages: () => ReloadablePage[];
   logger: Pick<Logger, "info" | "warn">;
+  /** After each change of the saved state: the commits that did not start. */
+  onFailedCommits?: (commits: readonly string[]) => void;
 }
 
-export function createRendererBundles({ directory, embeddedRoot, settings, appPages, logger }: RendererBundlesOptions) {
+export function createRendererBundles(options: RendererBundlesOptions) {
+  const { directory, embeddedRoot, settings, appPages, logger, onFailedCommits } = options;
   const store = createRendererBundleStore(directory, embeddedRoot);
   let state: RendererBundleState = {
     highestSequence: 0,
@@ -121,7 +124,10 @@ export function createRendererBundles({ directory, embeddedRoot, settings, appPa
   let checkTimer: ReturnType<typeof setTimeout> | undefined;
   let activationTimer: ReturnType<typeof setTimeout> | undefined;
 
-  const save = () => store.writeState(state);
+  const save = async () => {
+    await store.writeState(state);
+    onFailedCommits?.(state.bad);
+  };
 
   /** The answer of the page, or null when it gives none in time or one of the wrong shape. */
   async function answer<T>(page: ReloadablePage, script: string, shape: z.ZodType<T>): Promise<T | null> {

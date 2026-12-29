@@ -22,9 +22,12 @@ const serviceDefaults = serviceDefaultsPlugins(fileURLToPath(new URL(".", import
 // commit can take one.
 const projectRoot = fileURLToPath(new URL(".", import.meta.url));
 const buildCommit = process.env.POKEBOTS_BUILD_COMMIT ?? "";
+// A Mac build of Pokebots has its commit and sequence in a file of the app (`src/main/build-identity.ts`),
+// so two commits with equal sources give equal `out/main` files.
+const identityFile = process.env.POKEBOTS_BUILD_IDENTITY_FILE === "1";
 const updateDefines = {
   "process.env.POKEBOTS_BUILD_SEQUENCE": JSON.stringify(
-    String((buildCommit && buildSequence(projectRoot, buildCommit)) || ""),
+    String((!identityFile && buildCommit && buildSequence(projectRoot, buildCommit)) || ""),
   ),
   "process.env.POKEBOTS_IPC_CONTRACT_VERSION": JSON.stringify(buildCommit ? ipcContractVersion(projectRoot) : ""),
 };
@@ -35,8 +38,8 @@ export default defineConfig({
     define: {
       "process.env.POKEBOTS_DESKTOP_BETA": JSON.stringify(process.env.POKEBOTS_DESKTOP_BETA ?? ""),
       "process.env.POKEBOTS_PUBLIC_MAC": JSON.stringify(process.env.POKEBOTS_PUBLIC_MAC ?? ""),
-      // The commit of a Mac build, which tells two builds of one version apart (`providerCliAppBuild`).
-      "process.env.POKEBOTS_BUILD_COMMIT": JSON.stringify(buildCommit),
+      // The commit of a build, which tells two builds of one version apart (`providerCliAppBuild`).
+      "process.env.POKEBOTS_BUILD_COMMIT": JSON.stringify(identityFile ? "" : buildCommit),
       ...updateDefines,
     },
     // Workspace sources ship as TypeScript and must be bundled for the packaged app.

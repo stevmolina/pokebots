@@ -613,6 +613,7 @@
     "zod": "catalog:"
   },
   "devDependencies": {
+    "@electron/asar": "3.4.1",
     "@biomejs/biome": "2.5.13",
     "@dotenvx/dotenvx": "^2.38.2",
     "@e2e-dev/web": "0.17.2",

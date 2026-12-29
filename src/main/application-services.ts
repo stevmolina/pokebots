@@ -58,6 +58,7 @@ import { type AgentHostSettingsService, createAgentHostSettings } from "./agent-
 import { fitImageForAgent } from "./agent-image-fit";
 import { type AgentInstructionsFiles, createAgentInstructionsFiles } from "./agent-instructions-files";
 import { AttachmentPreviews } from "./attachment-previews";
+import { buildIdentity } from "./build-identity";
 import {
   type BrowserProfileService,
   browserProxyConnection,
@@ -516,6 +517,7 @@ import {
   type RemoteSessionReusePreferenceStore,
 } from "./remote-session-reuse-preference-store";
 import { remoteSyncProfileFile } from "./remote-sync-profile-file";
+import { reportPokebotsLiveUiUpdates, usesPokebotsUpdateJob } from "./pokebots-update-job";
 import { createRendererBundles, rendererUpdateSettings } from "./renderer-bundles";
 import { sendToRenderer } from "./renderer-ipc";
 import { RequestedUpdate, RequestedUpdateRefusal } from "./requested-update";
@@ -1723,21 +1725,33 @@ export async function createApplicationServices({
   await runCauseEffect(libraryFolders.initialize());
   const mailbox = new MailboxStore(app.getPath("userData"), store.sharedRoot, store.database);
   await runCauseEffect(mailbox.initialize());
+  // A server has no app window to update.
+  const uiUpdateSettings =
+    serverModeEnvironment || hostedServer || localServerChild
+      ? null
+      : rendererUpdateSettings({
+          isPackaged: app.isPackaged,
+          env: process.env,
+          publicKeys: UPDATE_SIGNING_PUBLIC_KEYS,
+          commit: buildIdentity().commit,
+          sequence: buildIdentity().sequence,
+          ipcContractVersion: process.env.POKEBOTS_IPC_CONTRACT_VERSION,
+        });
+  // The Mac update job installs no change of the UI that a running app takes by itself.
+  const reportLiveUi = (failed: readonly string[]) => {
+    if (!usesPokebotsUpdateJob(app.getPath("exe"))) return;
+    try {
+      reportPokebotsLiveUiUpdates(uiUpdateSettings ? (buildIdentity().commit ?? null) : null, failed);
+    } catch (error) {
+      // The job then offers each change.
+      logger.warn("Live UI updates were not reported to the update job:", toLogValue(error));
+    }
+  };
   const rendererBundles = createRendererBundles({
     directory: join(app.getPath("userData"), "renderer-bundles"),
     embeddedRoot: join(__dirname, "../renderer"),
-    // A server has no app window to update.
-    settings:
-      serverModeEnvironment || hostedServer || localServerChild
-        ? null
-        : rendererUpdateSettings({
-            isPackaged: app.isPackaged,
-            env: process.env,
-            publicKeys: UPDATE_SIGNING_PUBLIC_KEYS,
-            commit: process.env.POKEBOTS_BUILD_COMMIT,
-            sequence: process.env.POKEBOTS_BUILD_SEQUENCE,
-            ipcContractVersion: process.env.POKEBOTS_IPC_CONTRACT_VERSION,
-          }),
+    settings: uiUpdateSettings,
+    onFailedCommits: reportLiveUi,
     appPages: () =>
       BrowserWindow.getAllWindows()
         .map((window) => window.webContents)
@@ -1746,7 +1760,11 @@ export async function createApplicationServices({
   });
   teardown.push(0, "UI updates", () => rendererBundles.stop());
   // A broken update folder must not stop the app: it then shows its own UI.
-  await rendererBundles.start().catch((error) => logger.warn("UI updates did not start:", toLogValue(error)));
+  if (!uiUpdateSettings) reportLiveUi([]);
+  await rendererBundles.start().catch((error) => {
+    logger.warn("UI updates did not start:", toLogValue(error));
+    if (usesPokebotsUpdateJob(app.getPath("exe"))) reportPokebotsLiveUiUpdates(null);
+  });
   configureApplicationProtocol(rendererBundles.read);
   const developmentUrl = process.env.ELECTRON_RENDERER_URL;
   const teamWebRtcBridge = new TeamWebRtcBridge({
@@ -3760,7 +3778,7 @@ export async function createApplicationServices({
   providerRuntimes.on("status", forwardProviderRuntimeStatus);
   // After the status forward, so the offer a check finds reaches the renderer.
   const appBuild = providerCliAppBuild(app.getVersion(), [
-    process.env.POKEBOTS_BUILD_COMMIT,
+    buildIdentity().commit,
     process.env.OPENBOT_IMAGE_REVISION,
   ]);
   const appUpgraded = providerCliAppUpgraded(providerCliAppVersion.get(), appBuild, Date.now());

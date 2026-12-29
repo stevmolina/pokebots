@@ -49,6 +49,7 @@
         "@biomejs/biome": "2.5.13",
         "@dotenvx/dotenvx": "^2.38.2",
         "@e2e-dev/web": "0.17.2",
+        "@electron/asar": "3.4.1",
         "@electron/fuses": "1.8.0",
         "@fontsource-variable/inter": "catalog:",
         "@kobalte/core": "catalog:",

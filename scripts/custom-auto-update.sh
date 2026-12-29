@@ -7,7 +7,11 @@
 # One run:
 #   1. Fetch `origin/main`. Stop when the installed commit is already the newest, or when the new
 #      commits change only files that are not in the app (docs, mobile, account service, CI).
-#   2. Take the newest app change's app from GitHub (`.github/workflows/pokebots-mac-build.yml`) and sign it
+#   2. When the commit changes no native part, make the new app here: the signed manifest of the commit
+#      names its `out/**` and `resources/**` files, and `scripts/custom-app-delta.mjs` puts them in a copy
+#      of the installed app (or of the GitHub build with the same native parts), which downloads only
+#      the changed files. When the running app gets the change as a live UI update, offer nothing.
+#      Else take the newest app change's app from GitHub (`.github/workflows/pokebots-mac-build.yml`) and sign it
 #      here. This Mac builds the app itself only when GitHub has no build of the commit, no free machine
 #      for 45 minutes, or no download.
 #      When `main` moved during the build, build the newest commit again (3 builds at most).
@@ -36,7 +40,7 @@
 set -euo pipefail
 
 main() {
-  local force=0
+  force=0
   [[ "${1:-}" == "--force" ]] && force=1
   local apply=0
   [[ "${1:-}" == "--apply" ]] && apply=1
@@ -119,6 +123,11 @@ main() {
   failed="$(cat "$state/failed-commit" 2>/dev/null || true)"
 
   if [[ "$force" == 0 ]]; then
+    if live_delivered "$newest"; then
+      say "Up to date at $(short "$newest"): the running app has it as a UI update."
+      clear_failure
+      return 0
+    fi
     if [[ "$newest" == "$installed" ]]; then
       say "Up to date at $(short "$newest")."
       clear_failure
@@ -146,10 +155,15 @@ main() {
   rm -f "$state/ready-commit"
   # A finished build comes first. The loop then builds the newest commit while that one is offered.
   ready="$(cloud_newest_ready "${staged:-$installed}" || true)"
-  [[ -z "$ready" || "$force" == 1 ]] || newest="$ready"
+  # A commit that needs no Mac build has no app on GitHub, so an older finished build would win here.
+  [[ -z "$ready" || "$force" == 1 ]] || delta_usable "$newest" || newest="$ready"
   for _ in 1 2 3 4 5 6; do
     write_status building "$newest" "Building $(describe "$newest")."
-    if ! build_and_serve_offer "$newest"; then
+    local code=0
+    build_and_serve_offer "$newest" || code=$?
+    if ((code == 3)); then
+      record_live "$newest"
+    elif ((code != 0)); then
       if [[ -f "$state/ready-commit" ]]; then
         newest="$(cat "$state/ready-commit")"
         rm -f "$state/ready-commit"
@@ -159,7 +173,7 @@ main() {
       record_build_failure "$newest"
       return 1
     fi
-    if ! built_app_ok || ! publish_offer "$newest"; then
+    if ((code != 3)) && { ! built_app_ok || ! publish_offer "$newest"; }; then
       say "The build of $(short "$newest") made no complete, signed app, or it could not be copied to the offer."
       echo "bundle check failed" >>"$state/last-build.log"
       record_build_failure "$newest"
@@ -175,7 +189,28 @@ main() {
 
   refresh_own_copy
   # An approval that waited for work, or that came at the end of the build, holds for the new build.
-  if offer_approved; then apply_offer "$built"; fi
+  if offer_approved; then apply_offer "$(cat "$state/staged-commit")"; fi
+}
+
+# The running app loads this commit itself (`src/main/renderer-bundles.ts`), so there is nothing to
+# install. An older offer that nobody approved goes: it must not put older files in place.
+record_live() {
+  local commit="$1"
+  printf '%s\n' "$commit" >"$state/live-commit"
+  if ! offer_approved; then
+    rm -f "$state/staged-commit" "$state/built-commit"
+    rm -rf "$state/offer"
+  fi
+  clear_failure
+  say "$(describe "$commit") changes only the UI. The running app loads it without an install."
+  write_status installed "$commit" "$(describe "$commit") is live as a UI update."
+}
+
+# True while the app that took commit $1 as a UI update still takes UI updates, and did not refuse it.
+# It writes `live-ui-updates`: its pid and commit, then each commit that did not start.
+live_delivered() {
+  [[ "$(cat "$state/live-commit" 2>/dev/null || true)" == "$1" && -f "$state/live-ui-updates" ]] || return 1
+  ! tail -n +2 "$state/live-ui-updates" | grep -qx "$1"
 }
 
 # Installs an approved offer when the app has no work.
@@ -449,6 +484,7 @@ build() {
   [[ "$(git -C "$worktree" rev-parse HEAD)" == "$commit" ]] || return 1
   local cloud=0
   build_cloud "$commit" || cloud=$?
+  # 3: the running app takes this commit as a UI update.
   [[ "$cloud" == 2 ]] || return "$cloud"
   build_local
 }
@@ -509,8 +545,15 @@ cloud_build_broke() {
 # to `ready-commit` and returns 1.
 build_cloud() {
   local commit="$1" poll="${POKEBOTS_CLOUD_POLL:-20}" run id status conclusion
-  local started=$SECONDS answered=$SECONDS waited=0 rerun=0 polls=0 ready
+  local started=$SECONDS answered=$SECONDS waited=0 rerun=0 polls=0 ready delta=4
   while true; do
+    # The small update first. 4: the manifest is not published yet, so ask again at the next turn.
+    if [[ "$delta" == 4 ]]; then
+      delta=0
+      build_delta "$commit" || delta=$?
+      [[ "$delta" != 0 ]] || return 0
+      [[ "$delta" != 3 ]] || return 3
+    fi
     if run="$(cloud_run "$commit")"; then
       answered=$SECONDS
     elif ((SECONDS - answered >= ${POKEBOTS_CLOUD_OFFLINE:-600})); then
@@ -574,6 +617,93 @@ build_cloud() {
   rm -rf "$download" "$worktree/dist-custom"
   echo "Could not download the app from GitHub."
   return 2
+}
+
+# The helper of the small update. Arguments: a command, the commit and its own options.
+delta_helper() {
+  local command="$1" commit="$2"
+  shift 2
+  node "$state/bin/custom-app-delta.mjs" "$command" --commit "$commit" --keys "$state/bin/update-signing-keys.ts" "$@"
+}
+
+# Where the small update of commit $1 comes from, as `custom-app-delta.mjs plan` prints it. Returns 4
+# when the manifest is not published yet, and 1 when there is no small update.
+delta_plan() {
+  local commit="$1" live=()
+  [[ -f "$state/bin/custom-app-delta.mjs" && -f "$state/bin/update-signing-keys.ts" ]] || return 1
+  command -v node >/dev/null 2>&1 || return 1
+  # `--force` installs, also a change that the app already shows.
+  [[ "${force:-0}" == 1 ]] || live=(--live "$state/live-ui-updates" --pids "$(app_pids | tr '\n' ' ')")
+  mkdir -p "$state/delta"
+  delta_helper plan "$commit" --installed "$target" --manifest "$state/delta/manifest.json" \
+    ${live[@]+"${live[@]}"} 2>"$state/delta/error"
+}
+
+delta_usable() {
+  local plan
+  plan="$(delta_plan "$1")" || return 1
+  [[ "$plan" != "base shell "* ]]
+}
+
+# The app of a push to main with the native parts $1, from GitHub, into `delta/shell`. A pull request
+# or a fork can upload an artifact with this name, so only a run of main of this repository counts.
+delta_shell() {
+  local name="pokebots-mac-shell-$1" run
+  run="$(gh api "repos/stevmolina/pokebots/actions/artifacts?name=$name&per_page=30" \
+    --jq '[.artifacts[] | select((.expired | not) and .workflow_run.head_branch == "main" and .workflow_run.head_repository_id == .workflow_run.repository_id)][0].workflow_run.id // empty')" || return 1
+  [[ -n "$run" ]] || return 1
+  mkdir -p "$state/delta/shell"
+  gh run download "$run" --repo stevmolina/pokebots --name "$name" --dir "$state/delta/shell" &&
+    tar -xzf "$state/delta/shell/Pokebots.app.tar.gz" -C "$state/delta/shell"
+}
+
+# Makes the app of commit $1 in `dist-custom` from an app with the same native parts, and signs it.
+# Returns 0 when it is there, 3 when the running app needs no install, 4 when the manifest is not
+# published yet, and 1 to take the full app.
+build_delta() {
+  local commit="$1" plan base code=0 counts out="$worktree/dist-custom/mac-arm64/Pokebots.app"
+  rm -rf "$state/delta"
+  plan="$(delta_plan "$commit")" || code=$?
+  [[ "$code" != 4 ]] || return 4
+  if [[ "$code" != 0 ]]; then
+    delta_fallback "$(tail -n 1 "$state/delta/error" 2>/dev/null)"
+    return 1
+  fi
+  case "$plan" in
+    ui-live)
+      rm -rf "$state/delta"
+      return 3
+      ;;
+    "base installed") base="$target" ;;
+    "base shell "*)
+      base="$state/delta/shell/Pokebots.app"
+      delta_shell "${plan##* }" || {
+        delta_fallback "GitHub has no app with these native parts."
+        return 1
+      }
+      ;;
+    *)
+      delta_fallback "The helper gave no plan."
+      return 1
+      ;;
+  esac
+  rm -rf "$worktree/dist-custom"
+  if counts="$(delta_helper apply "$commit" --manifest "$state/delta/manifest.json" --base "$base" \
+    --out "$out" 2>"$state/delta/error")" &&
+    (cd "$worktree" && bash scripts/custom-build-install.sh --sign "$out"); then
+    echo "Made the app from $(basename "$base") on this Mac: $counts"
+    rm -rf "$state/delta"
+    return 0
+  fi
+  rm -rf "$worktree/dist-custom"
+  delta_fallback "$(tail -n 1 "$state/delta/error" 2>/dev/null)"
+  return 1
+}
+
+delta_fallback() {
+  local reason="${1:-it failed}"
+  echo "No small update: ${reason%.}. Taking the full app."
+  rm -rf "$state/delta"
 }
 
 # Use the executable path. The command line that pgrep -f sees can differ from it.
@@ -838,6 +968,7 @@ refresh_own_copy() {
 # that bash cannot parse is not used.
 refresh_own_copy_from_main() {
   local copy="$state/bin/custom-auto-update.sh" fresh="$state/bin/custom-auto-update.sh.main"
+  refresh_delta_files
   [[ -f "$copy" ]] || return 0
   git -C "$source_repo" show origin/main:scripts/custom-auto-update.sh >"$fresh" 2>/dev/null || { rm -f "$fresh"; return 0; }
   if cmp -s "$fresh" "$copy" || ! bash -n "$fresh" 2>/dev/null; then
@@ -846,6 +977,21 @@ refresh_own_copy_from_main() {
   fi
   chmod +x "$fresh" && mv "$fresh" "$copy"
   say "Updated the job script from main. The next check uses it."
+}
+
+# The helper of the small update and the public keys that it checks a manifest with, from the fetched
+# `origin/main`. A file that main does not have is removed, which turns the small update off.
+refresh_delta_files() {
+  local path copy
+  mkdir -p "$state/bin"
+  for path in scripts/custom-app-delta.mjs src/main/update-signing-keys.ts; do
+    copy="$state/bin/$(basename "$path")"
+    if git -C "$source_repo" show "origin/main:$path" >"$copy.new" 2>/dev/null; then
+      mv "$copy.new" "$copy"
+    else
+      rm -f "$copy.new" "$copy"
+    fi
+  done
 }
 
 # The text of a JSON string. A PR title can hold a backslash, a quote or a control character.

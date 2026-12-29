@@ -14,14 +14,18 @@
 // that one goes to the channel: it is read from `UPDATES_PUBLIC_URL` and its signature is checked.
 import { execFileSync } from "node:child_process";
 import { createPrivateKey, createPublicKey, type KeyObject, sign } from "node:crypto";
-import { mkdir, readdir, readFile, writeFile } from "node:fs/promises";
+import { existsSync } from "node:fs";
+import { mkdir, readdir, readFile, stat, writeFile } from "node:fs/promises";
 import { dirname, join, relative, resolve, sep } from "node:path";
 import { constants, zstdCompressSync } from "node:zlib";
 import { createOpenBotLogger } from "@pokebots/logging";
+import { parse } from "yaml";
 import { z } from "zod";
 import { sha256, signingKeyId, verifyManifest } from "../src/main/renderer-bundle-manifest";
 import { UPDATE_SIGNING_PUBLIC_KEYS } from "../src/main/update-signing-keys";
+import { verifyMacManifest } from "./custom-app-delta.mjs";
 import { buildSequence, ipcContractVersion } from "./ipc-contract-version";
+import { nativeShellHash } from "./native-shell-hash";
 import { readScriptArguments } from "./script-arguments";
 
 const PROJECT_ROOT = resolve(import.meta.dirname, "..");
@@ -44,22 +48,62 @@ export interface SignInput {
   privateKey: KeyObject;
   /** zstd level of the files. A test takes a fast one. */
   compressionLevel?: number;
+  /** `out/**` and `resources/**` of the Mac app, so the update job needs no build of this commit. */
+  mac?: { root: string; nativeShellHash: string };
+}
+
+/** The `resources/` folders that the Mac app holds, from the builder config. */
+export async function macResourceFolders(root: string): Promise<string[]> {
+  const config = parse(await readFile(join(root, "electron-builder.custom.yml"), "utf8"));
+  const resources = z.array(z.object({ from: z.string(), to: z.string() })).parse(config.extraResources);
+  return resources
+    .filter((entry) => entry.from.startsWith("resources/"))
+    .map((entry) => {
+      // The manifest path is also the path in the app.
+      if (entry.from !== `resources/${entry.to}`) throw new Error(`${entry.from} has another name in the app.`);
+      return entry.to;
+    });
 }
 
 export async function signUpdate(input: SignInput) {
-  const { rendererFolder, folder, privateKey } = input;
-  const files: { path: string; sha256: string; size: number }[] = [];
-  const entries = await readdir(rendererFolder, { recursive: true, withFileTypes: true });
-  const paths = entries
-    .filter((entry) => entry.isFile())
-    .map((entry) => join(entry.parentPath, entry.name))
-    .sort();
+  const { rendererFolder, folder, privateKey, mac } = input;
   const contents = new Map<string, Buffer>();
-  for (const path of paths) {
-    const bytes = await readFile(path);
-    const hash = sha256(bytes);
-    files.push({ path: relative(rendererFolder, path).split(sep).join("/"), sha256: hash, size: bytes.byteLength });
-    contents.set(hash, bytes);
+  async function scan(base: string, prefix: string) {
+    // A configured resource folder with no file is not in the app either.
+    const entries = await readdir(join(base, prefix), { recursive: true, withFileTypes: true }).catch(
+      (error: NodeJS.ErrnoException) => {
+        if (error.code === "ENOENT" && prefix.startsWith("resources/")) return [];
+        throw error;
+      },
+    );
+    const paths = entries
+      .filter((entry) => entry.isFile())
+      .map((entry) => join(entry.parentPath, entry.name))
+      .sort();
+    const files: { path: string; sha256: string; size: number; executable?: true }[] = [];
+    for (const path of paths) {
+      const bytes = await readFile(path);
+      const hash = sha256(bytes);
+      const executable = ((await stat(path)).mode & 0o111) !== 0;
+      files.push({
+        path: relative(base, path).split(sep).join("/"),
+        sha256: hash,
+        size: bytes.byteLength,
+        ...(executable && { executable }),
+      });
+      contents.set(hash, bytes);
+    }
+    return files;
+  }
+  const files = await scan(rendererFolder, "");
+  let macPart: { nativeShellHash: string; files: Awaited<ReturnType<typeof scan>> } | undefined;
+  if (mac) {
+    const macFiles = await scan(mac.root, "out");
+    // The builder config of this checkout names the folders. `mac.root` can be a build output.
+    for (const name of await macResourceFolders(PROJECT_ROOT)) {
+      macFiles.push(...(await scan(mac.root, `resources/${name}`)));
+    }
+    macPart = { nativeShellHash: mac.nativeShellHash, files: macFiles };
   }
 
   const publicKey = createPublicKey(privateKey);
@@ -72,6 +116,7 @@ export async function signUpdate(input: SignInput) {
       sequence: input.sequence,
       ipcContractVersion: input.ipcContractVersion,
       renderer: { files },
+      mac: macPart,
     }),
   );
   const envelope = Buffer.from(
@@ -82,7 +127,9 @@ export async function signUpdate(input: SignInput) {
     }),
   );
   // Fails here, not in each app, for a path or a size that the app refuses.
-  verifyManifest(envelope.toString("utf8"), [publicKey.export({ type: "spki", format: "der" }).toString("base64")]);
+  const publicKeys = [publicKey.export({ type: "spki", format: "der" }).toString("base64")];
+  verifyManifest(envelope.toString("utf8"), publicKeys);
+  if (macPart) verifyMacManifest(envelope.toString("utf8"), publicKeys, input.commit);
 
   const write = async (key: string, body: Buffer) => {
     const path = join(folder, key);
@@ -97,7 +144,7 @@ export async function signUpdate(input: SignInput) {
   }
   await write(`commits/${input.commit}.json`, envelope);
   await write("channels/main.json", envelope);
-  return { keyId, files: files.length };
+  return { keyId, files: files.length, macFiles: macPart?.files.length ?? 0, envelopeBytes: envelope.byteLength };
 }
 
 /** What GitHub gives a job with `id-token: write`, to ask for its OIDC token. */
@@ -172,10 +219,12 @@ export async function uploadUpdate(
 
   const envelope = await readFile(join(folder, "channels", "main.json"));
   const { payload } = z.object({ payload: z.string() }).parse(JSON.parse(envelope.toString("utf8")));
+  const part = z.object({ files: z.array(z.object({ sha256: z.string() })) });
   const manifest = z
-    .object({ commit: z.string(), renderer: z.object({ files: z.array(z.object({ sha256: z.string() })) }) })
+    .object({ commit: z.string(), renderer: part, mac: part.optional() })
     .parse(JSON.parse(Buffer.from(payload, "base64").toString("utf8")));
-  const keys = [...new Set(manifest.renderer.files.map((file) => `files/${file.sha256}.zst`))];
+  const named = [...manifest.renderer.files, ...(manifest.mac?.files ?? [])];
+  const keys = [...new Set(named.map((file) => `files/${file.sha256}.zst`))];
 
   const missing: string[] = [];
   for (let start = 0; start < keys.length; start += MISSING_LIMIT) {
@@ -222,6 +271,12 @@ if (import.meta.main) {
     const commit = git("rev-parse", "HEAD");
     const sequence = buildSequence(PROJECT_ROOT, commit);
     if (sequence === null) throw new Error("A shallow clone cannot count the commits. Fetch the full history.");
+    // The build output has the paths of the repository: `<root>/out/renderer`, `<root>/out/main` and
+    // `<root>/resources`. With the main process there, the manifest gets the Mac part.
+    const root = resolve(first, "..", "..");
+    const mac = existsSync(join(root, "out", "main"))
+      ? { root, nativeShellHash: nativeShellHash(PROJECT_ROOT) }
+      : undefined;
     const result = await signUpdate({
       rendererFolder: resolve(first),
       folder: resolve(second),
@@ -230,6 +285,7 @@ if (import.meta.main) {
       sequence,
       ipcContractVersion: ipcContractVersion(PROJECT_ROOT),
       privateKey: createPrivateKey(Buffer.from(env("POKEBOTS_UPDATE_SIGNING_KEY"), "base64").toString("utf8")),
+      mac,
     });
     logger.info(`Signed ${commit.slice(0, 7)} (sequence ${sequence}).`, result);
   } else if (command === "upload" && first && !second) {
