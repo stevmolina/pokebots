@@ -8,7 +8,7 @@ import { appendRemoteDiagnosticLog } from "./remote-diagnostics";
  * state changes and errors (`provider-runtime`), runtime downloads (`provider-runtimes`), and model
  * list members that the window refuses (`provider-models`), ACP agents that lost their sign-in or
  * sent nothing for a prompt (`acp-client`), and the cause of each agent error that the app reported
- * (`agent-error`), which the screen can replace with a general sentence (#5222).
+ * (`agent-error`), which the screen can replace with a general sentence (#5222). The runner records counts when it loses or resends session messages.
  */
 const PROVIDER_LOG_PREFIXES = [
   "provider-runtime",
@@ -16,6 +16,7 @@ const PROVIDER_LOG_PREFIXES = [
   "provider-models",
   "acp-client",
   "agent-error",
+  "session-runner-recovery",
 ] as const;
 
 /**
