@@ -14,6 +14,14 @@ const run = promisify(execFile);
 const STALE_AFTER_MS = 20 * 60_000;
 /** After sleep, launchd starts the missed run a moment after wake. Wait before calling the job off. */
 const STALE_GRACE_MS = 2 * 60_000;
+/** The job's `StartInterval`: a scheduled run takes an approval within this time. */
+const JOB_INTERVAL_MS = 5 * 60_000;
+/**
+ * launchd ignores a kickstart while an earlier run exits, so an approval that no run took is kicked
+ * again. Each kick waits this long first.
+ */
+const KICK_AFTER_MS = 15_000;
+const MAX_KICKS = 3;
 const LOADED_CHECK_EVERY_MS = 60_000;
 /** A setup run reloads the job, which is unloaded for a moment. Two misses in a row mean it is off. */
 const NOT_LOADED_MISSES = 2;
@@ -44,6 +52,7 @@ export function createPokebotsUpdateJob(options: PokebotsUpdateJobOptions) {
   let notLoadedMisses = 0;
   let staleSince: number | null = null;
   let retriedWait: number | null = null;
+  let kicked = { approvedAt: 0, count: 0, at: 0 };
 
   function readCommit(name: "staged-commit" | "approved-commit" | "built-commit" | "failed-commit"): string | null {
     try {
@@ -236,17 +245,39 @@ export function createPokebotsUpdateJob(options: PokebotsUpdateJobOptions) {
     }
   }
 
-  // A kickstart can race a finishing job. Do not leave a saved approval on "Restarting"
-  // forever if no installer took it. A live copy can legitimately take longer.
+  // A kickstart can race a finishing job. Do not leave a saved approval on "Restarting" forever if no
+  // installer took it: ask launchd again, and report it only when that and a scheduled run failed. A
+  // live copy can legitimately take longer, and it holds the lock.
   function approvalStalled(): boolean {
+    let approvedAt: number;
     try {
-      return (
-        now() - statSync(join(stateDirectory, "approved-commit")).mtimeMs >= STALE_GRACE_MS &&
-        !existsSync(join(stateDirectory, "lock"))
-      );
+      approvedAt = statSync(join(stateDirectory, "approved-commit")).mtimeMs;
     } catch {
       return false;
     }
+    if (existsSync(join(stateDirectory, "lock"))) return false;
+    if (kicked.approvedAt !== approvedAt) kicked = { approvedAt, count: 0, at: approvedAt };
+    if (now() - kicked.at < KICK_AFTER_MS) return false;
+    if (kicked.count < MAX_KICKS) {
+      kicked = { approvedAt, count: kicked.count + 1, at: now() };
+      // No -k: `kickstart -k` stops a running build.
+      void run(launchctl, ["kickstart", service], { timeout: 5_000 }).catch(() => undefined);
+      return false;
+    }
+    return now() - approvedAt >= JOB_INTERVAL_MS;
+  }
+
+  /** True while an approval waits, so the app must look at the job's requests more often. */
+  const installPending = () => existsSync(join(stateDirectory, "approved-commit"));
+
+  /**
+   * Tells the job that this app started: its window loaded and its services are up. The job then keeps
+   * the build at once and does not wait for its time limit.
+   */
+  function reportStarted(commit = process.env.POKEBOTS_BUILD_COMMIT): void {
+    const marker = join(stateDirectory, "started");
+    writeFileSync(`${marker}.new`, `${process.pid} ${commit || "-"}\n`, { mode: 0o600 });
+    renameSync(`${marker}.new`, marker);
   }
 
   // Only a confirmed busy reply gets an early retry. A silent app must never start a retry loop.
@@ -340,7 +371,7 @@ export function createPokebotsUpdateJob(options: PokebotsUpdateJobOptions) {
     return false;
   }
 
-  return { status, check, approve, shouldQuitForInstall, retryWhenIdle };
+  return { status, check, approve, shouldQuitForInstall, installPending, reportStarted, retryWhenIdle };
 }
 
 const pokebotsUpdateJob = createPokebotsUpdateJob({
@@ -358,4 +389,6 @@ export const pokebotsUpdateStatus = pokebotsUpdateJob.status;
 export const checkPokebotsUpdate = pokebotsUpdateJob.check;
 export const approvePokebotsUpdate = pokebotsUpdateJob.approve;
 export const shouldQuitForPokebotsUpdate = pokebotsUpdateJob.shouldQuitForInstall;
+export const pokebotsInstallPending = pokebotsUpdateJob.installPending;
+export const reportPokebotsStarted = pokebotsUpdateJob.reportStarted;
 export const retryPokebotsUpdateWhenIdle = pokebotsUpdateJob.retryWhenIdle;

@@ -15,6 +15,10 @@
 //   7. An approved offer whose bundle is gone is never installed; a valid one installs once.
 //   8. An offer stays installable while a newer commit builds, also when that build fails.
 //   9. The job takes its own script from origin/main, and refuses a copy that bash cannot parse.
+//  10. A commit title with a backslash, a quote and a control character stays valid JSON.
+//  11. An approval that arrives while the next build becomes the offer is kept.
+//  12. A commit that changes no app file on top of the installed or offered build starts no build.
+//  13. The signature is verified once for each offer, not on each run.
 //
 // Each step also reads the state with the app's job reader (`createPokebotsUpdateJob`): a stale
 // offer never reads as "Ready", Restart refuses it, and a failure reads as an error with Retry.
@@ -70,7 +74,14 @@ fetch_main() {
   [[ -f "${control}/offline" ]] && return 1
   git -C "$source_repo" fetch -q "${remote}" '+refs/heads/main:refs/remotes/origin/main'
 }
-codesign() { [[ -f "\${@: -1}/Contents/.signed" ]]; }
+codesign() { echo x >>"${control}/verified"; [[ -f "\${@: -1}/Contents/.signed" ]]; }
+# A click in the app while the offer is swapped: it approves what it read just before.
+mv() {
+  if [[ "\${2:-}" == "$state/offer" && -f "${control}/late-approval" ]]; then
+    command cp "${control}/late-approval" "$state/approved-commit"
+  fi
+  command mv "$@"
+}
 build() {
   local commit="$1"
   [[ -e "$worktree/.git" ]] || git -C "$source_repo" worktree add -q --detach "$worktree" "$commit"
@@ -428,6 +439,78 @@ try {
     run();
     assert.equal(readFileSync(copy, "utf8"), readFileSync(jobScript, "utf8"));
     return { copy: "refreshed, broken copy refused" };
+  });
+  step("10. a title with a backslash and a quote stays valid JSON", () => {
+    resetState();
+    const title = 'Fix "C:\\temp"\tand \\n';
+    writeFileSync(join(remote, "src", "quoted.ts"), "export const quoted = 1;\n");
+    writeFileSync(join(control, "title"), title);
+    sh(`git add -A && git commit -qF ${join(control, "title")}`, remote);
+    setMode("ok");
+    run();
+    const commit = sh("git rev-parse HEAD", remote);
+    assert.equal(status().commit, commit);
+    assert.match(status().message ?? "", /^Ready to install [0-9a-f]+ Fix /);
+    assert.ok(status().message?.endsWith(`${title}.`), status().message);
+    assert.equal(appStatus().phase, "ready");
+    // The job reads its own status back through the same file.
+    const field = sh(`source ${jobScript}; state=${state}; status_field status`);
+    assert.equal(field, "ready");
+    return { message: status().message };
+  });
+
+  step("11. an approval during the swap of the offer is kept", () => {
+    resetState();
+    const first = commitApp("swapOne");
+    setMode("ok");
+    run();
+    assert.equal(read("staged-commit"), first);
+    writeFileSync(join(control, "late-approval"), `${first}\n`);
+    const second = commitApp("swapTwo");
+    const result = run();
+    rmSync(join(control, "late-approval"));
+    assert.deepEqual(lines("installs"), [second], result.log);
+    return { approved: first, installed: second };
+  });
+
+  step("12. a commit with no app change starts no build", () => {
+    resetState();
+    const commitDocs = (name: string) => {
+      writeFileSync(join(remote, `${name}.md`), `${name}\n`);
+      sh(`git add -A && git commit -qm ${name}`, remote);
+    };
+    const app = commitApp("beforeDocs");
+    commitDocs("notes");
+    setMode("ok");
+    // Main is at a docs commit: the build of the app change under it is the one to take.
+    run();
+    assert.deepEqual(lines("builds"), [app]);
+    assert.equal(read("staged-commit"), app);
+    commitDocs("more");
+    run();
+    assert.deepEqual(lines("builds"), [app], "no build on top of the offer");
+    writeFileSync(join(state, "approved-commit"), `${app}\n`);
+    run();
+    assert.deepEqual(lines("installs"), [app]);
+    commitDocs("after");
+    const result = run();
+    assert.match(result.log, /Up to date|changes no app file/);
+    assert.deepEqual(lines("builds"), [app], "no build on top of the installed app");
+    assert.equal(read("installed-commit"), app);
+    assert.equal(status().status, "installed");
+    return { app, builds: lines("builds") };
+  });
+
+  step("13. the signature is verified once for each offer", () => {
+    resetState();
+    rmSync(join(control, "verified"), { force: true });
+    commitApp("verifyOnce");
+    setMode("ok");
+    run();
+    run();
+    run();
+    assert.equal(lines("verified").length, 1);
+    return { runs: 3, verifies: lines("verified").length };
   });
 } catch (cause) {
   failure ??= cause instanceof Error ? cause.message : String(cause);

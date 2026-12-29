@@ -16,13 +16,17 @@
 //      codesign and app: an install that the user asks for does not wait for busy agents, an automatic
 //      one waits for all work and for nobody at the Mac, a file transfer holds both, and a silent app
 //      needs a normal exit. A busy app starts one retry when it can restart.
+//   8. The same job ends its wait when the new app writes its start marker, keeps an app that writes
+//      none but runs at the limit, and restores the previous app when the new one closes.
+//   9. An approval that no run took is kicked again, and reads as "restart required" only after those
+//      kicks failed and a launchd interval passed.
 //
-// Part 7 runs on Linux and macOS. The rest needs launchd (macOS): a temporary job runs a fake build that
+// Parts 7 to 9 run on Linux and macOS. The rest needs launchd (macOS): a temporary job runs a fake build that
 // uses the real job script's lock, status and recovery functions.
 // `bun run test:mac-update-job`. Writes .openbot-build/custom-auto-update-race-e2e/report.json.
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir, userInfo } from "node:os";
 import { join, resolve } from "node:path";
 import { sourceText } from "@pokebots/i18n/source";
@@ -198,10 +202,20 @@ export HOME="$state"
 setup_path() { :; }
 describe() { echo "test build"; }
 short() { echo test; }
-codesign() { return 0; }
-ditto() { touch "$state/copied"; cp -R "$1" "$2"; }
-open() { touch "$state/running"; }
-sleep() { [[ "$1" == 20 ]] || command sleep "$1"; }
+codesign() { echo "\${@: -1}" >>"$state/verified"; }
+# No clone, as on a volume without APFS, so the job takes its \`ditto\` path.
+cp() { [[ "$1" != -cRp ]] || return 1; command cp "$@"; }
+ditto() { touch "$state/copied"; command cp -R "$1" "$2"; }
+# What the app does after its start, from "start-mode": it writes the marker, writes none (an older
+# build), or closes. The previous app, which a rollback opens, only runs.
+open() {
+  touch "$state/running"
+  [[ -f "$target/Contents/previous" ]] && return 0
+  case "$(cat "$state/start-mode" 2>/dev/null)" in
+    marker) printf '%s abc1234\\n' "$TEST_PID" >"$state/started" ;;
+    closes) (command sleep 1; rm -f "$state/running") >/dev/null 2>&1 & ;;
+  esac
+}
 ps() {
   echo "  123 $target/Contents/Frameworks/Helper.app/Contents/MacOS/Helper"
   [[ ! -e "$state/running" ]] || echo "  $TEST_PID $target/Contents/MacOS/Pokebots"
@@ -221,6 +235,7 @@ async function checkInstalls() {
     TEST_PID: String(process.pid),
     POKEBOTS_REPO: root,
     POKEBOTS_AUTOUPDATE_STATE: directory,
+    POKEBOTS_START_LIMIT: "5",
   });
   const job = createPokebotsUpdateJob({ label, stateDirectory: directory, plist, launchctl });
   const has = (name: string) => existsSync(join(directory, name));
@@ -228,13 +243,17 @@ async function checkInstalls() {
   let inUse = false;
   let responds = true;
   let quitAt = 0;
-  // The app, with the same interval as `src/main/index.ts`.
-  const app = setInterval(() => {
-    if (responds && has("running") && job.shouldQuitForInstall(readiness, () => inUse)) {
+  // The app, with the same poll as `src/main/index.ts`.
+  let app: NodeJS.Timeout | undefined;
+  const poll = () => {
+    const pending = job.installPending();
+    if (pending && responds && has("running") && job.shouldQuitForInstall(readiness, () => inUse)) {
       quitAt = Date.now();
       rmSync(join(directory, "running"));
     }
-  }, 1_000);
+    app = setTimeout(poll, pending ? 250 : 1_000);
+  };
+  poll();
   const jobStatus = (): string => {
     try {
       return JSON.parse(readFileSync(join(directory, "status.json"), "utf8")).status;
@@ -252,6 +271,7 @@ async function checkInstalls() {
     rmSync(join(directory, "approved-commit"));
     writeFileSync(join(directory, "manual-updates"), "");
     writeFileSync(join(directory, "running"), "");
+    writeFileSync(join(directory, "start-mode"), "marker");
     quitAt = 0;
     inUse = false;
     responds = true;
@@ -277,6 +297,10 @@ async function checkInstalls() {
     await installed(commit);
     const manualMs = quitAt - askedAt;
     assert.ok(manualMs < 8_000, `The busy agents held the quit for ${manualMs} ms.`);
+    // The signature of the copy that goes in place is verified once, and nothing else is read again.
+    const verified = readFileSync(join(directory, "verified"), "utf8").trim().split("\n");
+    assert.equal(verified.length, 1, `Verified: ${verified.join(", ")}`);
+    assert.match(verified[0] ?? "", /\.Pokebots\.staging\./);
 
     reset(commit);
     await job.approve({ automatic: true });
@@ -335,18 +359,89 @@ async function checkInstalls() {
     rmSync(join(directory, "running"));
     await job.check();
     await installed(commit);
-    return { manualApprovalToQuitMs: manualMs };
+
+    /** From the quit of the old app to the end of the run that installs the new one. */
+    const installAfterQuit = async (mode: string, end: string) => {
+      reset(commit);
+      readiness = () => idle;
+      writeFileSync(join(directory, "start-mode"), mode);
+      const old = join(directory, "Applications", "Pokebots.app", "Contents");
+      mkdirSync(old, { recursive: true });
+      writeFileSync(join(old, "Info.plist"), "<plist/>");
+      writeFileSync(join(old, "previous"), "");
+      await job.approve();
+      await runEnds(end);
+      return Date.now() - quitAt;
+    };
+    const log = () => readFileSync(join(directory, "update.log"), "utf8");
+    const markerMs = await installAfterQuit("marker", "installed");
+    assert.match(log(), /reported its start \(pid \d+, commit abc1234\)/);
+    assert.ok(markerMs < 4_000, `The marker did not end the wait: ${markerMs} ms.`);
+    const noMarkerMs = await installAfterQuit("older", "installed");
+    assert.match(log(), /wrote no start marker in 5 seconds/);
+    assert.ok(noMarkerMs >= 5_000, `An app with no marker counted before the limit: ${noMarkerMs} ms.`);
+    const closesMs = await installAfterQuit("closes", "launch_failed");
+    assert.ok(has("Applications/Pokebots.app/Contents/previous"), "The previous app is back.");
+    assert.ok(has("running"), "The previous app runs.");
+    assert.equal(readFileSync(join(directory, "failed-commit"), "utf8").trim(), commit);
+
+    // The app writes the marker that the job reads.
+    job.reportStarted("abc1234");
+    assert.equal(readFileSync(join(directory, "started"), "utf8"), `${process.pid} abc1234\n`);
+    job.reportStarted("");
+    assert.equal(readFileSync(join(directory, "started"), "utf8"), `${process.pid} -\n`);
+    assert.equal(statSync(join(directory, "started")).mode & 0o777, 0o600);
+    return { manualApprovalToQuitMs: manualMs, quitToDoneMs: { markerMs, noMarkerMs, closesMs } };
   } catch (error) {
     if (has("update.log")) process.stdout.write(readFileSync(join(directory, "update.log"), "utf8"));
     process.stdout.write(`${jobStatus()} quit=${quitAt > 0}\n`);
     throw error;
   } finally {
-    clearInterval(app);
+    clearTimeout(app);
   }
+}
+
+async function checkKicks() {
+  const directory = join(root, "kicks");
+  const calls = join(root, "kick-calls");
+  const launchctl = join(root, "recording-launchctl");
+  writeFileSync(launchctl, `#!/bin/bash\necho "$1" >>"${calls}"\n`);
+  chmodSync(launchctl, 0o755);
+  writeFileSync(calls, "");
+  let clock = Date.now();
+  const job = createPokebotsUpdateJob({ label, stateDirectory: directory, plist, launchctl, now: () => clock });
+  const commit = "f".repeat(40);
+  stageApprovedBuild(directory, commit);
+  writeFileSync(join(directory, "manual-updates"), "");
+  writeFileSync(join(directory, "status.json"), JSON.stringify({ status: "ready", commit }));
+  const kicks = () =>
+    readFileSync(calls, "utf8")
+      .split("\n")
+      .filter((call) => call === "kickstart").length;
+  const at = async (seconds: number, total: number) => {
+    clock = start + seconds * 1_000;
+    const status = job.status("0.0.0");
+    await waitFor(`${total} kicks`, () => kicks() === total, 5_000);
+    return status.phase;
+  };
+  const start = clock;
+  assert.equal(await at(1, 0), "installing");
+  assert.equal(await at(16, 1), "installing");
+  assert.equal(await at(17, 1), "installing");
+  assert.equal(await at(32, 2), "installing");
+  assert.equal(await at(48, 3), "installing");
+  assert.equal(await at(3 * 60, 3), "installing", "A scheduled run can still take it.");
+  assert.equal(await at(6 * 60, 3), "error");
+  assert.equal(job.status("0.0.0").message, sourceText("error.update.restartRequired"));
+  // A run that holds the lock took it: no error and no kick.
+  mkdirSync(join(directory, "lock"));
+  assert.equal(await at(7 * 60, 3), "installing");
+  return { kicks: kicks() };
 }
 
 try {
   await step("the job installs with the app, its agents and its transfers", checkInstalls, true);
+  await step("an approval that no run took is kicked again", checkKicks, true);
 
   await step("install the temporary job", async () => {
     const result = setup([]);
@@ -436,14 +531,26 @@ try {
   await step("a missed install offers Retry and keeps approval", async () => {
     const directory = join(root, "stalled");
     let clock = Date.now();
+    // Its kicks do nothing, so only Retry starts a run.
+    const silent = createPokebotsUpdateJob({
+      label,
+      stateDirectory: directory,
+      plist,
+      launchctl: "/usr/bin/true",
+      now: () => clock,
+    });
     const job = createPokebotsUpdateJob({ label, stateDirectory: directory, plist, now: () => clock });
     const commit = "e".repeat(40);
     stageApprovedBuild(directory, commit);
     writeFileSync(join(directory, "manual-updates"), "");
     writeFileSync(join(directory, "status.json"), JSON.stringify({ status: "ready", commit }));
-    assert.equal(job.status("0.0.0").phase, "installing");
-    clock += 3 * 60_000;
-    const stalled = job.status("0.0.0");
+    assert.equal(silent.status("0.0.0").phase, "installing");
+    for (let kick = 0; kick < 3; kick += 1) {
+      clock += 16_000;
+      silent.status("0.0.0");
+    }
+    clock += 6 * 60_000;
+    const stalled = silent.status("0.0.0");
     assert.equal(stalled.phase, "error");
     assert.equal(stalled.message, sourceText("error.update.restartRequired"));
     const before = runCount();

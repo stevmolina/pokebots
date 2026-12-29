@@ -169,7 +169,9 @@ import { removeOrcaPaneEnvironment } from "./orca-pane-environment";
 import { prepareOwnDataFolder, readOwnDataFolderName } from "./own-data-folder";
 import {
   approvePokebotsUpdate,
+  pokebotsInstallPending,
   pokebotsUpdateStatus,
+  reportPokebotsStarted,
   retryPokebotsUpdateWhenIdle,
   shouldQuitForPokebotsUpdate,
   usesPokebotsUpdateJob,
@@ -2112,9 +2114,12 @@ if (!hasSingleInstanceLock) {
         const night = createNightWindow();
         let approvedTonight: string | null = null;
         const inUse = () => powerMonitor.getSystemIdleTime() < NIGHT_IDLE_SECONDS;
-        // Faster than the status poll: the user waits for this quit. With no request it only reads one file.
-        const quitPoll = setInterval(() => {
-          if (!shutdownStarted && shouldQuitForPokebotsUpdate(built.describeRestartReadiness, inUse)) {
+        // Faster than the status poll: the user waits for this quit. With no approval there is no request,
+        // so it only looks for one file, once a second.
+        let quitPoll: NodeJS.Timeout;
+        const pollQuit = () => {
+          const pending = pokebotsInstallPending();
+          if (pending && !shutdownStarted && shouldQuitForPokebotsUpdate(built.describeRestartReadiness, inUse)) {
             // `before-quit` starts the shutdown before `quit` returns.
             quitIntoUpdate({
               resumeAgentsAfterRestart: built.resumeAgentsAfterRestart,
@@ -2122,8 +2127,10 @@ if (!hasSingleInstanceLock) {
               quitStarted: () => shutdownStarted,
             });
           }
-        }, 1_000);
-        quitPoll.unref();
+          quitPoll = setTimeout(pollQuit, pending ? 250 : 1_000);
+          quitPoll.unref();
+        };
+        pollQuit();
         const poll = setInterval(() => {
           const next = pokebotsUpdateStatus(currentVersion);
           if (
@@ -2152,7 +2159,7 @@ if (!hasSingleInstanceLock) {
         }, 3_000);
         poll.unref();
         app.once("will-quit", () => {
-          clearInterval(quitPoll);
+          clearTimeout(quitPoll);
           clearInterval(poll);
         });
       } else {
@@ -2166,7 +2173,8 @@ if (!hasSingleInstanceLock) {
         exitAfterLogFlush();
       });
       built.requestedUpdate.on("preference", forwardUpdatePreference);
-      updater.start();
+      // The job updates this app, so the updater makes no checks of its own there.
+      updater.start(!usesPokebotsUpdateJob(app.getPath("exe")));
       built.requiredUpdate?.start();
       // Each tenant quits only itself. The host verifies process exit independently.
       built.hostUpdateCoordinator.setStopHandler(async () => {
@@ -2335,6 +2343,14 @@ if (!hasSingleInstanceLock) {
       // The start is finished: the database is open and the main window loaded, or a server has its services.
       startAttempts?.finished();
       built.startup?.rendererLoaded();
+      if (usesPokebotsUpdateJob(app.getPath("exe"))) {
+        try {
+          reportPokebotsStarted();
+        } catch (error) {
+          // The job then waits for its time limit.
+          logger.warn("The start was not reported to the update job:", toLogValue(error));
+        }
+      }
       // After the first window, so the new process does not compete with the start for the CPU.
       Effect.runFork(built.prewarmAgentDatabase);
       Effect.runFork(built.checkSkillWorkspaces);
