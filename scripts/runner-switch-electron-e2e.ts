@@ -278,8 +278,9 @@ try {
   assert.equal(await toggle.isChecked(), false, "The setting is not off by default.");
   await screenshotSwitch(session, "off");
   await session.page.getByText(en["settings.updates.keepAgentsRunning.title"], { exact: true }).click();
+  const first = session;
   await until("the saved setting", () =>
-    session?.page.evaluate(async () => (await window.openbot.update.getPreference()).keepAgentsRunning === true),
+    first.page.evaluate(async () => (await window.openbot.update.getPreference()).keepAgentsRunning === true),
   );
   await screenshotSwitch(session, "on");
   const bun = await until("the managed Bun", managedBun, 90_000);
