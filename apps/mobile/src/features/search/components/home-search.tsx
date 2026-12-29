@@ -437,6 +437,8 @@ export function useHomeSearch(): HomeSearch {
 
 /** The room between the status bar and the filters, or the first line of a page with no filters. */
 const RESULTS_TOP_GAP = previewBatch4.searchChipsTop;
+/** The soft edge under the filters. The name in the first row starts lower, so it stays sharp. */
+const FILTERS_EDGE = 16;
 
 /**
  * The home list under the search. It goes back and fades as the results come in over it, and comes
@@ -527,6 +529,7 @@ function HomeSearchLayer({ search }: { search: HomeSearch }) {
   // A task is not a search, so it has no filters.
   const filtered = !search.target && !search.targetMatches;
   const top = insets.top + RESULTS_TOP_GAP;
+  const edgeTop = filtered ? top + filtersHeight : 0;
   // Other results start at their first row, not where the last ones were scrolled to.
   const shown = `${filter}:${search.query}`;
   const lastShown = useRef(shown);
@@ -555,10 +558,11 @@ function HomeSearchLayer({ search }: { search: HomeSearch }) {
       >
         <HomeSearchBody search={search} filter={filter} />
       </KeyboardAwareScrollView>
-      {/* Results scroll up under the filters and the status bar with the edge of the other screens. It
-          ends at the filters, so the first row is clear of the blur when the list is at the top. */}
+      {/* Results scroll up under the status bar with the edge of the other screens. With filters, the
+          surface behind them is solid, so no name shows between the chips, and the edge is under them. */}
+      {filtered ? <View className="absolute inset-x-0 top-0 bg-background" style={{ height: edgeTop }} /> : null}
       <SheetScrollEdgeEffect
-        style={{ position: "absolute", top: 0, left: 0, right: 0, height: filtered ? top + filtersHeight : insets.top }}
+        style={{ position: "absolute", top: edgeTop, left: 0, right: 0, height: filtered ? FILTERS_EDGE : insets.top }}
       />
       {filtered ? (
         <View
