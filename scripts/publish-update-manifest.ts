@@ -49,7 +49,7 @@ export interface SignInput {
   /** zstd level of the files. A test takes a fast one. */
   compressionLevel?: number;
   /** `out/**` and `resources/**` of the Mac app, so the update job needs no build of this commit. */
-  mac?: { root: string; nativeShellHash: string };
+  mac?: { root: string; nativeShellHash: string } | undefined;
 }
 
 /** The `resources/` folders that the Mac app holds, from the builder config. */

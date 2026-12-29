@@ -20,7 +20,7 @@ export interface BuildIdentity {
   sequence: string | undefined;
 }
 
-export function readBuildIdentity(resourcesPath: string | undefined): BuildIdentity {
+function readBuildIdentity(resourcesPath: string | undefined): BuildIdentity {
   if (resourcesPath) {
     try {
       const file = join(resourcesPath, "build-identity.json");
