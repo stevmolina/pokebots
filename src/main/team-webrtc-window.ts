@@ -3,6 +3,7 @@
  * process, and `team-bridge-child.ts` uses it in the bridge process.
  */
 import { BrowserWindow, MessageChannelMain, type MessagePortMain } from "electron";
+import { readTeamUdpPortRange } from "./team-udp-port-range";
 
 export function createTeamWebRtcWindow(preloadPath: string): BrowserWindow {
   return new BrowserWindow({
@@ -19,6 +20,9 @@ export function createTeamWebRtcWindow(preloadPath: string): BrowserWindow {
 }
 
 export function loadTeamWebRtcPage(window: BrowserWindow, developmentUrl: string | null | undefined): Promise<void> {
+  // The in-process host and the bridge child both load through here, before the page can open a socket.
+  const range = readTeamUdpPortRange(process.env.POKEBOTS_TEAM_UDP_PORT_RANGE);
+  if (range) window.webContents.setWebRTCUDPPortRange(range);
   window.webContents.setBackgroundThrottling(false);
   window.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
   return developmentUrl
