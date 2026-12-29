@@ -1011,8 +1011,8 @@ the machine. The runner side is in [Computer Use](computer-use.md#bot-sessions-o
   change uses. The process on the old runner stops.
 - **Work.** The work moves through git, only for a session that has run before. `#moveSessionWork` asks the old
   machine to save its work folder, and then asks the new machine to fetch it. The answer says how it went
-  (`SessionWorkMove`: `moved`, `not-git`, `no-remote`, `failed`, `none`). A failed save refuses the move. A save from
-  a runner that is offline is skipped, and the answer is `failed`. On the home, the work is the agent's workspace.
+  (`SessionWorkMove`: `moved`, `not-git`, `no-remote`, `failed`, `none`). A failed save refuses the move. If
+  the source runner is offline, the session stays there until it reconnects. On the home, the work is the agent's workspace.
   Processes, browser tabs and files that git does not hold do not move. The git steps are in
   [Computer Use](computer-use.md#bot-sessions-on-a-members-own-computer).
 - **Start.** `POST /v1/agent-thread-placement/start` starts a side thread that runs on `runOn` from its first

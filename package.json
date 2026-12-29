@@ -395,7 +395,7 @@
     "test:runner-restart": "bun scripts/runner-restart-e2e.ts",
     "test:runner-front": "bun scripts/runner-front-e2e.ts",
     "test:runner-drain": "bun scripts/runner-drain-e2e.ts",
-    "test:session-runner": "bun scripts/session-runner-e2e.ts",
+    "test:session-runner": "bun scripts/session-runner-e2e.ts && bun scripts/session-runner-recovery-e2e.ts",
     "test:session-runner-auto": "bun scripts/session-runner-pressure-e2e.ts && bun scripts/session-runner-auto-e2e.ts && bun scripts/session-runner-auto-start-e2e.ts",
     "test:session-runner-switch": "bun scripts/session-runner-switch-e2e.ts",
     "test:session-runner-codex-initialize": "bun scripts/session-runner-codex-initialize-e2e.ts",
