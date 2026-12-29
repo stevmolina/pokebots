@@ -13,6 +13,7 @@ import { INPUT_LIMITS } from "@pokebots/contracts/input-limits";
 import type { DirectConversationPageAnchor, DirectMessage } from "@pokebots/contracts/ipc";
 import { isNumber, isString } from "@pokebots/contracts/runtime-values";
 import { sourceText } from "@pokebots/i18n/source";
+import { remoteWorkspaceReadTimeout } from "@pokebots/team-client/remote-recovery";
 import {
   type DirectHostRequest,
   directConversationPagePath,
@@ -23,6 +24,7 @@ import {
   memberConversationBlock,
   readMemberConversationPage,
   sendMemberReply,
+  visibleDirectSequence,
   withDirectMessage,
   withOlderPage,
 } from "../apps/mobile/src/features/direct/model/member-conversation";
@@ -60,6 +62,9 @@ try {
   assert.equal(page.readState?.firstUnreadMessageId, seeded[0]?.id);
   assert.equal(page.pageInfo.hasOlder, false);
 
+  assert.ok(seeded[0] && seeded[2]);
+  assert.equal(visibleDirectSequence(page, SELF, new Set([seeded[2].id]), 0), 0);
+  assert.equal(visibleDirectSequence(page, SELF, new Set([seeded[0].id]), 0), seeded[0].sequence);
   const read = await markMemberRead(open, { memberId: OTHER, throughSequence: page.messages[2]?.sequence ?? 0 });
   assert.equal(read.unreadCount, 0);
   assert.equal(read.throughSequence, seeded[2]?.sequence);
@@ -70,6 +75,8 @@ try {
   assert.equal(reply.senderMemberId, SELF);
   const afterReply = await readMemberConversationPage(open, OTHER);
   assert.equal(afterReply.messages.at(-1)?.id, "reply-1");
+  const retried = await sendMemberReply(open, { memberId: OTHER, text: "reply text", clientMessageId: "reply-1" });
+  assert.equal(retried.id, reply.id);
   const merged = withDirectMessage(
     page,
     { type: "team-direct-message", message: reply, memberIds: [reply.senderMemberId, reply.recipientMemberId] },
@@ -77,6 +84,7 @@ try {
     OTHER,
   );
   assert.equal(merged?.messages.at(-1)?.id, "reply-1");
+  assert.equal(visibleDirectSequence(afterReply, SELF, new Set([reply.id]), 0), read.throughSequence);
   assert.equal(
     withDirectMessage(
       afterReply,
@@ -109,7 +117,15 @@ try {
   assert.equal(older.messages.length, 14);
   assert.equal(older.messages[0]?.text, "hello-0");
   assert.equal(older.pageInfo.hasOlder, false);
-  const joined = withOlderPage(latest, older);
+  assert.equal(remoteWorkspaceReadTimeout("GET", directConversationPagePath(OTHER)), 15000);
+  assert.equal(directFailure(403, {}).kind, "access");
+  assert.equal(
+    visibleDirectSequence(latest, SELF, new Set(latest.messages.map((item) => item.id)), 0),
+    latest.readState?.throughSequence,
+  );
+  const mixed = { ...older, messages: older.messages.map((item) => ({ ...item, senderMemberId: "unrelated" })) };
+  assert.equal(withOlderPage(latest, mixed, SELF), latest);
+  const joined = withOlderPage(latest, older, SELF);
   assert.equal(joined.messages.length, 64);
   assert.equal(joined.messages[0]?.id, older.messages[0]?.id);
   assert.equal(joined.pageInfo.hasOlder, false);
