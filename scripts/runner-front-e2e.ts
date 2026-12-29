@@ -14,9 +14,6 @@ import { createServer, request as httpRequest, type ServerResponse } from "node:
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { createInterface } from "node:readline";
-import { Server } from "@modelcontextprotocol/sdk/server/index.js";
-import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/streamableHttp.js";
-import { CallToolRequestSchema, ListToolsRequestSchema } from "@modelcontextprotocol/sdk/types.js";
 import { type DynamicRecord, isDynamicRecord, isNumber, isString } from "@pokebots/contracts/runtime-values";
 import { Effect } from "effect";
 
@@ -182,7 +179,7 @@ async function within<T>(what: string, work: Promise<T>): Promise<T> {
 function remoteServer() {
   const calls: string[] = [];
   const streams = new Set<ServerResponse>();
-  let held = Promise.withResolvers<void>();
+  const held = Promise.withResolvers<void>();
   const server = createServer(async (request, response) => {
     const token = request.headers.authorization?.slice("Bearer ".length) ?? "";
     const app = /^remote-(?:oauth|gh)-token-(\w+)$/u.exec(token)?.[1];
@@ -200,27 +197,35 @@ function remoteServer() {
       streams.add(response);
       return;
     }
-    const mcp = new Server({ name: "remote", version: "1" }, { capabilities: { tools: {} } });
-    mcp.setRequestHandler(ListToolsRequestSchema, async () => ({ tools: [] }));
-    mcp.setRequestHandler(CallToolRequestSchema, async ({ params }) => {
-      calls.push(params.name);
-      if (params.name === "hold") {
+    let text = "";
+    for await (const chunk of request) text += chunk;
+    const message = JSON.parse(text);
+    if (message.id === undefined) {
+      response.writeHead(202).end();
+      return;
+    }
+    if (message.method === "tools/call") {
+      calls.push(message.params.name);
+      if (message.params.name === "hold") {
         held.resolve();
-        await new Promise(() => {});
+        return;
       }
-      return { content: [{ type: "text", text: `answered by ${app}` }] };
-    });
-    const transport = new StreamableHTTPServerTransport({ enableJsonResponse: true });
-    await mcp.connect(transport);
-    await transport.handleRequest(request, response);
+    }
+    const result =
+      message.method === "initialize"
+        ? {
+            protocolVersion: message.params.protocolVersion,
+            capabilities: { tools: {} },
+            serverInfo: { name: "remote", version: "1" },
+          }
+        : { content: [{ type: "text", text: `answered by ${app}` }] };
+    response.writeHead(200, { "content-type": "application/json" });
+    response.end(JSON.stringify({ jsonrpc: "2.0", id: message.id, result }));
   });
   return {
     server,
     calls,
     held: () => held.promise,
-    reset: () => {
-      held = Promise.withResolvers<void>();
-    },
   };
 }
 
@@ -345,6 +350,7 @@ async function testCase(
   flags: string,
   run: (test: {
     folder: string;
+    remote: ReturnType<typeof remoteServer>;
     start: (app: string) => Promise<Host>;
     output: string[];
     dumped: string[];
@@ -377,6 +383,7 @@ require("node:readline").createInterface({ input: process.stdin }).on("line", (l
   try {
     await run({
       folder,
+      remote,
       output,
       dumped,
       start: async (app) => {
@@ -410,7 +417,7 @@ require("node:readline").createInterface({ input: process.stdin }).on("line", (l
 
 /** The proxies start before the runner, a turn starts it, and the app restarts with calls in the gap. */
 const restart = () =>
-  testCase("restart", "", async ({ start, dumped }) => {
+  testCase("restart", "", async ({ remote, start, dumped }) => {
     const first = await start("app1");
     const before = await proxies(first);
     assert.match((await send(before.oauth, before.path, before.bearer)).text, /answered by app1/u);
@@ -423,6 +430,7 @@ const restart = () =>
 
     // A call that the app has when it ends, and a stream.
     const inFlight = send(before.oauth, before.path, before.bearer, { tool: "hold" });
+    await within("the call at the server", remote.held());
     const streaming = Promise.withResolvers<void>();
     const stream = send(before.oauth, before.path, before.bearer, {
       method: "GET",
@@ -453,6 +461,7 @@ const restart = () =>
     const after = await proxies(second);
     assert.deepEqual(after, before, "The same ports and bearer.");
     for (const each of waiting) assert.match((await within("a call in the gap", each)).text, /answered by app2/u);
+    assert.equal(remote.calls.filter((name) => name === "hold").length, 1, "The lost call ran one time.");
     const seen = await second.end("quit");
     // The two calls of the gap, and nothing that the front refused.
     assert.equal(seen.filter((line) => line.includes('"type":"front/request"')).length, 2);
