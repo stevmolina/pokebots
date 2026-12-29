@@ -260,7 +260,7 @@ export function taskChatPhase(
 }
 
 /** Chats with the same time keep the order of their keys, so a section does not move when nothing changed. */
-function newestFirst(left: ChatSectionItem, right: ChatSectionItem): number {
+export function newestChatActivityFirst(left: ChatSectionItem, right: ChatSectionItem): number {
   return right.changedAt - left.changedAt || left.key.localeCompare(right.key);
 }
 
@@ -385,6 +385,8 @@ export function chatListSections<T extends ChatSectionItem>(
     else settled.push(chat);
   }
   const rows = (list: T[]): ChatListRow<T>[] =>
-    list.sort(newestFirst).map((chat) => ({ chat, state: chatState(visitedChat(chat, visits?.get(chat.key), now)) }));
+    list
+      .sort(newestChatActivityFirst)
+      .map((chat) => ({ chat, state: chatState(visitedChat(chat, visits?.get(chat.key), now)) }));
   return { working: [...rows(needs), ...rows(drafts), ...rows(working)], done: rows(done), settled: rows(settled) };
 }

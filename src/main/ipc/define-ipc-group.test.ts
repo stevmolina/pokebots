@@ -10,6 +10,7 @@ import {
   type VoiceTranscriptionInput,
   type VoiceTranscriptionResult,
 } from "@pokebots/contracts/ipc";
+import { decodeVoiceDraftInput } from "@pokebots/contracts/team-protocol/live-voice-draft-v1";
 import type { IpcMainInvokeEvent } from "electron";
 import { describe, expect, it, vi } from "vitest";
 import { agentRequest, agentScope } from "./agent-inputs";
@@ -108,6 +109,7 @@ function registerVoice(
     getServer: handler(() => null),
     probeServer: payloadHandler(parseVoiceServerConnection, () => ({ ok: false, field: "address", message: "" })),
     setServer: payloadHandler(parseVoiceServerSave, () => null),
+    reserveLiveThread: payloadHandler(agentRequest(decodeVoiceDraftInput), () => "thread-1"),
     startLive: payloadHandler(agentRequest(parseVoiceLiveStart), () => ({ sessionId: "live-1", sdp: "answer" })),
     stopLive: payloadHandler(parseVoiceLiveStop, () => undefined),
     geminiLiveAvailable: payloadHandler(agentScope, () => false),

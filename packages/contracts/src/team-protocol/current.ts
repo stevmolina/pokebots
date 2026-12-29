@@ -157,6 +157,7 @@ import { INTEGRATION_STATUS_CAPABILITY } from "./integration-status-v1";
 import { LIBRARY_FOLDERS_EVENTS_CAPABILITY } from "./library-folders-events-v1";
 import { LIBRARY_FOLDERS_CAPABILITY } from "./library-folders-v1";
 import { LIVE_ACTIVITY_PUSH_CAPABILITY } from "./live-activity-push-v1";
+import { LIVE_VOICE_DRAFT_CAPABILITY } from "./live-voice-draft-v1";
 import { LIVE_VOICE_THREAD_CAPABILITY } from "./live-voice-thread-v1";
 import { LIVE_VOICE_CAPABILITY } from "./live-voice-v1";
 import { LOCAL_SERVERS_CAPABILITY } from "./local-servers-v1";
@@ -979,6 +980,7 @@ const TEAM_CAPABILITY_REGISTRY = [
   [MOBILE_CONNECTION_METRICS_V2_CAPABILITY, V10],
   [MOBILE_MESSAGE_ALERTS_CAPABILITY, V10],
   [PUSH_NOTIFICATION_DIRECT_CAPABILITY, V10],
+  [LIVE_VOICE_DRAFT_CAPABILITY, V10],
 ] as const satisfies readonly (readonly [string, TeamCapabilityPlacement])[];
 
 export const TEAM_CURRENT_CAPABILITIES = TEAM_CAPABILITY_REGISTRY.map(([capability]) => capability);

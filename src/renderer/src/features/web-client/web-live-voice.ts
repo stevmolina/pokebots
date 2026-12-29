@@ -73,17 +73,18 @@ export function webLiveVoicePort(
   request: () => TeamApiRequest,
   onHostEvent: (listener: (event: AgentEvent | TeamRealtimeEvent) => void) => () => void,
 ): CodexLivePort {
+  const host = request();
   return {
     // A side thread start goes only to a host with `live-voice-thread-v1`; the chat hides it otherwise.
     startLive: (input) =>
       runTeamEffect(
         (input.taskId
-          ? startLiveVoiceThread(request(), { agentId: input.agentId, taskId: input.taskId, sdp: input.sdp })
-          : startLiveVoice(request(), { agentId: input.agentId, sdp: input.sdp })
+          ? startLiveVoiceThread(host, { agentId: input.agentId, taskId: input.taskId, sdp: input.sdp })
+          : startLiveVoice(host, { agentId: input.agentId, sdp: input.sdp })
         ).pipe(Effect.mapError((error) => error.cause)),
       ),
     stopLive: (input) =>
-      runTeamEffect(stopLiveVoice(request(), input.sessionId).pipe(Effect.mapError((error) => error.cause))),
+      runTeamEffect(stopLiveVoice(host, input.sessionId).pipe(Effect.mapError((error) => error.cause))),
     onLiveEvent: (listener) =>
       onHostEvent((event) => {
         if (event.type !== "live-voice") return;

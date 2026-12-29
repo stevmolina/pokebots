@@ -384,7 +384,7 @@ import {
   requireNativeWriter,
   type StageConversation,
 } from "./agent-threads/independent-migration";
-import { isOwnerThread } from "./agent-threads/owner-thread";
+import { isOwnerThread, newThreadId } from "./agent-threads/owner-thread";
 import {
   autoPlacedThreads,
   listThreadRunOn,
@@ -873,6 +873,11 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
   });
   readonly #sessionSettings: SessionSettings;
   readonly #liveVoice: LiveVoice;
+  readonly #voiceDrafts = new Map<
+    string,
+    { input: Pick<StartAgentTaskInput, "agentId" | "runtime" | "runOn">; memberId: string | null; expires: number }
+  >();
+  readonly #voiceStarts = Semaphore.makeUnsafe(1);
   readonly #queue: QueueControls;
   readonly #attachments: AttachmentGateway;
   readonly #browserUploads: BrowserUploads;
@@ -2380,20 +2385,14 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         if (!agent) throw new Error(sourceText("error.agent.selectedGone"));
         return agent;
       },
-      thread: (agentId, taskId) => {
+      thread: (agentId, taskId, memberId) => {
+        if (this.#voiceDraft(agentId, taskId, memberId)) return;
         this.#tasks.require(agentId, taskId);
         if (this.#tasks.isRoutineThread(taskId)) throw new Error(sourceText("error.backend.threadNotFound"));
       },
       relay: (agent) => this.#liveVoiceRelay(agent),
-      send: (agentId, taskId, text, sender) =>
-        this.sendMessage({ agentId, text, ...(taskId === null ? {} : { taskId }) }, sender).pipe(
-          Effect.flatMap((receipt) => {
-            const deliveryId = receipt.deliveries[0]?.id;
-            return deliveryId
-              ? Effect.succeed(deliveryId)
-              : Effect.fail({ cause: new Error(sourceText("error.voice.live.disconnected")) });
-          }),
-        ),
+      send: (agentId, taskId, text, sender, memberId) =>
+        this.#sendVoiceMessage(agentId, taskId, text, sender, memberId),
       reply: (agentId, deliveryId) => this.#liveVoiceReply(agentId, deliveryId),
       // The rule of the drain for the agent's own chat: a task or a channel turn runs beside it. A side
       // thread has its own hold.
@@ -2401,7 +2400,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         (taskId === null ? this.#drain.ownChatHold(agentId) : this.#drain.taskHold(agentId, taskId)) !== null,
       answer: (agentId, taskId, threadId, turnId) =>
         (taskId === null ? this.#store.get(agentId)?.threadId : this.#tasks.threadId(taskId)) === threadId
-          ? this.#turnAnswer(agentId, turnId)
+          ? this.#turnAnswer(agentId, taskId, turnId)
           : null,
       summarize: (agentId, prompt) => this.#liveVoiceSummary(agentId, prompt),
       emit: (event, memberId) => this.emit("liveVoice", event, memberId),
@@ -7222,6 +7221,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       { startImmediately: true },
     );
     this.#initialized = false;
+    this.#voiceDrafts.clear();
     yield* this.#liveVoice.dispose();
     this.#routineTimer.dispose();
     yield* this.#memoryHold.dispose();
@@ -7414,6 +7414,65 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       );
   }
 
+  /** A call that never asks the agent for work leaves no row in the thread list. */
+  reserveVoiceThread(
+    input: Pick<StartAgentTaskInput, "agentId" | "runtime" | "runOn">,
+    memberId: string | null,
+  ): string {
+    const { agentId } = input;
+    if (!this.#store.get(agentId) || this.#stopping) throw new Error(sourceText("error.agent.selectedGone"));
+    const now = Date.now();
+    for (const [id, draft] of this.#voiceDrafts) if (draft.expires <= now) this.#voiceDrafts.delete(id);
+    if (this.#voiceDrafts.size >= 512) throw new Error(sourceText("error.voice.live.disconnected"));
+    const id = newThreadId(false);
+    this.#voiceDrafts.set(id, { input, memberId, expires: now + 60 * 60 * 1000 });
+    return id;
+  }
+
+  #voiceDraft(agentId: string, taskId: string, memberId: string | null) {
+    const draft = this.#voiceDrafts.get(taskId);
+    return draft?.input.agentId === agentId && draft.memberId === memberId && draft.expires > Date.now()
+      ? draft.input
+      : null;
+  }
+
+  readonly #sendVoiceMessage = Effect.fn("AgentService.sendVoiceMessage")(function* (
+    this: AgentService,
+    agentId: string,
+    taskId: string | null,
+    text: string,
+    sender: ConversationMessageSender | undefined,
+    memberId: string | null,
+  ) {
+    // Two tools can arrive before the first task start finishes. Only the first creates it.
+    if (taskId !== null && this.#voiceDraft(agentId, taskId, memberId)) {
+      const first = yield* this.#voiceStarts.withPermit(
+        Effect.gen({ self: this }, function* () {
+          const input = this.#voiceDraft(agentId, taskId, memberId);
+          if (!input) return null;
+          const task = yield* this.#startTask({ ...input, text }, sender, undefined, taskId);
+          this.#voiceDrafts.delete(taskId);
+          return task;
+        }),
+      );
+      if (first) {
+        if (first.firstMessageId) return first.firstMessageId;
+        return yield* new AgentLifecycleFailed({
+          operation: "start voice thread",
+          cause: new Error(sourceText("error.voice.live.disconnected")),
+        });
+      }
+    }
+    const receipt = yield* this.sendMessage({ agentId, text, ...(taskId === null ? {} : { taskId }) }, sender);
+    const deliveryId = receipt.deliveries[0]?.id;
+    if (!deliveryId)
+      return yield* new AgentLifecycleFailed({
+        operation: "send voice message",
+        cause: new Error(sourceText("error.voice.live.disconnected")),
+      });
+    return deliveryId;
+  }).bind(this);
+
   sendGeminiVoiceRequest(...input: Parameters<LiveVoice["sendGeminiRequest"]>) {
     return this.#liveVoice.sendGeminiRequest(...input);
   }
@@ -7524,7 +7583,8 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
    */
   #liveVoiceReply(agentId: string, deliveryId: string): LiveVoiceReply | null {
     const delivery = this.#mailbox.getDelivery(deliveryId)?.delivery;
-    if (!delivery) return { success: false, text: "The user removed the request." };
+    if (!delivery || delivery.recipientAgentId !== agentId)
+      return { success: false, text: "The user removed the request." };
     switch (delivery.status) {
       case "queued":
       case "starting":
@@ -7538,7 +7598,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         return { success: false, text: delivery.error ?? "The agent could not finish the request." };
       case "completed": {
         const turnId = delivery.turnId;
-        const answer = turnId ? this.#turnAnswer(agentId, turnId) : null;
+        const answer = turnId ? this.#turnAnswer(agentId, this.#mailbox.taskIdForDelivery(deliveryId), turnId) : null;
         return {
           success: true,
           text: answer ?? "The agent finished and gave no answer.",
@@ -7548,14 +7608,19 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     }
   }
 
-  /** The answer of a turn in the agent's own chat, or null when the turn wrote none. */
-  #turnAnswer(agentId: string, turnId: string): string | null {
-    const ofTurn = (messages: readonly ConversationMessage[]) =>
-      messages.filter((message) => message.turnId === turnId);
-    const loaded = ofTurn(this.#conversation.loadedSnapshot(agentId)?.messages ?? []);
-    // An unloaded chat reads the rows of this turn only, not the whole history of the thread.
-    const messages = loaded.length > 0 ? loaded : this.#store.database.readTurnAssistantMessages(agentId, turnId);
-    return messages.findLast(isAnswer)?.text ?? null;
+  #turnAnswer(agentId: string, taskId: string | null, turnId: string): string | null {
+    const threadId = taskId === null ? this.#store.get(agentId)?.threadId : this.#tasks.threadId(taskId);
+    if (!threadId) return null;
+    const snapshot =
+      taskId === null
+        ? this.#conversation.loadedSnapshot(agentId)
+        : this.#conversation.loadedExecutionSnapshot(threadId);
+    const loaded =
+      snapshot?.threadId === threadId
+        ? snapshot.messages.findLast((message) => message.turnId === turnId && isAnswer(message))
+        : undefined;
+    if (loaded) return loaded.text;
+    return this.#store.database.readTurnAssistantMessages(agentId, turnId).findLast(isAnswer)?.text ?? null;
   }
 
   /**
@@ -7813,6 +7878,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     input: StartAgentTaskInput,
     sender: ConversationMessageSender | undefined,
     timezone: string | undefined,
+    reservedId?: string,
   ): Effect.fn.Return<AgentTask, AgentLifecycleFailed> {
     const titleText =
       input.text.trim() ||
@@ -7850,7 +7916,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     });
     // A start with files and no text takes its title from the first file.
     const task = yield* this.#tasks
-      .create(input.agentId, titleText, "user")
+      .create(input.agentId, titleText, "user", reservedId)
       .pipe(Effect.mapError(({ cause }) => new AgentLifecycleFailed({ operation: "start task", cause })));
     const discard = () =>
       Effect.sync(() => {

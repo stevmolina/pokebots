@@ -1,7 +1,9 @@
+import * as Crypto from "expo-crypto";
 import { router, useGlobalSearchParams, useSegments } from "expo-router";
 import { useThemeColor } from "heroui-native/hooks";
 import { createContext, type PropsWithChildren, use, useMemo, useRef } from "react";
 import { useCSSVariable } from "uniwind";
+import { searchedChatRoute } from "../../chat/model/local-session";
 
 interface ChatListPane {
   /** The chat that the detail column shows on top, if any. */
@@ -30,7 +32,8 @@ export function ChatListPaneProvider({ children }: PropsWithChildren) {
         : null;
   // A task, a browser or a code preview on top of a chat keeps the chat marked. Home clears it.
   const lastChatId = useRef<string | null>(null);
-  if (topChatId !== null) lastChatId.current = topChatId;
+  if (section === "task" && typeof agentId === "string") lastChatId.current = agentId;
+  else if (topChatId !== null) lastChatId.current = topChatId;
   else if (segments.at(-1) === "connected") lastChatId.current = null;
   const selectedChatId = topChatId ?? lastChatId.current;
   const pane = useMemo(() => ({ topChatId, selectedChatId }), [topChatId, selectedChatId]);
@@ -58,4 +61,16 @@ export function openChatFromPane(pane: ChatListPane, chatId: string | undefined,
   if (chatId !== undefined && pane.topChatId === chatId) return;
   if (router.canDismiss()) router.dismissAll();
   navigate();
+}
+
+/** A new draft or message link always navigates, also when the same agent is in the pane. */
+export function openSearchedChat(
+  pane: ChatListPane | null,
+  agent: { id: string; serverId: string },
+  tasks: boolean,
+  messageId?: string,
+): void {
+  const open = () => router.push(searchedChatRoute(agent, tasks, messageId, Crypto.randomUUID));
+  if (pane) openChatFromPane(pane, undefined, open);
+  else open();
 }

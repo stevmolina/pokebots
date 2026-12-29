@@ -62,7 +62,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { scheduleOnRN } from "react-native-worklets";
 import { useCSSVariable } from "uniwind";
 import { BloubAvatar } from "@/features/agents/components/bloub-avatar";
-import { openChatFromPane, useChatListPane } from "@/features/agents/components/chat-list-pane-context";
+import { openSearchedChat, useChatListPane } from "@/features/agents/components/chat-list-pane-context";
 import { reportMobileNotification } from "@/features/analytics/failure-reports";
 import { previewBatch4 } from "@/features/design-preview/model/preview-tokens";
 import {
@@ -94,16 +94,6 @@ import { currentText, useText } from "@/shared/lib/text";
 import { fieldDirectionStyle } from "@/shared/lib/text-direction";
 import { typeScale } from "@/shared/lib/type-scale";
 import { useLiquidGlass } from "@/shared/lib/use-liquid-glass";
-
-/**
- * Opens an agent chat from the search. In the chat list pane, the chat takes the place of the open
- * one.
- */
-function openSearchedChat(pane: ReturnType<typeof useChatListPane>, agentId: string): void {
-  const open = () => router.push({ pathname: "/chat/[agentId]", params: { agentId } });
-  if (pane) openChatFromPane(pane, agentId, open);
-  else open();
-}
 
 /** The height of the search field at the bottom of home. */
 export const HOME_SEARCH_HEIGHT = GLASS_CAPSULE_HEIGHT;
@@ -1199,9 +1189,11 @@ function TaskEditorPage({ agent, search }: { agent: MobileAgent; search: HomeSea
   const agents = useMemo(() => [agent], [agent]);
   const open = taskChats(workingChats(useAgentChats(agents)));
   const [before = "", after = ""] = t("mobile.search.thread.newFor", { name: NAME_MARK }).split(NAME_MARK);
+  const workspace = useMobileWorkspaceReader();
   const message = () => {
     search.leave();
-    openSearchedChat(pane, agent.id);
+    if (agent.serverId !== workspace().activeServer.id) workspace().selectServer(agent.serverId);
+    openSearchedChat(pane, agent, true);
   };
   return (
     // The spacing of the prototype: 4 pt above the page, 8 pt beside the avatar, 10 pt above the line.

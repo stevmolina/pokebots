@@ -36,12 +36,14 @@ import {
 } from "@/features/chat/components/chat-provider-sign-in";
 import { DRAFT_THREAD_ID, useChatThreadMenu } from "@/features/chat/components/chat-thread-menu";
 import { useRowsAfterOpenTransition } from "@/features/chat/components/chat-view";
+import { liveVoice } from "@/features/chat/components/composer-voice";
 import { useAgentModelButton } from "@/features/chat/components/use-agent-model-button";
 import { useMarkThreadRead, useThreadOpeningUnread } from "@/features/chat/components/use-agent-thread-reads";
 import { useBranchThread } from "@/features/chat/components/use-branch-thread";
 import { useBusySend } from "@/features/chat/components/use-busy-send";
 import { useChatAttachments } from "@/features/chat/components/use-chat-attachments";
 import { useChatMotion } from "@/features/chat/components/use-chat-motion";
+import { useCloudConversation } from "@/features/chat/components/use-cloud-conversation";
 import {
   useComposerDictation,
   useComposerDictationWithSettings,
@@ -88,6 +90,7 @@ import { useAgentMentionSkills } from "@/features/chat/model/use-agent-mention-s
 import { useProgressUpdates } from "@/features/chat/model/use-progress-updates";
 import { voiceAccent, voicePalette } from "@/features/chat/model/voice-palette";
 import { agentTaskHoldText } from "@/features/servers/model/agent-task-text";
+import { useAgentViewOnly } from "@/features/servers/model/use-server-roles";
 import { useThreadActions } from "@/features/servers/model/use-thread-actions";
 import { useChatRowShown, useThinkingDisplayPreference } from "@/features/settings/model/chat-details";
 import { useChatPullPreference } from "@/features/settings/model/chat-swipe";
@@ -151,7 +154,7 @@ export function AgentTaskScreen() {
   if (agent)
     return (
       <AgentTaskChat
-        key={`${serverId}:${taskId}:${focusAt ?? ""}`}
+        key={`${serverId}:${agentId}:${taskId}:${focusAt ?? ""}`}
         target={{ ...agent, kind: "agent" }}
         taskId={taskId}
         focusMessageId={messageId || null}
@@ -195,7 +198,7 @@ function TaskNote({ note, retry }: { note: string; retry?: () => void }) {
  */
 function AgentTaskChat({
   target,
-  taskId,
+  taskId: routeId,
   focusMessageId,
 }: {
   target: AgentChatTarget;
@@ -207,6 +210,10 @@ function AgentTaskChat({
   const { serverId, id: agentId } = target;
   const queryScope = useQueryScope();
   const queryClient = useQueryClient();
+  // Keep the call mounted when the first spoken request creates the task.
+  const [voiceTask, setVoiceTask] = useState<string>();
+  const [reserved, setReserved] = useState<string>();
+  const taskId = voiceTask ?? routeId;
   const isDraft = isUnstartedSession(taskId);
   const localId = isLocalSessionId(taskId) ? taskId : undefined;
   // The old `new` route has no id until the first send. A second tap before the route updates
@@ -240,6 +247,8 @@ function AgentTaskChat({
     servers,
     agents,
     canUseTasks,
+    canReserveLiveThread,
+    reserveLiveThread,
     canAutoPlaceSession,
     knownServerChecks,
     canAttachThreadFiles,
@@ -655,6 +664,47 @@ function AgentTaskChat({
   });
   const dictating = dictation.active;
   const composerDictation = useComposerDictationWithSettings(dictation);
+  const viewOnly = useAgentViewOnly(serverId, agentId);
+  const { geminiLive, gptLive, startGemini } = useCloudConversation({
+    target,
+    managedVoice,
+    isFocused,
+    foregroundVisit,
+    taskId,
+    writable: canSend && !viewOnly && !closed && (!isDraft || (pending.length === 0 && canReserveLiveThread(serverId))),
+    resolveTask: async () => {
+      if (!isDraft) return taskId;
+      if (reserved) return reserved;
+      const runtime = draftThreadRuntime(serverId, agentId, localId);
+      const runOn = draftMachineId(draftRunOn(serverId, agentId, localId), canAutoPlaceSession(serverId));
+      const id = await reserveLiveThread(
+        { agentId, ...(runtime ? { runtime } : {}), ...(runOn ? { runOn } : {}) },
+        serverId,
+      );
+      setReserved(id);
+      return id;
+    },
+  });
+  const gemini = geminiLive.open || (!gptLive.open && geminiLive.available);
+  const live = gemini ? geminiLive : gptLive;
+  const composerVoice =
+    live.open || (live.available && managedVoice.choice !== "local" && !answersQuestion)
+      ? {
+          ...liveVoice(live, target.name, t),
+          start: () => {
+            if (!gemini) live.start();
+            else void startGemini();
+          },
+        }
+      : undefined;
+  useEffect(() => {
+    if (!isFocused || !isDraft || !reserved || !list.data?.tasks.some((item) => item.id === reserved)) return;
+    moveDraft(reserved);
+    setVoiceTask(reserved);
+  }, [isFocused, isDraft, reserved, list.data, moveDraft]);
+  useEffect(() => {
+    if (voiceTask && !live.open && isFocused) router.setParams<"/task/[taskId]">({ taskId: voiceTask });
+  }, [voiceTask, live.open, isFocused]);
   // The skills and apps that the composer offers after `@`, and in Use skill or app on a host that
   // takes files in threads, as in the agent's chat.
   const mentionSkills = useAgentMentionSkills(agentId, serverId, canSend);
@@ -674,7 +724,7 @@ function AgentTaskChat({
   // As in the agent's chat: a password or a code is typed where the composer is.
   const showBrowserRequests = canUseChatActions(server, canSend) && foregroundVisit && isFocused;
   // Dictation and the attachment card keep the composer until they close: replacing it would end them.
-  const keepsComposer = dictating || attachments.menuOpen;
+  const keepsComposer = live.open || dictating || attachments.menuOpen;
   const secretRequest = showBrowserRequests && !keepsComposer ? taskBrowserRequests.find(asksForSecret) : undefined;
   // A private answer to a form question is typed there too, never in a second field beside the composer.
   const secretQuestion = !secretRequest && !keepsComposer && questionForm.question?.isSecret ? questionForm : undefined;
@@ -1117,6 +1167,7 @@ function AgentTaskChat({
               stopping={task ? threadActions.acting(task) : false}
               keyboardProgress={motion.keyboardProgress}
               dictation={composerDictation}
+              voice={composerVoice}
               voiceAccent={accent}
               contextMeter={contextMeter}
             />

@@ -608,7 +608,7 @@ const ServerScope = createSimpleContext({
         if (!target) return;
         setPendingAgentDraft(null);
         if (ownsAgent(target.agentId, target.serverId) && selectAgent(target.agentId))
-          agentThreads.startNew(target.agentId);
+          agentThreads.startSearchDraft(target.agentId);
       },
     );
     createEffect(

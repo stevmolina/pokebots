@@ -3,14 +3,9 @@ import { type ChatPhase, chatActivity, taskChatPhase } from "@pokebots/team-clie
 import type { SidebarWaitReason } from "@pokebots/ui/features/sidebar/sidebar-types";
 import { DRAFT_THREAD_ID, MAIN_THREAD_ID, type ThreadItem, type ThreadStatus } from "./thread-types";
 
-/** Orders open sessions with working ones first, then by newest activity, with drafts at the end. */
+/** Use the time of the chat, independently of selection, status or branch. */
 export function compareThreadItems(left: ThreadItem, right: ThreadItem): number {
-  return (
-    Number(left.kind === "draft") - Number(right.kind === "draft") ||
-    Number(right.status.kind === "working") - Number(left.status.kind === "working") ||
-    right.updatedAt.localeCompare(left.updatedAt) ||
-    left.id.localeCompare(right.id)
-  );
+  return (Date.parse(right.updatedAt) || 0) - (Date.parse(left.updatedAt) || 0) || left.id.localeCompare(right.id);
 }
 
 /** What a side thread does now. A turn that waits for an approval or an answer waits for the user. */
@@ -71,16 +66,11 @@ export interface ThreadListsInput {
 }
 
 export interface ThreadLists {
-  /** The open sessions: the main session first, then the others that changed last first. */
+  /** Open sessions in order of last activity. */
   sessions: ThreadItem[];
   archived: ThreadItem[];
 }
 
-/**
- * The session lists of an agent. The main session comes first; the agent's own chat and the side
- * threads follow, the one that changed last first, with each branch under its source. A thread that
- * is archived or deleted, also on another device, is not in the open list.
- */
 export function threadLists(input: ThreadListsInput): ThreadLists {
   const archived: ThreadItem[] = [];
   const open: ThreadItem[] = [
@@ -102,28 +92,10 @@ export function threadLists(input: ThreadListsInput): ThreadLists {
     else open.push(item);
   }
   if (input.starting) open.push(...input.starting);
-  open.sort(compareThreadItems);
-  archived.sort((left, right) => right.updatedAt.localeCompare(left.updatedAt));
-  const sources = new Map<string, string>();
-  for (const task of input.tasks) {
-    const sourceId = task.branch?.sourceTaskId;
-    if (sourceId) sources.set(task.id, sourceId);
+  if (input.activeId === DRAFT_THREAD_ID && input.draft) {
+    open.push({ id: DRAFT_THREAD_ID, kind: "draft", title: input.draftTitle, updatedAt: "", status: { kind: "idle" } });
   }
-  const main =
-    input.activeId === DRAFT_THREAD_ID && input.draft
-      ? {
-          id: DRAFT_THREAD_ID,
-          kind: "draft" as const,
-          title: input.draftTitle,
-          updatedAt: input.main.updatedAt,
-          status: { kind: "idle" as const },
-        }
-      : open.find((item) => item.id === input.activeId);
-  const rest = nestedBranches(
-    open.filter((item) => item.id !== main?.id),
-    (id) => sources.get(id),
-  );
-  return { sessions: main ? [main, ...rest] : rest, archived };
+  return { sessions: open.sort(compareThreadItems), archived: archived.sort(compareThreadItems) };
 }
 
 /** The side threads with a tab in the side panel, in tab order. A thread that does not show has no tab. */
@@ -137,57 +109,4 @@ export function sideThreadTabs(
       ? [sideThreadItem(task, input.waitsFor(task), input.unread?.(task))]
       : [];
   });
-}
-
-/**
- * The deepest level of the tree lines in the thread menu. A deeper branch shows at this level, below
- * its source, so that its title stays readable in the menu.
- */
-const BRANCH_LEVELS = 4;
-
-/**
- * Puts each branch under the open thread that it came from, with tree lines before its title. A
- * branch whose source is archived or deleted, or of the agent's own chat, stays at the top. Each
- * level keeps the order of `items`.
- */
-export function nestedBranches(
-  items: readonly ThreadItem[],
-  sourceOf: (id: string) => string | undefined,
-): ThreadItem[] {
-  const ids = new Set(items.map((item) => item.id));
-  const parent = (item: ThreadItem): string | null => {
-    const sourceId = sourceOf(item.id);
-    return sourceId !== undefined && sourceId !== item.id && ids.has(sourceId) ? sourceId : null;
-  };
-  const children = new Map<string | null, ThreadItem[]>();
-  for (const item of items) {
-    const key = parent(item);
-    children.set(key, [...(children.get(key) ?? []), item]);
-  }
-  const placed = new Set<string>();
-  const walk = (id: string | null, level: number): { item: ThreadItem; level: number }[] =>
-    (children.get(id) ?? []).flatMap((item) => {
-      if (placed.has(item.id)) return [];
-      placed.add(item.id);
-      return [{ item, level }, ...walk(item.id, Math.min(level + 1, BRANCH_LEVELS))];
-    });
-  const rows = walk(null, 0);
-  // The line of a level continues down to the next row on that level, if no row above it comes first.
-  const continues = (from: number, level: number) => {
-    for (const row of rows.slice(from + 1)) if (row.level <= level) return row.level === level;
-    return false;
-  };
-  const nested = rows.map(({ item, level }, index) =>
-    level === 0
-      ? item
-      : {
-          ...item,
-          stem: {
-            through: Array.from({ length: level - 1 }, (_, outer) => continues(index, outer + 1)),
-            last: !continues(index, level),
-          },
-        },
-  );
-  // A loop of sources has no top. Its threads still show, at the top.
-  return [...nested, ...items.filter((item) => !placed.has(item.id))];
 }

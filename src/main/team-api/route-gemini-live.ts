@@ -97,7 +97,9 @@ export class GeminiLiveRoute {
     const pending = { sessionId, agentId, deliveryId: "" };
     this.#pending.set(id, pending);
     try {
-      pending.deliveryId = await runCauseEffect(liveVoice.gemini.send(agentId, taskId, text, memberSender(member)));
+      pending.deliveryId = await runCauseEffect(
+        liveVoice.gemini.send(agentId, taskId, text, memberSender(member), member.id),
+      );
     } catch {
       this.#pending.delete(id);
       throw new HttpError(409, sourceText("error.team.requestFailed"));

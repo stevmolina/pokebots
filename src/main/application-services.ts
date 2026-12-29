@@ -4729,6 +4729,7 @@ export async function createApplicationServices({
         send: (...input) => service.sendGeminiVoiceRequest(...input),
         reply: (agentId, deliveryId) => service.geminiVoiceReply(agentId, deliveryId),
       },
+      reserveVoiceThread: (input, memberId) => service.reserveVoiceThread(input, memberId),
       startLiveVoice: (input, voice, owner) => service.startLiveVoice(input, voice, owner),
       stopLiveVoice: (sessionId, memberId) => service.stopLiveVoice(sessionId, memberId),
       subscribe: (listener) => {

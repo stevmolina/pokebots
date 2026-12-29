@@ -54,10 +54,10 @@ import {
 import { CalmBubbleContext } from "@/features/design-preview/model/calm-look";
 import { roomMentions } from "@/features/rooms-shared/model/shared-room";
 import { useChatRowShown, useThinkingDisplayPreference } from "@/features/settings/model/chat-details";
-import { liveVoiceWebRtc } from "@/features/voice/model/live-voice-webrtc";
+
 import { replyVoiceReady } from "@/features/voice/model/reply-voice";
 import { speechNative } from "@/features/voice/model/speech-native";
-import { useVoiceSettings } from "@/features/voice/model/voice-settings";
+
 import { ConnectionStatus } from "@/features/workspace/components/connection-status";
 import { useTurnStepLines } from "@/features/workspace/components/use-agent-activity";
 import { useBrowserRequests } from "@/features/workspace/components/use-live-workspace";
@@ -121,9 +121,9 @@ import { GeminiLiveTimings } from "./gemini-live-timings";
 import { useAgentModelButton } from "./use-agent-model-button";
 import { useBusySend } from "./use-busy-send";
 import type { ChatQueueController } from "./use-chat-queue";
+import { useCloudConversation } from "./use-cloud-conversation";
 import { useComposerDictation, useComposerDictationWithSettings } from "./use-composer-dictation";
-import { useGeminiLiveConversation } from "./use-gemini-live-conversation";
-import { useGptLiveConversation } from "./use-gpt-live-conversation";
+
 import { type LiveChannel, useLiveConversation } from "./use-live-conversation";
 import { useManagedVoice } from "./use-managed-voice";
 
@@ -832,49 +832,13 @@ export function ChatView({
   // it, and this app binary has WebRTC. A call that runs keeps it, also while the server is away.
   // Gemini 4 Live goes before both, as on desktop and the web, when the user keeps it on and the server serves it.
   // Its host lets only the owner start a call.
-  const geminiLiveChosen = useVoiceSettings((state) => state.geminiLive);
-  const geminiLiveTimings = useVoiceSettings((state) => state.geminiLiveTimings);
-  const serverGeminiLive = useMobileWorkspaceSelector((current) => current.canUseGeminiLive(target.serverId));
-  const managedTasks = useMobileWorkspaceSelector((current) => current.canUseGeminiLive(target.serverId, true));
-  const managedLive = managedVoice.status?.live === true && managedTasks;
-  const geminiLive = useGeminiLiveConversation({
-    active:
-      target.kind === "agent" &&
-      geminiLiveChosen &&
-      managedVoice.choice !== "local" &&
-      (managedLive || (serverGeminiLive && server?.role === "owner")),
-    enabled: isFocused && writable,
-    online: liveConnection,
-    focused: isFocused,
-    foreground: foregroundVisit,
-    agentId: target.id,
-    serverId: target.serverId,
-    requests: () => {
-      const host = workspace().geminiLiveRequests(target.serverId, managedLive);
-      const calls = managedVoice.calls;
-      if (!managedLive || !calls) return host;
-      return {
-        ...host,
-        token: calls.token,
-        vocabulary: async () => [...managedVoice.terms, ...((await host.vocabulary?.()) ?? [])],
-      };
-    },
-    showTimings: geminiLiveTimings,
-  });
-  const gptLiveChosen = useVoiceSettings((state) => state.gptLive);
-  const gptLiveVoice = useVoiceSettings((state) => state.gptLiveVoice);
-  const serverLiveVoice = useMobileWorkspaceSelector((current) => current.canUseLiveVoice(target.serverId));
-  const gptLive = useGptLiveConversation({
-    active: target.kind === "agent" && gptLiveChosen && serverLiveVoice && liveVoiceWebRtc !== null,
-    enabled: isFocused && writable,
-    online: liveConnection,
-    focused: isFocused,
-    foreground: foregroundVisit,
-    agentId: target.id,
-    voice: gptLiveVoice,
-    serverId: target.serverId,
-    startSession: (input) => workspace().startLiveVoice(input, target.serverId),
-    stopSession: (sessionId) => workspace().stopLiveVoice(sessionId, target.serverId),
+  const { geminiLive, gptLive, startGemini } = useCloudConversation({
+    target,
+    managedVoice,
+    isFocused,
+    foregroundVisit,
+    writable,
+    taskId: null,
   });
   const phoneLive = useLiveConversation({
     enabled: isFocused && writable && !gptLive.open && !geminiLive.open,
@@ -956,9 +920,7 @@ export function ChatView({
       ...liveVoice(source, voiceName, t),
       start: () => {
         if (usesGeminiLive) {
-          void managedVoice.ask().then((choice) => {
-            if (choice === "cloud") liveStart();
-          });
+          void startGemini();
           return;
         }
         if (usesCloudLive || replyVoiceReady()) liveStart();
@@ -983,7 +945,7 @@ export function ChatView({
     voiceName,
     usesCloudLive,
     usesGeminiLive,
-    managedVoice,
+    startGemini,
     liveVoiceMissing,
     t,
   ]);

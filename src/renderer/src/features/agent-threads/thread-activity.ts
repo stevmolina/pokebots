@@ -16,6 +16,8 @@ import { agentThreadAttention } from "../agents/agent-thread-attention";
 import { useAgents } from "../agents/agents-context";
 import { backgroundWorkKey } from "../conversation/background-work-key";
 import { useConversation } from "../conversation/conversation-context";
+import { useServers } from "../servers/servers-context";
+import { mainMessageTime } from "../sidebar/main-message-times";
 import { sidebarMainThreadActivity } from "../sidebar/sidebar-active-threads";
 import { useAgentThreads } from "./agent-threads-context";
 import { type MainChatActivity, raisedTaskWaits, type ThreadWaits, withRaisedWait } from "./conversation-threads";
@@ -29,6 +31,7 @@ export type ThreadActivityState = SidebarThreadEntry["state"];
  * thread list loaded; `agent-tasks-changed` events keep each loaded list current.
  */
 export function createThreadActivity() {
+  const { activeServerId } = useServers();
   const { agentList } = useAgents();
   const turns = useTurns();
   const { conversations, unreadReplies, agentUnreadReplies, recentReplies } = useConversation();
@@ -115,10 +118,11 @@ export function createThreadActivity() {
   /** The agent's own chat for its Chats tab and header switcher, with the same phase as its sidebar row. */
   function mainChat(agentId: string): MainChatActivity {
     const unread = unreadReplies()[agentId] ?? 0;
-    const { phase, step } = sidebarMainThreadActivity({
+    const { phase, step, eventAt } = sidebarMainThreadActivity({
       progress: turns.turnProgress()[agentId],
       state: mainBadge(agentId),
       updatedAt: undefined,
+      lastMessageAt: mainMessageTime(activeServerId(), agentId),
       workId: turns.activeTurns()[agentId] ?? (turns.sendingTurns()[agentId] !== undefined ? "sending" : undefined),
       backgroundWorkSince: mainBackgroundWork(agentId),
       failed: Boolean(turns.failedTurns()[agentId]),
@@ -129,7 +133,13 @@ export function createThreadActivity() {
       userAuthor: "you",
       unread: unread > 0,
     });
-    return { status: threadStatus(agentId, MAIN_THREAD_ID), activity: step, phase, unread };
+    return {
+      updatedAt: eventAt ? new Date(eventAt).toISOString() : "",
+      status: threadStatus(agentId, MAIN_THREAD_ID),
+      activity: step,
+      phase,
+      unread,
+    };
   }
 
   /** Each thread that needs the user or works, of every agent. */
@@ -144,7 +154,7 @@ export function createThreadActivity() {
           threadId: MAIN_THREAD_ID,
           title: null,
           state: main,
-          updatedAt: agent.updatedAt ?? null,
+          updatedAt: mainMessageTime(activeServerId(), agent.id) ?? null,
         });
       for (const task of tasks.snapshot(agent.id)?.tasks ?? []) {
         if (task.state === "closed" || hidden.has(task.id) || isInternalTask(task)) continue;
@@ -154,7 +164,12 @@ export function createThreadActivity() {
       }
     }
     // The thread that changed last comes first.
-    return result.sort((left, right) => (right.updatedAt ?? "").localeCompare(left.updatedAt ?? ""));
+    return result.sort(
+      (left, right) =>
+        (Date.parse(right.updatedAt ?? "") || 0) - (Date.parse(left.updatedAt ?? "") || 0) ||
+        left.agentId.localeCompare(right.agentId) ||
+        left.threadId.localeCompare(right.threadId),
+    );
   });
 
   /** The agents with a reply that the user did not read, in their own chat or a side thread. */

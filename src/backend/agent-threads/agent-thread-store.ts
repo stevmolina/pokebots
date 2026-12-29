@@ -148,6 +148,8 @@ export interface AgentThreadBranchInput {
 }
 
 export interface AgentThreadInput {
+  /** An id that this host reserved for the first spoken request. */
+  reservedId?: string | undefined;
   agentId: string;
   origin: AgentThreadOrigin;
   title: string;
@@ -667,7 +669,7 @@ export class AgentThreadStore {
 
   /** Creates the side thread and its conversation in one transaction. */
   create(input: AgentThreadInput): AgentThreadRecord {
-    const threadId = newThreadId(input.ownerOnly === true);
+    const threadId = input.reservedId ?? newThreadId(input.ownerOnly === true);
     this.#database.dispatch(
       `agent-thread:${threadId}`,
       [

@@ -30,7 +30,11 @@ import WorkflowIcon from "lucide-react-native/icons/workflow";
 import { type ReactNode, useMemo } from "react";
 import { Pressable, View } from "react-native";
 import { BloubAvatar } from "@/features/agents/components/bloub-avatar";
-import { openChatFromPane, useChatListPane } from "@/features/agents/components/chat-list-pane-context";
+import {
+  openChatFromPane,
+  openSearchedChat,
+  useChatListPane,
+} from "@/features/agents/components/chat-list-pane-context";
 import { ChannelAvatar } from "@/features/channels/components/channel-avatar";
 import { showsAsImage } from "@/features/chat/components/attachment-preview";
 import { previewBatch4, previewSize, previewType } from "@/features/design-preview/model/preview-tokens";
@@ -40,7 +44,11 @@ import {
   mobileSearchMatchParts,
   mobileSearchSnippet,
 } from "@/features/search/model/mobile-search";
-import { type MobileAgent, useMobileWorkspaceActions } from "@/features/workspace/context/mobile-workspace-context";
+import {
+  type MobileAgent,
+  useMobileWorkspaceActions,
+  useMobileWorkspaceReader,
+} from "@/features/workspace/context/mobile-workspace-context";
 import { formatUpdatedAt } from "@/shared/lib/format-updated-at";
 import { haptics } from "@/shared/lib/haptics";
 import { useText } from "@/shared/lib/text";
@@ -260,14 +268,14 @@ export function MobileSearchResultRow({
   const { t, format } = useText();
   const pane = useChatListPane();
   const { selectServer } = useMobileWorkspaceActions();
-  // In the chat list pane, the chat takes the place of the open one.
-  const openChat = (agentId: string, messageId?: string) => {
+  const workspace = useMobileWorkspaceReader();
+  const openChat = (agent: MobileAgent, messageId?: string) => {
     onLeave();
-    if (pane)
-      openChatFromPane(pane, messageId ? undefined : agentId, () =>
-        router.push({ pathname: "/chat/[agentId]", params: messageId ? { agentId, messageId } : { agentId } }),
-      );
-    else router.push({ pathname: "/chat/[agentId]", params: messageId ? { agentId, messageId } : { agentId } });
+    const host = agent.serverId;
+    const current = workspace();
+    const tasks = current.canUseTasks(host) || current.knownServerChecks(host)?.canUseTasks(host) === true;
+    if (host !== serverId) selectServer(host);
+    openSearchedChat(pane, agent, tasks, messageId);
   };
   const snippet = useMemo(
     () => (result.kind === "message" ? mobileSearchSnippet(result.text, query) : ""),
@@ -287,8 +295,7 @@ export function MobileSearchResultRow({
           query={query}
           onPress={() => {
             // An agent of another server opens on its server, as a row of All machines does.
-            if (agent.serverId !== serverId) selectServer(agent.serverId);
-            openChat(agent.id);
+            openChat(agent);
           }}
         />
       );
@@ -333,7 +340,7 @@ export function MobileSearchResultRow({
           detailLines={2}
           trailing={kindLabel ?? formatUpdatedAt(message.createdAt, format)}
           query={query}
-          onPress={() => openChat(agent.id, message.id)}
+          onPress={() => openChat(agent, message.id)}
         />
       );
     }
@@ -347,7 +354,7 @@ export function MobileSearchResultRow({
           trailing={kindLabel ?? formatUpdatedAt(file.createdAt, format)}
           query={query}
           // As on desktop, a file opens the message that carries it.
-          onPress={() => openChat(agent.id, file.messageId)}
+          onPress={() => openChat(agent, file.messageId)}
         />
       );
     }

@@ -181,7 +181,7 @@ export function createGeminiLiveCall(options: GeminiLiveCallOptions) {
   });
   let waitingForFirstText: { anchor: number | null } | null = null;
   const stopTextEvents = port.onAgentText?.(target, () => {
-    if (!waitingForFirstText) return;
+    if (closed || !waitingForFirstText) return;
     hop("agentFirstToken", waitingForFirstText.anchor);
     waitingForFirstText = null;
   });
@@ -243,7 +243,7 @@ export function createGeminiLiveCall(options: GeminiLiveCallOptions) {
   }
 
   function send(value: GeminiLiveMessage): void {
-    if (socket?.readyState === WebSocket.OPEN) socket.send(JSON.stringify(value));
+    if (!closed && socket?.readyState === WebSocket.OPEN) socket.send(JSON.stringify(value));
   }
 
   function sendNote(text: string): void {

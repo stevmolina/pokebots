@@ -1,4 +1,4 @@
-import { createEffect, createRoot, createSignal, getOwner, runWithOwner } from "solid-js";
+import { createEffect, createRoot, createSignal, getOwner, onCleanup, runWithOwner } from "solid-js";
 import type { createCodexLiveConversation } from "./codex-live-conversation-store";
 import type { createGeminiLiveConversation } from "./gemini-live-conversation-store";
 import type { createVoiceConversation } from "./voice-conversation-store";
@@ -11,13 +11,14 @@ type VoiceConversation =
 
 /** The chat that a voice conversation talks to: the agent's own chat, or one side thread of the agent. */
 export interface VoiceTarget {
+  readonly serverId?: string;
   readonly agentId: string;
   readonly taskId?: string | undefined;
 }
 
 /** One key for each chat: the agent's own chat and each of its side threads have their own conversation. */
 export function voiceTargetKey(target: VoiceTarget): string {
-  return target.taskId ? `${target.agentId}\n${target.taskId}` : target.agentId;
+  return JSON.stringify([target.serverId ?? "local", target.agentId, target.taskId]);
 }
 
 interface VoiceSession {
@@ -29,7 +30,7 @@ interface VoiceSession {
 
 /**
  * The voice conversation of this server. It starts from the message box and stops with End: the pill
- * at the top of the chat or side thread shows it, and another chat or another page keeps it.
+ * at the top of the chat or side thread shows it until the view changes.
  * One runs at a time, because it holds the microphone.
  */
 export function createVoiceSessions() {
@@ -44,6 +45,7 @@ export function createVoiceSessions() {
     ended.dispose();
   }
 
+  onCleanup(() => end());
   return {
     /** True while the voice conversation with this chat is on. */
     active(target: VoiceTarget): boolean {
@@ -68,8 +70,13 @@ export function createVoiceSessions() {
       return session?.key === voiceTargetKey(target) ? session.kind : null;
     },
     /** The conversation with this chat. Another one ends first. */
-    open(target: VoiceTarget, kind: VoiceConversationKind, create: () => VoiceConversation): VoiceConversation {
+    open(
+      target: VoiceTarget,
+      kind: VoiceConversationKind,
+      create: () => VoiceConversation,
+    ): VoiceConversation | undefined {
       const key = voiceTargetKey(target);
+      if (activeKey() !== key) return undefined;
       if (session?.key === key && session.kind === kind) return session.conversation;
       end();
       const next = runWithOwner(owner, () =>

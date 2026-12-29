@@ -7,7 +7,7 @@ import {
 } from "@pokebots/team-client/gemini-live-call";
 import type { GeminiLiveMetrics } from "@pokebots/team-client/gemini-live-metrics";
 import { activateKeepAwakeAsync, deactivateKeepAwake } from "expo-keep-awake";
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { BackHandler } from "react-native";
 import { Easing, ReduceMotion, type SharedValue, useSharedValue, withTiming } from "react-native-reanimated";
 import { scheduleOnRN } from "react-native-worklets";
@@ -48,6 +48,7 @@ interface GeminiLiveConversationInput {
   focused: boolean;
   foreground: boolean;
   agentId: string;
+  resolveTask: () => Promise<string | null>;
   /** The server of the chat: its host mints the token and runs the agent tasks. */
   serverId: string;
   requests: () => Pick<GeminiLivePort, "token" | "ask" | "reply" | "vocabulary">;
@@ -129,7 +130,17 @@ export function useGeminiLiveConversation(input: GeminiLiveConversationInput): G
     return () => subscription.remove();
   }, [controller, state.open, input.focused]);
 
-  useEffect(() => () => controller.dispose(), [controller]);
+  useLayoutEffect(() => {
+    controller.mount();
+    return () => controller.dispose();
+  }, [controller]);
+  const owner = useRef({ agentId: input.agentId, serverId: input.serverId });
+  useLayoutEffect(() => {
+    const previous = owner.current;
+    owner.current = { agentId: input.agentId, serverId: input.serverId };
+    if (!input.focused || !input.enabled || previous.agentId !== input.agentId || previous.serverId !== input.serverId)
+      controller.end();
+  }, [controller, input.focused, input.enabled, input.agentId, input.serverId]);
 
   return {
     open: state.open,
@@ -163,6 +174,7 @@ function createController({
   level: SharedValue<number>;
 }) {
   // The copies that the steps read: a state read shows a write only after the next render.
+  let mounted = false;
   let open = false;
   let exiting = false;
   let phase: LiveConversationPhase = "starting";
@@ -176,7 +188,6 @@ function createController({
   let subscriptions: { remove(): void }[] = [];
   /** Gemini is ready, so the microphone is heard. */
   let connected = false;
-  let stopTeamEvents: (() => void) | null = null;
   /** The reply chunks that the native player has not finished. */
   const parts = new Set<string>();
   let nextPart = 0;
@@ -247,11 +258,9 @@ function createController({
     current?.close();
     for (const subscription of subscriptions) subscription.remove();
     subscriptions = [];
-    stopTeamEvents?.();
-    stopTeamEvents = null;
     if (capturing) speechNative?.cancelCapture?.();
     capturing = false;
-    stopPlaying();
+    if (parts.size) stopPlaying();
     level.set(0);
     connected = false;
     update({ connected: false });
@@ -265,10 +274,10 @@ function createController({
     update({ muted: true, error: message, caption: "" });
   }
 
-  function hostPort(): GeminiLivePort {
-    const { serverId } = input();
+  function hostPort(source: GeminiLiveConversationInput): GeminiLivePort {
+    const { serverId } = source;
     return {
-      ...input().requests(),
+      ...source.requests(),
       onReplyReady: ({ agentId, taskId }, listener) =>
         subscribeTeamEvents((from, event) => {
           if (from !== serverId) return;
@@ -299,6 +308,7 @@ function createController({
     if (!native?.startCapture || !recognizer) return;
     release();
     const own = generation;
+    const source = input();
     failed = false;
     metrics = null;
     setPhase("starting");
@@ -314,9 +324,11 @@ function createController({
         fail(text.t("mobile.chat.liveVoice.gptMicrophoneOff"));
         return;
       }
+      const taskId = await source.resolveTask();
+      if (own !== generation) return;
       const created = createGeminiLiveCall({
-        port: hostPort(),
-        target: { agentId: input().agentId },
+        port: hostPort(source),
+        target: { agentId: source.agentId, ...(taskId === null ? {} : { taskId }) },
         audio: { play, stop: stopPlaying },
         fullDuplex: false,
         disconnectedMessage: () => currentText().t("mobile.chat.liveVoice.geminiEnded"),
@@ -402,7 +414,11 @@ function createController({
         } else void connect();
       }
     },
+    mount(): void {
+      mounted = true;
+    },
     start(): void {
+      if (!mounted) return;
       const { active, enabled, online } = input();
       if (open || !active || !enabled || !geminiLiveAudioAvailable()) return;
       open = true;
@@ -456,7 +472,8 @@ function createController({
       );
     },
     dispose(): void {
-      release();
+      mounted = false;
+      if (open && !exiting) release();
       open = false;
     },
   };

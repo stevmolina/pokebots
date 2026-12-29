@@ -6,7 +6,7 @@ import {
   type LiveVoiceStartRequest,
 } from "@pokebots/contracts/team-protocol/live-voice-v1";
 import { activateKeepAwakeAsync, deactivateKeepAwake } from "expo-keep-awake";
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { BackHandler } from "react-native";
 import { Easing, ReduceMotion, type SharedValue, useSharedValue, withTiming } from "react-native-reanimated";
 import type { MediaStream, MediaStreamTrack, RTCPeerConnection } from "react-native-webrtc";
@@ -40,8 +40,9 @@ interface GptLiveConversationInput {
   focused: boolean;
   foreground: boolean;
   agentId: string;
+  resolveTask: () => Promise<string | null>;
   voice: CodexLiveVoice | null;
-  startSession: (input: LiveVoiceStartRequest) => Promise<LiveVoiceSessionResponse>;
+  startSession: (input: LiveVoiceStartRequest & { taskId?: string }) => Promise<LiveVoiceSessionResponse>;
   stopSession: (sessionId: string) => Promise<void>;
   /** The server of the chat: a live voice event of another server is not for this conversation. */
   serverId: string;
@@ -117,7 +118,17 @@ export function useGptLiveConversation(input: GptLiveConversationInput): LiveCon
     return () => subscription.remove();
   }, [controller, state.open, input.focused]);
 
-  useEffect(() => () => controller.dispose(), [controller]);
+  useLayoutEffect(() => {
+    controller.mount();
+    return () => controller.dispose();
+  }, [controller]);
+  const owner = useRef({ agentId: input.agentId, serverId: input.serverId });
+  useLayoutEffect(() => {
+    const previous = owner.current;
+    owner.current = { agentId: input.agentId, serverId: input.serverId };
+    if (!input.focused || !input.enabled || previous.agentId !== input.agentId || previous.serverId !== input.serverId)
+      controller.end();
+  }, [controller, input.focused, input.enabled, input.agentId, input.serverId]);
 
   return {
     open: state.open,
@@ -150,6 +161,7 @@ function createController({
   level: SharedValue<number>;
 }) {
   // The copies that the steps read: a state read shows a write only after the next render.
+  let mounted = false;
   let open = false;
   let exiting = false;
   let phase: LiveConversationPhase = "starting";
@@ -161,6 +173,7 @@ function createController({
   /** Each call, and the end, make the work of the call before them stale. */
   let generation = 0;
   let sessionId: string | null = null;
+  let stopSession = input().stopSession;
   // Sessions that ended before the start returned their id: the end event can arrive first.
   let starting = false;
   const endedEarly = new Map<string, string | null>();
@@ -223,10 +236,7 @@ function createController({
   function release(): void {
     generation += 1;
     stopMeter();
-    if (sessionId)
-      void input()
-        .stopSession(sessionId)
-        .catch(() => undefined);
+    if (sessionId) void stopSession(sessionId).catch(() => undefined);
     sessionId = null;
     channel?.close();
     channel = null;
@@ -297,6 +307,7 @@ function createController({
     if (!webRtc) return;
     release();
     const own = generation;
+    const source = input();
     failed = false;
     currentReply = null;
     silencedTurn = null;
@@ -358,21 +369,28 @@ function createController({
         if (peer === connection) modelEvent(event.data);
       });
       const offer = await connection.createOffer({});
+      if (own !== generation) return;
       await connection.setLocalDescription(offer);
+      if (own !== generation) return;
       const sdp = connection.localDescription?.sdp ?? offer.sdp;
       if (!sdp) throw new Error("No offer.");
-      const { agentId, voice } = input();
+      const { agentId, voice } = source;
+      const taskId = await source.resolveTask();
+      if (own !== generation) return;
       starting = true;
       endedEarly.clear();
-      const session = await input()
-        .startSession({ agentId, sdp, ...(isLiveVoiceName(voice) ? { voice } : {}) })
+      const session = await source
+        .startSession({
+          agentId,
+          sdp,
+          ...(taskId === null ? {} : { taskId }),
+          ...(isLiveVoiceName(voice) ? { voice } : {}),
+        })
         .finally(() => {
-          starting = false;
+          if (own === generation) starting = false;
         });
       if (own !== generation) {
-        void input()
-          .stopSession(session.sessionId)
-          .catch(() => undefined);
+        void source.stopSession(session.sessionId).catch(() => undefined);
         return;
       }
       if (endedEarly.has(session.sessionId)) {
@@ -382,6 +400,7 @@ function createController({
         return;
       }
       endedEarly.clear();
+      stopSession = source.stopSession;
       sessionId = session.sessionId;
       await connection.setRemoteDescription({ type: "answer", sdp: session.sdp });
       if (own !== generation) return;
@@ -447,7 +466,11 @@ function createController({
         } else void connect();
       }
     },
+    mount(): void {
+      mounted = true;
+    },
     start(): void {
+      if (!mounted) return;
       const { active, enabled, online } = input();
       if (open || !active || !enabled || !liveVoiceWebRtc) return;
       open = true;
@@ -505,7 +528,8 @@ function createController({
       );
     },
     dispose(): void {
-      release();
+      mounted = false;
+      if (open && !exiting) release();
       open = false;
     },
   };

@@ -55,24 +55,28 @@ export function createAgentThreadTabs(options: AgentThreadTabsOptions) {
   const ownServerId = untrack(serverId);
   const [tabsByServer, setTabsByServer] = createFreshSignal<ThreadTabsByServer>(readThreadTabs());
   /** Agents with a new session. A new session that has no message is not kept after a restart. */
+  const [draftIds, setDraftIds] = createFreshSignal<ReadonlyMap<string, string>>(new Map());
+  const draftId = (agentId: string) => draftIds().get(agentId) ?? DRAFT_THREAD_ID;
+  const draftKey = (agentId: string) => JSON.stringify([agentId, draftId(agentId)]);
   const [drafts, setDrafts] = createFreshSignal<ReadonlySet<string>>(new Set());
   /** The model that the new session of an agent starts on, when the person picked one before the first message. */
   const [draftRuntimes, setDraftRuntimes] = createSignal<ReadonlyMap<string, AgentTaskRuntime>>(new Map());
-  const draftRuntime = (agentId: string): AgentTaskRuntime | null => draftRuntimes().get(agentId) ?? null;
+  const draftRuntime = (agentId: string): AgentTaskRuntime | null => draftRuntimes().get(draftKey(agentId)) ?? null;
   function setDraftRuntime(agentId: string, runtime: AgentTaskRuntime | null): void {
     // An account is signed in on the server, so a thread with its own account runs there.
-    if (runtime?.providerAccountId && draftRunOns().get(agentId)) setDraftRunOn(agentId, null);
+    if (runtime?.providerAccountId && draftRunOns().get(draftKey(agentId))) setDraftRunOn(agentId, null);
+    const key = draftKey(agentId);
     setDraftRuntimes((current) => {
       const next = new Map(current);
-      if (runtime) next.set(agentId, runtime);
-      else next.delete(agentId);
+      if (runtime) next.set(key, runtime);
+      else next.delete(key);
       return next;
     });
   }
   /** A draft can follow the server default, choose Auto or a runner, or explicitly stay on this server. */
   const [draftRunOns, setDraftRunOns] = createSignal<ReadonlyMap<string, string | null>>(new Map());
   function draftRunOn(agentId: string): string | null {
-    const choice = draftRunOns().get(agentId);
+    const choice = draftRunOns().get(draftKey(agentId));
     if (choice === undefined && draftRuntime(agentId)?.providerAccountId) return null;
     if (choice === undefined || choice === AUTO_MACHINE_ID) return tasks.autoPlaceable() ? AUTO_MACHINE_ID : null;
     return choice;
@@ -80,10 +84,11 @@ export function createAgentThreadTabs(options: AgentThreadTabsOptions) {
   function setDraftRunOn(agentId: string, runOn: string | null | undefined): void {
     const runtime = draftRuntime(agentId);
     if (runOn && runtime?.providerAccountId) setDraftRuntime(agentId, withoutThreadAccount(runtime));
+    const key = draftKey(agentId);
     setDraftRunOns((current) => {
       const next = new Map(current);
-      if (runOn === undefined) next.delete(agentId);
-      else next.set(agentId, runOn);
+      if (runOn === undefined) next.delete(key);
+      else next.set(key, runOn);
       return next;
     });
   }
@@ -187,7 +192,11 @@ export function createAgentThreadTabs(options: AgentThreadTabsOptions) {
   }
 
   /** Starts a new session and makes it the main session. Its first message starts the thread. */
-  function startNew(agentId: string): void {
+  function startSearchDraft(agentId: string): void {
+    startNew(agentId, `search:${crypto.randomUUID()}`);
+  }
+  function startNew(agentId: string, id: string = DRAFT_THREAD_ID): void {
+    setDraftIds((current) => new Map(current).set(agentId, id));
     setDraft(agentId, true);
     writeTabs(agentId, { active: DRAFT_THREAD_ID });
   }
@@ -554,15 +563,16 @@ export function createAgentThreadTabs(options: AgentThreadTabsOptions) {
   }
 
   /** The user took the first message back. The thread becomes a new session again, with its model and machine. */
-  function cancelStart(agentId: string, startId: string): void {
+  function cancelStart(agentId: string, startId: string): string | undefined {
     const entry = starts.get(startId);
     if (!entry || entry.done) return;
     const wasActive = activeId(agentId) === startId;
     starts.remove(startId);
     if (!wasActive) return;
-    startNew(agentId);
+    startSearchDraft(agentId);
     setDraftRuntime(agentId, entry.runtime);
     setDraftRunOn(agentId, entry.runOn);
+    return draftId(agentId);
   }
 
   /** Sets the model of a thread that starts. A start on its way keeps its model, and the task gets the new one. */
@@ -681,6 +691,8 @@ export function createAgentThreadTabs(options: AgentThreadTabsOptions) {
     open,
     openConversation,
     startNew,
+    startSearchDraft,
+    draftId,
     closeDraft,
     toSide,
     toChat,

@@ -91,6 +91,7 @@ import { sharedRoomsIdentity } from "./features/shared-rooms/sidebar-shared-room
 import { AppShortcuts } from "./features/shortcuts/AppShortcuts";
 import { onShortcutCommand, runShortcutCommand } from "./features/shortcuts/shortcut-commands";
 import { shortcutPlatform } from "./features/shortcuts/shortcut-platform";
+import { mainMessageTime } from "./features/sidebar/main-message-times";
 import { useSidebar } from "./features/sidebar/sidebar-context";
 import { codexLiveAccess as codexLiveAccessOf } from "./features/speech/codex-live-access";
 import { useUpdates } from "./features/updates/updates-context";
@@ -1410,7 +1411,9 @@ function WorkspacePickers() {
     if (!globalSearchOpen()) return undefined;
     const hidden = userHiddenAgentIds();
     return paletteSessions({
-      agents: agentList().filter((agent) => !hidden.has(agent.id)),
+      agents: agentList()
+        .filter((agent) => !hidden.has(agent.id))
+        .map((agent) => ({ ...agent, updatedAt: mainMessageTime(activeServerId(), agent.id) ?? "" })),
       tasks,
       hidden: threads.hidden(),
       mainTitle: t("conversation.sessions.main"),
@@ -1450,7 +1453,10 @@ function WorkspacePickers() {
       activeServerId: activeServerId(),
     });
     if (target.serverId === activeServerId()) {
-      if (selectAgent(target.agentId)) threads.startNew(target.agentId);
+      if (platform.chatWindow && platform.chatWindow.agentId !== target.agentId) {
+        threads.requestSearchDraft(target.agentId);
+        selectAgent(target.agentId);
+      } else if (selectAgent(target.agentId)) threads.startSearchDraft(target.agentId);
       return;
     }
     void machineAgents.switchTo(target.serverId).then((switched) => {
@@ -1476,7 +1482,7 @@ function WorkspacePickers() {
       onOpenChange={setGlobalSearchVisibility}
       onSelectAgent={openSearchAgent}
       onSelectSession={openSearchSession}
-      onNewSession={tasks.available() && !platform.chatWindow ? openNewSession : undefined}
+      onNewSession={tasks.available() ? openNewSession : undefined}
       onNewBot={() => runShortcutCommand("newChat")}
       onOpenSessions={loadSessions}
       onSelectChannel={sources.openChannel}

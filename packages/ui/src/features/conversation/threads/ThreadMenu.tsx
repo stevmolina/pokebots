@@ -14,7 +14,7 @@ import { sidebarMessageTime } from "@pokebots/ui/features/sidebar/sidebar-filter
 import { useText } from "@pokebots/ui/text";
 import type { JSX } from "@solidjs/web";
 import { createMemo, createSignal, For, onCleanup, onSettled, Show } from "solid-js";
-import { asksForUser, type SessionChat, sessionChats } from "./session-chats";
+import { asksForUser, recentSessions, type SessionChat } from "./session-chats";
 import { ChatStateMark } from "./ThreadStatusMark";
 import { ThreadTitle } from "./ThreadTitle";
 import type { ThreadHeaderProps } from "./thread-types";
@@ -95,7 +95,7 @@ function HeaderMenu(props: { sheet?: boolean | undefined; trigger: JSX.Element; 
 
 /**
  * The chat switcher of the header: the title of the open chat, which opens the chats of the bot. The rows
- * have the order of the Chats tab (Working, Done, Settled), up to `SWITCHER_ROWS`. New chat and All
+ * show the most recent chats, up to `SWITCHER_ROWS`. New chat and All
  * chats follow.
  */
 export function ThreadSwitcher(props: ThreadSwitcherProps) {
@@ -104,10 +104,7 @@ export function ThreadSwitcher(props: ThreadSwitcherProps) {
   const [now, setNow] = createSignal(Date.now());
   const clock = setInterval(() => setNow(Date.now()), 60_000);
   onCleanup(() => clearInterval(clock));
-  const chats = createMemo(() => {
-    const { working, done, settled } = sessionChats(props, now());
-    return [...working, ...done, ...settled];
-  });
+  const chats = createMemo(() => recentSessions(props, now()));
   const current = () => props.sessions.find((session) => session.id === props.activeId)?.title ?? "";
   const listed = createMemo(() => {
     const shown = chats().slice(0, SWITCHER_ROWS);

@@ -879,6 +879,7 @@ export type TeamApiVault = VaultService;
  * between the member's client and OpenAI. `subscribe` gives each transcript and end with its owner.
  */
 export type TeamApiLiveVoice = Pick<AgentService, "startLiveVoice" | "stopLiveVoice"> & {
+  reserveVoiceThread?: AgentService["reserveVoiceThread"];
   gemini?: {
     send: AgentService["sendGeminiVoiceRequest"];
     reply: AgentService["geminiVoiceReply"];

@@ -1441,7 +1441,10 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
     if (!searchOpen() || !current) return undefined;
     const hidden = hiddenAgentIds();
     return paletteSessions({
-      agents: workspace.profiles().filter((agent) => !hidden.has(agent.id)),
+      agents: workspace
+        .profiles()
+        .filter((agent) => !hidden.has(agent.id))
+        .map((agent) => ({ ...agent, updatedAt: workspace.state.lastMainMessageAt[agent.id] ?? "" })),
       tasks: current.tasks,
       hidden: current.tabs.hidden(),
       mainTitle: t("conversation.sessions.main"),
@@ -1490,7 +1493,7 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
       const agentId = ref?.agentId ?? rowId;
       setMobilePane("conversation");
       void select(agentId);
-      agentThreads()?.tabs.startNew(agentId);
+      agentThreads()?.tabs.startSearchDraft(agentId);
       return;
     }
     setPendingNewSession({ serverId: ref.serverId, agentId: ref.agentId });
@@ -1498,6 +1501,7 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
   }
   /** Opens an agent at one message, for a global search result and a stored file's message. */
   async function openMessage(agentId: string, messageId: string) {
+    agentThreads()?.tabs.open(agentId, MAIN_THREAD_ID);
     setMobilePane("conversation");
     await workspace.run(async () => {
       await select(agentId);
@@ -3378,7 +3382,7 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
       setPendingNewSession(null);
       setMobilePane("conversation");
       void select(pending.agentId);
-      threads.tabs.startNew(pending.agentId);
+      threads.tabs.startSearchDraft(pending.agentId);
     },
   );
   // The chats that this page opened, the newest first, so ⌘K then Enter goes back to the one before.
@@ -3599,6 +3603,10 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
           ? { kind: "waiting", reason: state.reason }
           : { kind: phase === "working" ? "working" : "idle" },
       phase,
+      updatedAt:
+        activity?.eventAt && !activity.eventAtIsFallback
+          ? new Date(activity.eventAt).toISOString()
+          : (workspace.state.lastMainMessageAt[agentId] ?? ""),
       activity: activity?.step,
       unread: workspace.state.reads[agentId]?.unreadCount ?? 0,
     };
@@ -3609,6 +3617,7 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
     const current = agentThreads();
     if (!agent || !current?.tasks.available()) return undefined;
     return conversationThreads({
+      drafts: controller.threadDrafts(),
       // Read when a list shows, after the visits below exist.
       visits: { visits: (scope) => chatVisits.visits(scope) },
       reconnecting:
@@ -3618,7 +3627,7 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
       // The agent's own `updatedAt` also moves for its side threads and settings; the chat's last message is its real activity.
       agent: {
         id: agent.id,
-        updatedAt: workspace.state.lastMainMessageAt[agent.id] ?? agent.updatedAt ?? agent.time,
+        updatedAt: workspace.state.lastMainMessageAt[agent.id] ?? "",
       },
       tasks: current.tasks,
       tabs: current.tabs,
@@ -5046,7 +5055,8 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
                         onSearchFiles={fileSearch()}
                         onSelectAgent={(id) => {
                           closePhoneSearch();
-                          openSidebarAgent(id);
+                          if (agentThreads()?.tasks.available()) startSearchSession(id);
+                          else openSidebarAgent(id);
                         }}
                         onSelectChannel={(id) => {
                           closePhoneSearch();

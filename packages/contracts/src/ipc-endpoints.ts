@@ -1138,6 +1138,10 @@ export const IPC_ENDPOINTS = {
     probeServer: request<VoiceServerConnection, VoiceServerProbe>()("voice:probe-server"),
     setServer: request<VoiceServerSave, VoiceServerSettings | null>()("voice:set-server"),
     serverSettings: event<VoiceServerSettings | null>()("voice:server-settings"),
+    /** Starts no work until a voice tool sends the first request. */
+    reserveLiveThread: scopedRequest<Pick<StartAgentTaskInput, "agentId" | "runtime" | "runOn">, string>()(
+      "voice:reserve-live-thread",
+    ),
     /**
      * Starts Codex live voice in the chat of an agent on this computer, or on a joined server with
      * `live-voice-v1`. Answers the WebRTC answer when OpenAI accepted the offer. A new session ends the

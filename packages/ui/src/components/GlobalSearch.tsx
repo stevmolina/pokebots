@@ -141,7 +141,7 @@ interface GlobalSearchProps {
   /** A message result, and a file result, which opens the message that carries the file. */
   onSelectMessage: (agentId: string, messageId: string) => void;
   onSelectRoutine?: (routine: GlobalSearchRoutine) => void;
-  /** A side thread of a bot. A bot's own chat opens with `onSelectAgent`. */
+  /** An explicit history result, including the agent's own chat. */
   onSelectSession?: (agentId: string, sessionId: string) => void;
   /** ⌘Enter on a row of a bot, and Enter in `newSession` mode. Omit to hide both. */
   onNewSession?: ((agentId: string) => void) | undefined;
@@ -813,11 +813,11 @@ export function GlobalSearch(props: GlobalSearchProps) {
     props.onOpenChange(false);
     switch (result.kind) {
       case "session":
-        if (result.session.main) props.onSelectAgent(result.session.agentId);
-        else props.onSelectSession?.(result.session.agentId, result.session.id);
+        if (props.onSelectSession) props.onSelectSession(result.session.agentId, result.session.id);
+        else if (result.session.main) props.onSelectAgent(result.session.agentId);
         return;
       case "agent":
-        props.onSelectAgent(result.agent.id);
+        (props.onNewSession ?? props.onSelectAgent)(result.agent.id);
         return;
       case "channel":
         props.onSelectChannel?.(result.channel.id);

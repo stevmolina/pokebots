@@ -58,6 +58,7 @@ export function ConversationSideThread(props: { threadId: string; resizer: JSX.E
     threadComposer,
     threadQueue,
     movePanelThreadToChat,
+    panelVoice,
     copyMessage,
     copiedMessageId,
     openQuote,
@@ -256,6 +257,9 @@ export function ConversationSideThread(props: { threadId: string; resizer: JSX.E
           // Made once per shown thread: the view reads `surface` many times, and a row made on each read
           // would start a new watch of the machines each time.
           const surface = {
+            get voice() {
+              return panelVoice(props.threadId);
+            },
             below: <ConversationRunOn agentId={current().agent.id} placement={current().thread.placement} />,
           };
           return (

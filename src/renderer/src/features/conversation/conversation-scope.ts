@@ -24,7 +24,7 @@ import { toast } from "@pokebots/ui";
 import type { QuestionPromptComposerAnswer } from "@pokebots/ui/components/QuestionPromptBubble";
 import type { AgentMessage } from "@pokebots/ui/data";
 import type { QuoteRequest } from "@pokebots/ui/features/conversation/ComposerEditor";
-import type { ThreadItem } from "@pokebots/ui/features/conversation/threads/thread-types";
+import { MAIN_THREAD_ID, type ThreadItem } from "@pokebots/ui/features/conversation/threads/thread-types";
 import type { UnreadMessagesChipProps } from "@pokebots/ui/features/conversation/UnreadMessages";
 import { currentText } from "@pokebots/ui/text";
 import { prefersReducedMotion, usesTouchLayout } from "@pokebots/ui/utils";
@@ -52,6 +52,7 @@ import { serverAdminPort } from "../servers/servers-port";
 import { createShiplyTarget, type ShiplyPaneContent, type ShiplyPaneView } from "../shiply/shiply-target";
 import { onShortcutCommand } from "../shortcuts/shortcut-commands";
 import { codexLiveAccess } from "../speech/codex-live-access";
+import { speechPort } from "../speech/speech-port";
 import { createAttachmentImportSounds } from "./attachment-import-sounds";
 import { createChangeMarkerActions } from "./change-marker-actions";
 import type { ChatSearchMatch } from "./chat-search";
@@ -77,7 +78,7 @@ import {
   prefetchSoleServerOwner,
   soleServerOwner,
 } from "./link-panel-handlers";
-import { createManagedVoiceNotice } from "./managed-voice-notice";
+import { createManagedVoiceNotice, managedVoiceChoice } from "./managed-voice-notice";
 import { openSettingsModelPicker } from "./open-model-picker";
 import { isPhoneWeb } from "./phone-web";
 import {
@@ -3086,74 +3087,171 @@ export function createConversationViewScope(props: ConversationProps) {
   const setAttachmentPickerElement = (element: HTMLInputElement) => {
     attachmentPicker = element;
   };
-  /**
-   * The chat that the voice conversation talks to: the open side thread, or the agent's own chat. A new
-   * thread has no thread yet before its first send, so it has no voice conversation.
-   */
+  const voiceVisit = createMemo(() =>
+    JSON.stringify([props.server?.id, props.agent?.id, props.threads?.header.activeId, props.threads?.viewId]),
+  );
+  const [reservation, setReservation] = createSignal<{ visit: string; taskId: string }>();
   const voiceTarget = (): VoiceTarget | undefined => {
     const target = conversationTarget();
-    if (target?.kind !== "agent" || target.draft) return undefined;
-    return target.taskId ? { agentId: target.agentId, taskId: target.taskId } : { agentId: target.agentId };
+    if (target?.kind !== "agent") return undefined;
+    const serverId = props.server?.id ?? "local";
+    if (target.draft) {
+      const held = reservation();
+      return held && held.visit === voiceVisit()
+        ? { serverId, agentId: target.agentId, taskId: held.taskId }
+        : undefined;
+    }
+    // A selected task may still be loading. It must never become a call to the agent's own chat.
+    if (!target.taskId && props.threads && props.threads.header.activeId !== MAIN_THREAD_ID) return undefined;
+    return { serverId, agentId: target.agentId, taskId: target.taskId };
   };
-  /**
-   * A transcribed voice conversation hears and speaks on this computer with its speech models, so a
-   * browser cannot run it, and dictation stays on this computer for the same reason. Codex live voice
-   * runs in the Codex of the host and sends the audio from this page to OpenAI, so a browser has it
-   * when the host serves it, the user turned it on, and the host's Codex has a ChatGPT sign-in. In a side
-   * thread the browser also needs `live-voice-thread-v1`: an older host would send the speech to the
-   * agent's own chat.
-   */
+  const draftVoice = () => props.threads?.open === null && !props.threads.starting;
+  const supportsVoice = (thread: boolean) =>
+    !props.runtime ||
+    props.runtime.geminiLive !== undefined ||
+    (props.runtime.liveVoice !== undefined &&
+      (!thread || props.runtime.liveVoiceThreads === true) &&
+      codexLiveAccess(props.agentStatus.providers) !== "signIn");
   const voiceConversationAvailable = () => {
+    if (channel) return false;
+    if (draftVoice())
+      return (
+        supportsVoice(true) &&
+        (props.runtime
+          ? !!props.runtime.reserveLiveThread
+          : managedVoiceChoice("desktop") !== "local" &&
+            (props.server?.kind !== "remote" || serverSupportsCapability(props.server, "live-voice-draft-v1")))
+      );
     const target = voiceTarget();
-    return (
-      !channel &&
-      target !== undefined &&
-      (!props.runtime ||
-        props.runtime.geminiLive !== undefined ||
-        (props.runtime.liveVoice !== undefined &&
-          (!target.taskId || props.runtime.liveVoiceThreads === true) &&
-          codexLiveAccess(props.agentStatus.providers) !== "signIn"))
-    );
+    return !!target && supportsVoice(!!target.taskId);
   };
-  /** True while the voice conversation with this chat or side thread is on. Its pill shows at the top. */
   const voiceConversationOpen = () => {
     const target = voiceTarget();
-    return Boolean(target && controller.voiceSessions.active(target));
+    return !!target && controller.voiceSessions.active(target);
   };
-  /** Starts the voice conversation with this chat or side thread, or ends it. Another one ends first. */
+  let voiceAttempt = 0;
+  let ownedVoice: VoiceTarget | undefined;
+  const stopOwnedVoice = () => {
+    voiceAttempt++;
+    if (ownedVoice) controller.voiceSessions.stop(ownedVoice);
+    ownedVoice = undefined;
+  };
+  onCleanup(stopOwnedVoice);
+  let lastVisit = voiceVisit();
+  createEffect(
+    () => ({ visit: voiceVisit(), current: voiceTarget(), held: reservation() }),
+    ({ visit, current, held }) => {
+      if (lastVisit !== visit) voiceAttempt++;
+      lastVisit = visit;
+      if (
+        ownedVoice &&
+        (!current ||
+          ownedVoice.serverId !== current.serverId ||
+          ownedVoice.agentId !== current.agentId ||
+          ownedVoice.taskId !== current.taskId)
+      )
+        stopOwnedVoice();
+      if (held && held.visit !== visit) setReservation(undefined);
+    },
+  );
+  // An ordinary conversation with Gemini may never need an agent. The task appears on its first tool.
+  createEffect(
+    () => {
+      const held = reservation();
+      if (!held || held.visit !== voiceVisit() || !props.threads?.tasks.some((task) => task.id === held.taskId)) return;
+      return {
+        held,
+        header: props.threads.header,
+        from: threadComposer.openDraftKey(),
+        to: threadComposer.sideDraftKey(held.taskId),
+      };
+    },
+    (ready) => {
+      if (!ready || ready.held.visit !== voiceVisit()) return;
+      if (ready.from && ready.to) threadComposer.moveDraft(ready.from, ready.to);
+      ready.header.onOpen(ready.held.taskId);
+    },
+  );
   async function toggleVoiceConversation() {
     const target = voiceTarget();
-    if (!target) return;
-    if (controller.voiceSessions.active(target)) controller.voiceSessions.stop(target);
-    else if (voiceConversationAvailable()) {
-      if (!props.runtime && useGeminiLive() && (await desktopGeminiLiveAvailable(props.server?.id ?? "local")))
-        if ((await managedVoiceNotice.ask("desktop")) === null) return;
-      if (props.runtime?.geminiLive) {
-        const choice = await managedVoiceNotice.ask(props.runtime.managedVoice?.accountId ?? "desktop");
-        if (choice !== "cloud") return;
+    if (target && controller.voiceSessions.active(target)) {
+      controller.voiceSessions.stop(target);
+      return;
+    }
+    const agentId = props.agent?.id;
+    if (!agentId || !voiceConversationAvailable()) return;
+    const visit = voiceVisit();
+    const attempt = ++voiceAttempt;
+    const current = () => viewIsMounted() && voiceVisit() === visit && voiceAttempt === attempt;
+    const serverId = props.server?.id ?? "local";
+    const fresh = draftVoice();
+    try {
+      if (!props.runtime) {
+        const gemini = useGeminiLive() && (await desktopGeminiLiveAvailable(serverId));
+        if (!current()) return;
+        if (gemini) {
+          const choice = await managedVoiceNotice.ask("desktop");
+          if (!choice || (fresh && choice !== "cloud")) return;
+        } else if (
+          fresh &&
+          (!(await speechPort().voice.getSpeechSettings()).codexLive ||
+            (props.server?.kind === "remote" && !serverSupportsCapability(props.server, "live-voice-thread-v1")) ||
+            codexLiveAccess(props.agentStatus.providers) === "signIn")
+        ) {
+          if (current()) toast.error(currentText().t("error.team.liveVoiceUnsupported"));
+          return;
+        }
+      } else if (props.runtime.geminiLive) {
+        if ((await managedVoiceNotice.ask(props.runtime.managedVoice?.accountId ?? "desktop")) !== "cloud") return;
       }
-      const current = voiceTarget();
-      if (
-        current?.agentId === target.agentId &&
-        current.taskId === target.taskId &&
-        viewIsMounted() &&
-        !controller.voiceSessions.active(target)
-      )
-        controller.voiceSessions.start(target);
+      if (!current()) return;
+      let next = target;
+      if (fresh && !target) {
+        const runtime = props.threads?.runtime?.current;
+        const runOn = props.threads?.draftRunOn;
+        const input = { agentId, ...(runtime ? { runtime } : {}), ...(runOn ? { runOn } : {}) };
+        const taskId = props.runtime
+          ? await props.runtime.reserveLiveThread?.(input)
+          : await window.openbot.voice.reserveLiveThread(input, serverId);
+        if (!taskId || !current()) return;
+        setReservation({ visit, taskId });
+        next = { agentId, serverId, taskId };
+      }
+      if (next && current()) {
+        ownedVoice = next;
+        controller.voiceSessions.start(next);
+      }
+    } catch {
+      if (current()) toast.error(currentText().t("conversation.voice.error"));
     }
   }
-  function endVoiceConversation() {
-    const target = voiceTarget();
-    if (target) controller.voiceSessions.stop(target);
+  function endVoiceConversation(target: VoiceTarget) {
+    if (controller.voiceSessions.active(target)) stopOwnedVoice();
   }
-  // A transcribed conversation sends its turns through this view, so it ends with the view.
-  onCleanup(() => controller.voiceSessions.end("transcribed"));
+  // Focus the panel's thread first so the call pill, transcript and subsequent typed turns agree.
+  function panelVoice(id: string) {
+    if (channel || !supportsVoice(true) || !agentReady() || !props.threads?.side.thread(id)) return undefined;
+    return {
+      send: "start" as const,
+      onToggle: () => {
+        if (shownPanelThreadId() !== id) return;
+        movePanelThreadToChat(id);
+        flush();
+        if (viewIsMounted() && voiceTarget()?.taskId === id) void toggleVoiceConversation();
+      },
+    };
+  }
   /**
    * Sends one spoken turn to a side thread of the agent. The thread list is of the agent that this view
    * shows, so a turn for a thread of another agent is not sent.
    */
   const sendToThread = (target: VoiceTarget & { taskId: string }, text: string): Promise<boolean> => {
-    if (props.agent?.id !== target.agentId) return Promise.resolve(false);
+    if (
+      props.agent?.id !== target.agentId ||
+      (props.server?.id ?? "local") !== target.serverId ||
+      !controller.voiceSessions.active(target)
+    )
+      return Promise.resolve(false);
     const thread = props.threads?.side.thread(target.taskId);
     return thread ? thread.onSend(text, []) : Promise.resolve(false);
   };
@@ -3167,7 +3265,7 @@ export function createConversationViewScope(props: ConversationProps) {
       voice: conversationRuntime(props).voice,
       submit: (draft, conversationTarget, submittedSnapshot, voice) =>
         taskId
-          ? sendToThread({ agentId: target.agentId, taskId }, draft.text)
+          ? sendToThread({ ...target, taskId }, draft.text)
           : actions.submitMessage(draft, conversationTarget, submittedSnapshot, voice),
       ...(thread ? { thread: { taskId: thread.id, threadId: thread.threadId } } : {}),
       serverOnline: () => props.server?.kind !== "remote" || props.server.state === "online",
@@ -3206,6 +3304,7 @@ export function createConversationViewScope(props: ConversationProps) {
     replyJump,
     messagePins,
     voiceTarget,
+    panelVoice,
     managedVoiceNotice,
     conversationTarget,
     voiceConversationAvailable,

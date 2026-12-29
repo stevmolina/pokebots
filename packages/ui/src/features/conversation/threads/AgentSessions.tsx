@@ -22,7 +22,7 @@ import { createMemo, createSignal, createUniqueId, For, onCleanup, onSettled, Sh
 import { ChatActivityMark, chatActivityLabel } from "./ChatActivityMark";
 import { chatAttentionLabel } from "./chat-groups";
 import { chatSectionOpen, toggleChatSection } from "./chat-section-toggles";
-import { type ChatListSection, type SessionChat, sessionChats } from "./session-chats";
+import { recentSessions, type SessionChat } from "./session-chats";
 import { sessionRowTime } from "./session-groups";
 import { ThreadTitle } from "./ThreadTitle";
 import { type ThreadHeaderProps, threadBusy } from "./thread-types";
@@ -333,7 +333,6 @@ export function ChatListLoadMore(props: { onMore: () => void }) {
  * label is then only a label.
  */
 function ChatSection(props: {
-  section: ChatListSection;
   title: string;
   chats: readonly SessionChat[];
   /** The rows that show. Missing: all rows show. */
@@ -347,7 +346,7 @@ function ChatSection(props: {
   const { format } = useText();
   const id = createUniqueId();
   const listId = createUniqueId();
-  const open = () => props.searching || chatSectionOpen(props.section);
+  const open = () => props.searching || chatSectionOpen();
   const rows = () => (props.limit === undefined ? props.chats : props.chats.slice(0, props.limit));
   const label = () => (
     <>
@@ -375,7 +374,7 @@ function ChatSection(props: {
               class="agent-sessions-group-title agent-sessions-group-toggle"
               aria-expanded={open() ? "true" : "false"}
               aria-controls={open() ? listId : undefined}
-              onClick={() => toggleChatSection(props.section)}
+              onClick={() => toggleChatSection()}
             >
               {label()}
               <ChevronRight class="agent-sessions-chevron" aria-hidden="true" />
@@ -456,8 +455,7 @@ export function AgentSessionsToolbar(
 }
 
 /**
- * The chats of a bot as one flat list: Working, Done and Settled, from the shared rule. Settled
- * adds a page of chats when the user scrolls to its end.
+ * A single list of recent chats. Scrolling to the end adds a page.
  */
 export function AgentSessions(props: AgentSessionsListProps) {
   const { t } = useText();
@@ -473,29 +471,7 @@ export function AgentSessions(props: AgentSessionsListProps) {
     else setOwnQuery(value);
   };
   const searching = () => (query() ?? "").trim().length > 0;
-  const sections = createMemo(() => {
-    const all = sessionChats(props, now());
-    const text = query() ?? "";
-    return {
-      working: matching(all.working, text),
-      done: matching(all.done, text),
-      settled: matching(all.settled, text),
-    };
-  });
-  const total = () => sections().working.length + sections().done.length + sections().settled.length;
-  const section = (name: ChatListSection, title: string, paged = false) => (
-    <ChatSection
-      section={name}
-      title={title}
-      chats={sections()[name]}
-      limit={paged ? settledPages() * SETTLED_PAGE_SIZE : undefined}
-      onMore={paged ? () => setSettledPages((pages) => pages + 1) : undefined}
-      searching={searching()}
-      now={now()}
-      sessions={props}
-    />
-  );
-
+  const chats = createMemo(() => matching(recentSessions(props, now()), query() ?? ""));
   return (
     <section class="agent-sessions" data-layout={props.layout ?? "tab"} aria-label={t("conversation.chats.title")}>
       <Show when={props.layout !== "embedded"}>
@@ -509,10 +485,16 @@ export function AgentSessions(props: AgentSessionsListProps) {
           <ChatSearchField value={query() ?? ""} onChange={setQuery} />
         </Show>
       </Show>
-      {section("working", t(chatListText.working))}
-      {section("done", t(chatListText.done))}
-      {section("settled", t(chatListText.settled), true)}
-      <Show when={searching() && total() === 0}>
+      <ChatSection
+        title={t("conversation.chats.title")}
+        chats={chats()}
+        limit={settledPages() * SETTLED_PAGE_SIZE}
+        onMore={() => setSettledPages((pages) => pages + 1)}
+        searching={searching()}
+        now={now()}
+        sessions={props}
+      />
+      <Show when={searching() && chats().length === 0}>
         <p class="agent-sessions-empty" role="status">
           {t("conversation.chats.noMatch")}
         </p>
