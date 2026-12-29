@@ -1,12 +1,16 @@
 import { isStorageGb } from "@pokebots/contracts/billing";
 import {
+  type AgentTasksSnapshot,
   type AvatarColor,
   type ChannelPage,
   type ChannelSummary,
   type ConversationPage,
+  type ConversationSnapshot,
   decodeChannelPage,
   decodeChannelSummaries,
+  isAgentTasksSnapshot,
   isAvatarColor,
+  isConversationSnapshot,
   ROUTINE_QUIET_ANSWER_ITEM_TYPE,
   type SidebarLayoutSnapshot,
 } from "@pokebots/contracts/ipc";
@@ -64,6 +68,20 @@ export interface WorkspaceCache {
   /** The saved requests of "Update all" (`server-update-requests.ts`). Sign-out deletes them with the folder. */
   readUpdateRequests(): Promise<ServerUpdateRequests | null>;
   writeUpdateRequests(requests: ServerUpdateRequests): Promise<void>;
+  /**
+   * Recent task lists and task pages of one server. A separate file from the 3 MB server copy, with
+   * its own budget. The host stays the source of truth.
+   */
+  readSessions(serverId: string): Promise<CachedSessions | null>;
+  /** True when the file is written. False when the keychain gives no key, or the account signed out. */
+  writeSessions(serverId: string, value: CachedSessions): Promise<boolean>;
+}
+
+/** Task lists and the newest pages of recent threads. Not part of the server file an old build reads. */
+interface CachedSessions {
+  savedAt: number;
+  lists: AgentTasksSnapshot[];
+  pages: { taskId: string; conversation: ConversationSnapshot }[];
 }
 
 const FORMAT = 1;
@@ -75,6 +93,11 @@ const HOSTS_NAME = "~hosts";
 const HINTS_PREFIX = "~hints~";
 /** The saved server update requests. It is not a server file name either. */
 const UPDATES_NAME = "~updates";
+/** Recent task sessions of one server. Its own file, so the 3 MB server budget does not drop them. */
+const SESSIONS_PREFIX = "~sessions~";
+/** Escaped JSON of the session file. Eight pages, then the lists, and the oldest pages go first. */
+const SESSION_JSON_LIMIT = 1_500_000;
+const SESSION_PAGE_LIMIT = 8;
 /**
  * The escaped JSON of a server file. Base64 adds a third, so the file stays under 4 MB. A server with
  * more keeps its agents and the chats that fit, newest first.
@@ -214,6 +237,75 @@ function decodeCachedHost(value: unknown): RemoteTeamHost {
   };
 }
 
+/** Keeps active pages, then the newest, and drops pages before lists when the file is over its budget. */
+function boundSessions(value: CachedSessions): CachedSessions {
+  const tasks = new Map(value.lists.flatMap((list) => list.tasks.map((task) => [task.id, task] as const)));
+  const active = (taskId: string) => {
+    const task = tasks.get(taskId);
+    return Boolean(task && (task.state === "running" || task.state === "queued" || task.activeTurnId));
+  };
+  const pages = value.pages
+    .filter((page) => tasks.has(page.taskId))
+    .sort((a, b) => {
+      const rank = Number(active(b.taskId)) - Number(active(a.taskId));
+      return rank || (tasks.get(b.taskId)?.updatedAt ?? "").localeCompare(tasks.get(a.taskId)?.updatedAt ?? "");
+    })
+    .slice(0, SESSION_PAGE_LIMIT)
+    .map((page) => ({
+      ...page,
+      conversation: {
+        ...page.conversation,
+        messages: page.conversation.messages.filter((message) => message.itemType !== ROUTINE_QUIET_ANSWER_ITEM_TYPE),
+      },
+    }));
+  const keptPages = new Set(pages.map((page) => page.taskId));
+  const newest = (list: AgentTasksSnapshot) =>
+    list.tasks.reduce((at, task) => (task.updatedAt > at ? task.updatedAt : at), "");
+  const lists = [...value.lists].sort((a, b) => {
+    const rank =
+      Number(b.tasks.some((task) => keptPages.has(task.id) && active(task.id))) -
+      Number(a.tasks.some((task) => keptPages.has(task.id) && active(task.id)));
+    return rank || newest(b).localeCompare(newest(a));
+  });
+  // Count each escaped item once. A large page must not evict every smaller chat.
+  let remaining =
+    SESSION_JSON_LIMIT - asciiJson({ format: FORMAT, savedAt: value.savedAt, lists: [], pages: [] }).length;
+  const fits = (item: AgentTasksSnapshot | CachedSessions["pages"][number]) => {
+    const bytes = asciiJson(item).length + 1;
+    if (bytes > remaining) return false;
+    remaining -= bytes;
+    return true;
+  };
+  const chosenLists = lists.filter(fits);
+  const known = new Set(chosenLists.flatMap((list) => list.tasks.map((task) => task.id)));
+  return {
+    savedAt: value.savedAt,
+    lists: chosenLists,
+    pages: pages.filter((page) => known.has(page.taskId) && fits(page)),
+  };
+}
+
+function decodeCachedSessions(value: unknown): CachedSessions {
+  if (
+    !isDynamicRecord(value) ||
+    value.format !== FORMAT ||
+    !isNumber(value.savedAt) ||
+    !Array.isArray(value.lists) ||
+    !Array.isArray(value.pages) ||
+    !value.lists.every(isAgentTasksSnapshot)
+  )
+    throw new Error("The session cache is invalid.");
+  return {
+    savedAt: value.savedAt,
+    lists: value.lists,
+    pages: value.pages.map((page: unknown) => {
+      if (!isDynamicRecord(page) || !isString(page.taskId) || !isConversationSnapshot(page.conversation))
+        throw new Error("The session cache is invalid.");
+      return { taskId: page.taskId, conversation: page.conversation };
+    }),
+  };
+}
+
 function decodeCachedHosts(value: unknown): RemoteTeamHost[] {
   if (!isDynamicRecord(value) || value.format !== FORMAT || !Array.isArray(value.hosts))
     throw new Error("The cached server list is invalid.");
@@ -252,15 +344,18 @@ export function createWorkspaceCache(scope: string): WorkspaceCache | null {
   const jobs = accountJobs.get(scope) ?? new Set<Promise<void>>();
   accountJobs.set(scope, jobs);
   const account = Crypto.digestStringAsync(Crypto.CryptoDigestAlgorithm.SHA256, scope);
-  /** `serverId` null is the server list. `hints` is the hints file of the server. */
-  const paths = async (serverId: string | null, hints = false) => {
+  type FileKind = "server" | "hints" | "sessions";
+  const prefixes = { server: "", hints: HINTS_PREFIX, sessions: SESSIONS_PREFIX };
+  const paths = async (serverId: string | null, kind: FileKind = "server") => {
     const folder = `${root}${await account}/`;
-    const name = serverId === null ? HOSTS_NAME : `${hints ? HINTS_PREFIX : ""}${segment(serverId)}`;
+    const name = serverId === null ? HOSTS_NAME : prefixes[kind] + segment(serverId);
     return { folder, file: `${folder}${name}.bin`, next: `${folder}${name}.next.bin` };
   };
-  // The hints file has its own binding, so it does not open as the server file.
-  const binding = async (serverId: string | null, hints = false) =>
-    asciiBytes(asciiJson(hints ? [FORMAT, await account, serverId, "hints"] : [FORMAT, await account, serverId]));
+  // Preserve the released server and hints bindings. A session file opens only as a session file.
+  const binding = async (serverId: string | null, kind: FileKind) =>
+    asciiBytes(
+      asciiJson(kind === "server" ? [FORMAT, await account, serverId] : [FORMAT, await account, serverId, kind]),
+    );
   // A remove that follows a write of the same server runs after it, so the file does not come back.
   const ordered = () => {
     const queues = new Map<string | null, Promise<unknown>>();
@@ -292,17 +387,19 @@ export function createWorkspaceCache(scope: string): WorkspaceCache | null {
   const updatesInOrder = ordered();
   const inOrder = ordered();
   const hintsInOrder = ordered();
-  const open = <T>(serverId: string | null, decode: (value: unknown) => T, hints = false) =>
-    (hints ? hintsInOrder : inOrder)(serverId, null, async () => {
+  const sessionsInOrder = ordered();
+  const orders = { server: inOrder, hints: hintsInOrder, sessions: sessionsInOrder };
+  const open = <T>(serverId: string | null, decode: (value: unknown) => T, kind: FileKind = "server") =>
+    orders[kind](serverId, null, async () => {
       const key = await cacheKey();
       if (!key) return null;
-      const { file } = await paths(serverId, hints);
+      const { file } = await paths(serverId, kind);
       if (!(await FileSystem.getInfoAsync(file)).exists) return null;
       try {
         const sealed = Crypto.AESSealedData.fromCombined(await FileSystem.readAsStringAsync(file));
         const plain = await Crypto.aesDecryptAsync(sealed, key, {
           output: "bytes",
-          additionalData: await binding(serverId, hints),
+          additionalData: await binding(serverId, kind),
         });
         return decode(JSON.parse(asciiText(plain)));
       } catch {
@@ -311,11 +408,16 @@ export function createWorkspaceCache(scope: string): WorkspaceCache | null {
         return null;
       }
     });
-  const seal = async (serverId: string | null, key: Crypto.AESEncryptionKey, json: string, hints = false) => {
+  const seal = async (
+    serverId: string | null,
+    key: Crypto.AESEncryptionKey,
+    json: string,
+    kind: FileKind = "server",
+  ) => {
     const sealed = await Crypto.aesEncryptAsync(asciiBytes(json), key, {
-      additionalData: await binding(serverId, hints),
+      additionalData: await binding(serverId, kind),
     });
-    const { folder, file, next } = await paths(serverId, hints);
+    const { folder, file, next } = await paths(serverId, kind);
     await FileSystem.makeDirectoryAsync(folder, { intermediates: true });
     await FileSystem.writeAsStringAsync(next, await sealed.combined("base64"));
     await FileSystem.deleteAsync(file, { idempotent: true });
@@ -363,12 +465,12 @@ export function createWorkspaceCache(scope: string): WorkspaceCache | null {
           if (!isDynamicRecord(value) || value.format !== FORMAT) throw new Error("The hints file is invalid.");
           return decodePeerHints(value.hints);
         },
-        true,
+        "hints",
       ),
     writeHints: (serverId, hints) =>
       hintsInOrder(serverId, undefined, async () => {
         const key = await cacheKey();
-        if (key) await seal(serverId, key, asciiJson({ format: FORMAT, hints }), true);
+        if (key) await seal(serverId, key, asciiJson({ format: FORMAT, hints }), "hints");
       }),
     writeHosts: (hosts) =>
       inOrder(null, undefined, async () => {
@@ -422,6 +524,14 @@ export function createWorkspaceCache(scope: string): WorkspaceCache | null {
         await seal(serverId, key, json);
         return true;
       }),
+    readSessions: (serverId) => open(serverId, decodeCachedSessions, "sessions"),
+    writeSessions: (serverId, value) =>
+      sessionsInOrder(serverId, false, async () => {
+        const key = await cacheKey();
+        if (!key) return false;
+        await seal(serverId, key, asciiJson({ format: FORMAT, ...boundSessions(value) }), "sessions");
+        return true;
+      }),
     remove: (serverId) =>
       Promise.all([
         inOrder(serverId, undefined, async () => {
@@ -430,7 +540,12 @@ export function createWorkspaceCache(scope: string): WorkspaceCache | null {
           await FileSystem.deleteAsync(next, { idempotent: true });
         }),
         hintsInOrder(serverId, undefined, async () => {
-          const { file, next } = await paths(serverId, true);
+          const { file, next } = await paths(serverId, "hints");
+          await FileSystem.deleteAsync(file, { idempotent: true });
+          await FileSystem.deleteAsync(next, { idempotent: true });
+        }),
+        sessionsInOrder(serverId, undefined, async () => {
+          const { file, next } = await paths(serverId, "sessions");
           await FileSystem.deleteAsync(file, { idempotent: true });
           await FileSystem.deleteAsync(next, { idempotent: true });
         }),
@@ -445,6 +560,7 @@ export function createWorkspaceCache(scope: string): WorkspaceCache | null {
             UPDATES_NAME,
             ...serverIds.map(segment),
             ...serverIds.map((id) => `${HINTS_PREFIX}${segment(id)}`),
+            ...serverIds.map((id) => `${SESSIONS_PREFIX}${segment(id)}`),
           ].flatMap((name) => [`${name}.bin`, `${name}.next.bin`]),
         );
         for (const name of await FileSystem.readDirectoryAsync(folder))
