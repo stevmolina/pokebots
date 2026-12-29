@@ -1018,11 +1018,14 @@ the machine. The runner side is in [Computer Use](computer-use.md#bot-sessions-o
 - **Start.** `POST /v1/agent-thread-placement/start` starts a side thread that runs on `runOn` from its first
   turn. It takes the optional runtime of `agent-thread-runtime-v1`. If the placement fails, the host discards the
   new thread.
-- **Limits.** An attachment of the home (an image or a file) is not available on the runner. The runner replaces it
-  with a short note. The model list that the menu shows is the home's list. The handoff after a switch carries the
-  messages of the session, but not the tool steps of a session that ran on a runner, because the home cannot read
-  the provider history there. The runner's provider gets no MCP servers, so it uses only the OpenBot tools and its
-  own built-in tools. Voice and other methods outside a session do not run on a runner.
+- **Attachments.** Auto can send managed files to an owner server that reports
+  `readiness.managedAttachments`. The current delivery supplies the file identity and digest.
+  The home checks the bytes again before it sends them. The runner checks them before it
+  writes a private temporary copy outside Git. A session close removes that copy. Older
+  runners receive no attachment data. Auto keeps unsupported files on the home.
+- **Limits.** The model menu uses the home list. A switch carries messages. The home cannot
+  read the provider history on a runner. Trusted sessions can call authorized MCP tools
+  through the home. The runner receives no MCP credentials. Voice stays on the home.
 
 `scripts/session-runner-e2e.ts`, `scripts/session-runner-switch-e2e.ts`,
 `scripts/session-runner-isolation-e2e.ts` and `scripts/session-runner-pause-e2e.ts` test the runner, the switch,

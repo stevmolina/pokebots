@@ -1,7 +1,7 @@
 // Real home, database, queue and runner client with a stand-in provider, controlled heartbeat and home room.
 import assert from "node:assert/strict";
 import { EventEmitter } from "node:events";
-import { existsSync, rmSync, unlinkSync } from "node:fs";
+import { existsSync, readFileSync, rmSync, unlinkSync } from "node:fs";
 import { createServer, type ServerResponse } from "node:http";
 import { join } from "node:path";
 import { AUTO_MACHINE_ID } from "@pokebots/contracts/ipc";
@@ -219,10 +219,25 @@ async function checkHeadlessPollRecovery(home: Home): Promise<void> {
       home.host.machines(MEMBER, agent.id).find((m) => m.id === id && m.online),
     );
 
+    const drafts = await runCauseEffect(
+      home.service.prepareImportedAttachments(
+        [],
+        [{ name: "runner-proof.txt", mimeType: "text/plain", bytes: Buffer.from("proof of delivery") }],
+      ),
+    );
     const task = await runCauseEffect(
-      home.service.startTask({ agentId: agent.id, text: "[turn:poll-loss] [wait] Finish after poll loss.", runOn: id }),
+      home.service.startTask({
+        agentId: agent.id,
+        text: "[turn:poll-loss] [wait] Finish after poll loss.",
+        runOn: id,
+        attachmentDraftIds: drafts.map((draft) => draft.id),
+      }),
     );
     const first = await waitFor("the waiting turn", () => turnLog().find((entry) => entry.tag === "poll-loss"));
+    const localFile = first.blocks.join("\n").match(/runner-proof\.txt: ([^\n]+runner-proof\.txt)/u)?.[1];
+    assert.ok(localFile?.includes("pokebots-attachments-"), "The provider needs the runner copy");
+    assert.equal(readFileSync(localFile ?? "", "utf8"), "proof of delivery");
+    pass("a managed attachment crosses the paired Team API and the provider reads the runner copy");
     const nextPoll = () =>
       waitFor("the next poll", () => (polls.current && !polls.current.writableEnded ? polls.current : null));
     await waitFor("the host to record the turn", () => home.service.readTask(agent.id, task.id).activeTurnId);

@@ -19,6 +19,7 @@ export interface AutoPlacementRequest {
   /** The work needs the files, folders or account of the home. */
   homeOnly: boolean;
   homeReason?: "folders" | "attachments" | "account";
+  needsAttachments?: boolean;
   needsGitHub: boolean;
 }
 

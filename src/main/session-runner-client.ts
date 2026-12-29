@@ -22,6 +22,7 @@ import {
   type SessionRunnerOutMessage,
 } from "@pokebots/contracts/team-protocol/session-runner-v1";
 import { SESSION_RUNNER_V2_ROUTES } from "@pokebots/contracts/team-protocol/session-runner-v2";
+import { sourceText } from "@pokebots/i18n/source";
 import { createOpenBotLogger, redactSecrets, redactText, toLogValue } from "@pokebots/logging";
 import { Cause, Effect } from "effect";
 import { readCapturedSteps } from "../backend/agent/handoff-tool-steps";
@@ -38,6 +39,12 @@ import {
 } from "../backend/agent-client";
 import { getRecord, getString } from "../backend/protocol";
 import { ProviderClientOperationError } from "../backend/provider-client-effects";
+import {
+  materializeRunnerAttachments,
+  RUNNER_ATTACHMENT_FIELD,
+  RunnerAttachmentError,
+  removeRunnerAttachments,
+} from "../backend/session-runner/runner-attachments";
 import { isRunnerRequestMethod } from "../backend/session-runner/runner-requests";
 import { RUNNER_FULL_MESSAGE, RUNNER_IDLE_CLOSED_MESSAGE } from "../backend/session-runner/session-runner-port";
 import type { RemoteWorkflowError } from "./remote-service-effects";
@@ -127,6 +134,7 @@ type SendBody =
   | { runnerId: string };
 
 export interface SessionRunnerClientOptions {
+  acceptManagedAttachments?: boolean;
   servers: () => readonly SessionRunnerServer[];
   /** Turns the switch of a server off, for Stop. */
   disable: (serverId: string) => Effect.Effect<void, RemoteWorkflowError>;
@@ -165,6 +173,8 @@ interface Session {
   turnActive: boolean;
   running: number;
   turns: number;
+  /** The files that the turns of this session carried in, outside the work folder. Removed on drop. */
+  readonly attachments: Set<string>;
 }
 
 interface OutQueue {
@@ -625,6 +635,11 @@ export class SessionRunnerClient {
     sessions.delete(session.sessionKey);
     if (sessions.size === 0) this.#sessions.delete(session.serverId);
     this.#releaseTurns(session);
+    if (session.attachments.size > 0) {
+      const files = [...session.attachments];
+      session.attachments.clear();
+      for (const dir of files) void removeRunnerAttachments(dir);
+    }
     this.#emitSessions();
     return true;
   }
@@ -901,6 +916,7 @@ export class SessionRunnerClient {
       turnActive: false,
       running: 0,
       turns: 0,
+      attachments: new Set(),
     };
     const current = () => this.#find(serverId, event.sessionKey) === session;
     client.on("notification", (notification) => {
@@ -983,7 +999,40 @@ export class SessionRunnerClient {
     const startsTurn = payload.method === "turn/start";
     if (v2 && startsTurn && threadLimitReached(this.#activeTurns, runnerMaxThreads()))
       return this.#fail(serverId, event, "refused", RUNNER_FULL_MESSAGE);
-    const params = sanitizeRunnerRequest(payload.method, raw, session.workFolder);
+    // Only a turn may carry files in. A carried file on any other request, or one that does not
+    // check out, refuses the request: nothing of it runs and no file is written from it.
+    const isTurn = startsTurn || payload.method === "turn/steer";
+    let attachmentPaths: ReadonlyMap<number, string> | undefined;
+    if (
+      Array.isArray(raw.input) &&
+      raw.input.some((item) => isDynamicRecord(item) && RUNNER_ATTACHMENT_FIELD in item)
+    ) {
+      if (!isTurn || !this.#options.acceptManagedAttachments)
+        return this.#fail(serverId, event, "refused", sourceText("error.attachment.unavailable"));
+      try {
+        const made = await materializeRunnerAttachments(raw);
+        if (made.dir) {
+          if (this.#find(serverId, event.sessionKey) !== session) {
+            await removeRunnerAttachments(made.dir);
+            return;
+          }
+          if (v2 && startsTurn && threadLimitReached(this.#activeTurns, runnerMaxThreads())) {
+            await removeRunnerAttachments(made.dir);
+            return this.#fail(serverId, event, "refused", RUNNER_FULL_MESSAGE);
+          }
+          session.attachments.add(made.dir);
+        }
+        attachmentPaths = made.paths;
+      } catch (error) {
+        return this.#fail(
+          serverId,
+          event,
+          error instanceof RunnerAttachmentError ? "refused" : "other",
+          sourceText("error.attachment.unavailable"),
+        );
+      }
+    }
+    const params = sanitizeRunnerRequest(payload.method, raw, session.workFolder, attachmentPaths);
     const timeoutMs = typeof payload.timeoutMs === "number" && payload.timeoutMs > 0 ? payload.timeoutMs : undefined;
     session.running += 1;
     session.lastUsedAt = this.#now();
