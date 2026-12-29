@@ -1,0 +1,13 @@
+#!/bin/sh
+# Reads the database of OpenBot into the page cache, in the background, while the rest of the server
+# starts. The start reads each message once, and on a large profile those reads decide how soon the
+# first agent list answers. The entrypoint of the container calls it (openbot-container).
+#
+# It reads in another process: a process that closes a file drops its own locks on it, so OpenBot must
+# not read its open database a second time. Agents can write in that folder, so a link or another kind
+# of file is not read. It never fails the start.
+database=${1:?Usage: openbot-read-ahead DATABASE}
+if [ -f "$database" ] && [ ! -L "$database" ]; then
+  timeout 20 head -c 2G -- "$database" >/dev/null 2>&1 &
+fi
+exit 0
