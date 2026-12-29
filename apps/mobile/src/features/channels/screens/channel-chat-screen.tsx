@@ -11,6 +11,7 @@ import { useQuestionPrompt } from "@/features/chat/components/use-question-promp
 import { keptIdSet, projectChannelMessages } from "@/features/chat/model/chat-messages";
 import { requestComposerFocus } from "@/features/chat/model/composer-requests";
 import { channelChatId } from "@/features/chat/model/outbox";
+import { roomMentionAgents } from "@/features/chat/model/room-mention-agents";
 import { type TurnStepsSummary, unansweredChannelTurnSummaries } from "@/features/chat/model/turn-thinking";
 import { useProgressUpdates } from "@/features/chat/model/use-progress-updates";
 import { roomLine } from "@/features/rooms-shared/model/shared-room";
@@ -108,6 +109,10 @@ function ChannelChat({
   const members = useMemo(
     () => serverAgents.filter((agent) => channel?.members.some((member) => member.agentId === agent.id)),
     [serverAgents, channel?.members],
+  );
+  const mentionRoster = useMemo(
+    () => (channel ? roomMentionAgents(serverAgents, channel, channel.room ?? null) : undefined),
+    [channel, serverAgents],
   );
   const progressUpdates = useProgressUpdates(serverId, serverAgents);
   const messages = useMemo(
@@ -423,6 +428,7 @@ function ChannelChat({
       target={target}
       agents={serverAgents}
       mentionAgents={members}
+      mentionRoster={mentionRoster}
       projectedMessages={shownMessages}
       referenceMessages={referenceMessages}
       ready={Boolean(page)}

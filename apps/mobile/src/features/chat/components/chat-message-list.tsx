@@ -7,7 +7,7 @@ import { expandChatTagReferences } from "@pokebots/contracts/chat-tag-references
 import type { AttachmentSummary, BrowserTakeoverRequest } from "@pokebots/contracts/ipc";
 import { markdownInlinePlainText, markdownPlainText } from "@pokebots/contracts/markdown-preview-text";
 import type { RoomThreadLine } from "@pokebots/contracts/room-threads";
-import { roomAuthorPicture, type SharedRoomPerson, sharedRoomFace } from "@pokebots/contracts/shared-rooms";
+import { roomAuthorPicture, type SharedRoomPerson } from "@pokebots/contracts/shared-rooms";
 import { pullRequestKeysIn, withoutCardLinks } from "@pokebots/team-client/pull-request-model";
 import type { PullRequestStore } from "@pokebots/team-client/pull-request-store";
 import { useIsFocused } from "expo-router";
@@ -78,6 +78,7 @@ import {
 } from "@/features/chat/components/chat-routine-marker";
 import { ChatSubagents } from "@/features/chat/components/chat-subagents";
 import { ChatTurnStepsRow } from "@/features/chat/components/chat-turn-steps-row";
+import { localAuthorFace, type MentionSubject, remoteAuthorFace } from "@/features/chat/components/mention-roster";
 import { useActivityPresence } from "@/features/chat/components/use-activity-presence";
 import { CHAT_ROW_GAP, type ChatMotion } from "@/features/chat/components/use-chat-motion";
 import { useFoldScrollAnchor } from "@/features/chat/components/use-fold-scroll-anchor";
@@ -339,6 +340,8 @@ interface ChatMessageListProps {
   /** The activity of each member agent that works in a channel. An agent chat has only `activity`. */
   activities?: MobileAgentActivity[];
   agents: MobileAgent[];
+  /** Who a message can name. Absent uses `agents`, so an agent chat stays as it is. */
+  markdownAgents?: readonly MentionSubject[];
   motion: ChatMotion;
   sending: boolean;
   /** The host accepted the sent message, and its turn does not show yet. */
@@ -463,6 +466,8 @@ type ChatUpload = NonNullable<ChatMessageListProps["upload"]>;
  */
 interface MessageRowShared {
   agents: MobileAgent[];
+  /** The presentation list drawn inside message text. */
+  markdownAgents: readonly MentionSubject[];
   agentsById: ReadonlyMap<string, MobileAgent>;
   /** The people of a shared room, for the picture of another person's agent. */
   roomPeople: readonly SharedRoomPerson[] | undefined;
@@ -799,6 +804,7 @@ const MessageRow = memo(function MessageRow({
   );
   const {
     agents,
+    markdownAgents,
     agentsById,
     serverId,
     canSend,
@@ -850,8 +856,9 @@ const MessageRow = memo(function MessageRow({
   // An agent that is not on this server: in a shared room its owner says how its picture is drawn.
   const roomFace =
     !speaker && sharedAuthor?.kind === "agent" && shared.roomPeople
-      ? sharedRoomFace(shared.roomPeople, sharedAuthor.owner ?? "", sharedAuthor.name, sharedAuthor.look)
+      ? remoteAuthorFace(shared.roomPeople, sharedAuthor.owner ?? "", sharedAuthor.name, sharedAuthor.look)
       : null;
+  const localRoomFace = speaker && shared.roomPeople ? localAuthorFace(shared.roomPeople, speaker.id) : null;
   // A workspace file is in the workspace of the agent that wrote the message, as on desktop. A person's
   // message in a channel names shared files only.
   const fileAgentId = message.kind !== "message" ? undefined : message.speaker ? speaker?.id : shared.fileAgentId;
@@ -924,7 +931,7 @@ const MessageRow = memo(function MessageRow({
   const fileUpload = (attachment: AttachmentSummary) =>
     upload ? uploadProgressAt(files.indexOf(attachment), upload.completed, upload.current) : undefined;
   const markdownProps = {
-    agents,
+    agents: markdownAgents,
     body: shownBody,
     finished: finishedBody,
     selectable: message.kind === "message" && message.author === "user" && !bubble,
@@ -1079,9 +1086,11 @@ const MessageRow = memo(function MessageRow({
                 {...(roomFace
                   ? { imageUrl: roomAuthorPicture(shared.roomPeople ?? [], sharedAuthor?.owner ?? "", speakerName) }
                   : {})}
-                seed={speaker?.avatarSeed ?? roomFace?.seed ?? message.speaker.id}
-                hue={speaker?.avatarHue ?? roomFace?.hue ?? null}
-                color={speaker?.avatarColor ?? roomFace?.color ?? null}
+                seed={
+                  localRoomFace ? localRoomFace.seed : (speaker?.avatarSeed ?? roomFace?.seed ?? message.speaker.id)
+                }
+                hue={localRoomFace ? localRoomFace.hue : (speaker?.avatarHue ?? roomFace?.hue ?? null)}
+                color={localRoomFace ? localRoomFace.color : (speaker?.avatarColor ?? roomFace?.color ?? null)}
                 size={20}
               />
             ) : null}
@@ -1672,6 +1681,7 @@ export const ChatMessageList = memo(function ChatMessageList({
   activity,
   activities,
   agents,
+  markdownAgents = agents,
   motion,
   sending,
   awaitingTurn,
@@ -2083,6 +2093,7 @@ export const ChatMessageList = memo(function ChatMessageList({
   const shared = useMemo<MessageRowShared>(
     () => ({
       agents,
+      markdownAgents,
       agentsById,
       roomPeople,
       serverId: target.serverId,
@@ -2126,6 +2137,7 @@ export const ChatMessageList = memo(function ChatMessageList({
     }),
     [
       agents,
+      markdownAgents,
       agentsById,
       roomPeople,
       target.kind,
