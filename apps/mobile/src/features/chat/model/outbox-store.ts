@@ -122,6 +122,8 @@ export class OutboxStore {
   private readonly holds = new Set<string>();
   /** Messages that a composer has after Edit. They stay saved and stopped, and nothing sends them. */
   private editing: ReadonlySet<string> = new Set();
+  // A route can still submit its local id after the receipt leaves the visible queue.
+  private readonly startedTasks = new Map<string, string>();
   private readonly connections = new Map<string, number>();
   // A dropped request can arrive before the connection list changes. Wait for that server's next connection.
   private readonly disconnected = new Map<string, number>();
@@ -244,7 +246,7 @@ export class OutboxStore {
     }));
     const message: OutboxMessage = {
       clientMessageId,
-      target,
+      target: this.confirmedTarget(target),
       ...(input.createArtifact ? { createArtifact: true } : {}),
       ...(input.busy ? { busy: input.busy } : {}),
       text: input.text,
@@ -586,29 +588,20 @@ export class OutboxStore {
    */
   private adoptServerTask(sent: OutboxMessage, serverTaskId: string): void {
     if (sent.target.kind !== "task" || sent.target.taskId !== null || !sent.target.localId) return;
-    const { localId, serverId, agentId } = sent.target;
+    this.startedTasks.set(outboxTargetKey(sent.target), serverTaskId);
     this.messages = this.messages.map((message) => {
-      if (message.clientMessageId === sent.clientMessageId) return message;
-      if (
-        message.target.kind !== "task" ||
-        message.target.taskId !== null ||
-        message.target.localId !== localId ||
-        message.target.serverId !== serverId ||
-        message.target.agentId !== agentId
-      )
-        return message;
-      return {
-        ...message,
-        target: {
-          kind: "task",
-          serverId,
-          agentId,
-          taskId: serverTaskId,
-          reopen: message.target.reopen,
-          expectedTurnId: message.target.expectedTurnId,
-        },
-      };
+      if (message.clientMessageId === sent.clientMessageId || message.state === "sent") return message;
+      const target = this.confirmedTarget(message.target);
+      return target === message.target ? message : { ...message, target };
     });
+  }
+
+  private confirmedTarget(target: OutboxTarget): OutboxTarget {
+    if (target.kind !== "task" || target.taskId !== null || !target.localId) return target;
+    const taskId = this.startedTasks.get(outboxTargetKey(target));
+    if (!taskId) return target;
+    const { agentId, serverId, reopen, expectedTurnId } = target;
+    return { kind: "task", serverId, agentId, taskId, reopen, expectedTurnId };
   }
 
   private fail(clientMessageId: string, error: unknown, connection: number | undefined): void {

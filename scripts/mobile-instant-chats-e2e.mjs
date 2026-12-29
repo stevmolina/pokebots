@@ -271,16 +271,25 @@ try {
   const rows = reload.snapshot().messages;
   assert.equal(rows[1].state, "waiting");
   assert.equal(rows[2].messageId, "assigned");
+  // The host has replied but the route can still hold the phone id until the next render.
   reload.setOnline(new Set());
+  reload.settle([rows[2].clientMessageId]);
+  const lateSend = reload.add(b, input("after receipt"));
+  assert.equal(lateSend.target.taskId, "assigned");
+  const delivered = waitFor(reload, (messages) =>
+    messages.some((item) => item.clientMessageId === lateSend.clientMessageId && item.state === "sent"),
+  );
   reload.setOnline(new Set([SERVER]));
+  await delivered;
   reload.retry(rows[0].clientMessageId);
   assert.equal(reload.snapshot().messages[0].state, "failed");
-  assert.equal(accepted.size, 3);
+  assert.equal(accepted.size, 4);
   assert.deepEqual(
     requests.filter(([text]) => text !== "lost"),
     [
       ["first", null],
       ["photo", "assigned"],
+      ["after receipt", "assigned"],
     ],
   );
   mkdirSync(OUT, { recursive: true });
