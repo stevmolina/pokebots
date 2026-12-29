@@ -6,8 +6,8 @@
 
 .awaiting-replies {
   --awaiting-composer-overlap: 14px;
+  --awaiting-avatar-size: 24px;
 
-  container-type: inline-size;
   position: relative;
   z-index: 9;
   width: auto;
@@ -23,6 +23,11 @@
   min-width: 0;
   flex: 1;
   border-radius: var(--pokebots-radius-lg);
+}
+
+/* One bot has the card to itself, so its face is large enough to know at a glance. */
+.awaiting-replies[data-single-strip] {
+  --awaiting-avatar-size: 36px;
 }
 
 .awaiting-replies[data-single-strip][data-open] .task-list-items {
@@ -60,14 +65,15 @@
 }
 
 .awaiting-replies[data-single-strip] .awaiting-replies-strip {
+  gap: 10px;
   padding: var(--pokebots-space-0-5) 0;
 }
 
 .awaiting-replies-avatar {
-  --agent-avatar-optical-offset: calc(var(--pokebots-icon-md) * -0.14);
+  --agent-avatar-optical-offset: calc(var(--awaiting-avatar-size) * -0.14);
 
-  width: var(--pokebots-icon-md);
-  height: var(--pokebots-icon-md);
+  width: var(--awaiting-avatar-size);
+  height: var(--awaiting-avatar-size);
   flex: 0 0 auto;
 }
 
@@ -115,28 +121,13 @@
   align-items: center;
   gap: 6px;
   color: var(--pokebots-text-muted);
-  font-size: var(--pokebots-text-xs);
+  font-size: var(--pokebots-text-sm);
   font-weight: var(--pokebots-weight-regular);
   font-variant-numeric: tabular-nums;
   line-height: 1.3;
 }
 
-.awaiting-replies-strip-mark {
-  display: inline-flex;
-  width: 12px;
-  height: 12px;
-  flex: 0 0 auto;
-  align-items: center;
-  justify-content: center;
-}
-
-.awaiting-replies-strip-mark .task-list-mark {
-  width: 100%;
-  height: 100%;
-}
-
 .awaiting-replies-strip-agent,
-.awaiting-replies-strip-step,
 .awaiting-replies-strip-dot {
   flex: 0 0 auto;
 }
@@ -158,32 +149,13 @@
   align-items: center;
   gap: var(--pokebots-space-2);
   color: var(--pokebots-text-muted);
-  font-size: var(--pokebots-text-xs);
+  font-size: var(--pokebots-text-sm);
   font-variant-numeric: tabular-nums;
 }
 
 .awaiting-replies-strip-time {
   flex: 0 0 auto;
   white-space: nowrap;
-}
-
-.awaiting-replies-meter {
-  display: inline-flex;
-  width: 38px;
-  flex: 0 0 auto;
-  align-items: center;
-  gap: 2.5px;
-}
-
-.awaiting-replies-meter span {
-  height: 3px;
-  flex: 1;
-  border-radius: var(--pokebots-radius-pill);
-  background: color-mix(in srgb, var(--pokebots-text-primary) 16%, transparent);
-}
-
-.awaiting-replies-meter [data-filled] {
-  background: var(--pokebots-accent);
 }
 
 .awaiting-replies-text {
@@ -242,12 +214,6 @@
 .awaiting-replies-item[data-state="active"] .awaiting-replies-state-label {
   animation: task-list-pulse 1.6s ease-in-out infinite;
   animation-play-state: var(--task-list-play-state, running);
-}
-
-@container (max-width: 470px) {
-  .awaiting-replies-meter {
-    display: none;
-  }
 }
 
 @media (prefers-reduced-motion: reduce) {

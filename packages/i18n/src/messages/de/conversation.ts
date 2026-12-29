@@ -147,7 +147,7 @@ export const messages = {
   "conversation.threads.state.failed": "Fehlgeschlagen",
   "conversation.threads.hold.agentRestarting": "Warten, bis der Agent neu gestartet ist.",
   "conversation.threads.hold.usageLimit": "Warten, bis das Nutzungslimit des Anbieters zurückgesetzt wird.",
-  "conversation.threads.hold.serverBusy": "Warten. Dieser Computer ist ausgelastet. Start, sobald Platz ist.",
+  "conversation.threads.hold.serverBusy": "Wartet, bis dieser Computer frei ist.",
   "conversation.threads.hold.agentBusy": "Warten, bis andere Arbeit dieses Agenten abgeschlossen ist.",
   "conversation.threads.hold.oneTurn": "Warten. Der Anbieter dieses Agenten führt immer nur einen Durchlauf aus.",
   "conversation.sidePanel.closePanel": "Bereich schließen",

@@ -107,6 +107,7 @@ export const messages = {
   "chat.awaiting.titlePartial": "{failed} נכשלו",
   "chat.awaiting.summaryFailed": "{failed} מתוך {total} תשובות נכשלו",
   "chat.awaiting.state.asked": "נשאל",
+  "chat.awaiting.state.askedAlone": "ממתין לתשובה",
   "chat.awaiting.state.working": "עובד",
   "chat.awaiting.state.replied": "השיב",
   "chat.awaiting.state.failed": "נכשל",

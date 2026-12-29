@@ -150,7 +150,7 @@ export const messages = {
   "conversation.threads.state.failed": "فشلت",
   "conversation.threads.hold.agentRestarting": "بانتظار إعادة تشغيل الوكيل.",
   "conversation.threads.hold.usageLimit": "بانتظار إعادة تعيين حد الاستخدام لدى المزوّد.",
-  "conversation.threads.hold.serverBusy": "قيد الانتظار. هذا الحاسوب مشغول. سيبدأ هذا عند توفر مجال.",
+  "conversation.threads.hold.serverBusy": "في انتظار أن يتفرغ هذا الحاسوب.",
   "conversation.threads.hold.agentBusy": "بانتظار انتهاء أعمال أخرى لهذا الوكيل.",
   "conversation.threads.hold.oneTurn": "قيد الانتظار. يشغّل مزوّد هذا الوكيل دورًا واحدًا في كل مرة.",
   "conversation.sidePanel.closePanel": "إغلاق اللوحة",

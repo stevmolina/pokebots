@@ -139,6 +139,20 @@
   grid-template-columns: 14px 24px minmax(0, 1fr) auto;
 }
 
+/* A bot's face stands in the column that the face of a working bot has in the card above. */
+.agent-queue-item-bot {
+  grid-template-columns: 36px minmax(0, 1fr) auto;
+  gap: 10px;
+}
+
+.agent-queue-bot {
+  --agent-avatar-optical-offset: calc(24px * -0.14);
+
+  width: 24px;
+  height: 24px;
+  justify-self: center;
+}
+
 .agent-queue-icon {
   display: grid;
   place-items: center;
@@ -203,6 +217,29 @@
   align-items: center;
   gap: 4px;
   color: var(--pokebots-queue-action);
+}
+
+/*
+ * With a mouse, a row is only its text until it is pointed at or has the focus. The buttons then lie
+ * over the end of the text, so the row does not reflow. A touch screen always shows them.
+ */
+@media (hover: hover) {
+  .agent-queue-panel:not([data-variant="floating"]) .agent-queue-actions:not(:has(.agent-queue-editing-badge)) {
+    position: absolute;
+    inset-block: 0;
+    inset-inline-end: 0;
+    padding-inline-start: var(--pokebots-space-2);
+    border-radius: var(--pokebots-radius-md);
+    background: linear-gradient(var(--pokebots-hover), var(--pokebots-hover)), var(--pokebots-queue-surface);
+    opacity: 0;
+    transition: opacity var(--pokebots-duration-hover) ease;
+  }
+
+  .agent-queue-panel:not([data-variant="floating"])
+    .agent-queue-item:is(:hover, :focus-visible, :focus-within)
+    .agent-queue-actions {
+    opacity: 1;
+  }
 }
 
 .agent-queue-steer,

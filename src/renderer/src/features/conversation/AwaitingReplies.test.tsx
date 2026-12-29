@@ -44,7 +44,7 @@ describe("AwaitingReplies", () => {
     expect(screen.getByText("Implement minimalist waiting card")).toBeTruthy();
     expect(screen.getByText("Pokedev")).toBeTruthy();
     expect(screen.getByText("Reviewing")).toBeTruthy();
-    expect(screen.getByText("2/3")).toBeTruthy();
+    expect(screen.queryByText("2/3")).toBeNull();
     expect(screen.queryByText("Step 2 of 3")).toBeNull();
 
     fireEvent.click(screen.getByRole("button", { name: /Implement minimalist waiting card/ }));

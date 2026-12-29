@@ -9,6 +9,7 @@ import { createEffect, createMemo, createSignal, For, onCleanup, Show, untrack }
 import { createVerticalDragPreview } from "../../components/createVerticalDragPreview";
 import type { ComposerAgent, ComposerSkill } from "../../data";
 import { useText } from "../../text";
+import { AgentAvatar } from "../agents/AgentAvatar";
 import { fileBadge } from "./AttachmentCards";
 import { attachmentThumbnailUrl } from "./attachment-preview-url";
 import { EditIcon, QueueIcon, SteerIcon, TrashIcon } from "./ConversationIcons";
@@ -379,6 +380,12 @@ export function QueuePanel(props: QueuePanelProps) {
     return text || delivery.attachments.map((attachment) => attachment.name).join(", ") || t("queue.attachment");
   }
 
+  /** The bot that wrote the message. Its row shows who wrote, not the report that bots send each other. */
+  function senderBot(delivery: QueueDelivery): ComposerAgent | undefined {
+    const { sender } = delivery;
+    return sender.kind === "agent" ? (props.agents ?? []).find((agent) => agent.id === sender.agentId) : undefined;
+  }
+
   function holdText(hold: QueueHold): string {
     const name = (props.agents ?? []).find((agent) => agent.id === hold.agentId)?.name;
     return name
@@ -429,6 +436,7 @@ export function QueuePanel(props: QueuePanelProps) {
                 const firstAttachment = delivery.attachments[0];
                 const removing = () => removingIds().has(delivery.id) || editingExitId() === delivery.id;
                 const editing = editedElsewhere(delivery);
+                const bot = () => senderBot(delivery);
                 const actionable = delivery.status === "queued" && !editing;
                 return (
                   <fieldset
@@ -441,7 +449,8 @@ export function QueuePanel(props: QueuePanelProps) {
                         "agent-queue-item-removing": removing(),
                         "agent-queue-item-steering": delivery.status === "starting",
                         "agent-queue-item-editing": editing,
-                        "agent-queue-item-has-attachment": Boolean(firstAttachment),
+                        "agent-queue-item-has-attachment": Boolean(firstAttachment) && !bot(),
+                        "agent-queue-item-bot": Boolean(bot()),
                       },
                     ]}
                     style={{ "--queue-drag-step": dragStep(delivery.id) }}
@@ -485,10 +494,17 @@ export function QueuePanel(props: QueuePanelProps) {
                       preview: messagePreview(delivery),
                     })}
                   >
-                    <span class="agent-queue-icon" aria-hidden="true">
-                      <QueueIcon />
-                    </span>
-                    <Show when={firstAttachment}>
+                    <Show
+                      when={bot()}
+                      fallback={
+                        <span class="agent-queue-icon" aria-hidden="true">
+                          <QueueIcon />
+                        </span>
+                      }
+                    >
+                      {(sender) => <AgentAvatar agent={sender()} class="agent-queue-bot" />}
+                    </Show>
+                    <Show when={bot() ? undefined : firstAttachment}>
                       {(attachment) => (
                         <span class="agent-queue-attachment" aria-hidden="true">
                           <Show
@@ -506,7 +522,13 @@ export function QueuePanel(props: QueuePanelProps) {
                       )}
                     </Show>
                     <span class="agent-queue-message" title={messagePreview(delivery)}>
-                      {messagePreview(delivery)}
+                      <Show when={bot()} fallback={messagePreview(delivery)}>
+                        {(sender) =>
+                          t(delivery.replyToMessageId ? "queue.item.botReplied" : "queue.item.botMessage", {
+                            name: sender().name,
+                          })
+                        }
+                      </Show>
                     </span>
                     <div class="agent-queue-actions">
                       <Show when={editing}>

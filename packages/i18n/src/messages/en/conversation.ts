@@ -154,7 +154,7 @@ export const messages = defineMessages("conversation", {
   "conversation.threads.state.failed": "Failed",
   "conversation.threads.hold.agentRestarting": "Waiting for the agent to restart.",
   "conversation.threads.hold.usageLimit": "Waiting for the provider usage limit to reset.",
-  "conversation.threads.hold.serverBusy": "Waiting. This computer is busy. This starts when it has room.",
+  "conversation.threads.hold.serverBusy": "Waiting for this computer to be free.",
   "conversation.threads.hold.agentBusy": "Waiting for other work of this agent to finish.",
   "conversation.threads.hold.oneTurn": "Waiting. The provider of this agent runs one turn at a time.",
   "conversation.sidePanel.closePanel": "Close panel",

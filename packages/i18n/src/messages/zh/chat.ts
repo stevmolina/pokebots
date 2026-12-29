@@ -107,6 +107,7 @@ export const messages = {
   "chat.awaiting.titlePartial": "{failed} 个失败",
   "chat.awaiting.summaryFailed": "{total} 个回复中有 {failed} 个失败",
   "chat.awaiting.state.asked": "已询问",
+  "chat.awaiting.state.askedAlone": "正在等待回复",
   "chat.awaiting.state.working": "处理中",
   "chat.awaiting.state.replied": "已回复",
   "chat.awaiting.state.failed": "失败",

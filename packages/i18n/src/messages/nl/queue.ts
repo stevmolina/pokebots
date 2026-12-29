@@ -9,6 +9,8 @@ export const messages = {
   "queue.hold.unnamed": "Wachten - deze agent is bezig in {channel}",
   "queue.item.label": "Bericht in wachtrij {position}: {preview}",
   "queue.item.labelEditing": "Bericht in wachtrij {position}, wordt bewerkt: {preview}",
+  "queue.item.botReplied": "Antwoord van {name}",
+  "queue.item.botMessage": "Bericht van {name}",
   "queue.item.editing": "Bewerken",
   "queue.item.steerLabel": "Bijsturen met bericht in wachtrij {position}",
   "queue.item.steerTooltip": "Bijsturen met bericht",

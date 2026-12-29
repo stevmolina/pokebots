@@ -107,6 +107,7 @@ export const messages = {
   "chat.awaiting.titlePartial": "{failed} başarısız",
   "chat.awaiting.summaryFailed": "{total} yanıttan {failed} tanesi başarısız",
   "chat.awaiting.state.asked": "Soruldu",
+  "chat.awaiting.state.askedAlone": "Yanıt bekleniyor",
   "chat.awaiting.state.working": "Çalışıyor",
   "chat.awaiting.state.replied": "Yanıtlandı",
   "chat.awaiting.state.failed": "Başarısız",

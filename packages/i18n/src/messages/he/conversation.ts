@@ -147,7 +147,7 @@ export const messages = {
   "conversation.threads.state.failed": "נכשל",
   "conversation.threads.hold.agentRestarting": "ממתין לאתחול מחדש של הסוכן.",
   "conversation.threads.hold.usageLimit": "ממתין לאיפוס מגבלת השימוש של הספק.",
-  "conversation.threads.hold.serverBusy": "ממתין. המחשב הזה עמוס. זה יתחיל כשיתפנה מקום.",
+  "conversation.threads.hold.serverBusy": "ממתין שהמחשב הזה יתפנה.",
   "conversation.threads.hold.agentBusy": "ממתין לסיום עבודה אחרת של הסוכן הזה.",
   "conversation.threads.hold.oneTurn": "ממתין. הספק של הסוכן הזה מריץ תור אחד בכל פעם.",
   "conversation.sidePanel.closePanel": "סגירת הפאנל",

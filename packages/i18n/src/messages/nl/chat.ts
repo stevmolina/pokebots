@@ -107,6 +107,7 @@ export const messages = {
   "chat.awaiting.titlePartial": "{failed} mislukt",
   "chat.awaiting.summaryFailed": "{failed} van {total} antwoorden mislukt",
   "chat.awaiting.state.asked": "Gevraagd",
+  "chat.awaiting.state.askedAlone": "Wacht op antwoord",
   "chat.awaiting.state.working": "Bezig",
   "chat.awaiting.state.replied": "Geantwoord",
   "chat.awaiting.state.failed": "Mislukt",
