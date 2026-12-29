@@ -27,6 +27,7 @@ on:
       - 'tsconfig.base.json'
       - 'patches/**'
       - 'scripts/apple-release.sh'
+      - 'scripts/apple-ios-extension-sign.ts'
       - '.github/actions/setup-bun/**'
   workflow_dispatch:
     inputs:
@@ -246,13 +247,28 @@ jobs:
           APPLE_IOS_P12: ${{ secrets.APPLE_IOS_P12 }}
           APPLE_P12_PASSWORD: ${{ secrets.APPLE_P12_PASSWORD }}
           APPLE_IOS_PROFILE: ${{ secrets.APPLE_IOS_PROFILE }}
+          APPLE_IOS_NSE_PROFILE: ${{ secrets.APPLE_IOS_NSE_PROFILE }}
+          APPLE_IOS_WIDGET_PROFILE: ${{ secrets.APPLE_IOS_WIDGET_PROFILE }}
         run: |
           umask 077
           keys="$(mktemp -d)"
           export POKEBOTS_KEYCHAIN="$keys/release.keychain-db" POKEBOTS_IOS_PROFILE="$keys/store.mobileprovision"
+          extension_profiles=()
           trap 'security delete-keychain "$POKEBOTS_KEYCHAIN" || true; rm -rf "$keys"' EXIT
           printf '%s' "$APPLE_IOS_P12" | base64 --decode > "$keys/ios.p12"
           printf '%s' "$APPLE_IOS_PROFILE" | base64 --decode > "$POKEBOTS_IOS_PROFILE"
+          if [[ -n "${APPLE_IOS_NSE_PROFILE:-}" ]]; then
+            printf '%s' "$APPLE_IOS_NSE_PROFILE" | base64 --decode > "$keys/nse.mobileprovision"
+            extension_profiles+=("$keys/nse.mobileprovision")
+          fi
+          if [[ -n "${APPLE_IOS_WIDGET_PROFILE:-}" ]]; then
+            printf '%s' "$APPLE_IOS_WIDGET_PROFILE" | base64 --decode > "$keys/widget.mobileprovision"
+            extension_profiles+=("$keys/widget.mobileprovision")
+          fi
+          if (( ${#extension_profiles[@]} > 0 )); then
+            POKEBOTS_IOS_EXTENSION_PROFILES="$(IFS=:; printf '%s' "${extension_profiles[*]}")"
+            export POKEBOTS_IOS_EXTENSION_PROFILES
+          fi
           security create-keychain -p "$APPLE_P12_PASSWORD" "$POKEBOTS_KEYCHAIN"
           security set-keychain-settings -lut 3600 "$POKEBOTS_KEYCHAIN"
           security unlock-keychain -p "$APPLE_P12_PASSWORD" "$POKEBOTS_KEYCHAIN"

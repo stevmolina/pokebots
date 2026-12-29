@@ -381,7 +381,7 @@ for (const [earlier, latest] of [
 }
 const heldPage = { agentId, revision: 1, messages: [], threadId: null, activeTurnId: null };
 const stalePage = Promise.withResolvers<typeof heldPage>();
-const latePage = readTaskPage(active.client, scope, "srv", task.id, () => stalePage.promise);
+const latePage = readTaskPage(active.client, scope, "srv", agentId, task.id, () => stalePage.promise);
 const pageKey = queryKeys.agentTaskConversation(scope, "srv", task.id);
 active.client.setQueryData(pageKey, heldPage);
 await assert.rejects(

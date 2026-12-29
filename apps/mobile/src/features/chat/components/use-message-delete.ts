@@ -20,8 +20,7 @@ export type MessageDeleteChat =
  * the loaded chat at once. The host also sends its change events, so the other members' chats change.
  */
 export function useMessageDelete(serverId: string, chat: MessageDeleteChat) {
-  const { deleteMessage: remove, channelStore } = useMobileWorkspaceActions();
-  const conversationStore = useMobileWorkspaceSelector((workspace) => workspace.conversationStore);
+  const { deleteMessage: remove } = useMobileWorkspaceActions();
   const supported = useMobileWorkspaceSelector((workspace) => {
     const server = workspace.servers.find((item) => item.id === serverId);
     return showsOnline(server) && workspace.canDeleteMessages(serverId);
@@ -39,15 +38,13 @@ export function useMessageDelete(serverId: string, chat: MessageDeleteChat) {
     async (messageId: string) => {
       if (kind === "channel") {
         await remove(serverId, { kind, channelId: chatId, messageId });
-        channelStore.removeMessage(serverId, chatId, messageId);
       } else if (taskId) {
         await remove(serverId, { kind, agentId: chatId, taskId, messageId });
       } else {
         await remove(serverId, { kind, agentId: chatId, messageId });
-        conversationStore.removeMessage(chatId, messageId);
       }
     },
-    [remove, channelStore, conversationStore, serverId, kind, chatId, taskId],
+    [remove, serverId, kind, chatId, taskId],
   );
   return { deleteMessage: supported && !viewOnly ? deleteMessage : undefined, deletesAny };
 }

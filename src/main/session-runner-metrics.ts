@@ -38,7 +38,19 @@ interface MachineReading {
   cpuPercent: number | null;
   memoryAvailableBytes: number | null;
   diskFreeBytes: number | null;
+  /** Host PSI some avg10, Docker and native alike. Null/omitted: no pressure signal, never pressure. */
+  hostCpuSomePercent?: number | null;
+  hostMemorySomePercent?: number | null;
+  /** Cgroup PSI full avg10: the process quota is exhausted. */
+  cgroupCpuFullPercent?: number | null;
+  /** CPU use against the cgroup quota, null on a native host with no quota. */
+  quotaCpuPercent?: number | null;
 }
+
+/** PSI thresholds from `server-pressure`: at these, work already waits for CPU or memory. */
+const PRESSURE_CPU_SOME_PERCENT = 60;
+const PRESSURE_MEMORY_SOME_PERCENT = 20;
+const PRESSURE_CPU_FULL_PERCENT = 20;
 
 export interface ResourceSample extends MachineReading {
   at: number;
@@ -99,16 +111,26 @@ type RequiredRunnerLoad = { [K in keyof SessionRunnerLoad]: NonNullable<SessionR
  * `reserved` counts the turns that the readings do not show yet.
  */
 export function isResourcePressured(
-  load: Pick<SessionRunnerLoad, "cpuPercent" | "memoryAvailableBytes" | "diskFreeBytes">,
+  load: Pick<SessionRunnerLoad, "cpuPercent" | "memoryAvailableBytes" | "diskFreeBytes"> & Partial<MachineReading>,
   reserved = 0,
   wasPressured = false,
 ): boolean {
   const { cpuPercent, memoryAvailableBytes, diskFreeBytes } = load;
   const cpuMargin = wasPressured ? RECOVER_CPU_PERCENT : 0;
   const byteMargin = wasPressured ? RECOVER_BYTES : 0;
+  const psiMargin = wasPressured ? RECOVER_CPU_PERCENT : 0;
+  const over = (value: number | null | undefined, threshold: number) =>
+    value !== null && value !== undefined && value >= threshold - psiMargin;
   return (
     (cpuPercent !== null &&
       cpuPercent + reserved * TURN_RESERVE_CPU_PERCENT >= DEFAULT_MACHINE_ALERT_SETTINGS.cpuPercent - cpuMargin) ||
+    (load.quotaCpuPercent !== null &&
+      load.quotaCpuPercent !== undefined &&
+      load.quotaCpuPercent + reserved * TURN_RESERVE_CPU_PERCENT >=
+        DEFAULT_MACHINE_ALERT_SETTINGS.cpuPercent - cpuMargin) ||
+    over(load.hostCpuSomePercent, PRESSURE_CPU_SOME_PERCENT) ||
+    over(load.hostMemorySomePercent, PRESSURE_MEMORY_SOME_PERCENT) ||
+    over(load.cgroupCpuFullPercent, PRESSURE_CPU_FULL_PERCENT) ||
     (memoryAvailableBytes !== null &&
       memoryAvailableBytes - reserved * TURN_RESERVE_BYTES < LOW_MEMORY_BYTES + byteMargin) ||
     (diskFreeBytes !== null && diskFreeBytes < MIN_DISK_BYTES + byteMargin)
@@ -119,10 +141,14 @@ export function isResourcePressured(
  * How full the tightest of CPU, memory and disk is, so the machine with the most room sorts first.
  * Undefined under pressure or at a limit of the owner. One GiB is the reserve for RAM and disk.
  */
-export function runnerPressure(load: RequiredRunnerLoad, reserved = 0): number | undefined {
+export function runnerPressure(load: RequiredRunnerLoad & Partial<MachineReading>, reserved = 0): number | undefined {
   if (threadLimitReached(load.runningThreads, load.maxThreads) || isResourcePressured(load, reserved)) return undefined;
   return Math.max(
     (load.cpuPercent + reserved * TURN_RESERVE_CPU_PERCENT) / 100,
+    ((load.quotaCpuPercent ?? 0) + reserved * TURN_RESERVE_CPU_PERCENT) / 100,
+    (load.hostCpuSomePercent ?? 0) / PRESSURE_CPU_SOME_PERCENT,
+    (load.hostMemorySomePercent ?? 0) / PRESSURE_MEMORY_SOME_PERCENT,
+    (load.cgroupCpuFullPercent ?? 0) / PRESSURE_CPU_FULL_PERCENT,
     LOW_MEMORY_BYTES / (load.memoryAvailableBytes - reserved * TURN_RESERVE_BYTES),
     MIN_DISK_BYTES / load.diskFreeBytes,
   );
@@ -219,8 +245,16 @@ export class SessionRunnerMetrics {
 
   snapshot(runningThreads: number, maxThreads: number): SessionRunnerSnapshot {
     const at = this.#now();
-    const load: SessionRunnerLoad = { ...this.#reading(at), runningThreads, maxThreads };
-    this.#updatePressure(load);
+    const reading = this.#reading(at);
+    // Pressure fields stay local: the wire load keeps its released shape.
+    const load: SessionRunnerLoad = {
+      cpuPercent: reading.cpuPercent,
+      memoryAvailableBytes: reading.memoryAvailableBytes,
+      diskFreeBytes: reading.diskFreeBytes,
+      runningThreads,
+      maxThreads,
+    };
+    this.#updatePressure(reading);
     const busy = threadLimitReached(runningThreads, maxThreads) || this.#pressured;
     return { load, readiness: { ...this.#readiness }, busy };
   }
@@ -239,6 +273,10 @@ export class SessionRunnerMetrics {
       cpuPercent: fresh?.cpuPercent == null ? null : averageCpuPercent(this.#samples, at),
       memoryAvailableBytes: fresh?.memoryAvailableBytes ?? null,
       diskFreeBytes: fresh?.diskFreeBytes ?? null,
+      hostCpuSomePercent: fresh?.hostCpuSomePercent ?? null,
+      hostMemorySomePercent: fresh?.hostMemorySomePercent ?? null,
+      cgroupCpuFullPercent: fresh?.cgroupCpuFullPercent ?? null,
+      quotaCpuPercent: fresh?.quotaCpuPercent ?? null,
     };
   }
 
@@ -282,10 +320,15 @@ export class SessionRunnerMetrics {
   #defaultReadMachine = async (): Promise<MachineReading> => {
     this.#sampler ??= new MachineMetricsSampler(this.#dataPath);
     const metrics = await Effect.runPromise(this.#sampler.read());
+    const pressure = await Effect.runPromise(this.#sampler.readPressure());
     return {
       cpuPercent: metrics.cpuPercent,
       memoryAvailableBytes: metrics.memoryAvailableBytes,
       diskFreeBytes: metrics.diskFreeBytes,
+      hostCpuSomePercent: pressure.hostCpuSomePercent,
+      hostMemorySomePercent: pressure.hostMemorySomePercent,
+      cgroupCpuFullPercent: pressure.cgroupCpuFullPercent,
+      quotaCpuPercent: pressure.quotaCpuPercent,
     };
   };
 }

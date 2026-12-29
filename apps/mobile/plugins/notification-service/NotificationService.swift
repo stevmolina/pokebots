@@ -40,6 +40,7 @@ final class NotificationService: UNNotificationServiceExtension {
         "serverId": notification.serverId,
         "agentId": notification.agentId,
         "threadId": notification.threadId as Any? ?? NSNull(),
+        "channelId": notification.channelId as Any? ?? NSNull(),
         "kind": notification.kind,
       ]
       userInfo["body"] = data
@@ -123,6 +124,7 @@ struct OpenedNotification {
   let serverId: String
   let agentId: String
   let threadId: String?
+  let channelId: String?
   let kind: String
   let title: String
   let body: String
@@ -172,6 +174,7 @@ enum SealedNotification {
         serverId: server.serverId,
         agentId: agentId,
         threadId: json["threadId"] as? String,
+        channelId: json["channelId"] as? String,
         kind: kind,
         title: title,
         body: text,

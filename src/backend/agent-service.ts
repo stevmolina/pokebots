@@ -8867,21 +8867,23 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     agent: AgentSummary,
     work: { memberId: string | null; text: string; attachments: number },
   ): AutoPlacement {
+    const folders =
+      agent.access === "workspace" ||
+      workspaceAccessEnforced(agent) ||
+      agent.additionalFolders?.length ||
+      agent.excludedFolders?.length;
+    const account =
+      agent.pinnedAccountId ||
+      threadAccountOf(agent) !== null ||
+      (agent.providerAccountId && agent.providerAccountId !== DEFAULT_PROVIDER_ACCOUNT_ID);
+    const homeReason = folders ? "folders" : work.attachments ? "attachments" : account ? "account" : undefined;
     const placement = this.#sessionRunners?.autoPlacement?.({
       memberId: work.memberId,
       agentId: agent.id,
       provider: providerForAgent(agent),
       // Only a runner with an isolated folder and its own account is available remotely.
-      homeOnly: Boolean(
-        agent.access === "workspace" ||
-          workspaceAccessEnforced(agent) ||
-          agent.additionalFolders?.length ||
-          agent.excludedFolders?.length ||
-          work.attachments ||
-          agent.pinnedAccountId ||
-          threadAccountOf(agent) !== null ||
-          (agent.providerAccountId && agent.providerAccountId !== DEFAULT_PROVIDER_ACCOUNT_ID),
-      ),
+      homeOnly: homeReason !== undefined,
+      ...(homeReason ? { homeReason } : {}),
       // A repository address requires GitHub reachability. Never send the text to candidate machines.
       needsGitHub: /\bgithub\.com[/:][\w.-]+\/[\w.-]+/iu.test(work.text),
     });

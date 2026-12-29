@@ -371,7 +371,7 @@ function AuthenticatedStack() {
       if (side) return current?.agentId === target.agentId && current.taskId === side.taskId;
       if (target.serverId && target.threadId) {
         const state = channelStore.peek(target.serverId);
-        if (!state?.listed) return false;
+        if (!state?.listed) return !!target.channelId && openChannelId === target.channelId;
         const channel = channelForThread(state.channels, target.threadId);
         if (channel) return openChannelId === channel.id;
       }

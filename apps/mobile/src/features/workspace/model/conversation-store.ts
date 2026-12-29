@@ -44,7 +44,7 @@ export class MobileConversationStore {
    * than this text, so the page takes each piece that is newer than itself again.
    */
   #liveDeltas = new Map<string, { base: number; applied: Delta[] }>();
-  #loads = new Map<string, { promise: Promise<ConversationPage>; dirty: boolean; attach: boolean }>();
+  #loads = new Map<string, { promise: Promise<ConversationPage>; dirty: boolean; discard: boolean; attach: boolean }>();
   /** The first message and the cursor of the last latest page, where a closed chat can be cut. */
   #latestPages = new Map<string, { firstId: string; pageInfo: ConversationPage["pageInfo"] }>();
   /** Chats whose latest page loaded on the current connection, so events keep them up to date. */
@@ -171,12 +171,16 @@ export class MobileConversationStore {
    */
   removeMessage(agentId: string, messageId: string) {
     this.flush();
+    // An earlier page can still contain the deleted message or a reply reference.
+    const load = this.#loads.get(agentId);
+    if (load) load.discard = true;
+    const stoppedOlder = this.#olderLoads.delete(agentId);
     const current = this.get(agentId);
     if (!current) return;
     const messages = current.messages.filter((message) => message.id !== messageId);
-    if (messages.length === current.messages.length && !(messageId in current.references)) return;
+    if (!stoppedOlder && messages.length === current.messages.length && !(messageId in current.references)) return;
     const { [messageId]: _removed, ...references } = current.references;
-    this.#publish(agentId, { ...current, messages, references });
+    this.#publish(agentId, { ...current, messages, references, olderLoading: false });
   }
 
   cancelRequests() {
@@ -383,18 +387,21 @@ export class MobileConversationStore {
       if (attach) pending.attach = true;
       return pending.promise;
     }
-    const load: { promise: Promise<ConversationPage>; dirty: boolean; attach: boolean } = {
+    const load: { promise: Promise<ConversationPage>; dirty: boolean; discard: boolean; attach: boolean } = {
       dirty: false,
+      discard: false,
       attach,
       promise: Promise.resolve()
         .then(async () => {
           let page: ConversationPage;
           do {
             load.dirty = false;
+            load.discard = false;
             page = await read();
             if (page.agentId !== agentId) throw new Error("The server returned a page for another conversation.");
             if (!isCurrent() || this.#loads.get(agentId) !== load) return page;
-            this.applyPage(page, undefined, load.attach);
+            if (load.discard) load.dirty = true;
+            else this.applyPage(page, undefined, load.attach);
           } while (load.dirty);
           this.#upToDate.add(agentId);
           return page;
