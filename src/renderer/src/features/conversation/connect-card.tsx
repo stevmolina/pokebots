@@ -49,6 +49,20 @@ export interface ConnectCardChat extends ResendInput {
   onShown?: (() => void) | undefined;
 }
 
+/** The provider's status with the state of one account in place of the main account's. */
+function accountStatus(
+  status: AgentProviderStatus,
+  account: NonNullable<AgentProviderStatus["accounts"]>[number],
+): AgentProviderStatus {
+  const { connectionState: _mainAccount, ...shared } = status;
+  return {
+    ...shared,
+    state: account.state === "connected" ? "available" : account.state === "error" ? "error" : "sign-in-required",
+    ...(account.state === "connecting" || account.state === "checking" ? { connectionState: "connecting" } : {}),
+    message: account.message,
+  };
+}
+
 /**
  * The chat as its account sees it. An account other than the provider's own has its own status and its
  * own sign-in, so the card never signs the main account in for it.
@@ -57,19 +71,9 @@ function onAccount(chat: ConnectCardChat | undefined): ConnectCardChat | undefin
   if (!chat || chat.accountId === DEFAULT_PROVIDER_ACCOUNT_ID) return chat;
   const { accountId, onSignInAccount, status } = chat;
   const account = status?.accounts?.find((item) => item.id === accountId);
-  const connecting = account?.state === "connecting" || account?.state === "checking";
   return {
     ...chat,
-    status:
-      status && account
-        ? {
-            ...status,
-            state:
-              account.state === "connected" ? "available" : account.state === "error" ? "error" : "sign-in-required",
-            connectionState: connecting ? "connecting" : undefined,
-            message: account.message,
-          }
-        : undefined,
+    status: status && account ? accountStatus(status, account) : undefined,
     onSignIn: onSignInAccount ? (provider) => onSignInAccount(provider, accountId) : undefined,
     onSignInWithCode: undefined,
     browserAlternative: false,
