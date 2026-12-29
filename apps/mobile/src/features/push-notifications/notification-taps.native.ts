@@ -106,9 +106,11 @@ function notificationTarget(notification: Notifications.Notification): Notificat
   if (!isString(agentId) || !agentId) return null;
   const serverId = data?.serverId;
   const threadId = data?.threadId;
+  const channelId = data?.channelId;
   return {
     agentId,
     serverId: isString(serverId) && serverId ? serverId : null,
+    ...(isString(channelId) && channelId ? { channelId } : {}),
     threadId: isString(threadId) && threadId ? threadId : null,
   };
 }

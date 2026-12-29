@@ -2,10 +2,12 @@ import { NOTIFICATION_SOUND_FILES } from "@pokebots/contracts/notification-relay
 import { File, Paths } from "expo-file-system";
 import * as Notifications from "expo-notifications";
 import type { NotificationPermission } from "@/features/settings/model/push-notifications";
+import { nativeApplication } from "@/shared/lib/native-application";
 import { type PushNotificationsNative, SOUND_PREVIEW_KEY } from "./push-notifications-native.types";
 
-/** The App Group of the app and its extensions. `app.json` names the same group. */
-const APP_GROUP = "group.run.openbot.mobile";
+/** The installed extension keeps its App Group across JavaScript updates. */
+const APP_GROUP =
+  nativeApplication?.applicationId === "xyz.pokebots.mobile" ? "group.xyz.pokebots.mobile" : "group.run.openbot.mobile";
 /** `NotificationService.swift` reads this file. */
 const KEYS_FILE = "push-notifications.json";
 

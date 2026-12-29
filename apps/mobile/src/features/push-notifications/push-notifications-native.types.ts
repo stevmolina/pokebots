@@ -38,4 +38,4 @@ export interface PushNotificationsNative {
  * What a notification names: its agent, and the server and thread of the event. A thread of a channel
  * opens the channel, and a side thread of the agent opens that thread.
  */
-export type NotificationTarget = OutsideTarget;
+export type NotificationTarget = OutsideTarget & { channelId?: string };
