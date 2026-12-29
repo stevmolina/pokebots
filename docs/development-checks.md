@@ -108,6 +108,14 @@ Its main jobs are:
 | API | `ubuntu-latest` | `bun run check:api` (`check:api:core` and `test:smtp-stall` in parallel: the SMTP test waits for about 100 s on timeouts), including the local WorkOS provider and account-session E2E checks, then, for a pull request from this repository, upload `apps/auth-api/dist` |
 | Storybook build | `ubuntu-latest` | `bun run build-storybook`, then the sidebar machine switch and Artifact composer browser checks |
 
+A pull request runs `Check`, `Catalogs and ratchets`, `Tests (desktop)` and `Surfaces`. The other
+jobs in the table are slow. They run before the merge only when
+[needs-slow-tests.sh](../.github/scripts/needs-slow-tests.sh) finds a sensitive path: the database,
+the account service, the Team API and its clients, Signal, the runner protocol, the dependencies, or
+CI itself. For other pull requests they run on `main` after the merge. A draft never runs them, and
+its last job is `Draft checks pass`, so a draft run cannot satisfy branch protection.
+`gh workflow run ci.yml --ref <branch>` runs every job on a branch.
+
 CI uses native GitHub Actions `parallel` groups. Each group waits for all its steps and fails
 if a step fails. The steps have separate logs. The groups run in this order:
 
@@ -242,8 +250,10 @@ Branch protection on `main` requires `All required checks pass` but does not req
 request to be up to date with `main` (`strict` is off), so merges do not restart CI on every
 waiting pull request. Post-merge protection covers `main` instead: the
 [Revert a red main merge](../.github/workflows/main-red-revert.yml) workflow reruns the failed
-jobs of a red `main` run once, and if the run fails again it opens a `Revert: <title>` pull
-request with auto-merge (squash) and comments on the original pull request.
+jobs of a red `main` run once. If the run fails again, it looks at the commits since the last green
+run. With one possible cause, it opens a `Revert: <title>` pull request with auto-merge (squash) and
+comments on the original pull request. With more, it reverts nothing: it opens a `Main is red` issue
+that lists them and comments on each pull request.
 
 A test that fails twice on `main` (both runs, after the retry and the rerun) is quarantined:
 skip it with a `TODO` that names the failure and link an issue for the fix, so it does not
