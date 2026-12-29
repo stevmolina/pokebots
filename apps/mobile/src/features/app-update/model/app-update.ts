@@ -5,6 +5,7 @@ import {
   parseMobileReleaseNotes,
 } from "@pokebots/contracts/mobile-features";
 import { useQuery } from "@tanstack/react-query";
+import { applicationId } from "expo-application";
 import * as SecureStore from "expo-secure-store";
 import * as Updates from "expo-updates";
 import { useEffect } from "react";
@@ -12,26 +13,22 @@ import { AppState, Linking } from "react-native";
 import { create } from "zustand";
 import { useMobileSession } from "@/features/auth/context/mobile-session-context";
 import { supportLog } from "@/features/support/model/support-log";
-import { IS_POKEBOTS_RELEASE } from "@/shared/lib/app-brand";
+import { APP_BRAND, IS_POKEBOTS_RELEASE } from "@/shared/lib/app-brand";
 import { devLatestAppVersion } from "@/shared/lib/dev-feature-overrides";
 import { currentAppVersion, refreshMobileFeatures, useLatestAppVersion } from "@/shared/lib/mobile-features";
-import { isIOS } from "@/shared/lib/platform";
+import { isAndroid, isIOS } from "@/shared/lib/platform";
 
-/**
- * An update the app can offer. `ready` is an over-the-air bundle that `expo-updates` has already
- * downloaded, or a downloaded instruction to go back to the bundle of the binary: a restart installs
- * it without the store. `store` is a newer native version, which only
- * the store can install.
- */
+/** A newer bundle that a restart installs, or a newer version from the app's store. */
 export type AppUpdate = { kind: "ready"; id: string } | { kind: "store"; id: string; version: string };
 
 // The store pages of the app. The web pages are the fallback when the store app does not open.
 const IOS_STORE_URL = "itms-apps://apps.apple.com/app/id6807024266";
 const IOS_STORE_WEB_URL = "https://apps.apple.com/app/id6807024266";
 const ANDROID_STORE_URL = "market://details?id=run.openbot.mobile";
-// A phone with no Google Play has the app from the APK. The download page has the APK and the
-// Google Play link, so it is the fallback for each of the two.
-const ANDROID_STORE_WEB_URL = "https://openbot.run/download/android";
+const ANDROID_STORE_WEB_URL = "https://play.google.com/store/apps/details?id=run.openbot.mobile";
+
+// TestFlight, personal builds and the Pokebots APK have no matching store listing.
+const hasStorePage = !APP_BRAND && (isIOS || isAndroid) && applicationId === "run.openbot.mobile";
 
 /** The public changelog, for when the notes cannot load. */
 export const MOBILE_CHANGELOG_URL = IS_POKEBOTS_RELEASE
@@ -54,7 +51,7 @@ let updateCheckRuns = false;
 /**
  * Asks the update server for a newer bundle, or for the instruction to go back to the bundle of the
  * binary, and downloads it. `Updates.useUpdates` reports the download, and the home header then
- * offers the restart. A development build and Expo Go have no update server.
+ * offers a restart for a newer bundle. A development build and Expo Go have no update server.
  */
 async function checkForDownloadableUpdate(): Promise<void> {
   if (__DEV__ || !Updates.isEnabled || updateCheckRuns) return;
@@ -97,12 +94,7 @@ export async function dismissAppUpdate(update: AppUpdate): Promise<void> {
 
 let rollbackFetched = false;
 
-/**
- * Marks a rollback that the cold start found as ready. At a cold start, `expo-updates` takes the
- * instruction to go back to the bundle of the binary and uses it at the next start, but on Android
- * it reports no pending update, so the header did not show. Only a fetch that the app starts reports
- * the rollback as pending, on both platforms. It runs one time in each process.
- */
+/** Keep a rollback pending for the next launch, even when Android omits the pending flag. */
 async function fetchRollback(): Promise<void> {
   if (__DEV__ || !Updates.isEnabled || Updates.isEmbeddedLaunch || rollbackFetched) return;
   rollbackFetched = true;
@@ -118,16 +110,6 @@ async function fetchRollback(): Promise<void> {
 }
 
 /**
- * The ID of a downloaded bundle. A rollback has no bundle of its own: it sends the app back to the
- * bundle of its binary, and the restart installs that in the same way.
- */
-function downloadedUpdateId(update: Updates.UpdateInfo): string {
-  return update.type === Updates.UpdateInfoType.NEW
-    ? `ota:${update.updateId}`
-    : `ota:rollback:${update.createdAt.toISOString()}`;
-}
-
-/**
  * The update to offer on home, or null. A downloaded bundle comes first, because it installs in
  * place. The account server names the newest store version; it reads again when the app comes back
  * to the foreground, at most once a minute.
@@ -136,7 +118,7 @@ export function useAppUpdate(): AppUpdate | null {
   const { session } = useMobileSession();
   const apiUrl = session?.apiUrl ?? null;
   const latest = useLatestAppVersion(apiUrl ?? "");
-  const { isUpdatePending, downloadedUpdate, availableUpdate } = Updates.useUpdates();
+  const { isUpdatePending, downloadedUpdate, availableUpdate, currentlyRunning } = Updates.useUpdates();
   const rollbackWaits = availableUpdate?.type === Updates.UpdateInfoType.ROLLBACK && !isUpdatePending;
   const dismissed = useDismissedAppUpdate((state) => (state.ready ? state.dismissed : undefined));
 
@@ -163,14 +145,22 @@ export function useAppUpdate(): AppUpdate | null {
 
   // Until the stored Later is read, nothing shows, so a dismissed header does not flash.
   if (dismissed === undefined) return null;
+  // Rollbacks still apply at launch. They are not a newer release to advertise.
+  if (
+    Updates.isEnabled &&
+    isUpdatePending &&
+    downloadedUpdate?.type === Updates.UpdateInfoType.NEW &&
+    downloadedUpdate.updateId !== currentlyRunning.updateId &&
+    currentlyRunning.createdAt &&
+    downloadedUpdate.createdAt > currentlyRunning.createdAt
+  ) {
+    const id = `ota:${downloadedUpdate.updateId}`;
+    return id === dismissed ? null : { kind: "ready", id };
+  }
   const current = currentAppVersion();
-  const update: AppUpdate | null =
-    isUpdatePending && downloadedUpdate
-      ? { kind: "ready", id: downloadedUpdateId(downloadedUpdate) }
-      : latest && current && isNewerMobileVersion(latest, current)
-        ? { kind: "store", id: `store:${latest}`, version: latest }
-        : null;
-  return update && update.id !== dismissed ? update : null;
+  if (!hasStorePage || !latest || !current || !isNewerMobileVersion(latest, current)) return null;
+  const id = `store:${latest}`;
+  return id === dismissed ? null : { kind: "store", id, version: latest };
 }
 
 /**

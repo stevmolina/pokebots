@@ -110,4 +110,9 @@ export const messages = {
   "account.language.next": "Idioma siguiente",
   "account.language.continue": "Continuar",
   "account.language.change": "Cambiar idioma",
+  "account.login.workosDescription": "Continúa en el navegador para iniciar sesión como {email}.",
+  "account.login.workosTitle": "Iniciar sesión",
+  "account.login.workosStartDescription": "Usa tu correo para iniciar sesión o crear una cuenta en el navegador.",
+  "account.login.workosStart": "Iniciar sesión",
+  "account.login.workosWaitingDescription": "Termina de iniciar sesión en la página que se abrió en el navegador.",
 } as const satisfies PartialTranslation<typeof source>;

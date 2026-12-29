@@ -104,14 +104,14 @@ function SignInButton({
   const textColor = primary ? colors.actionForeground : colors.text;
   return (
     <Button
-      size="lg"
+      size={primary ? "lg" : "md"}
       variant="ghost"
       feedbackVariant="scale"
-      className={primary ? "w-full bg-action" : "w-full border border-border bg-surface"}
+      className={primary ? "w-full bg-action" : "self-center px-4"}
       accessibilityLabel={label}
       accessibilityState={{ disabled: waiting, busy }}
       style={{
-        height: SIGN_IN_CONTROL_HEIGHT,
+        height: primary ? SIGN_IN_CONTROL_HEIGHT : 48,
         borderRadius: colors.radius,
       }}
       onPress={() => {
@@ -129,7 +129,7 @@ function SignInButton({
         {busy ? (
           <Spinner size="sm" color={textColor} />
         ) : Icon ? (
-          <Icon size={20} color={textColor} strokeWidth={2} />
+          <Icon size={18} color={textColor} strokeWidth={2} />
         ) : null}
         <Button.Label className="font-sans font-semibold" style={{ color: textColor, opacity: waiting ? 0.5 : 1 }}>
           {label}
@@ -353,13 +353,19 @@ export function OptionsPane({
         <Typography.Paragraph color="muted">{t("mobile.auth.signIn.subtitle")}</Typography.Paragraph>
       </PaneItem>
       <PaneItem index={2} motion={motion} className="mt-7 gap-3">
-        <SignInButton primary icon={ScanLine} label={t("mobile.auth.scanQrCode")} onPress={onScan} reduced={reduced} />
         <SignInButton
-          primary={false}
+          primary
           label={t(workos ? "mobile.auth.email.workosContinue" : "mobile.auth.signIn.emailButton")}
           labelKey={workos ? "workos" : "email"}
           busy={busy}
           onPress={onEmail}
+          reduced={reduced}
+        />
+        <SignInButton
+          primary={false}
+          icon={ScanLine}
+          label={t("mobile.auth.scanQrCode")}
+          onPress={onScan}
           reduced={reduced}
         />
         {issue ? (
