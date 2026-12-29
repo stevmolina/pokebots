@@ -626,8 +626,8 @@ that container again, its name ends in that number, for example `-openbot-2`. Th
 
 #### Agents that run through an update
 
-Off by default. With `KEEPER=1`, a turn of Codex or Claude goes on while an install replaces the app
-container. A second container, the keeper, stays. It owns the network and PID namespaces that the app
+Off by default. With `KEEPER=1`, a turn of Codex, Claude or OpenCode goes on while an install replaces
+the app container. A second container, the keeper, stays. It owns the network and PID namespaces that the app
 container joins, and it holds the processes of those agents.
 
 To turn it on, first install a build that has the keeper (label `run.pokebots.keeper=1`). Then, as root,

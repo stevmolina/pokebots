@@ -1,6 +1,6 @@
 /**
- * The switch "Keep agents running during updates", or `POKEBOTS_RUNNER`, a list of `codex` and
- * `claude` that wins over it: owns the `pokebots-runner` processes of this profile and gives the
+ * The switch "Keep agents running during updates", or `POKEBOTS_RUNNER`, a list of `codex`,
+ * `claude` and `opencode` that wins over it: owns the `pokebots-runner` processes of this profile and gives the
  * clients of those providers that live in them. Off by default, and always off on Windows and on a
  * server with no keeper. A Docker server with a keeper (`runner-keeper.ts`) opts in with it.
  *

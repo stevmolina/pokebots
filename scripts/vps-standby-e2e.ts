@@ -652,7 +652,7 @@ async function keeperRollback(): Promise<void> {
     const at = await keeperServer(name, false, {
       images: { [NEW]: { keeper: "1", schema } },
       files: { "fake/broken": NEW, "data/.config/OpenBot/openbot.db": "data" },
-      env: ['rsync() { cp -a "${@: -2:1}/." "${@: -1}"; }', "export -f rsync"],
+      env: ['rsync() { shift $(($# - 2)); cp -a "$1/." "$2"; }', "export -f rsync"],
     });
     await at.script("install");
     const log = await at.read("fake/log");
