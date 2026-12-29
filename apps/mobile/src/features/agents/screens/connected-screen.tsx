@@ -1451,11 +1451,7 @@ export function ConnectedScreen({ variant = "screen" }: { variant?: "screen" | "
           <HomeSearchBar
             search={search}
             leading={
-              <HomeUpdatesButton
-                serverId={hasSelectedServer ? activeServer.id : null}
-                serverName={activeServer.name}
-                appUpdate={appUpdate}
-              />
+              <HomeUpdatesButton appUpdate={appUpdate} />
             }
             sideInset={previewSize.bottomBarInset}
             shortPlaceholder

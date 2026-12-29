@@ -69,3 +69,8 @@ export function deleteServerDrafts(serverIds: ReadonlySet<string>): void {
     return kept.length === Object.keys(drafts).length ? {} : { drafts: Object.fromEntries(kept) };
   });
 }
+
+/** True while a chat has unsent composer text. It is in memory only, so a restart loses it. */
+export function hasComposerDrafts(): boolean {
+  return Object.keys(useComposerDrafts.getState().drafts).length > 0;
+}

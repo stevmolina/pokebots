@@ -2,52 +2,39 @@ import { router } from "expo-router";
 import { Spinner } from "heroui-native";
 import { useThemeColor } from "heroui-native/hooks";
 import CircleArrowUp from "lucide-react-native/icons/circle-arrow-up";
-import { useMemo, useState } from "react";
+import { useMemo } from "react";
 import { View } from "react-native";
 import { useCSSVariable } from "uniwind";
-import { showFailureAlert } from "@/features/analytics/failure-reports";
-import { type AppUpdate, installAppUpdate } from "@/features/app-update/model/app-update";
-import { updateAvailable, updateRunning, useServerUpdate } from "@/features/servers/model/use-server-update";
-import { useMobileWorkspaceActions } from "@/features/workspace/context/mobile-workspace-context";
-import { useBloubColors } from "@/shared/components/bloub-stage/bloub-look";
+import type { AppUpdate } from "@/features/app-update/model/app-update";
+import { useAppInstall, usePhoneUpdateRows, usePhoneUpdatesStore } from "@/features/servers/model/use-phone-updates";
 import { GLASS_CAPSULE_HEIGHT, GlassCapsule } from "@/shared/components/glass-capsule";
 import { type MenuAction, MenuView } from "@/shared/components/menu-view";
 import { haptics } from "@/shared/lib/haptics";
 import { useText } from "@/shared/lib/text";
 import { useLiquidGlass } from "@/shared/lib/use-liquid-glass";
 
-interface HomeUpdatesButtonProps {
-  serverId: string | null;
-  serverName: string;
-  appUpdate: AppUpdate | null;
-}
-
 /**
  * Minimalist circular updates button beside the bottom search pill on home. Opens a native menu
- * (Liquid Glass on iOS, HeroUI Menu on Android) defaulting to Update all, with a quiet Details
- * submenu for per-target actions. Hides when nothing needs attention.
+ * (Liquid Glass on iOS, HeroUI Menu on Android) with Update all, and Details for the Updates sheet
+ * with each server. Hides when nothing needs attention.
  */
-export function HomeUpdatesButton({ serverId, serverName, appUpdate }: HomeUpdatesButtonProps) {
+export function HomeUpdatesButton({ appUpdate }: { appUpdate: AppUpdate | null }) {
   const { t } = useText();
   const liquidGlass = useLiquidGlass();
   const [foreground, fieldBackground] = useThemeColor(["foreground", "default"]);
   const accent = String(useCSSVariable("--pokebots-accent"));
-  const colors = useBloubColors();
-  const reloadColor = colors.dark ? colors.dimBody : colors.body;
-  const { startServerUpdate } = useMobileWorkspaceActions();
-  const { access, query, show } = useServerUpdate(serverId ?? "", { poll: false });
-  const [busy, setBusy] = useState(false);
+  const rows = usePhoneUpdateRows();
+  const busy = usePhoneUpdatesStore((state) => state.running);
+  const { updateAll } = useAppInstall(appUpdate);
 
-  const serverStatus = serverId ? query.data?.status : undefined;
-  const serverNeedsUpdate = Boolean(serverId && access && serverStatus && updateAvailable(serverStatus));
-  const serverUpdating = Boolean(serverId && serverStatus && updateRunning(serverStatus));
-  const hasServer = serverNeedsUpdate || serverUpdating;
-  const hasApp = appUpdate !== null;
-  const count = (hasApp ? 1 : 0) + (hasServer ? 1 : 0);
-  const actionableCount = (hasApp ? 1 : 0) + (serverNeedsUpdate ? 1 : 0);
+  const pending = rows.filter((row) => row.state !== "current" && row.state !== "updated");
+  const count = pending.length + (appUpdate ? 1 : 0);
+  const actionableCount =
+    pending.filter((row) => row.state === "available" || row.state === "failed").length + (appUpdate ? 1 : 0);
+  const allRunning =
+    !appUpdate && count > 0 && pending.every((row) => row.state === "updating" || row.state === "restarting");
 
   const actions = useMemo((): MenuAction[] => {
-    if (count === 0) return [];
     const list: MenuAction[] = [];
     if (actionableCount > 0) {
       list.push({
@@ -56,71 +43,21 @@ export function HomeUpdatesButton({ serverId, serverName, appUpdate }: HomeUpdat
         image: "arrow.up.circle",
       });
     }
-    const detailSubactions: MenuAction[] = [];
-    if (hasApp) {
-      detailSubactions.push({
-        id: "detail-app",
-        title: t("mobile.app.update.appName"),
-        image: "arrow.up.circle",
-      });
-    }
-    if (hasServer && serverId) {
-      detailSubactions.push({
-        id: "detail-server",
-        title: serverName,
-        image: "ellipsis",
-      });
-    }
-    if (detailSubactions.length > 0) {
-      list.push({
-        id: "details",
-        title: t("mobile.app.update.details"),
-        image: "list.bullet",
-        subactions: detailSubactions,
-      });
-    }
+    list.push({ id: "details", title: t("mobile.app.update.details"), image: "list.bullet" });
     return list;
-  }, [actionableCount, count, hasApp, hasServer, serverId, serverName, t]);
+  }, [actionableCount, t]);
 
   if (count === 0) return null;
 
-  async function runUpdateAll(): Promise<void> {
-    if (busy) return;
-    setBusy(true);
-    void haptics.impact("light");
-    try {
-      // The server restarts after a short time, and its agents continue by themselves. Ask before reloading the phone app so the request lands.
-      if (serverNeedsUpdate && serverId && access) {
-        const nextStatus = await startServerUpdate(serverId, access, "timed");
-        await show({ status: nextStatus });
-      }
-      if (appUpdate) {
-        await installAppUpdate(appUpdate, reloadColor);
-      }
-    } catch (error) {
-      showFailureAlert(error, "update", t("mobile.app.update.failedTitle"), t("mobile.app.update.restartFailed"));
-    } finally {
-      setBusy(false);
-    }
-  }
-
   function handleAction(eventId: string): void {
-    if (eventId === "update-all") {
-      void runUpdateAll();
-      return;
-    }
-    if (eventId === "detail-app" && appUpdate) {
-      void installAppUpdate(appUpdate, reloadColor).catch((error: unknown) => {
-        showFailureAlert(error, "update", t("mobile.app.update.failedTitle"), t("mobile.app.update.restartFailed"));
-      });
-      return;
-    }
-    if (eventId === "detail-server" && serverId) {
-      router.push({ pathname: "/server-settings/updates", params: { serverId } });
-    }
+    // The sheet shows what each server does.
+    router.push("/updates");
+    if (eventId !== "update-all") return;
+    void haptics.impact("light");
+    void updateAll();
   }
 
-  const running = busy || (serverUpdating && !hasApp);
+  const running = busy || allRunning;
 
   return (
     <MenuView

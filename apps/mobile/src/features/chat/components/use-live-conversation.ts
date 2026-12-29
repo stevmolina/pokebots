@@ -30,6 +30,7 @@ import { currentText } from "@/shared/lib/text";
 import { type LiveConversationPhase, liveReplyTurn } from "../model/live-conversation";
 import type { OutboxMessage } from "../model/outbox";
 import { useVoiceDictation, type VoiceDictation } from "./use-voice-dictation";
+import { holdRestart } from "@/shared/lib/restart-hold";
 
 /**
  * The agent's turn ended, or has not shown as running yet, and its answer is not in the
@@ -175,7 +176,9 @@ export function useLiveConversation(input: LiveConversationInput): LiveConversat
   useEffect(() => {
     if (!state.open) return;
     activateKeepAwakeAsync(keepAwakeTag).catch(() => {});
+    const releaseRestart = holdRestart();
     return () => {
+      releaseRestart();
       deactivateKeepAwake(keepAwakeTag).catch(() => {});
     };
   }, [state.open, keepAwakeTag]);

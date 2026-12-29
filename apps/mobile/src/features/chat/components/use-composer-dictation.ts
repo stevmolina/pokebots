@@ -6,6 +6,7 @@ import { Easing, ReduceMotion, type SharedValue, useSharedValue, withTiming } fr
 import { speechNative } from "@/features/voice/model/speech-native";
 import type { DictationPhase } from "../model/voice-dictation";
 import { useVoiceDictation } from "./use-voice-dictation";
+import { holdRestart } from "@/shared/lib/restart-hold";
 
 export interface ComposerDictation {
   available: boolean;
@@ -92,7 +93,9 @@ export function useComposerDictation({
   useEffect(() => {
     if (!active) return;
     activateKeepAwakeAsync(keepAwakeTag).catch(() => {});
+    const releaseRestart = holdRestart();
     return () => {
+      releaseRestart();
       deactivateKeepAwake(keepAwakeTag).catch(() => {});
     };
   }, [active, keepAwakeTag]);

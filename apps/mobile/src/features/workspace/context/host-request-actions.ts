@@ -221,6 +221,7 @@ import { HOST_PROVIDER_UPDATE_CAPABILITY } from "@pokebots/contracts/team-protoc
 import { HOST_RELEASE_CAPABILITY } from "@pokebots/contracts/team-protocol/host-release-v1";
 import { HOST_RESTART_CAPABILITY } from "@pokebots/contracts/team-protocol/host-restart-v1";
 import { HOST_TIMEZONE_CAPABILITY } from "@pokebots/contracts/team-protocol/host-timezone-v1";
+import { HOST_UPDATE_PROGRESS_CAPABILITY } from "@pokebots/contracts/team-protocol/host-update-progress-v1";
 import { HOST_UPDATE_TIMED_CAPABILITY } from "@pokebots/contracts/team-protocol/host-update-timed-v1";
 import { HOST_UPDATE_CAPABILITY } from "@pokebots/contracts/team-protocol/host-update-v1";
 import { HOSTED_SITES_CAPABILITY } from "@pokebots/contracts/team-protocol/hosted-sites-v1";
@@ -352,6 +353,7 @@ import {
   getHostSkillLearning,
   getHostThreadAutoArchive,
   getHostTimezone,
+  getHostUpdateProgress,
   getHostUpdateStatus,
   getRoutineResultDestination,
   githubConnectorRepositories,
@@ -732,6 +734,7 @@ type HostRequestActions = Pick<
   | "setWhatsAppWorkingMessage"
   | "setWhatsAppStatusReactions"
   | "loadServerUpdate"
+  | "loadServerUpdateProgress"
   | "checkServerUpdate"
   | "startServerUpdate"
   | "cancelServerUpdate"
@@ -1431,6 +1434,10 @@ export function createHostRequestActions({
       ),
     loadServerUpdate: async (serverId, access) =>
       runTeamRequest(getHostUpdateStatus(updateApi(serverId, access), access === "member")),
+    loadServerUpdateProgress: async (serverId) =>
+      has(serverId, HOST_UPDATE_PROGRESS_CAPABILITY)
+        ? runTeamRequest(getHostUpdateProgress(teamApi(serverId)))
+        : null,
     checkServerUpdate: async (serverId, access) =>
       runTeamRequest(checkHostForUpdate(updateApi(serverId, access), access === "member")),
     startServerUpdate: async (serverId, access, restart) =>
