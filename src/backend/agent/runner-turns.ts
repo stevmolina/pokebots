@@ -65,13 +65,13 @@ const heldError = {
   message: Text,
   context: Schema.Struct({
     causeCode: Schema.declare(isCauseCode),
-    provider: Schema.optional(Schema.Literals(AGENT_PROVIDERS)),
-    model: Schema.optional(Schema.NullOr(Text)),
-    turnId: Schema.optional(Schema.NullOr(Text)),
-    severity: Schema.optional(Schema.Literals(["error", "warning"])),
+    provider: Schema.optionalKey(Schema.Literals(AGENT_PROVIDERS)),
+    model: Schema.optionalKey(Schema.NullOr(Text)),
+    turnId: Schema.optionalKey(Schema.NullOr(Text)),
+    severity: Schema.optionalKey(Schema.Literals(["error", "warning"])),
   }),
-  quiet: Schema.optional(Flag),
-  link: Schema.optional(Text),
+  quiet: Schema.optionalKey(Flag),
+  link: Schema.optionalKey(Text),
 };
 
 const RunnerTurnsSchema = Schema.Struct({
@@ -85,9 +85,9 @@ const RunnerTurnsSchema = Schema.Struct({
   compactionFailures: byKey(
     Schema.Struct({
       ...heldError,
-      stalled: Schema.optional(Yes),
-      loop: Schema.optional(Yes),
-      exited: Schema.optional(Yes),
+      stalled: Schema.optionalKey(Yes),
+      loop: Schema.optionalKey(Yes),
+      exited: Schema.optionalKey(Yes),
     }),
   ),
   reportedFailures: Texts,
@@ -111,7 +111,7 @@ const RunnerTurnsSchema = Schema.Struct({
   sessionFailures: Counts,
   archivableRoutineSessions: Ids,
   backgroundLaunches: byKey(
-    Schema.Struct({ deliveryId: Text, turns: Ids, providerThreadId: Text, stopping: Schema.optional(Yes) }),
+    Schema.Struct({ deliveryId: Text, turns: Ids, providerThreadId: Text, stopping: Schema.optionalKey(Yes) }),
   ),
   waitingThreads: byKey(Schema.Struct({ agentId: Text, since: Count })),
   codexChildTurns: byKey(Schema.Struct({ turnId: Text })),
