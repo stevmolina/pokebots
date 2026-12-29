@@ -31,6 +31,7 @@ import type { MobileServer } from "@/features/workspace/model/workspace-types";
 import { isAndroid } from "@/shared/lib/platform";
 import { usePushEnvironment } from "@/shared/lib/push-environment";
 import { currentLocale } from "@/shared/lib/text";
+import { logPreviewKeys } from "./preview-key-log";
 import { pushNotificationsNative as native } from "./push-notifications-native";
 
 interface PushNotificationsInput {
@@ -183,10 +184,14 @@ export function usePushNotifications({
   // Retry a failed write once in the foreground. A list that did not load would
   // remove the keys, and each notification would then show the app name only.
   useEffect(() => {
-    if (!native || !secret || !serversReady) return;
+    if (!native) return;
+    if (!secret || !serversReady) {
+      logPreviewKeys(secret ? "waiting-server-list" : "waiting-secret");
+      return;
+    }
     const push = native;
     const write = () => {
-      push.writeKeys(
+      const result = push.writeKeys(
         servers.map(({ id, name }) => {
           const keys = pushNotificationKeys(liveActivityHostKeys(secret, id).secret);
           // `NotificationService.swift` and `SealedNotification.kt` read these field names.
@@ -198,17 +203,18 @@ export function usePushNotifications({
           };
         }),
       );
+      logPreviewKeys(result === "saved" && servers.length === 0 ? "saved-empty" : result);
     };
     try {
       write();
     } catch {
-      logPush("warn", "preview keys unavailable to the notification service");
+      logPreviewKeys("failed");
       if (!foreground) return;
       const timer = setTimeout(() => {
         try {
           write();
         } catch {
-          logPush("warn", "preview key retry failed");
+          logPreviewKeys("failed");
         }
       }, RETRY_MS);
       return () => clearTimeout(timer);
@@ -333,6 +339,7 @@ export function usePushNotifications({
       sent.clear();
       try {
         native?.removeKeys();
+        if (native) logPreviewKeys("removed");
       } catch {
         logPush("warn", "preview key removal failed");
       }

@@ -33,8 +33,8 @@ export const androidPushNotifications: PushNotificationsNative = {
   writeKeys(servers) {
     const text = JSON.stringify({ version: 1, servers });
     const file = new File(Paths.document, KEYS_FILE);
-    if (file.exists && file.textSync() === text) return;
-    file.writeSync(text);
+    if (!file.exists || file.textSync() !== text) file.writeSync(text);
+    return "saved";
   },
   removeKeys() {
     const file = new File(Paths.document, KEYS_FILE);
