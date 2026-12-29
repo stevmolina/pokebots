@@ -34,7 +34,7 @@ const FIXTURE = [
 ];
 const NORMAL = { size: { bytes: 1_000 }, lost: 0, owners: [1, 1], startMs: 90 };
 
-type Json = number | string | null | Json[] | { [key: string]: Json };
+type Json = number | string | null | Json[] | { [key: string]: Json | undefined };
 
 async function run(name: string, report: Json, budgets: Json = { budgets: FIXTURE.map((entry) => ({ ...entry })) }) {
   const folder = join(work, name);
