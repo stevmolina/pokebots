@@ -4,6 +4,8 @@
 // and an off provider alone, and that a start with no upgrade only offers the update. An off provider
 // gets no offer until it is turned on, and loses it when it is turned off again (#3319). Also checks
 // that the stored app build that decides "upgrade" is read back, and that two builds of one version differ.
+// A new build of the same version counts at most once a day; a new version counts at once, and a file
+// from before that limit is still read.
 // With the "Update providers automatically" switch on, each check updates the managed CLIs with no
 // offer, and turning the switch on starts the update at once. A CLI the user installed, a CLI that
 // `OPENBOT_<PROVIDER>_PATH` points at and an off provider stay untouched. The switch is on by default
@@ -17,7 +19,11 @@ import { basename, dirname, join, resolve } from "node:path";
 import type { ManagedProviderId } from "@pokebots/contracts/agent-providers";
 import type { ProviderRuntimeSnapshot } from "@pokebots/contracts/ipc";
 import { runCauseEffect } from "../src/backend/effect-boundary";
-import { createProviderCliAppVersionStore, providerCliAppBuild } from "../src/main/provider-cli-app-version-store";
+import {
+  createProviderCliAppVersionStore,
+  providerCliAppBuild,
+  providerCliAppUpgraded,
+} from "../src/main/provider-cli-app-version-store";
 import { ProviderRuntimeManager } from "../src/main/provider-runtime-manager";
 import { readUpdatePreference, writeUpdatePreference } from "../src/main/update-preference-store";
 
@@ -35,7 +41,8 @@ const CONFIGURED: ManagedProviderId = "codex";
 
 interface Report {
   passed: boolean;
-  versionStore?: { missing: string | null; saved: string | null };
+  versionStore?: { missing: string | null; saved: string | null; savedAt: number | null };
+  upgradeLimit?: Record<string, boolean>;
   appBuild?: { mac: string; server: string; development: string };
   upgrade?: {
     phases: Record<string, string[]>;
@@ -124,12 +131,36 @@ try {
   const missing = createProviderCliAppVersionStore(versionPath);
   await runCauseEffect(missing.load());
   const before = missing.get().appVersion;
-  await runCauseEffect(missing.set({ appVersion: "9.9.9" }));
+  await runCauseEffect(missing.set({ appVersion: "9.9.9", upgradedAt: 1_000 }));
   const saved = createProviderCliAppVersionStore(versionPath);
   await runCauseEffect(saved.load());
-  report.versionStore = { missing: before, saved: saved.get().appVersion };
+  report.versionStore = { missing: before, saved: saved.get().appVersion, savedAt: saved.get().upgradedAt };
   assert.equal(report.versionStore.missing, null, "no stored version reads as an upgrade");
   assert.equal(report.versionStore.saved, "9.9.9", "the app version is read back on the next start");
+  assert.equal(report.versionStore.savedAt, 1_000, "the time of the upgrade is read back");
+
+  const olderVersionPath = join(root, "older-provider-cli-app-version.json");
+  await writeFile(olderVersionPath, JSON.stringify({ version: 1, appVersion: "9.9.9+aaaaaaa" }));
+  const older = createProviderCliAppVersionStore(olderVersionPath);
+  await runCauseEffect(older.load());
+  const now = 100 * 24 * 60 * 60_000;
+  const hoursAgo = (hours: number) => ({ appVersion: "9.9.9+aaaaaaa", upgradedAt: now - hours * 60 * 60_000 });
+  report.upgradeLimit = {
+    olderFile: providerCliAppUpgraded(older.get(), "9.9.9+bbbbbbb", now),
+    sameBuild: providerCliAppUpgraded(hoursAgo(48), "9.9.9+aaaaaaa", now),
+    newBuildAfterOneHour: providerCliAppUpgraded(hoursAgo(1), "9.9.9+bbbbbbb", now),
+    newBuildAfterADay: providerCliAppUpgraded(hoursAgo(24), "9.9.9+bbbbbbb", now),
+    newVersionAfterOneHour: providerCliAppUpgraded(hoursAgo(1), "9.9.10+bbbbbbb", now),
+    clockMovedBack: providerCliAppUpgraded(hoursAgo(-48), "9.9.9+bbbbbbb", now),
+  };
+  assert.deepEqual(report.upgradeLimit, {
+    olderFile: true,
+    sameBuild: false,
+    newBuildAfterOneHour: false,
+    newBuildAfterADay: true,
+    newVersionAfterOneHour: true,
+    clockMovedBack: true,
+  });
 
   report.appBuild = {
     mac: providerCliAppBuild("9.9.9", ["e35572dd84eb541a38bf4258e0598c24c759f332", undefined]),
