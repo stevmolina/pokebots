@@ -1276,6 +1276,11 @@ Network traffic can also occur when:
 
 - the local Codex App Server connects to OpenAI;
 - the local Claude Agent SDK connects to Anthropic through Claude CLI;
+- the desktop app asks `updates.pokebots.xyz` for a newer version of its interface, 30 seconds after
+  it starts and then about every 5 minutes, and downloads the files that changed. The request has no
+  cookies, account, device ID or user data, only a generic `User-Agent` (`pokebots-update`) and the
+  version marker of the last answer. The server sees the IP address. A development build and a server
+  without a window do not ask;
 - a user or an agent visits a page in the embedded browser;
 - a user submits text that is not a web address in the browser address bar, which sends the query to Google Search;
 - a locally installed Codex plugin connects to its service;

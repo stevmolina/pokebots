@@ -152,6 +152,29 @@ SolidJS, provider, Cloudflare, and application code; and the account server to d
   in-flight attachments keep their existing controller lifetime. The conversation view scope
   composes behavior stores. Search requests, highlights, timers, and cleanup belong to the search store.
 
+## UI origin and UI updates
+
+The app windows load from one private origin, `openbot-app://app`
+(`configureApplicationProtocol` in `src/main/session-configuration.ts`). The files come from the
+`out/renderer` folder in the app, or from a signed UI bundle (`src/main/renderer-bundles.ts`). The
+origin, the headers and the CSP are the same for both. `team-webrtc.html` always comes from the app.
+
+1. For each commit on `main`, `.github/workflows/update-manifest.yml` builds the UI and
+   `scripts/publish-update-manifest.ts` publishes a manifest with an Ed25519 signature and the files by
+   SHA-256, compressed with zstd.
+2. The app reads `channels/main.json` from `https://updates.pokebots.xyz`. It accepts a manifest only
+   when a key in `src/main/update-signing-keys.ts` signed it, its IPC contract is the same as the
+   contract of the app (`scripts/ipc-contract-version.ts`), and its commit is not older than the app or
+   a UI that the app used before. An empty key list sets the feature to off.
+3. The app downloads only the files that it does not have, to `<userData>/renderer-bundles/`.
+4. At a safe moment, it reloads the app windows. The page says what a reload would lose
+   (`src/renderer/src/reload-safety.ts`). State that only the page holds needs a `useReloadBlocker`.
+5. If the new UI does not start in 20 seconds, the app marks the bundle as bad and goes back.
+
+Threat model: agents can write to the data folder. The app verifies the signature at each start and the
+hash of each file at each read, and serves the file from the app when a check fails. An agent can change
+`state.json`: it can then stop updates, or select an older signed UI that is still newer than the app.
+
 ## Shared UI package
 
 `@pokebots/ui` owns the existing SolidJS primitives and their primitive stylesheet. Desktop,
