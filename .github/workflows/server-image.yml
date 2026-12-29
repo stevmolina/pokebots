@@ -81,6 +81,7 @@ jobs:
         run: bun run dist:linux
 
       - name: Build the image
+        id: build
         run: |
           set -euo pipefail
           shopt -s nullglob
@@ -98,11 +99,50 @@ jobs:
           # With the same value in two images, an update between them needs no copy of the data.
           schema=$(bun scripts/state-schema-version.ts)
           [[ $schema =~ ^[0-9]+-[0-9]+$ ]]
-          docker build --file docker/Dockerfile --platform linux/amd64 \
-            --build-arg "STATE_SCHEMA=$schema" \
-            --label "org.opencontainers.image.source=https://github.com/${GITHUB_REPOSITORY}" \
-            --build-arg "VERSION=$version-custom" --build-arg "REVISION=$short" --build-arg "CREATED=$created" \
-            --tag "openbot-custom:$short" image
+          build=(docker build --file docker/Dockerfile --platform linux/amd64
+            --build-context repo-docker=docker)
+          # The image of the packages (the `base` stage) is kept in GHCR, so that its layer keeps its
+          # digest and a server does not download it again. Its name changes with its inputs and each
+          # week, which brings in the security updates of Ubuntu.
+          key=$({
+            date -u +%G-W%V
+            sed -n '/^# base-inputs-start$/,/^# base-inputs-end$/p' docker/Dockerfile
+            cat scripts/hosting/packages.txt
+          } | sha256sum | cut -c1-16)
+          base="ghcr.io/${GITHUB_REPOSITORY,,}:base-$key"
+          if ! docker pull "$base" 2>pull-error.txt; then
+            cat pull-error.txt
+            # Push it only when GHCR says that it has none. After another error, the one in GHCR stays.
+            if grep -Eq 'manifest unknown|not found' pull-error.txt; then
+              echo "new-base=true" >>"$GITHUB_OUTPUT"
+            fi
+            "${build[@]}" --target base --tag "$base" image
+          fi
+          echo "base=$base" >>"$GITHUB_OUTPUT"
+          build+=(--build-arg "RUNTIME_BASE=$base" --build-arg "STATE_SCHEMA=$schema"
+            --label "org.opencontainers.image.source=https://github.com/${GITHUB_REPOSITORY}"
+            --build-arg "VERSION=$version-custom" --build-arg "CREATED=$created")
+          "${build[@]}" --build-arg "REVISION=$short" --tag "openbot-custom:$short" image
+          {
+            echo "### Layers of openbot-custom:$short"
+            echo "Base: \`$base\`"
+            echo '```'
+            docker history --format '{{.Size}}\t{{printf "%.90s" .CreatedBy}}' "openbot-custom:$short" | grep -v '^0B'
+            echo
+            docker image inspect "openbot-custom:$short" --format '{{range .RootFS.Layers}}{{println .}}{{end}}'
+            echo '```'
+          } >>"$GITHUB_STEP_SUMMARY"
+          # A proof run builds the files again, with new times and another commit. Each layer must stay
+          # the same, or a server would download it again after each update.
+          if [ "$PROOF" = true ]; then
+            "${build[@]}" --no-cache-filter release,layers,server --build-arg REVISION=again \
+              --tag openbot-custom:again image
+            layers() { docker image inspect "$1" --format '{{json .RootFS.Layers}}'; }
+            test "$(layers "openbot-custom:$short")" = "$(layers openbot-custom:again)"
+            echo "A second build gave the same layers." >>"$GITHUB_STEP_SUMMARY"
+          fi
+        env:
+          PROOF: ${{ inputs.proof }}
 
       # The image starts with the sandbox on and its control socket answers.
       - name: Start and stop the image
@@ -145,9 +185,12 @@ jobs:
 
       # Only after the image passed its start above.
       - name: Push image to GHCR
+        id: push
         if: github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.proof == false)
         env:
           GH_TOKEN: ${{ github.token }}
+          BASE_IMAGE: ${{ steps.build.outputs.base }}
+          NEW_BASE: ${{ steps.build.outputs.new-base }}
         run: |
           set -euo pipefail
           image="ghcr.io/${GITHUB_REPOSITORY,,}"
@@ -163,6 +206,16 @@ jobs:
             done
             return 1
           }
+          # What servers have now. The next step compares the new image with it.
+          if before=$(docker buildx imagetools inspect "$image:latest" --format '{{json .Manifest}}'); then
+            echo "before=$image@$(jq -r .digest <<<"$before")" >>"$GITHUB_OUTPUT"
+          fi
+          echo "image=$image:sha-$short" >>"$GITHUB_OUTPUT"
+          # Only main keeps a base image, and only after the smoke test. It goes first, so that the
+          # image below names its layers.
+          if [ "${GITHUB_REF:-}" = "refs/heads/main" ] && [ "$NEW_BASE" = true ]; then
+            push "$BASE_IMAGE"
+          fi
           docker tag "openbot-custom:$short" "$image:sha-$short"
           push "$image:sha-$short"
           if [ "${GITHUB_REF:-}" = "refs/heads/main" ]; then
@@ -170,4 +223,23 @@ jobs:
             docker tag "openbot-custom:$short" "$image:latest"
             push "$image:main"
             push "$image:latest"
+          fi
+
+      # What a server with the old `latest` downloads for this image. It reads manifests only.
+      - name: Report the download of an update
+        if: steps.push.outputs.before != ''
+        continue-on-error: true
+        env:
+          BEFORE: ${{ steps.push.outputs.before }}
+          IMAGE: ${{ steps.push.outputs.image }}
+        run: |
+          set -euo pipefail
+          bun scripts/image-layers-e2e.ts "$BEFORE" "$IMAGE"
+          report=.openbot-build/image-layers/report.json
+          {
+            echo "### An update from the last \`latest\` downloads $(jq .downloadMb "$report") MB"
+            echo "With the containerd image store: $(jq .downloadByDigestMb "$report") MB."
+          } >>"$GITHUB_STEP_SUMMARY"
+          if [ "$(jq '.downloadMb > 80' "$report")" = true ]; then
+            echo "::warning::An update downloads $(jq .downloadMb "$report") MB, more than 80 MB."
           fi
