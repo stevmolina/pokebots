@@ -73,7 +73,8 @@ export const messages = {
   "mobile.app.update.action.retry": "Tekrar dene",
   "mobile.app.update.servers": "Sunucular",
   "mobile.app.update.actionLabel": "{name} {action}",
-  "mobile.app.update.held": "Açık bir ileti veya kayıt olduğu için Pokebots yeniden başlatılmadı. Gönderin ya da silin, sonra Yeniden başlat’a dokunun.",
+  "mobile.app.update.held":
+    "Açık bir ileti veya kayıt olduğu için Pokebots yeniden başlatılmadı. Gönderin ya da silin, sonra Yeniden başlat’a dokunun.",
   "mobile.app.update.none": "Gösterilecek güncellemesi olan sunucu yok.",
   "mobile.app.update.failedTitle": "Güncellenemedi",
   "mobile.app.update.restartFailed": "Güncellemeyi bitirmek için Pokebots'u kapatıp yeniden açın.",

@@ -15,12 +15,12 @@ import { mobileAnalytics } from "@/features/analytics/mobile-analytics";
 import { speechNative } from "@/features/voice/model/speech-native";
 import { subscribeTeamEvents } from "@/features/workspace/model/live-voice-events";
 import { haptics } from "@/shared/lib/haptics";
+import { holdRestart } from "@/shared/lib/restart-hold";
 import { speechRecognition } from "@/shared/lib/speech-recognition";
 import { currentText } from "@/shared/lib/text";
 import { gptLiveCaption } from "../model/gpt-live-conversation";
 import type { LiveConversationPhase } from "../model/live-conversation";
 import type { LiveConversation } from "./use-live-conversation";
-import { holdRestart } from "@/shared/lib/restart-hold";
 
 const EASE_OUT = Easing.bezier(0.23, 1, 0.32, 1);
 const OPEN_MS = 460;

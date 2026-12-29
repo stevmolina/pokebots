@@ -73,7 +73,8 @@ export const messages = {
   "mobile.app.update.action.retry": "Ponów",
   "mobile.app.update.servers": "Serwery",
   "mobile.app.update.actionLabel": "{action} {name}",
-  "mobile.app.update.held": "Pokebots nie uruchomił się ponownie, ponieważ jest otwarta wiadomość lub nagranie. Wyślij je lub usuń, a potem stuknij Uruchom ponownie.",
+  "mobile.app.update.held":
+    "Pokebots nie uruchomił się ponownie, ponieważ jest otwarta wiadomość lub nagranie. Wyślij je lub usuń, a potem stuknij Uruchom ponownie.",
   "mobile.app.update.none": "Żaden serwer nie ma aktualizacji do pokazania.",
   "mobile.app.update.failedTitle": "Nie udało się zaktualizować",
   "mobile.app.update.restartFailed": "Zamknij Pokebots i otwórz go ponownie, aby dokończyć aktualizację.",

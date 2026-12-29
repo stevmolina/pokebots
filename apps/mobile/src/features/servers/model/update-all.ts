@@ -4,18 +4,23 @@
 // The words, the request rules and the ask are those of desktop and web (`server-updates.ts`,
 // `server-update-requests.ts`). The host sends no progress event, so a server whose update runs is read
 // again each second.
-import type { HostUpdateProgress, HostUpdateStatus, HostUpdateStep, UpdateRestartRequest } from "@pokebots/contracts/ipc";
+import type {
+  HostUpdateProgress,
+  HostUpdateStatus,
+  HostUpdateStep,
+  UpdateRestartRequest,
+} from "@pokebots/contracts/ipc";
+import {
+  createServerUpdateRequests,
+  SERVER_UPDATE_RETRY_MS,
+  type ServerUpdateRequests,
+} from "@pokebots/team-client/server-update-requests";
 import {
   askServerUpdate,
   runningServerUpdate,
   updateAvailable,
   updateErrorRefusal,
 } from "@pokebots/team-client/server-updates";
-import {
-  createServerUpdateRequests,
-  SERVER_UPDATE_RETRY_MS,
-  type ServerUpdateRequests,
-} from "@pokebots/team-client/server-update-requests";
 
 export interface PhoneUpdateServer {
   id: string;
@@ -40,16 +45,7 @@ export interface PhoneUpdateCalls {
 export interface PhoneUpdateRow {
   id: string;
   name: string;
-  state:
-    | "available"
-    | "updating"
-    | "restarting"
-    | "updated"
-    | "failed"
-    | "refused"
-    | "denied"
-    | "offline"
-    | "current";
+  state: "available" | "updating" | "restarting" | "updated" | "failed" | "refused" | "denied" | "offline" | "current";
   step: HostUpdateStep | null;
   percent: number | null;
   /** The seconds until a restarting server is back, or null when the server never said. */
@@ -114,7 +110,7 @@ export function createPhoneUpdates({
     return value;
   }
 
-  const running = (value: Entry) => value.asking || value.target !== null;
+  const running = (value: Entry) => value.target !== null || (value.asking && value.status !== null);
 
   function rowOf(server: PhoneUpdateServer): PhoneUpdateRow | null {
     const value = entries.get(server.id);
@@ -162,6 +158,7 @@ export function createPhoneUpdates({
   function apply(id: string, status: HostUpdateStatus): void {
     const value = entry(id);
     const before = value.target;
+    const refusedBefore = value.status !== null && value.status.remoteUpdates !== "allowed";
     // A short drop also reads as away. A host that still waits to restart did not restart.
     if (value.awaySince !== null && status.restart && status.phase !== "installing") value.awaySince = null;
     value.status = status;
@@ -174,8 +171,7 @@ export function createPhoneUpdates({
       // otherwise a person cancelled it.
       const failed = value.awaySince !== null || status.phase === "error";
       settled(value, status.currentVersion === before ? "updated" : failed ? "failed" : null);
-    } else if (status.remoteUpdates === "allowed" && (value.outcome === "refused" || value.outcome === "denied"))
-      value.outcome = null;
+    } else if (refusedBefore && status.remoteUpdates === "allowed" && value.outcome === "refused") value.outcome = null;
     emit();
   }
 
@@ -291,7 +287,10 @@ export function createPhoneUpdates({
       if (disposed) return;
       const before = servers;
       servers = next;
-      if (!next) return emit();
+      if (!next) {
+        emit();
+        return;
+      }
       for (const id of [...entries.keys()]) if (!next.some((server) => server.id === id)) entries.delete(id);
       markAway();
       emit();

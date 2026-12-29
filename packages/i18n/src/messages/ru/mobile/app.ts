@@ -73,7 +73,8 @@ export const messages = {
   "mobile.app.update.action.retry": "Повторить",
   "mobile.app.update.servers": "Серверы",
   "mobile.app.update.actionLabel": "{action} {name}",
-  "mobile.app.update.held": "Pokebots не перезапустился, потому что есть незаконченное сообщение или запись. Отправьте или удалите их, затем нажмите «Перезапустить».",
+  "mobile.app.update.held":
+    "Pokebots не перезапустился, потому что есть незаконченное сообщение или запись. Отправьте или удалите их, затем нажмите «Перезапустить».",
   "mobile.app.update.none": "Нет серверов с обновлениями.",
   "mobile.app.update.failedTitle": "Не удалось обновить",
   "mobile.app.update.restartFailed": "Закройте Pokebots и откройте снова, чтобы завершить обновление.",

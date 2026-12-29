@@ -74,7 +74,8 @@ export const messages = {
   "mobile.app.update.action.retry": "ניסיון חוזר",
   "mobile.app.update.servers": "שרתים",
   "mobile.app.update.actionLabel": "{action} {name}",
-  "mobile.app.update.held": "‏Pokebots לא הופעל מחדש כי יש הודעה או הקלטה פתוחה. שלחו או מחקו אותה, ואז הקישו על הפעלה מחדש.",
+  "mobile.app.update.held":
+    "‏Pokebots לא הופעל מחדש כי יש הודעה או הקלטה פתוחה. שלחו או מחקו אותה, ואז הקישו על הפעלה מחדש.",
   "mobile.app.update.none": "אין שרת עם עדכון להצגה.",
   "mobile.app.update.failedTitle": "העדכון נכשל",
   "mobile.app.update.restartFailed": "יש לסגור את Pokebots ולפתוח אותו שוב כדי להשלים את העדכון.",

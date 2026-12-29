@@ -28,11 +28,11 @@ import { setQuickActionNavigator } from "@/features/quick-actions/quick-actions-
 import { requestHomeSearch } from "@/features/search/model/home-search-request";
 import { useAppDrawer } from "@/features/servers/components/app-drawer-context";
 import { AppDrawerShell } from "@/features/servers/components/app-drawer-shell";
+import { PhoneUpdatesDriver } from "@/features/servers/model/use-phone-updates";
 import { watchAndroidShares } from "@/features/share/model/android-share-watch";
 import { setShareSheetOpener } from "@/features/share/model/share-sheet-opener";
 import type { ShortcutOpenTarget } from "@/features/shortcuts/model/shortcut-target";
 import { setShortcutNavigator } from "@/features/shortcuts/shortcuts-native";
-import { PhoneUpdatesDriver } from "@/features/servers/model/use-phone-updates";
 import {
   MobileWorkspaceProvider,
   useMobileWorkspaceReader,

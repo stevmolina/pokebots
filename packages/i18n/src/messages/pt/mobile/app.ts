@@ -73,7 +73,8 @@ export const messages = {
   "mobile.app.update.action.retry": "Tentar de novo",
   "mobile.app.update.servers": "Servidores",
   "mobile.app.update.actionLabel": "{action} {name}",
-  "mobile.app.update.held": "O Pokebots não reiniciou porque há uma mensagem ou gravação em aberto. Envie ou apague e toque em Reiniciar.",
+  "mobile.app.update.held":
+    "O Pokebots não reiniciou porque há uma mensagem ou gravação em aberto. Envie ou apague e toque em Reiniciar.",
   "mobile.app.update.none": "Nenhum servidor tem atualização para mostrar.",
   "mobile.app.update.failedTitle": "Não foi possível atualizar",
   "mobile.app.update.restartFailed": "Feche o Pokebots e abra de novo para concluir a atualização.",

@@ -73,7 +73,8 @@ export const messages = {
   "mobile.app.update.action.retry": "إعادة المحاولة",
   "mobile.app.update.servers": "الخوادم",
   "mobile.app.update.actionLabel": "{action} {name}",
-  "mobile.app.update.held": "لم تتم إعادة تشغيل Pokebots لأن هناك رسالة أو تسجيلًا مفتوحًا. أرسله أو احذفه، ثم اضغط على إعادة التشغيل.",
+  "mobile.app.update.held":
+    "لم تتم إعادة تشغيل Pokebots لأن هناك رسالة أو تسجيلًا مفتوحًا. أرسله أو احذفه، ثم اضغط على إعادة التشغيل.",
   "mobile.app.update.none": "لا يوجد خادم به تحديث لعرضه.",
   "mobile.app.update.failedTitle": "تعذّر التحديث",
   "mobile.app.update.restartFailed": "أغلق Pokebots وافتحه مرة أخرى لإكمال التحديث.",

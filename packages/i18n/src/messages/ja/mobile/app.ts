@@ -73,7 +73,8 @@ export const messages = {
   "mobile.app.update.action.retry": "再試行",
   "mobile.app.update.servers": "サーバー",
   "mobile.app.update.actionLabel": "{name}を{action}",
-  "mobile.app.update.held": "メッセージまたは録音が未完了のため、Pokebots は再起動していません。送信するか削除してから、再起動をタップしてください。",
+  "mobile.app.update.held":
+    "メッセージまたは録音が未完了のため、Pokebots は再起動していません。送信するか削除してから、再起動をタップしてください。",
   "mobile.app.update.none": "表示するアップデートがあるサーバーはありません。",
   "mobile.app.update.failedTitle": "更新できませんでした",
   "mobile.app.update.restartFailed": "更新を完了するには、Pokebots を閉じてもう一度開いてください。",

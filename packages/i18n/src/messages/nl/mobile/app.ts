@@ -73,7 +73,8 @@ export const messages = {
   "mobile.app.update.action.retry": "Opnieuw",
   "mobile.app.update.servers": "Servers",
   "mobile.app.update.actionLabel": "{action} {name}",
-  "mobile.app.update.held": "Pokebots is niet opnieuw gestart, omdat er een bericht of opname openstaat. Verstuur of verwijder het en tik daarna op Opnieuw starten.",
+  "mobile.app.update.held":
+    "Pokebots is niet opnieuw gestart, omdat er een bericht of opname openstaat. Verstuur of verwijder het en tik daarna op Opnieuw starten.",
   "mobile.app.update.none": "Geen server heeft een update om te tonen.",
   "mobile.app.update.failedTitle": "Bijwerken mislukt",
   "mobile.app.update.restartFailed": "Sluit Pokebots en open het opnieuw om de update af te ronden.",

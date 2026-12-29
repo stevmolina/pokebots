@@ -13,10 +13,7 @@ import {
 import { isBoolean, isDynamicRecord, isNumber, isString } from "@pokebots/contracts/runtime-values";
 import { optionalServerAppearanceField } from "@pokebots/contracts/team-protocol/host-appearance-v1";
 import type { RemoteTeamHost } from "@pokebots/team-client";
-import {
-  decodeServerUpdateRequests,
-  type ServerUpdateRequests,
-} from "@pokebots/team-client/server-update-requests";
+import { decodeServerUpdateRequests, type ServerUpdateRequests } from "@pokebots/team-client/server-update-requests";
 import * as Crypto from "expo-crypto";
 import * as FileSystem from "expo-file-system/legacy";
 import * as LockedKeychain from "@/shared/lib/locked-keychain";
@@ -413,9 +410,12 @@ export function createWorkspaceCache(scope: string): WorkspaceCache | null {
       const folder = `${root}${await account}/`;
       if (!(await FileSystem.getInfoAsync(folder)).exists) return;
       const kept = new Set(
-        [HOSTS_NAME, UPDATES_NAME, ...serverIds.map(segment), ...serverIds.map((id) => `${HINTS_PREFIX}${segment(id)}`)].flatMap(
-          (name) => [`${name}.bin`, `${name}.next.bin`],
-        ),
+        [
+          HOSTS_NAME,
+          UPDATES_NAME,
+          ...serverIds.map(segment),
+          ...serverIds.map((id) => `${HINTS_PREFIX}${segment(id)}`),
+        ].flatMap((name) => [`${name}.bin`, `${name}.next.bin`]),
       );
       for (const name of await FileSystem.readDirectoryAsync(folder))
         if (!kept.has(name)) await FileSystem.deleteAsync(`${folder}${name}`, { idempotent: true });

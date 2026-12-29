@@ -103,9 +103,7 @@ export function UpdatesScreen() {
         <SettingsSection>
           <SettingsRow
             supportingText={t(
-              appUpdate.kind === "ready"
-                ? "mobile.app.update.status.ready"
-                : "mobile.app.update.status.available",
+              appUpdate.kind === "ready" ? "mobile.app.update.status.ready" : "mobile.app.update.status.available",
             )}
             trailing={action(
               t(appUpdate.kind === "ready" ? "mobile.app.update.action.restart" : "mobile.app.update.install"),

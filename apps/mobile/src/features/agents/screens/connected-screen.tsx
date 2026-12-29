@@ -1450,9 +1450,7 @@ export function ConnectedScreen({ variant = "screen" }: { variant?: "screen" | "
         {searchShows && !updateHeader.expanded ? (
           <HomeSearchBar
             search={search}
-            leading={
-              <HomeUpdatesButton appUpdate={appUpdate} />
-            }
+            leading={<HomeUpdatesButton appUpdate={appUpdate} />}
             sideInset={previewSize.bottomBarInset}
             shortPlaceholder
           />

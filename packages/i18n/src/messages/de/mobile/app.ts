@@ -73,7 +73,8 @@ export const messages = {
   "mobile.app.update.action.retry": "Wiederholen",
   "mobile.app.update.servers": "Server",
   "mobile.app.update.actionLabel": "{action} {name}",
-  "mobile.app.update.held": "Pokebots wurde nicht neu gestartet, weil eine Nachricht oder Aufnahme offen ist. Senden oder löschen Sie sie und tippen Sie dann auf Neu starten.",
+  "mobile.app.update.held":
+    "Pokebots wurde nicht neu gestartet, weil eine Nachricht oder Aufnahme offen ist. Senden oder löschen Sie sie und tippen Sie dann auf Neu starten.",
   "mobile.app.update.none": "Kein Server hat ein Update anzuzeigen.",
   "mobile.app.update.failedTitle": "Update fehlgeschlagen",
   "mobile.app.update.restartFailed": "Schließe Pokebots und öffne es erneut, um das Update abzuschließen.",

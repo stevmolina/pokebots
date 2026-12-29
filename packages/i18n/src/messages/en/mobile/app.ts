@@ -75,7 +75,8 @@ export const messages = defineMessages("mobile.app", {
   "mobile.app.update.action.retry": "Retry",
   "mobile.app.update.servers": "Servers",
   "mobile.app.update.actionLabel": "{action} {name}",
-  "mobile.app.update.held": "Pokebots did not restart, because a message or a recording is open. Send or delete it, then tap Restart.",
+  "mobile.app.update.held":
+    "Pokebots did not restart, because a message or a recording is open. Send or delete it, then tap Restart.",
   "mobile.app.update.none": "No server has an update to show.",
   "mobile.app.update.failedTitle": "Could not update",
   "mobile.app.update.restartFailed": "Close Pokebots and open it again to finish the update.",

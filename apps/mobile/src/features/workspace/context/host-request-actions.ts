@@ -1435,9 +1435,7 @@ export function createHostRequestActions({
     loadServerUpdate: async (serverId, access) =>
       runTeamRequest(getHostUpdateStatus(updateApi(serverId, access), access === "member")),
     loadServerUpdateProgress: async (serverId) =>
-      has(serverId, HOST_UPDATE_PROGRESS_CAPABILITY)
-        ? runTeamRequest(getHostUpdateProgress(teamApi(serverId)))
-        : null,
+      has(serverId, HOST_UPDATE_PROGRESS_CAPABILITY) ? runTeamRequest(getHostUpdateProgress(teamApi(serverId))) : null,
     checkServerUpdate: async (serverId, access) =>
       runTeamRequest(checkHostForUpdate(updateApi(serverId, access), access === "member")),
     startServerUpdate: async (serverId, access, restart) =>
