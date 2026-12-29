@@ -111,6 +111,12 @@ export function MobileChatView({
     [agent.id, agent.serverId, workspace],
   );
   const conversation = useSyncExternalStore(subscribe, snapshot);
+  // Freshness changes without a new conversation object, and a covered chat still has to leave "updating".
+  const freshness = useSyncExternalStore(
+    useCallback((notify: () => void) => conversationStore.subscribe(agent.id, notify), [agent.id, conversationStore]),
+    () => conversationStore.freshness(agent.id),
+    () => "empty" as const,
+  );
   const serverAgents = useMemo(
     () => agents.filter((item) => item.serverId === agent.serverId),
     [agents, agent.serverId],
@@ -315,6 +321,18 @@ export function MobileChatView({
     fetchHistory();
   }, [firstUnreadMessageId, conversation, fetchHistory]);
   const detached = conversation?.detached ?? false;
+  const savedCopy =
+    freshness === "gone"
+      ? "gone"
+      : !conversation || conversation.preview || freshness === "empty" || (online && freshness === "current")
+        ? null
+        : freshness === "updating" || catchingUp
+          ? "updating"
+          : !online
+            ? "waiting"
+            : historyLoadFailed
+              ? "failed"
+              : "saved";
   // A message in the store that the chat shows no row for, such as a thinking step. The NEW line
   // moves to the next row that has one, and the list opens at the latest message when none has.
   const focusRowMissing = focus?.loaded === true && !focus.unread && chatRowIndex(messages, focus.messageId) < 0;
@@ -518,8 +536,9 @@ export function MobileChatView({
       referenceMessages={references}
       ready={Boolean(conversation)}
       historyLoadFailed={historyLoadFailed}
+      savedCopy={savedCopy}
       // The phone keeps a message while the server is offline and sends it when it is back.
-      canSend={!viewOnly}
+      canSend={!viewOnly && freshness !== "gone"}
       notice={viewOnly ? t("mobile.chat.viewOnly") : null}
       activity={activity}
       activeTurnId={conversation?.activeTurnId ?? null}

@@ -140,6 +140,11 @@ export interface ChatViewProps {
   referenceMessages: ChatMessage[];
   ready: boolean;
   historyLoadFailed: boolean;
+  /**
+   * The phone's copy is not the server's current page. `gone` replaces the messages with the
+   * unavailable line. The others are a line above the connection status.
+   */
+  savedCopy?: "saved" | "updating" | "waiting" | "failed" | "gone" | null;
   /** Whether the person can write here. A message waits on this phone while the server is offline. */
   canSend: boolean;
   /** A note in place of the composer that says why the person cannot write here. */
@@ -314,6 +319,7 @@ export function ChatView({
   referenceMessages,
   ready,
   historyLoadFailed,
+  savedCopy = null,
   canSend,
   notice = null,
   statusNotes,
@@ -1537,16 +1543,19 @@ export function ChatView({
                     activity={activity}
                     activities={activities}
                     historyState={
-                      ready
-                        ? "ready"
-                        : server?.initialConnectionPending
-                          ? "connecting"
-                          : !serverOnline
-                            ? "waiting"
-                            : historyLoadFailed
-                              ? "error"
-                              : "loading"
+                      savedCopy === "gone"
+                        ? "error"
+                        : ready
+                          ? "ready"
+                          : server?.initialConnectionPending
+                            ? "connecting"
+                            : !serverOnline
+                              ? "waiting"
+                              : historyLoadFailed
+                                ? "error"
+                                : "loading"
                     }
+                    historyError={savedCopy === "gone" ? t("mobile.chat.history.unavailable") : undefined}
                     catchingUp={catchingUp}
                     appActive={appActive}
                     activeTurnId={activeTurnId}
@@ -1628,6 +1637,27 @@ export function ChatView({
                   </View>
                 ) : null}
                 <View style={{ paddingLeft: insets.left, paddingRight: insets.right }}>
+                  {savedCopy === "updating" ||
+                  savedCopy === "waiting" ||
+                  savedCopy === "failed" ||
+                  savedCopy === "saved" ? (
+                    <Typography.Paragraph
+                      type="body-xs"
+                      numberOfLines={2}
+                      accessibilityLiveRegion="polite"
+                      className="py-1.5 text-text-secondary"
+                    >
+                      {t(
+                        savedCopy === "updating"
+                          ? "mobile.chat.history.savedUpdating"
+                          : savedCopy === "waiting"
+                            ? "mobile.chat.history.savedWaiting"
+                            : savedCopy === "failed"
+                              ? "mobile.chat.history.savedFailed"
+                              : "mobile.chat.history.saved",
+                      )}
+                    </Typography.Paragraph>
+                  ) : null}
                   <ConnectionStatus
                     server={server}
                     usable={ready}
