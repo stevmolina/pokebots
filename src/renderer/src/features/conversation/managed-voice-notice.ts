@@ -1,6 +1,10 @@
+import {
+  type ManagedVoiceChoice as Choice,
+  decodeManagedVoiceChoice,
+  encodeManagedVoiceChoice,
+} from "@pokebots/contracts/managed-voice";
 import { createSignal, onCleanup } from "solid-js";
 
-type Choice = "cloud" | "local";
 const [memory, setMemory] = createSignal<Record<string, Choice | null>>({});
 
 function storageKey(account: string): string {
@@ -11,8 +15,7 @@ export function managedVoiceChoice(account: string): Choice | undefined {
   const remembered = memory()[account];
   if (remembered !== undefined) return remembered ?? undefined;
   try {
-    const saved = localStorage.getItem(storageKey(account));
-    return saved === "cloud" || saved === "local" ? saved : undefined;
+    return decodeManagedVoiceChoice(localStorage.getItem(storageKey(account))) ?? undefined;
   } catch {
     return undefined;
   }
@@ -21,7 +24,7 @@ export function managedVoiceChoice(account: string): Choice | undefined {
 export function saveManagedVoiceChoice(account: string, choice: Choice | null): void {
   setMemory((current) => ({ ...current, [account]: choice }));
   try {
-    if (choice) localStorage.setItem(storageKey(account), choice);
+    if (choice) localStorage.setItem(storageKey(account), encodeManagedVoiceChoice(choice));
     else localStorage.removeItem(storageKey(account));
   } catch {
     // The preference still applies in this window while storage is blocked.

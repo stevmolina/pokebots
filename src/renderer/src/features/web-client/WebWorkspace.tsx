@@ -160,7 +160,6 @@ import { runTeamEffect } from "@pokebots/team-client";
 import { createAgentComputerPort } from "@pokebots/team-client/agent-computer";
 import { channelForThread } from "@pokebots/team-client/channel-notifications";
 import { shownChatKey } from "@pokebots/team-client/chat-lineage";
-import { geminiLiveHostRequests } from "@pokebots/team-client/gemini-live-call";
 import { createManagedVoiceClient } from "@pokebots/team-client/managed-voice";
 import { markRemoteSync } from "@pokebots/team-client/sync-marks";
 import {
@@ -1631,7 +1630,6 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
       status: managedVoiceStatus,
       dictation: () => managedVoiceStatus()?.dictation === true,
       localDictation: webLocalDictationAvailable,
-      vocabulary: async () => geminiLiveHostRequests(hostRequest()).vocabulary?.() ?? [],
       terms: () => [conversationAgent()?.name ?? ""],
     },
   );

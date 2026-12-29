@@ -18,7 +18,7 @@ function calls(): GeminiLiveCalls {
   return window.openbot.voice;
 }
 
-export function desktopVoiceVocabulary(serverId: string): Promise<string[]> {
+function desktopVoiceVocabulary(serverId: string): Promise<string[]> {
   return calls()
     .getDictionary(serverId)
     .then(({ dictionary }) => rankVoiceVocabulary(dictionary, [], 12))

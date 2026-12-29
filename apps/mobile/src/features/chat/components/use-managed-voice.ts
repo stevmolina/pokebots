@@ -1,4 +1,10 @@
-import { inferManagedVoiceCorrection, type ManagedVoiceStatus } from "@pokebots/contracts/managed-voice";
+import {
+  type ManagedVoiceChoice as Choice,
+  decodeManagedVoiceChoice,
+  encodeManagedVoiceChoice,
+  inferManagedVoiceCorrection,
+  type ManagedVoiceStatus,
+} from "@pokebots/contracts/managed-voice";
 import { createManagedVoiceClient } from "@pokebots/team-client/managed-voice";
 import * as SecureStore from "expo-secure-store";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -7,7 +13,6 @@ import { create } from "zustand";
 import { useMobileSession } from "@/features/auth/context/mobile-session-context";
 import { currentText } from "@/shared/lib/text";
 
-type Choice = "cloud" | "local";
 const useChoices = create<Record<string, Choice | null>>(() => ({}));
 
 export function useManagedVoice(targetKey: string, name: string) {
@@ -44,7 +49,7 @@ export function useManagedVoice(targetKey: string, name: string) {
     let active = true;
     void Promise.all([calls.status().catch(() => null), SecureStore.getItemAsync(key).catch(() => null)]).then(
       ([status, stored]) => {
-        if (active) setValue({ calls, status, choice: stored === "cloud" || stored === "local" ? stored : null });
+        if (active) setValue({ calls, status, choice: decodeManagedVoiceChoice(stored) });
       },
     );
     return () => {
@@ -55,7 +60,9 @@ export function useManagedVoice(targetKey: string, name: string) {
   function setChoice(next: Choice | null): void {
     if (!key) return;
     useChoices.setState({ [key]: next });
-    void (next ? SecureStore.setItemAsync(key, next) : SecureStore.deleteItemAsync(key)).catch(() => undefined);
+    void (
+      next ? SecureStore.setItemAsync(key, encodeManagedVoiceChoice(next)) : SecureStore.deleteItemAsync(key)
+    ).catch(() => undefined);
   }
 
   async function ask(): Promise<Choice | null> {

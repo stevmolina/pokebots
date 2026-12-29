@@ -29,7 +29,8 @@ To stop using Gemini, turn off its switch. To disable it for the host, remove `P
 ## Managed voice
 
 Managed voice gives signed-in users cloud dictation and live conversation without a personal provider
-key. The first use shows which data leaves the device and lets the user choose on-device voice.
+key. On first use, the app shows which data leaves the device and offers on-device voice before
+recording starts. A changed disclosure requires new cloud consent. An on-device choice still applies.
 Saved recognizers and existing Live switches keep their choices. Managed Live uses the account
 service for admission and the current chat's host for agent tasks. Joined hosts need the
 `managed-live-task-v1` capability to connect agent tasks to a managed call.
@@ -40,8 +41,10 @@ The account service does the following.
 2. Checks that a dedicated provider key has a current free-plan verification.
 3. Reserves capped usage in the account database before contacting the provider. The same write
    checks account limits, shared limits and active reservations.
-4. Sends at most a minute of mono WAV and a short vocabulary to Groq Whisper Large V3, or requests
-   a one-use Gemini 4 Live token with a two-minute message deadline.
+4. Sends at most a minute of mono WAV, the current chat's agent name and learned spelling hints to
+   Groq Whisper Large V3 when its free verification is current. Otherwise, dictation uses Gemini
+   3.1 Flash-Lite if its free verification is current and the client supports the new notice.
+   Live voice requests a one-use Gemini 4 Live token with a two-minute message deadline.
 5. Applies spelling corrections to dictation. It preserves all other words, punctuation and
    numbers. The device sends a small spelling pair only when it detects a correction to dictated
    text. It sends no draft or chat history to learn corrections.
@@ -74,8 +77,8 @@ project. Set the verification to `<expiry Unix milliseconds> <lowercase SHA-256 
 The account service accepts verifications for up to seven days. It does not read a billing
 dashboard or accept a provider key as proof of the plan. Unset the verification before changing a
 provider plan. Rotate the key and its verification together. A missing, changed or expired
-verification disables that managed provider. The managed path never uses the host's provider key
-after a failed managed provider request.
+verification disables that managed provider. Each dictation request uses one provider. If it fails,
+dictation uses the on-device recognizer where available.
 
 The app limits do not control provider subscriptions. Dedicated credentials and disabled billing
 are required for the free-only deployment. See [Groq free plan limits](https://console.groq.com/docs/rate-limits)

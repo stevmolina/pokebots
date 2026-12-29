@@ -26,7 +26,6 @@ import {
   MANAGED_VOICE_MAX_WAV,
   MANAGED_VOICE_PATH,
   type ManagedVoiceCommand,
-  managedVoiceTerms,
 } from "@pokebots/contracts/managed-voice";
 import { isDynamicRecord } from "@pokebots/contracts/runtime-values";
 import {
@@ -294,7 +293,7 @@ export function voiceIpcHandlers({
                 {
                   action: "dictation",
                   audio: bytesToBase64(audio),
-                  terms: managedVoiceTerms([...managed.terms, ...dictionary.vocabulary()]),
+                  terms: managed.terms,
                 },
                 managed.accountId,
               );

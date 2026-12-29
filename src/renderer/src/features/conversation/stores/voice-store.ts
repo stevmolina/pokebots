@@ -18,7 +18,7 @@ import { EMPTY_DRAFT } from "../composer-draft";
 import { composerDraftKey } from "../conversation-keys";
 import { conversationRuntime } from "../conversation-runtime";
 import type { ComposerDraft, ConversationProps, ConversationTarget, VoiceLiveTranscript } from "../conversation-types";
-import { desktopVoiceVocabulary, recordDesktopVoiceCorrection } from "../desktop-gemini-live";
+import { recordDesktopVoiceCorrection } from "../desktop-gemini-live";
 import { type createManagedVoiceNotice, managedVoiceChoice } from "../managed-voice-notice";
 import { voiceCaptureError, voiceTranscriptionError } from "../voice-status";
 
@@ -148,6 +148,7 @@ export function createVoiceStore(deps: VoiceStoreDeps) {
   /** Starts a recording for the agent's own chat, or for the side thread whose draft is `threadKey`. */
   async function startVoiceRecording(threadKey?: string): Promise<void> {
     const agentId = deps.props.agent?.id;
+    const agentName = deps.props.agent?.name;
     const serverId = deps.props.server?.id ?? "local";
     if (!agentId || deps.voicePhase() !== "idle") return;
     deps.setVoiceThreadKey(threadKey);
@@ -186,7 +187,7 @@ export function createVoiceStore(deps: VoiceStoreDeps) {
         : undefined;
       const managed =
         choice === "cloud" && managedAccount
-          ? { accountId: managedAccount, terms: deps.props.agent?.name ? [deps.props.agent.name] : [] }
+          ? { accountId: managedAccount, terms: agentName ? [agentName] : [] }
           : undefined;
       const localOnly =
         choice === "local" || managedVoiceChoice(deps.props.runtime?.managedVoice?.accountId ?? "desktop") === "local";
@@ -533,12 +534,6 @@ export function createVoiceStore(deps: VoiceStoreDeps) {
         if (managed && audio.length > MANAGED_VOICE_MAX_WAV)
           audio = encodeVoiceServerWav(audio.subarray(44, MANAGED_VOICE_MAX_WAV), 16_000);
         const client = deps.props.runtime?.managedVoice?.calls;
-        if (managed) {
-          const connected = deps.props.runtime
-            ? await deps.props.runtime.managedVoice?.vocabulary?.().catch(() => [])
-            : await desktopVoiceVocabulary(targetServerId);
-          if (connected) managed.terms.push(...connected);
-        }
         result =
           managed && client
             ? await client.transcribe(audio, managed.terms).then(

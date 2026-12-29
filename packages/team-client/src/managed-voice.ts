@@ -1,6 +1,7 @@
 import {
   decodeManagedVoiceStatus,
   decodeManagedVoiceText,
+  MANAGED_VOICE_NOTICE_VERSION,
   MANAGED_VOICE_PATH,
   type ManagedVoiceCommand,
   type ManagedVoiceCorrection,
@@ -12,14 +13,15 @@ import { sourceText } from "@pokebots/i18n/source";
 import { bytesToBase64 } from "./base64";
 
 export function managedVoiceRequest(body?: ManagedVoiceCommand, signal?: AbortSignal): RequestInit {
+  const notice = { "X-OpenBot-Voice-Notice": MANAGED_VOICE_NOTICE_VERSION };
   return body
     ? {
         method: "POST",
-        headers: { "Content-Type": "application/json", "X-OpenBot-Voice-Notice": "1" },
+        headers: { "Content-Type": "application/json", ...notice },
         body: JSON.stringify(body),
         ...(signal ? { signal } : {}),
       }
-    : { method: "GET" };
+    : { method: "GET", headers: notice };
 }
 
 export function managedVoiceToken(value: unknown) {

@@ -2,12 +2,26 @@ import { isDynamicRecord } from "./runtime-values";
 import { DEFAULT_VOICE_DICTIONARY, learnVoiceDictionaryFromEdit, normalizeVoiceText } from "./voice-dictionary";
 
 export const MANAGED_VOICE_PATH = "/v1/me/voice";
+export const MANAGED_VOICE_NOTICE_VERSION = "2";
 export const MANAGED_VOICE_MAX_SECONDS = 60;
 export const MANAGED_VOICE_LIVE_MS = 120_000;
 export const MANAGED_VOICE_MAX_WAV = 44 + 32_000 * MANAGED_VOICE_MAX_SECONDS;
 
 export type ManagedVoiceStatus = { dictation: boolean; live: boolean };
 export type ManagedVoiceCorrection = { alias: string; term: string };
+export type ManagedVoiceChoice = "cloud" | "local";
+
+const CURRENT_CLOUD_CHOICE = `cloud-v${MANAGED_VOICE_NOTICE_VERSION}`;
+
+/** A new disclosure expires cloud consent while retaining a decision to stay on-device. */
+export function decodeManagedVoiceChoice(value: string | null): ManagedVoiceChoice | null {
+  if (value === "local") return "local";
+  return value === CURRENT_CLOUD_CHOICE ? "cloud" : null;
+}
+
+export function encodeManagedVoiceChoice(choice: ManagedVoiceChoice): string {
+  return choice === "cloud" ? CURRENT_CLOUD_CHOICE : choice;
+}
 
 export type ManagedVoiceCommand =
   | { action: "dictation"; audio: string; terms: string[]; language?: string }

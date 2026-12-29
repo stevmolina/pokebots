@@ -105,7 +105,6 @@ export interface ConversationRuntime {
         calls: ReturnType<typeof createManagedVoiceClient>;
         dictation: () => boolean;
         localDictation?: () => boolean;
-        vocabulary?: () => Promise<readonly string[]>;
       }
     | undefined;
   /**

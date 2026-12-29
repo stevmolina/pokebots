@@ -1,6 +1,7 @@
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { MANAGED_VOICE_NOTICE_VERSION } from "@pokebots/contracts/managed-voice";
 import { encodeVoiceServerWav } from "@pokebots/contracts/voice-server";
 import { Effect } from "effect";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -8,11 +9,12 @@ import { openSelfHostedD1 } from "../src/self-hosted/d1-sqlite";
 import { managedVoice } from "../src/server/managed-voice";
 
 const date = 1_800_000_000_000;
-const provider = "synthetic-not-a-provider-key";
+const groqKey = "synthetic-groq-key";
+const geminiKey = "synthetic-gemini-key";
 const audio = btoa(String.fromCharCode(...encodeVoiceServerWav(new Uint8Array(32_000), 16_000)));
 
-async function verified(now = date) {
-  const sha = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(provider));
+async function verified(key: string, now = date) {
+  const sha = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(key));
   return `${now + 86_400_000} ${Buffer.from(sha).toString("hex")}`;
 }
 
@@ -20,6 +22,7 @@ interface TestCommand {
   action: string;
   audio?: string;
   terms?: string[];
+  language?: string;
   alias?: string;
   term?: string;
 }
@@ -27,12 +30,13 @@ interface TestCommand {
 describe("managed voice with the self-hosted account database", () => {
   let directory: string;
   let database: ReturnType<typeof openSelfHostedD1>;
-  let attestation: string;
+  let groqAttestation: string | undefined;
+  let geminiAttestation: string | undefined;
   let now: number;
   const fetcher = vi.fn<typeof fetch>();
   beforeEach(async () => {
     now = date;
-    attestation = await verified();
+    [groqAttestation, geminiAttestation] = await Promise.all([verified(groqKey), verified(geminiKey)]);
     directory = mkdtempSync(join(tmpdir(), "managed-voice-test-"));
     database = openSelfHostedD1(join(directory, "auth.sqlite"), new URL("../migrations", import.meta.url).pathname);
     database.database
@@ -56,21 +60,20 @@ describe("managed voice with the self-hosted account database", () => {
     rmSync(directory, { recursive: true, force: true });
   });
 
-  function call(body: TestCommand, account = "one", notice = true) {
+  function call(body?: TestCommand, account = "one", notice: string | null = MANAGED_VOICE_NOTICE_VERSION) {
     return Effect.runPromise(
       managedVoice(
         new Request("https://test.invalid/v1/me/voice", {
-          method: "POST",
-          headers: notice ? { "X-OpenBot-Voice-Notice": "1" } : {},
-          body: JSON.stringify(body),
+          headers: notice ? { "X-OpenBot-Voice-Notice": notice } : {},
+          ...(body ? { method: "POST", body: JSON.stringify(body) } : {}),
         }),
         account,
         {
           DB: database.d1,
-          MANAGED_VOICE_GROQ_KEY: provider,
-          MANAGED_VOICE_GROQ_FREE_VERIFIED: attestation,
-          MANAGED_VOICE_GEMINI_KEY: provider,
-          MANAGED_VOICE_GEMINI_FREE_VERIFIED: attestation,
+          MANAGED_VOICE_GROQ_KEY: groqKey,
+          ...(groqAttestation ? { MANAGED_VOICE_GROQ_FREE_VERIFIED: groqAttestation } : {}),
+          MANAGED_VOICE_GEMINI_KEY: geminiKey,
+          ...(geminiAttestation ? { MANAGED_VOICE_GEMINI_FREE_VERIFIED: geminiAttestation } : {}),
         },
         fetcher,
         () => now,
@@ -79,11 +82,114 @@ describe("managed voice with the self-hosted account database", () => {
   }
 
   it("fails closed before provider traffic when notice, expiry or WAV checks fail", async () => {
-    expect((await call({ action: "dictation", audio }, "one", false)).status).toBe(403);
+    expect((await call({ action: "dictation", audio }, "one", null)).status).toBe(403);
     expect((await call({ action: "dictation", audio: btoa("invalid") })).status).toBe(400);
-    attestation = "unverified";
+    geminiAttestation = "unverified";
     expect((await call({ action: "live" })).status).toBe(503);
     expect(fetcher).not.toHaveBeenCalled();
+  });
+
+  it("advertises Gemini dictation only to clients with the new notice and a verified free key", async () => {
+    groqAttestation = undefined;
+    expect(await (await call()).json()).toEqual({ dictation: true, live: true });
+    expect(await (await call(undefined, "one", null)).json()).toEqual({ dictation: false, live: true });
+    expect((await call({ action: "dictation", audio }, "one", "1")).status).toBe(403);
+    geminiAttestation = await verified(groqKey);
+    expect(await (await call()).json()).toEqual({ dictation: false, live: false });
+    expect((await call({ action: "dictation", audio })).status).toBe(503);
+    geminiAttestation = await verified(geminiKey, date - 86_400_000);
+    expect((await call({ action: "dictation", audio })).status).toBe(503);
+    expect(fetcher).not.toHaveBeenCalled();
+  });
+
+  it("sends one WAV with bounded spelling hints and returns mixed speech unchanged", async () => {
+    groqAttestation = undefined;
+    fetcher.mockResolvedValueOnce(
+      Response.json({
+        candidates: [
+          {
+            finishReason: "STOP",
+            content: {
+              parts: [
+                { thought: true, text: "Internal text." },
+                { text: "No lo cambiés a las 17, " },
+                { text: "please." },
+              ],
+            },
+          },
+        ],
+      }),
+    );
+    const response = await call({
+      action: "dictation",
+      audio,
+      terms: ["Project-Z", "drop! random chat"],
+      language: "en",
+    });
+    expect(await response.json()).toEqual({ text: "No lo cambiés a las 17, please." });
+    expect(fetcher).toHaveBeenCalledTimes(1);
+    const [url, init] = fetcher.mock.calls[0] ?? [];
+    expect(url).toBe("https://generativelanguage.googleapis.com/v1beta/models/gemini-3.1-flash-lite:generateContent");
+    expect(init).toMatchObject({ method: "POST", redirect: "error", headers: { "x-goog-api-key": geminiKey } });
+    expect(init?.signal).toBeInstanceOf(AbortSignal);
+    const payload = JSON.parse(String(init?.body));
+    expect(payload).toEqual({
+      systemInstruction: { parts: [{ text: expect.stringContaining("Rioplatense Spanish voseo") }] },
+      contents: [
+        {
+          parts: [
+            { text: 'Active project or agent: "Project-Z"' },
+            { text: 'Spelling hints: ["Project-Z"]' },
+            { inlineData: { mimeType: "audio/wav", data: audio } },
+          ],
+        },
+      ],
+      generationConfig: { temperature: 0, maxOutputTokens: 2_048, thinkingConfig: { thinkingLevel: "minimal" } },
+    });
+  });
+
+  it("reserves Gemini attempts before quota or timeout failures and never sends them again", async () => {
+    groqAttestation = undefined;
+    fetcher.mockResolvedValueOnce(new Response("", { status: 429 }));
+    fetcher.mockRejectedValueOnce(new DOMException("Test timeout", "TimeoutError"));
+    expect((await call({ action: "dictation", audio })).status).toBe(429);
+    expect((await call({ action: "dictation", audio }, "two")).status).toBe(503);
+    expect((await call({ action: "dictation", audio })).status).toBe(429);
+    expect((await call({ action: "dictation", audio }, "two")).status).toBe(429);
+    expect(fetcher).toHaveBeenCalledTimes(2);
+  });
+
+  it("returns empty text for silence and rejects incomplete or tool responses", async () => {
+    groqAttestation = undefined;
+    fetcher.mockResolvedValueOnce(
+      Response.json({
+        candidates: [{ finishReason: "STOP", content: { parts: [{ text: "" }] } }],
+      }),
+    );
+    fetcher.mockResolvedValueOnce(
+      Response.json({
+        candidates: [{ finishReason: "MAX_TOKENS", content: { parts: [{ text: "Incomplete" }] } }],
+      }),
+    );
+    fetcher.mockResolvedValueOnce(
+      Response.json({
+        candidates: [{ finishReason: "STOP", content: { parts: [{ functionCall: { name: "test" } }] } }],
+      }),
+    );
+    expect(await (await call({ action: "dictation", audio })).json()).toEqual({ text: "" });
+    expect((await call({ action: "dictation", audio }, "two")).status).toBe(503);
+    now += 16_000;
+    expect((await call({ action: "dictation", audio })).status).toBe(503);
+    const body = JSON.parse(String(fetcher.mock.calls[0]?.[1]?.body));
+    expect(body.contents[0].parts).toEqual([{ inlineData: { mimeType: "audio/wav", data: audio } }]);
+  });
+
+  it("does not switch to Gemini after a verified Groq request fails", async () => {
+    fetcher.mockResolvedValueOnce(new Response("", { status: 429 }));
+    expect((await call({ action: "dictation", audio })).status).toBe(503);
+    expect(fetcher).toHaveBeenCalledTimes(1);
+    expect(fetcher.mock.calls[0]?.[0]).toBe("https://api.groq.com/openai/v1/audio/transcriptions");
+    expect((await call({ action: "dictation", audio }, "two", "1")).status).toBe(200);
   });
 
   it("reserves Live atomically across accounts, bounds the credential, and has no retry on failure", async () => {

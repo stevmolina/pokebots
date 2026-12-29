@@ -1370,7 +1370,8 @@ Network traffic can also occur when:
   **Server Settings**, where the user can delete them, and are part of a data export. A recording is
   deleted with the agent's or channel's data;
 - a signed-in user accepts the Cloud voice notice and starts managed dictation or Gemini Live.
-  Dictation sends the recording and selected vocabulary to Groq through the account service.
+  Dictation sends the recording, the current chat's agent name and learned spelling hints to Groq
+  or Google through the account service.
   Live voice sends microphone audio, a short vocabulary and requested agent results to Google,
   directly from the device. Provider policies govern their handling of that data. Google can use
   free-tier data to improve its services. The account service keeps usage reservations for quota
