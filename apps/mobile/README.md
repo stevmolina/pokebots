@@ -768,6 +768,8 @@ store build:
 - A native dependency, and a file in the root `patches/` folder.
 - The share extension code (`src/features/share/extension/share-sender.ts`).
 
+The build number of a store build is not in the fingerprint: each build has a new one.
+
 `mobile:release:patch` changes `version`, so it starts a new runtime version. An update goes only to
 the store version that `app.json` has now.
 

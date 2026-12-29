@@ -17,6 +17,7 @@
 //   the EAS build has it;
 // - the publish guard of `scripts/mobile-ota.ts` passes a commit whose runtime version a store build
 //   has, and refuses one that no store build has;
+// - the build number does not change the runtime version, so an update can reach each store build;
 // - the Worker answers only under `/mobile`, and the Pokebots store builds ask there, with updates off
 //   while the app has the upstream certificate;
 // - a push goes over the air for a JavaScript change, and makes a native build for a native change,
@@ -563,6 +564,19 @@ try {
 
   // 11. The publish guard, with the real runtime version of this checkout and a local tag remote.
   const android = await fingerprint("android", MOBILE);
+  // Each store build has a new build number, and computes the runtime version with it.
+  const numbered = await Promise.all(
+    (["ios", "android"] as const).map(async (platform) => ({
+      platform,
+      update: platform === "android" ? android : await fingerprint(platform, MOBILE),
+      build: await fingerprint(platform, MOBILE, { ...storeBuildEnv(platform), POKEBOTS_BUILD_NUMBER: "3901" }),
+    })),
+  );
+  check(
+    "a store build with another build number has the runtime version of the updates",
+    numbered.every((item) => item.update === item.build),
+    numbered,
+  );
   const remote = join(temp, "remote");
   await mkdir(remote);
   const gitIn = (...args: string[]) => run("git", args, { cwd: remote });

@@ -19,11 +19,20 @@
 //
 // `pod install` downloads sherpa-onnx into `modules/speech/ios/vendor/`, after EAS has already hashed the
 // project, so the build would hash a different tree. The podspec pins the archive's SHA-256 and is hashed.
+//
+// `ExpoConfigVersions` leaves the build number out, which is new for each store build. With it, each
+// build had a `runtimeVersion` of its own, and no update could reach a phone. It leaves `version` out
+// too, so `appVersion` adds the version of `app.json`: a new app version starts a new `runtimeVersion`.
+// `sourceSkips` replaces the value of the preset, so the second item repeats the one of `strict`.
+const { expo } = require("./app.json");
+
 /** @type {import('@expo/fingerprint').Config} */
 module.exports = {
   preset: "strict",
+  sourceSkips: ["ExpoConfigVersions", "PackageJsonAndroidAndIosScriptsIfNotContainRun"],
   ignorePaths: ["modules/speech/ios/vendor/**/*"],
   extraSources: [
+    { type: "contents", id: "appVersion", contents: expo.version, reasons: ["appVersion"] },
     { type: "dir", filePath: "plugins/share-extension", reasons: ["shareExtension"] },
     { type: "dir", filePath: "plugins/notification-service", reasons: ["notificationService"] },
     { type: "dir", filePath: "plugins/shortcuts", reasons: ["shortcuts"] },
