@@ -388,6 +388,8 @@
     "build:runner": "bun build scripts/openbot-runner.ts --target=bun --outfile .openbot-build/runner.js",
     "test:runner-cli": "bun scripts/openbot-runner-e2e.ts",
     "test:chat-sign-in": "bun scripts/chat-sign-in-expired-e2e.ts",
+    "build:pokebots-runner": "bun build scripts/pokebots-runner.ts --compile --outfile .openbot-build/pokebots-runner",
+    "test:pokebots-runner": "bun scripts/pokebots-runner-e2e.ts",
     "test:session-runner": "bun scripts/session-runner-e2e.ts",
     "test:session-runner-auto": "bun scripts/session-runner-auto-e2e.ts && bun scripts/session-runner-auto-start-e2e.ts",
     "test:session-runner-switch": "bun scripts/session-runner-switch-e2e.ts",

@@ -1009,6 +1009,7 @@ jobs:
             add_hosts+=(--add-host "$host:$address")
           done
           docker build "${add_hosts[@]}" --file docker/Dockerfile --platform "$PLATFORM" \
+            --build-context repo-docker=docker \
             --build-arg "VERSION=$RELEASE_VERSION" --build-arg "REVISION=$GITHUB_SHA" \
             --tag openbot:release image
         env:
