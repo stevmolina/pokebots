@@ -35,6 +35,61 @@ interface MemoryReading {
 }
 
 /**
+ * Comparable pressure of this runner on Linux, in Docker or on a native host. `host*` is the whole
+ * computer (PSI and host CPU), `quota*` is main's cgroup against `cpu.max`/`memory.max`, and
+ * `effective*` is the tighter of the two. On a native host with no quota the quota fields are null
+ * and effective equals host, so Auto compares the same numbers in both places.
+ */
+export interface HostPressureReading {
+  hostCpuPercent: number | null;
+  quotaCpuPercent: number | null;
+  effectiveCpuPercent: number | null;
+  cpuMillicores: number;
+  hostCpuSomePercent: number | null;
+  hostMemorySomePercent: number | null;
+  /** Every cgroup task waited for CPU: the quota is exhausted, even when the host is idle. */
+  cgroupCpuFullPercent: number | null;
+  memoryAvailableBytes: number | null;
+  memoryTotalBytes: number | null;
+  /** Used share of the effective memory (cgroup limit when it binds, else the host). */
+  memoryUsedPercent: number | null;
+}
+
+/** PSI `some`/`full` avg10 from a pressure file, or null when the shape is unknown. */
+export function parsePressureAvg10(text: string | null, kind: "some" | "full"): number | null {
+  if (text === null) return null;
+  const value = new RegExp(`^${kind} avg10=(\\d+(?:\\.\\d+)?) `, "m").exec(text)?.[1];
+  return value === undefined ? null : Number(value);
+}
+
+/** Effective quota in cores from `cpu.max` and a cpuset list, or null when it does not bind below the host. */
+export function parseCpuQuotaCores(cpuMax: string | null, cpuset: string | null, machineCores: number): number | null {
+  const allowed = cpuset === null || cpuset.trim() === "" ? null : cpuListSize(cpuset);
+  const allowedCores = Math.min(allowed ?? Number.POSITIVE_INFINITY, machineCores || Number.POSITIVE_INFINITY);
+  let quotaCores = Number.POSITIVE_INFINITY;
+  if (cpuMax !== null) {
+    const [quota, period] = cpuMax.trim().split(/\s+/u);
+    quotaCores = quota === "max" || quota === undefined ? Number.POSITIVE_INFINITY : Number(quota) / Number(period);
+  }
+  const limit = Math.min(quotaCores, allowedCores);
+  if (!Number.isFinite(limit) || limit <= 0 || (quotaCores === Number.POSITIVE_INFINITY && limit >= machineCores))
+    return null;
+  return limit;
+}
+
+/** The tighter CPU reading: quota saturation and host contention both leave no room for a turn. */
+export function effectiveCpuPercent(host: number | null, quota: number | null): number | null {
+  if (host === null) return quota;
+  if (quota === null) return host;
+  return Math.max(host, quota);
+}
+
+export function memoryUsedPercent(availableBytes: number | null, totalBytes: number | null): number | null {
+  if (availableBytes === null || totalBytes === null || totalBytes <= 0) return null;
+  return Math.round(Math.min(1, Math.max(0, (totalBytes - availableBytes) / totalBytes)) * 100);
+}
+
+/**
  * Reads the disk, memory and CPU use of this machine for Server settings and the machine alerts.
  * Each one is what the server can use: in a container, its memory and CPU limits.
  *
@@ -44,10 +99,24 @@ interface MemoryReading {
  *   file cache does not read as used.
  * - CPU: the use since the reading before, of the CPU limit or of all cores.
  */
+interface CpuPair {
+  host: CpuSample;
+  quota: CpuSample | null;
+}
+
+function cpuPercentBetween(previous: CpuSample, current: CpuSample): number | null {
+  const capacity =
+    current.capacity !== null && previous.capacity !== null
+      ? current.capacity - previous.capacity
+      : (current.at - previous.at) * 1000 * current.cores;
+  return capacity > 0 ? Math.round(Math.min(1, Math.max(0, (current.busy - previous.busy) / capacity)) * 100) : null;
+}
+
 export class MachineMetricsSampler {
   readonly #dataPath: string;
   readonly #platform: NodeJS.Platform;
-  #previous: CpuSample | null = null;
+  #previous: CpuPair | null = null;
+  #lastPressure: HostPressureReading | null = null;
 
   constructor(dataPath: string, platform: NodeJS.Platform = process.platform) {
     this.#dataPath = dataPath;
@@ -55,47 +124,114 @@ export class MachineMetricsSampler {
   }
 
   readonly read = Effect.fn("MachineMetrics.read")(function* (this: MachineMetricsSampler) {
-    const [disk, memory, cpu] = yield* Effect.all([readDisk(this.#dataPath), readMemory(this.#platform), this.#cpu()], {
-      concurrency: "unbounded",
-    });
+    const [disk, memory, cpu, psi] = yield* Effect.all(
+      [readDisk(this.#dataPath), readMemory(this.#platform), this.#cpu(), readPsi(this.#platform)],
+      { concurrency: "unbounded" },
+    );
+    const available = memory?.availableBytes ?? null;
+    const total = memory?.totalBytes ?? null;
+    this.#lastPressure = {
+      hostCpuPercent: cpu.hostPercent,
+      quotaCpuPercent: cpu.quotaPercent,
+      effectiveCpuPercent: cpu.percent,
+      cpuMillicores: Math.round(cpu.cores * 1000),
+      hostCpuSomePercent: psi.hostCpuSome,
+      hostMemorySomePercent: psi.hostMemorySome,
+      cgroupCpuFullPercent: psi.cgroupCpuFull,
+      memoryAvailableBytes: available,
+      memoryTotalBytes: total,
+      memoryUsedPercent: memoryUsedPercent(available, total),
+    };
     return {
       diskUsedBytes: disk?.usedBytes ?? null,
       diskFreeBytes: disk?.freeBytes ?? null,
       diskTotalBytes: disk?.totalBytes ?? null,
-      memoryAvailableBytes: memory?.availableBytes ?? null,
-      memoryTotalBytes: memory?.totalBytes ?? null,
+      memoryAvailableBytes: available,
+      memoryTotalBytes: total,
       cpuPercent: cpu.percent,
       cpuMillicores: Math.round(cpu.cores * 1000),
       checkedAt: new Date().toISOString(),
     } satisfies MachineMetrics;
   });
 
+  /** Last pressure from `read`, or a fresh `read` when none exists yet. */
+  readonly readPressure = Effect.fn("MachineMetrics.readPressure")(function* (this: MachineMetricsSampler) {
+    if (this.#lastPressure) return this.#lastPressure;
+    yield* this.read();
+    return (
+      this.#lastPressure ?? {
+        hostCpuPercent: null,
+        quotaCpuPercent: null,
+        effectiveCpuPercent: null,
+        cpuMillicores: 0,
+        hostCpuSomePercent: null,
+        hostMemorySomePercent: null,
+        cgroupCpuFullPercent: null,
+        memoryAvailableBytes: null,
+        memoryTotalBytes: null,
+        memoryUsedPercent: null,
+      }
+    );
+  });
+
   #cpu = Effect.fn("MachineMetrics.cpu")(function* (this: MachineMetricsSampler) {
     let previous = this.#previous;
-    let current = yield* readCpu(this.#platform);
+    let current = yield* readCpuPair(this.#platform);
     // A first reading, a reading right after another, or a limit that changed needs a new pair.
-    if (!previous || current.at - previous.at < CPU_FIRST_SAMPLE_MS || current.cores !== previous.cores) {
+    if (
+      !previous ||
+      current.host.at - previous.host.at < CPU_FIRST_SAMPLE_MS ||
+      (current.quota?.cores ?? null) !== (previous.quota?.cores ?? null)
+    ) {
       previous = current;
       yield* Effect.sleep(CPU_FIRST_SAMPLE_MS);
-      current = yield* readCpu(this.#platform);
+      current = yield* readCpuPair(this.#platform);
     }
     this.#previous = current;
-    const capacity =
-      current.capacity !== null && previous.capacity !== null
-        ? current.capacity - previous.capacity
-        : (current.at - previous.at) * 1000 * current.cores;
-    const percent =
-      capacity > 0 ? Math.round(Math.min(1, Math.max(0, (current.busy - previous.busy) / capacity)) * 100) : null;
-    return { percent, cores: current.cores };
+    const hostPercent = cpuPercentBetween(previous.host, current.host);
+    const quotaPercent = previous.quota && current.quota ? cpuPercentBetween(previous.quota, current.quota) : null;
+    return {
+      percent: effectiveCpuPercent(hostPercent, quotaPercent),
+      hostPercent,
+      quotaPercent,
+      cores: current.quota?.cores ?? current.host.cores,
+    };
   });
 }
 
-function readCpu(platform: NodeJS.Platform): Effect.Effect<CpuSample> {
-  const machine = Effect.sync(machineCpu);
-  if (platform !== "linux") return machine;
+interface PsiReading {
+  hostCpuSome: number | null;
+  hostMemorySome: number | null;
+  cgroupCpuFull: number | null;
+}
+
+function readPsi(platform: NodeJS.Platform): Effect.Effect<PsiReading> {
+  if (platform !== "linux") return Effect.succeed({ hostCpuSome: null, hostMemorySome: null, cgroupCpuFull: null });
+  const text = (path: string) => Effect.promise(() => readFile(path, "utf8").catch(() => null));
+  return Effect.gen(function* () {
+    const root = yield* readCgroupRoot().pipe(Effect.catch(() => Effect.succeed(null)));
+    const [hostCpu, hostMemory, cgroupCpu] = yield* Effect.all(
+      [
+        text("/proc/pressure/cpu"),
+        text("/proc/pressure/memory"),
+        root ? text(`${root}/cpu.pressure`) : Effect.succeed(null),
+      ],
+      { concurrency: 3 },
+    );
+    return {
+      hostCpuSome: parsePressureAvg10(hostCpu, "some"),
+      hostMemorySome: parsePressureAvg10(hostMemory, "some"),
+      cgroupCpuFull: parsePressureAvg10(cgroupCpu, "full"),
+    };
+  }).pipe(Effect.catch(() => Effect.succeed({ hostCpuSome: null, hostMemorySome: null, cgroupCpuFull: null })));
+}
+
+function readCpuPair(platform: NodeJS.Platform): Effect.Effect<CpuPair> {
+  const host = Effect.sync((): CpuPair => ({ host: machineCpu(), quota: null }));
+  if (platform !== "linux") return host;
   return readCgroupCpu().pipe(
-    Effect.map((sample) => sample ?? machineCpu()),
-    Effect.catch(() => machine),
+    Effect.map((quota): CpuPair => ({ host: machineCpu(), quota })),
+    Effect.catch(() => host),
   );
 }
 
@@ -122,17 +258,13 @@ const readCgroupCpu = Effect.fn("MachineMetrics.cgroupCpu")(function* () {
   const root = yield* readCgroupRoot();
   if (!root) return null;
   const machineCores = cpus().length;
-  const cpuset = yield* Effect.tryPromise(() => readFile(`${root}/cpuset.cpus.effective`, "utf8")).pipe(
-    Effect.map(cpuListSize),
-    Effect.catch(() => Effect.succeed(null)),
-  );
-  const allowedCores = Math.min(cpuset ?? Number.POSITIVE_INFINITY, machineCores || Number.POSITIVE_INFINITY);
-  const [quota, period] = (yield* Effect.tryPromise(() => readFile(`${root}/cpu.max`, "utf8"))).trim().split(/\s+/u);
-  const quotaCores = quota === "max" ? Number.POSITIVE_INFINITY : Number(quota) / Number(period);
-  const limit = Math.min(quotaCores, allowedCores);
-  if (!Number.isFinite(limit) || limit <= 0 || (quotaCores === Number.POSITIVE_INFINITY && limit >= machineCores))
-    return null;
-  const usage = /^usage_usec (\d+)$/mu.exec(yield* Effect.tryPromise(() => readFile(`${root}/cpu.stat`, "utf8")))?.[1];
+  const read = (name: string) =>
+    Effect.tryPromise(() => readFile(`${root}/${name}`, "utf8")).pipe(Effect.catch(() => Effect.succeed(null)));
+  const [cpuset, cpuMax] = yield* Effect.all([read("cpuset.cpus.effective"), read("cpu.max")], { concurrency: 2 });
+  const limit = parseCpuQuotaCores(cpuMax, cpuset, machineCores);
+  if (limit === null) return null;
+  const stat = yield* Effect.tryPromise(() => readFile(`${root}/cpu.stat`, "utf8"));
+  const usage = /^usage_usec (\d+)$/mu.exec(stat)?.[1];
   if (usage === undefined) return null;
   return { at: Date.now(), busy: Number(usage), capacity: null, cores: limit };
 });
