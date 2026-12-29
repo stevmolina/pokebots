@@ -38,7 +38,7 @@ const logger = createOpenBotLogger("team-bridge-process-host");
 
 const HOST_ID = `host-${settings.scenario}-${settings.mode}`;
 const SESSION_ID = `session-${settings.scenario}-${settings.mode}`;
-const FILE_BYTES = settings.scenario === "measure" ? 50 * 1024 * 1024 : 8 * 1024 * 1024;
+const FILE_BYTES = (settings.scenario === "measure" ? 50 : 4) * 1024 * 1024;
 // The same bytes in each run, so that the frames of the two modes can be compared.
 const file = Buffer.alloc(FILE_BYTES);
 for (let offset = 0, block = Buffer.from("team-bridge"); offset < FILE_BYTES; offset += block.length) {
@@ -417,7 +417,7 @@ async function slow() {
   assert.ok(renderer, "The client window has a renderer process.");
   const before = await bridge.processStats();
   process.kill(renderer, "SIGSTOP");
-  const count = 200;
+  const count = 100;
   const payload = "x".repeat(1024 * 1024);
   const accepted: number[] = [];
   let refused = 0;

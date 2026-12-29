@@ -19,8 +19,8 @@ export const TEAM_BRIDGE_PROTOCOL = 1;
 export const TEAM_BRIDGE_HELLO_LIMIT_BYTES = 16 * 1024;
 /** One frame is at most 2 MiB (`TEAM_PROTOCOL_V2_MAX_JSON_FRAME_BYTES`). JSON escapes can grow it six times. */
 export const TEAM_BRIDGE_LINE_LIMIT_BYTES = 16 * 1024 * 1024;
-/** The bytes of one peer that can wait for its data channel. A send over this fails. */
-export const TEAM_BRIDGE_PEER_QUEUE_LIMIT_BYTES = 64 * 1024 * 1024;
+/** The bytes of one peer that can wait for its data channel, as the buffered events of one peer. A send over this fails. */
+export const TEAM_BRIDGE_PEER_QUEUE_LIMIT_BYTES = 32 * 1024 * 1024;
 /** The bytes that can wait for a host that does not read. Over this the bridge process ends. */
 export const TEAM_BRIDGE_UNREAD_LIMIT_BYTES = 256 * 1024 * 1024;
 /** The line that the bridge process writes to stdout when its socket listens. */
@@ -38,7 +38,7 @@ const data = z.union([
 ]);
 const target = { commandId: z.string(), peerId: z.string() };
 
-export const teamBridgeCommandSchema = z.discriminatedUnion("type", [
+const teamBridgeCommandSchema = z.discriminatedUnion("type", [
   z.object({
     ...target,
     type: z.literal("connect"),
