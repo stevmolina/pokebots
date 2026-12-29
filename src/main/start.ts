@@ -58,7 +58,9 @@ async function showDamagedInstallation(): Promise<void> {
 // before `ready` still does. For the same reason the dialog must not be awaited here: it needs
 // `ready`, and `ready` would wait for it.
 try {
-  await import("./index");
+  // A server host starts this program again as its team WebRTC bridge (`team-bridge-process.ts`).
+  if (process.env.POKEBOTS_TEAM_BRIDGE_DIR) await import("./team-bridge-child");
+  else await import("./index");
 } catch (error) {
   // Any other failure keeps Electron's own report, as before this file was the entry.
   if (!isDamagedInstallation(error)) throw error;

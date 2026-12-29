@@ -288,6 +288,10 @@ jobs:
         if: matrix.part == 2
         run: bash .github/scripts/ci-retry.sh "Browser smoke" xvfb-run -a bun run test:browser-ambiguous-targets
 
+      - name: Run the team WebRTC bridge process E2E
+        if: matrix.part == 2
+        run: bash .github/scripts/ci-retry.sh "Browser smoke" xvfb-run -a bun run test:team-bridge-process
+
       - name: Show the failed browser E2E reports
         if: failure()
         run: |

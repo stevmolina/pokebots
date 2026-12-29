@@ -8,7 +8,7 @@
  * when no host is there and nothing runs. Timers use the monotonic clock, so a change of the system
  * time does not move a lease.
  */
-import { createHash, randomUUID, timingSafeEqual } from "node:crypto";
+import { randomUUID } from "node:crypto";
 import { createServer, type Socket } from "node:net";
 import {
   decodeRunnerHostMessage,
@@ -27,7 +27,7 @@ import { type DynamicRecord, isString } from "@pokebots/contracts/runtime-values
 import { Cause, Effect } from "effect";
 import { encodeRunnerError } from "../backend/runner-client/runner-errors";
 import { readRunnerLines } from "../backend/runner-client/runner-lines";
-import { openRunnerFiles, type RunnerFiles } from "./runner-files";
+import { openRunnerFiles, type RunnerFiles, sameSecret } from "./runner-files";
 import { runnerLog } from "./runner-log";
 import { type RunnerClient, type RunnerRingLimits, type RunnerRingUsage, RunnerSession } from "./runner-session";
 
@@ -86,11 +86,6 @@ function write(connection: Connection, line: string): void {
 
 function send(connection: Connection, message: RunnerBrokerMessage): void {
   write(connection, JSON.stringify(message));
-}
-
-function sameSecret(given: string, expected: string): boolean {
-  const digest = (value: string) => createHash("sha256").update(value).digest();
-  return timingSafeEqual(digest(given), digest(expected));
 }
 
 class Broker implements RunnerBroker {
