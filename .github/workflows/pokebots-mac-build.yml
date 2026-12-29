@@ -219,13 +219,13 @@ jobs:
         if: github.event_name == 'pull_request'
         timeout-minutes: 5
         run: |
-          name="OpenBot Custom Local Signing"
+          signing_name="OpenBot Custom Local Signing"
           keychain="$RUNNER_TEMP/proof.keychain-db"
           password="$(openssl rand -hex 16)"
           security create-keychain -p "$password" "$keychain"
           security set-keychain-settings "$keychain"
           security unlock-keychain -p "$password" "$keychain"
-          printf '%s\n' '[req]' 'distinguished_name=dn' 'prompt=no' 'x509_extensions=ext' '[dn]' "CN=$name" '[ext]' \
+          printf '%s\n' '[req]' 'distinguished_name=dn' 'prompt=no' 'x509_extensions=ext' '[dn]' "CN=$signing_name" '[ext]' \
             'basicConstraints=critical,CA:false' 'keyUsage=critical,digitalSignature' \
             'extendedKeyUsage=critical,codeSigning' >"$RUNNER_TEMP/cert.cfg"
           openssl req -x509 -newkey rsa:2048 -nodes -keyout "$RUNNER_TEMP/key.pem" -out "$RUNNER_TEMP/cert.pem" \
