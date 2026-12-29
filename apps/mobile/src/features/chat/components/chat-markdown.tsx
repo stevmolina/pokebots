@@ -485,8 +485,9 @@ function AgentMention({ agent, presentation }: { agent: MentionSubject; presenta
   return (
     <View collapsable={false} className={chip.className} style={chip.style}>
       <BloubAvatarThumbnail
-        agentId={agent.id}
+        agentId={agent.photoAgentId ?? agent.id}
         serverId={agent.serverId}
+        {...(agent.imageUrl !== undefined ? { imageUrl: agent.imageUrl } : {})}
         hue={look.hue}
         color={look.color}
         seed={look.seed}

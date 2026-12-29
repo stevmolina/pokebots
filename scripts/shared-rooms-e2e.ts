@@ -843,7 +843,7 @@ async function fullService(service: RoomsUnderTest) {
     const clashPeople =
       anaPerson && benPerson
         ? [
-            { ...benPerson, agents: [{ id: "clash-1", name: "Clash", open: true, look: "remote-seed;10;#111111" }] },
+            { ...benPerson, agents: [{ id: "clash-1", name: "Clash", open: true, look: "remote-seed;150;#111111" }] },
             { ...anaPerson, agents: [{ id: "clash-1", name: "Clash", open: true, look: "clash-seed;150;#abcdef" }] },
           ]
         : [];
@@ -852,6 +852,29 @@ async function fullService(service: RoomsUnderTest) {
       clashPeople.length === 2 &&
         localAuthorFace(clashPeople, "clash-1")?.seed === "clash-seed" &&
         localAuthorFace([...clashPeople].reverse(), "clash-1")?.seed === "clash-seed",
+    );
+    const photoAgents = [{ id: "clash-1", name: "Clash", serverId: "local-server" }];
+    const thumbnail = "data:image/png;base64,AAAA";
+    const photoRows = roomMentionAgents(photoAgents, null, {
+      ...roster,
+      people: clashPeople.map((person) => ({
+        ...person,
+        agents: person.agents.map((bot) => ({ ...bot, avatarUrl: thumbnail })),
+      })),
+    });
+    const mine = photoRows.filter((row) => row.serverId === "local-server");
+    const theirs = photoRows.filter((row) => row.imageUrl === thumbnail);
+    check(
+      "Channel mentions keep the local photo server",
+      roomMentionAgents(photoAgents, { members: [{ agentId: "clash-1" }] }, null)[0]?.serverId === "local-server",
+    );
+    check(
+      "Local room aliases load photos by local id",
+      mine.length >= 2 && mine.every((row) => row.photoAgentId === "clash-1" && row.imageUrl === undefined),
+    );
+    check(
+      "Remote aliases use only the room thumbnail despite matching ids",
+      theirs.length >= 2 && theirs.every((row) => !row.serverId && !row.photoAgentId),
     );
     ben.asked.length = 0;
     await ana.send(a, "@Designer draw a banner");

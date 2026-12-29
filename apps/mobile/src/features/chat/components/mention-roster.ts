@@ -5,6 +5,8 @@ export interface MentionSubject {
   id: string;
   name: string;
   serverId?: string;
+  photoAgentId?: string;
+  imageUrl?: string | null;
   avatarSeed?: string | null;
   avatarHue?: SharedRoomFace["hue"];
   avatarColor?: SharedRoomFace["color"];

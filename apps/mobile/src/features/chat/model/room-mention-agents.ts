@@ -13,6 +13,7 @@
 import { type AvatarColor, type AvatarHue, isAvatarSeed } from "@pokebots/contracts/ipc-agent-identity";
 import {
   readSharedRoomLook,
+  roomPicture,
   roomRecipientAddress,
   type SharedRoomAgent,
   type SharedRoomFace,
@@ -22,6 +23,7 @@ import {
 } from "@pokebots/contracts/shared-rooms";
 
 export interface RoomMentionSource {
+  serverId?: string;
   id: string;
   name: string;
   avatarSeed?: string | undefined;
@@ -34,6 +36,9 @@ export interface RoomMentionChannel {
 }
 
 export interface RoomMentionAgent {
+  serverId?: string;
+  photoAgentId?: string;
+  imageUrl?: string | null;
   id: string;
   name: string;
   face: SharedRoomFace;
@@ -139,7 +144,13 @@ function matchLocal(
 }
 
 function localRow(agent: RoomMentionSource): RoomMentionAgent {
-  return { id: agent.id, name: agent.name, face: localFace(agent), identity: `local:${agent.id}` };
+  return {
+    ...(agent.serverId ? { serverId: agent.serverId } : {}),
+    id: agent.id,
+    name: agent.name,
+    face: localFace(agent),
+    identity: `local:${agent.id}`,
+  };
 }
 
 /**
@@ -179,8 +190,12 @@ export function roomMentionAgents(
       if (local) used.add(local.id);
       const identity = identityFor(person.id, bot, person.agents, index, person.you, local?.id);
       const face = roomFace(person, bot, local);
+      // A room address is not the local id used by the photo cache.
+      const photo = local?.serverId
+        ? { serverId: local.serverId, photoAgentId: local.id }
+        : { imageUrl: roomPicture(bot.avatarUrl) };
       for (const id of mentionIds(person.id, bot, person.agents, index, person.you, local?.id)) {
-        push({ id, name: bot.name, face, identity });
+        push({ id, name: bot.name, face, identity, ...photo });
       }
     });
   }
