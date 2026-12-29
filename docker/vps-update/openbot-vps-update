@@ -60,6 +60,8 @@
 # makes one: it pauses the container for the last changes, so that the copy is consistent, also for
 # SQLite with its -wal and -shm files. The newest BACKUP_KEEP stay.
 #
+# Before each stop, the script reads the database into memory, so the new server starts faster.
+#
 # Standby (STANDBY=1 in the settings file; off by default). With a warm standby, the server is away for
 # less time. While the old container still serves (at prepare, or before the stop of a shell install),
 # the script makes the new container as a second Compose replica and starts it. It loads the app, opens
@@ -433,6 +435,25 @@ standby_ready() {
     [ "$(container_id "$CONTAINER_NAME")" = "$SB_OLD" ] && container_running &&
     [ $(($(date +%s) - $(stat -c %Y -- "$HOST/standby"))) -lt "$PREPARE_HOLD_SECONDS" ] &&
     [ "$(warm_nonce "$SB_ID")" = "$SB_NONCE" ]
+}
+
+# Reads the database into the page cache of the host while the old server still serves. The start of the
+# new one then finds it in memory. A standby cannot do that itself, because it opens no data before the
+# old server stops. The user of the container reads, not root, because agents can write in that folder.
+# It never fails an install.
+read_ahead() {
+  # shellcheck disable=SC2016
+  "$DOCKER" exec "$CONTAINER_NAME" sh -c 'timeout 20 head -c 2G -- "$1" >/dev/null' read-ahead "/data/$DATABASE" \
+    >/dev/null 2>&1 8>&- 9>&- || true
+}
+
+# What makes the restart short and can happen while the server serves.
+get_warm() {
+  local reader
+  read_ahead &
+  reader=$!
+  make_standby || true
+  wait "$reader" || true
 }
 
 # Makes and warms a standby of the staged image while the server serves. Call it with the install
@@ -1170,7 +1191,7 @@ install_staged() {
   old_previous=$(image_id "$PREVIOUS_TAG")
   old_keeper=$(image_id "$KEEPER_TAG")
   # A shell install has no prepare, so it warms here, while the server still serves.
-  if [ "$source" = shell ]; then make_standby || true; fi
+  if [ "$source" = shell ]; then get_warm; fi
   if standby_ready "$staged_id"; then standby=1; else remove_standby || return 1; fi
   if [ "$source" = shell ] && ! require_idle; then
     remove_standby
@@ -1323,8 +1344,7 @@ prepare_install() {
   elif ! needs_copy "$(container_image)" "$(cat "$HOST/staged-image")" || backup_space "$data"; then
     outcome=ready
     set_state "$HOST/prepared" "$(cat "$HOST/staged-image")"
-    # The warm part of the standby happens here, while the server serves.
-    make_standby || true
+    get_warm
   fi
   set_state "$STATUS/prepare" "$outcome $(date +%s)"
   unlock_install
