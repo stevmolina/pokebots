@@ -77,7 +77,8 @@ if (asJson) {
     if (stats.count === 0) continue;
     logger.info(`  ${stage.padEnd(14)} n=${stats.count} p50 ${stats.p50} ms p90 ${stats.p90} ms`);
   }
-  logger.info(`Relay share: ${Math.round(summary.relayShare * 100)}% of known ICE paths`);
+  const relayShare = summary.relayShare === null ? "-" : `${Math.round(summary.relayShare * 100)}% of known ICE paths`;
+  logger.info(`Relay share: ${relayShare}`);
   logger.info(`Workspace blocked in ${summary.blockedCount} records; cached content shown in ${summary.cachedCount}.`);
   logger.info(`Wrote ${outPath}.`);
 }
