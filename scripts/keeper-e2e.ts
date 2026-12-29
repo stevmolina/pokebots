@@ -1,15 +1,19 @@
 // The keeper of a Docker server (docs/docker.md#agents-that-run-through-an-update): real Docker, real
 // Compose, the real `docker/vps-update/openbot-vps-update`, `compose.keeper.yaml`,
-// `scripts/hosting/openbot-keeper` and the real runner, with a fake Codex CLI. The app container runs
+// `scripts/hosting/openbot-keeper` and the real runner, with fake CLIs. The app container runs
 // the real agent service under Bun in place of Electron: it answers the control socket as main does,
 // and on SIGTERM it takes the same choice as main (`updateKeepsAgents`).
 //
 // It needs a local Pokebots server image (KEEPER_E2E_IMAGE, default openbot-vps:current), which has
-// 1.5 GB, and takes some minutes, so CI does not run it. Every container, volume and image tag that it
-// makes has the prefix `pb-keeper-test`, and it removes them.
+// 1.5 GB. GitHub runs it on each new server image before the image is published
+// (.github/workflows/server-image.yml). Every container, volume and image tag that it makes has the
+// prefix `pb-keeper-test`, and it removes them.
 //
 // It checks that a turn goes on with no lost and no repeated text through: a shell install, a rollback,
-// and a script that is killed during an install; that a killed keeper, a plain stop and a reboot end
+// and a script that is killed during an install. For Codex, Claude and OpenCode: the CLI goes on while no
+// app runs, what the turn did happened one time, and a shell command that an agent detached goes on through
+// an install, during the turn and after its end. For Grok, which the runner does not hold: an install
+// waits for its turn. It also checks that a killed keeper, a plain stop and a reboot end
 // the turn and the server comes back; that an idle install makes the keeper again; that the keeper
 // refuses a wrong request; and that with no keeper the providers run in the app.
 //
@@ -19,14 +23,16 @@
 
 import assert from "node:assert/strict";
 import { type ChildProcess, spawn, spawnSync } from "node:child_process";
+import { once } from "node:events";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { chmod, mkdir, rm, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { createInterface } from "node:readline";
 import { type DynamicRecord, isDynamicRecord, isString } from "@pokebots/contracts/runtime-values";
 import { updateKeepsAgents } from "../src/main/keeper-mode";
-import { FAKE_CODEX, hostProcess, until } from "./runner-e2e-harness";
-import { run, type Step } from "./runner-fake-claude";
+import { FAKE_CODEX, type HostProvider, hostProcess, providerArgument, until } from "./runner-e2e-harness";
+import { FAKE_CLAUDE, run, type Step } from "./runner-fake-claude";
+import { FAKE_OPENCODE } from "./runner-fake-opencode";
 
 const root = resolve(import.meta.dirname, "..");
 const reportRoot = join(root, ".openbot-build", "keeper-e2e");
@@ -38,22 +44,55 @@ const image = process.env.KEEPER_E2E_IMAGE ?? "openbot-vps:current";
 const PREFIX = "pb-keeper-test";
 const APP = `${PREFIX}-openbot-1`;
 const KEEPER = `${PREFIX}-keeper-1`;
+/** The fakes. Grok speaks the same protocol as OpenCode, but starts without its `acp` word. */
+const FAKES: Record<HostProvider, string> = {
+  codex: FAKE_CODEX,
+  claude: FAKE_CLAUDE,
+  opencode: FAKE_OPENCODE,
+  grok: FAKE_OPENCODE.replace('if (!process.argv.includes("acp")) process.exit(0);\n', ""),
+};
+const PROVIDERS: readonly HostProvider[] = ["codex", "claude", "opencode", "grok"];
 /** The folder of the app of the test, below `/data/.config` as the keeper permits. */
-const PROFILE = "/data/.config/e2e";
+const profileName = (provider: HostProvider) => `e2e-${provider}`;
+/** The provider of the app that runs now. */
+let current: HostProvider = "codex";
+const profile = () => join(data, ".config", profileName(current));
+const hostProvider = (value: string | undefined): HostProvider => (value === "grok" ? value : providerArgument(value));
 const results: Array<{ name: string; ok: boolean; detail: string }> = [];
 
 // ---------------------------------------------------------------------------------------------------
 // The app container: stands in for Electron main around the agent service of the harness.
 // ---------------------------------------------------------------------------------------------------
 
-async function appProcess(script: string): Promise<void> {
-  const child: ChildProcess = spawn(process.execPath, [import.meta.filename, "host", PROFILE, script, "codex"], {
+/** The settings of the host and its CLIs, which are in the folder `at`. */
+function cliEnvironment(at: string) {
+  const home = `${at}/home`;
+  const log = `${at}/protocol.jsonl`;
+  return {
+    HOME: home,
+    CODEX_HOME: `${home}/.codex`,
+    CLAUDE_CONFIG_DIR: `${home}/.claude`,
+    ANTHROPIC_API_KEY: "",
+    XDG_CONFIG_HOME: `${home}/.config`,
+    XDG_DATA_HOME: `${home}/.local/share`,
+    XDG_CACHE_HOME: `${home}/.cache`,
+    XDG_STATE_HOME: `${home}/.local/state`,
+    OPENBOT_CODEX_PATH: `${at}/codex`,
+    OPENBOT_CLAUDE_PATH: `${at}/claude`,
+    OPENBOT_OPENCODE_PATH: `${at}/opencode`,
+    OPENBOT_GROK_PATH: `${at}/grok`,
+    FAKE_CODEX_LOG: log,
+    FAKE_CLAUDE_LOG: log,
+    FAKE_OPENCODE_LOG: log,
+  };
+}
+
+async function appProcess(script: string, provider: HostProvider): Promise<void> {
+  const PROFILE = `/data/.config/${profileName(provider)}`;
+  const child: ChildProcess = spawn(process.execPath, [import.meta.filename, "host", PROFILE, script, provider], {
     env: {
       ...process.env,
-      HOME: `${PROFILE}/home`,
-      CODEX_HOME: `${PROFILE}/home/.codex`,
-      OPENBOT_CODEX_PATH: `${PROFILE}/codex`,
-      FAKE_CODEX_LOG: `${PROFILE}/protocol.jsonl`,
+      ...cliEnvironment(PROFILE),
       TEST_KEEPER_DIR: "/data/.config/openbot-container/keeper",
       TEST_INSTALL_ROOT: "/data/.openbot/runner",
     },
@@ -139,7 +178,7 @@ const compose = (...args: string[]) => {
 /** The reply of one command of the harness, with its `result`. */
 async function call(command: string, args: Record<string, string> = {}): Promise<DynamicRecord> {
   const response = await fetch("http://app/cmd", {
-    unix: join(data, ".config/e2e/control.sock"),
+    unix: join(profile(), "control.sock"),
     method: "POST",
     body: JSON.stringify({ command, args }),
     signal: AbortSignal.timeout(20_000),
@@ -163,8 +202,13 @@ const appStatus = () =>
   ]).stdout;
 const up = () => until("the app answers", () => appStatus().includes("version=1"));
 
+/** The lines of a log of the CLIs, or none before it is there. */
+const logLines = (name: string) => {
+  const file = join(profile(), name);
+  return existsSync(file) ? readFileSync(file, "utf8").split("\n").filter(Boolean) : [];
+};
 const protocol = (): DynamicRecord[] => {
-  const file = join(data, ".config/e2e/protocol.jsonl");
+  const file = join(profile(), "protocol.jsonl");
   return existsSync(file)
     ? readFileSync(file, "utf8")
         .split("\n")
@@ -173,7 +217,7 @@ const protocol = (): DynamicRecord[] => {
     : [];
 };
 const turns = () => protocol().filter((entry) => entry.turn).length;
-const openGate = (name: string) => writeFileSync(join(data, ".config/e2e", `gate-${name}`), "");
+const openGate = (name: string) => writeFileSync(join(profile(), `gate-${name}`), "");
 
 interface Chat {
   text: string[];
@@ -203,26 +247,40 @@ async function createAgent(name: string): Promise<string> {
 
 let gateCount = 0;
 
-/** A turn that waits at a gate with "one " said. `finish` opens it and gives what came. */
-async function startTurn(agentId: string) {
+/**
+ * A turn that waits at a gate with "one " said. `goOn` opens the gate and waits for what the CLI then
+ * does itself, which needs no app. `finish` does that and gives what came. With `job`, the turn first
+ * leaves that shell command behind.
+ */
+async function startTurn(agentId: string, job?: string) {
   const gate = `t${++gateCount}`;
   const before = turns();
   const steps: Step[] = [
+    ...(job ? [["job", job] satisfies Step] : []),
     ["delta", "one "],
+    ["effect", `before-${gate}`],
     ["gate", gate],
+    ["effect", `after-${gate}`],
     ["delta", "two"],
   ];
+  const goOn = async () => {
+    openGate(gate);
+    await until("the CLI goes on", () => logLines("effects.log").includes(`after-${gate}`));
+  };
   await call("send", { agentId, text: run(...steps) });
   await until("the turn waits", () => protocol().some((entry) => entry.waits === gate));
   await until("the first words", async () => (await chat(agentId)).text.at(-1) === "one ");
   return {
+    goOn,
     finish: async () => {
-      openGate(gate);
+      await goOn();
       const done = await until("the end of the turn", async () => {
         const state = await chat(agentId);
         return state.activeTurnId === null && state.text.at(-1) === "one two" && state;
       });
       assert.equal(turns(), before + 1, "No second turn/start.");
+      const effects = logLines("effects.log").filter((line) => line.endsWith(`-${gate}`));
+      assert.deepEqual(effects, [`before-${gate}`, `after-${gate}`], "The turn did its work one time.");
       return done;
     },
   };
@@ -241,30 +299,50 @@ function scriptEnv() {
 const updateScript = join(root, "docker/vps-update/openbot-vps-update");
 
 /** Stages the other image than the one that runs. */
-async function stage(tag?: "bad" | "next"): Promise<void> {
+async function stage(tag?: "bad" | "next" | "fresh"): Promise<void> {
   const running = docker("inspect", "--format", "{{.Image}}", APP);
   const imageId = (name: string) => docker("image", "inspect", "--format", "{{.Id}}", `${PREFIX}:${name}`);
-  const next = tag ?? (running === imageId("new") ? "old" : "new");
+  // One that neither the app nor the keeper runs.
+  const used = [running, docker("inspect", "--format", "{{.Image}}", KEEPER)];
+  const fresh = ["old", "new", "next"].find((name) => !used.includes(imageId(name))) ?? "next";
+  const next = tag === "fresh" ? fresh : (tag ?? (running === imageId("new") ? "old" : "new"));
   await writeFile(join(update, "host/staged-image"), `${imageId(next)}\n`);
   await writeFile(join(update, "status/staged.ready"), "0.73.0 0000002\n");
   await rm(join(update, "host/failed-image"), { force: true });
 }
 
-async function install(tag?: "bad" | "next") {
+async function install(tag?: "bad" | "next" | "fresh") {
   await stage(tag);
   const started = performance.now();
   const result = sh("bash", [updateScript, "install"], scriptEnv());
   return { ...result, seconds: Math.round((performance.now() - started) / 100) / 10 };
 }
 
+/** `install` in the background, so the test can act while no app runs. */
+async function installAside(): Promise<{ status: number | null; stderr: string }> {
+  await stage();
+  const script = spawn("bash", [updateScript, "install"], {
+    env: { ...process.env, ...scriptEnv() },
+    stdio: ["ignore", "ignore", "pipe"],
+  });
+  let stderr = "";
+  script.stderr.setEncoding("utf8").on("data", (text) => {
+    stderr += text;
+  });
+  const [status] = await once(script, "close");
+  return { status, stderr };
+}
+
 async function prepare(): Promise<void> {
   await rm(work, { recursive: true, force: true });
-  for (const path of ["data/.config/e2e/home", "stack", "update/requests", "update/status", "update/host", "backups"])
+  const homes = PROVIDERS.map((provider) => `data/.config/${profileName(provider)}/home`);
+  for (const path of [...homes, "stack", "update/requests", "update/status", "update/host", "backups"])
     await mkdir(join(work, path), { recursive: true });
   await chmod(work, 0o755);
-  await writeFile(join(data, ".config/e2e/codex"), FAKE_CODEX.replace("/usr/bin/env node", "/usr/local/bin/bun"), {
-    mode: 0o755,
-  });
+  for (const provider of PROVIDERS) {
+    const fake = FAKES[provider].replace("/usr/bin/env node", "/usr/local/bin/bun");
+    await writeFile(join(data, ".config", profileName(provider), provider), fake, { mode: 0o755 });
+  }
   // Three builds of one image: only the settings differ, so no layer is added.
   for (const [tag, revision, extra] of [
     ["old", "0000001", []],
@@ -313,29 +391,7 @@ async function prepare(): Promise<void> {
     join(stack, "compose.keeper.yaml"),
     readFileSync(join(root, "docker/vps-update/compose.keeper.yaml"), "utf8"),
   );
-  await writeFile(
-    join(stack, "test.yaml"),
-    JSON.stringify({
-      services: {
-        keeper: { image: `${PREFIX}:keeper` },
-        openbot: {
-          entrypoint: [
-            "/usr/bin/tini",
-            "-s",
-            "--",
-            "/usr/local/bin/bun",
-            import.meta.filename,
-            "app",
-            join(root, "out/main/pokebots-runner.js"),
-          ],
-          volumes: [
-            `${update}/requests:/var/lib/openbot-update/requests`,
-            `${update}/status:/var/lib/openbot-update/status:ro`,
-          ],
-        },
-      },
-    }),
-  );
+  await writeApp("codex");
   await writeFile(join(stack, ".env"), `COMPOSE_FILE=compose.yaml:compose.keeper.yaml:test.yaml\n`);
   // No download and no prune: this run must not change the images of this computer.
   await writeFile(
@@ -367,32 +423,87 @@ async function prepare(): Promise<void> {
   );
 }
 
-async function cases(): Promise<void> {
+/** The app container of the test, with the agents of one provider. */
+async function writeApp(provider: HostProvider): Promise<void> {
+  current = provider;
+  await writeFile(
+    join(stack, "test.yaml"),
+    JSON.stringify({
+      services: {
+        keeper: { image: `${PREFIX}:keeper` },
+        openbot: {
+          entrypoint: [
+            "/usr/bin/tini",
+            "-s",
+            "--",
+            "/usr/local/bin/bun",
+            import.meta.filename,
+            "app",
+            join(root, "out/main/pokebots-runner.js"),
+            provider,
+          ],
+          volumes: [
+            `${update}/requests:/var/lib/openbot-update/requests`,
+            `${update}/status:/var/lib/openbot-update/status:ro`,
+          ],
+        },
+      },
+    }),
+  );
+}
+
+async function check(name: string, body: () => Promise<string>): Promise<void> {
+  try {
+    const detail = await body();
+    results.push({ name, ok: true, detail });
+    process.stdout.write(`pass ${name}: ${detail}\n`);
+  } catch (error) {
+    const detail = error instanceof Error ? error.message : String(error);
+    results.push({ name, ok: false, detail });
+    process.stdout.write(`FAIL ${name}: ${detail}\n${sh("docker", ["logs", "--tail", "30", APP]).stdout}\n`);
+    throw error;
+  }
+}
+
+/** Replaces the app of the test with one for the agents of `provider`, and gives one new agent. */
+async function useProvider(provider: HostProvider): Promise<string> {
+  await writeApp(provider);
   compose("up", "--detach");
   await up();
-  writeFileSync(join(update, "host/server-state"), "online\n");
-  const agent = await createAgent("Keeper");
+  return createAgent("Keeper");
+}
 
-  const check = async (name: string, body: () => Promise<string>) => {
-    try {
-      const detail = await body();
-      results.push({ name, ok: true, detail });
-      process.stdout.write(`pass ${name}: ${detail}\n`);
-    } catch (error) {
-      const detail = error instanceof Error ? error.message : String(error);
-      results.push({ name, ok: false, detail });
-      process.stdout.write(`FAIL ${name}: ${detail}\n${sh("docker", ["logs", "--tail", "30", APP]).stdout}\n`);
-      throw error;
-    }
-  };
+/** A shell command that an agent detached is one process, from its start to its end. */
+const job = (name: string) => ({
+  started: () => until("the detached command", () => logLines("jobs.log").includes(`start ${name}`)),
+  finish: async () => {
+    assert.ok(!logLines("jobs.log").includes(`end ${name}`));
+    openGate(name);
+    await until("the end of the detached command", () => logLines("jobs.log").includes(`end ${name}`));
+    const lines = logLines("jobs.log").filter((line) => line.endsWith(` ${name}`));
+    assert.deepEqual(lines, [`start ${name}`, `end ${name}`], "The command ran one time.");
+  },
+});
 
-  await check("a turn goes on through an install", async () => {
-    const turn = await startTurn(agent);
+/** An install while a turn runs, and an install after a turn that left a command behind. */
+async function installCases(provider: HostProvider, agent: string): Promise<void> {
+  await check(`${provider}: a turn and its detached command go on through an install`, async () => {
+    const during = job("during");
+    const turn = await startTurn(agent, "during");
+    await during.started();
     const keeper = id(KEEPER);
     const runner = runnerPids();
     assert.ok(runner, "A runner is in the keeper.");
     const app = id(APP);
-    const result = await install();
+    // The app is gone while the CLI does the rest of its turn.
+    const appGone = until("no app runs", () => {
+      const state = sh("docker", ["inspect", "--format", "{{.State.Running}}", APP]);
+      return state.stdout !== "true" && !existsSync(join(update, "status/keep-agents"));
+    });
+    const installing = installAside();
+    await appGone;
+    await turn.goOn();
+    const result = await installing;
     assert.equal(result.status, 0, result.stderr);
     assert.notEqual(id(APP), app, "The app container is new.");
     assert.equal(id(KEEPER), keeper, "The keeper stays while agents work in it.");
@@ -400,8 +511,52 @@ async function cases(): Promise<void> {
     const state = await turn.finish();
     assert.equal(state.interrupted, 0);
     assert.ok(!existsSync(join(update, "status/keep-agents")), "The marker is gone.");
-    return `0 interrupted, text "${state.text.at(-1)}", ${lastInstall().downtimeSeconds} s from stop to online`;
+    await during.finish();
+    return `0 interrupted, text "${state.text.at(-1)}", work done one time, ${lastInstall().downtimeSeconds} s from stop to online`;
   });
+
+  await check(`${provider}: a detached command goes on through an install after its turn`, async () => {
+    const after = job("after");
+    const turn = await startTurn(agent, "after");
+    await after.started();
+    await turn.finish();
+    await until("no work", () => appStatus().includes("restart_ready=true"));
+    const keeper = id(KEEPER);
+    const app = id(APP);
+    // A build that the keeper does not run, so only the command keeps the keeper.
+    const result = await install("fresh");
+    assert.equal(result.status, 0, result.stderr);
+    assert.notEqual(id(APP), app, "The app container is new.");
+    assert.equal(id(KEEPER), keeper, "The keeper stays while the command runs in it.");
+    await after.finish();
+    return "the turn had ended; the command ran to its end, one time";
+  });
+}
+
+/** Grok runs in the app container, so an install must wait for its turn. Muse takes the same way. */
+async function deferredCase(agent: string): Promise<void> {
+  await check("grok: an install waits for the turn", async () => {
+    const turn = await startTurn(agent);
+    assert.match(appStatus(), /update_ready=false/u);
+    const app = id(APP);
+    const refused = await install();
+    assert.equal(refused.status, 75, refused.stderr);
+    assert.equal(id(APP), app, "The app container stays.");
+    const state = await turn.finish();
+    assert.equal(state.interrupted, 0);
+    const result = await install();
+    assert.equal(result.status, 0, result.stderr);
+    assert.notEqual(id(APP), app);
+    return "exit 75 during the turn and nothing changed; the turn ended, then the install ran";
+  });
+}
+
+async function cases(): Promise<void> {
+  compose("up", "--detach");
+  await up();
+  writeFileSync(join(update, "host/server-state"), "online\n");
+  const agent = await createAgent("Keeper");
+  await installCases("codex", agent);
 
   await check("a turn goes on through a rollback", async () => {
     const turn = await startTurn(agent);
@@ -517,6 +672,9 @@ async function cases(): Promise<void> {
     await turn.finish();
     return "the timer starts the app, and a new turn runs";
   });
+
+  for (const provider of ["claude", "opencode"] as const) await installCases(provider, await useProvider(provider));
+  await deferredCase(await useProvider("grok"));
 }
 
 async function noKeeper(): Promise<void> {
@@ -531,10 +689,7 @@ async function noKeeper(): Promise<void> {
     {
       env: {
         ...process.env,
-        HOME: join(folder, "home"),
-        CODEX_HOME: join(folder, "home/.codex"),
-        OPENBOT_CODEX_PATH: fake,
-        FAKE_CODEX_LOG: join(folder, "protocol.jsonl"),
+        ...cliEnvironment(folder),
         TEST_KEEPER_DIR: join(folder, "no-keeper"),
       },
       stdio: ["pipe", "pipe", "pipe"],
@@ -592,6 +747,6 @@ async function test(): Promise<void> {
 }
 
 const [mode, ...rest] = process.argv.slice(2);
-if (mode === "app") await appProcess(rest[0] ?? "");
-else if (mode === "host") await hostProcess(rest[0] ?? "", rest[1] ?? "", "codex");
+if (mode === "app") await appProcess(rest[0] ?? "", hostProvider(rest[1]));
+else if (mode === "host") await hostProcess(rest[0] ?? "", rest[1] ?? "", hostProvider(rest[2]));
 else await test();

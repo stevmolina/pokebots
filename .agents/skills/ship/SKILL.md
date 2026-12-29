@@ -32,7 +32,7 @@ passes. Automated reviews are background feedback.
    is off), so a merge does not restart CI on every waiting PR. GitHub merges when the
    check passes. Automated reviews do not hold up the merge. Do not use `--admin`,
    force-push or change branch protection.
-6. Stay with the PR until it merges. Do not wait for CI in a foreground loop (`sleep`,
+6. Stay with the PR until it merges, with one background watch. Do not wait for CI in a foreground loop (`sleep`,
    `until`, repeated `gh pr checks`). Start one background command,
    `gh pr checks <pr> --watch --fail-fast --interval 30`, or `watch_pull_request` in T3.
    Then continue other work or end the turn. The end of the watch wakes you.
@@ -42,7 +42,9 @@ passes. Automated reviews are background feedback.
    that the PR does not change, it comes from `main`: fix `main` in a separate PR. Do not
    ask the user to merge with a failed required check.
 8. Check `gh pr view <pr> --json state,mergeCommit` for `MERGED`. Report the PR, merge commit
-   and verification. Follow the after-merge instructions in `AGENTS.md` for app changes.
+   and verification. The work ends here. Do not wait for app builds, TestFlight, server installs or
+   device checks, unless the person asked for a release or deployment. For an app change, read the
+   install status one time, as `AGENTS.md` says, and report merged and installed separately.
 
 Ask before merging changes that can lose user data, expose secrets or be hard to reverse.
 Ask when a merge conflict needs a product decision.

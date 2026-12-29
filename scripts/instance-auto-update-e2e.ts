@@ -116,7 +116,11 @@ assert.equal(result.status, 0, "The script must run.");
 assert.deepEqual(updates.default, [14, 38], "By default, one update each night, with the images of the day.");
 assert.deepEqual(updates["custom-hour"], [17, 41], "OPENBOT_NIGHT_UPDATE_HOUR moves the window.");
 assert.deepEqual(updates["bad-hour"], [14, 38], "An hour that does not exist uses the default.");
-assert.deepEqual(updates["busy-to-the-end-of-the-window"], [15, 38], "It waits in the window until the agents are idle.");
+assert.deepEqual(
+  updates["busy-to-the-end-of-the-window"],
+  [15, 38],
+  "It waits in the window until the agents are idle.",
+);
 assert.deepEqual(updates["busy-through-the-night"], [38], "A server that is busy all night waits for the next night.");
 assert.deepEqual(updates["person-in-the-day"], [14, 38], "An install by a person does not move the window.");
 assert.deepEqual(updates["person-in-the-window"], [38], "After an install in the window, the next night is next.");

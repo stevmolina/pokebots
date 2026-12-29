@@ -21,7 +21,7 @@ import { isDynamicRecord, isNumber } from "@pokebots/contracts/runtime-values";
 import { Effect } from "effect";
 import type { AgentBrowserHost } from "../src/backend/agent/turn-lifecycle";
 import type { VaultItems } from "../src/backend/vault-items";
-import { CLAUDE_MODEL, READ_SCRIPT } from "./runner-fake-claude";
+import { CLAUDE_MODEL, READ_SCRIPT, SIDE_EFFECT } from "./runner-fake-claude";
 import { OPENCODE_MODEL } from "./runner-fake-opencode";
 
 const DEADLINE_MS = 30_000;
@@ -36,6 +36,9 @@ export const PROXY_SECRET = "local-port-secret";
 export const PROXY_HOLDS = "A call is held.";
 
 export type Provider = "codex" | "claude" | "opencode";
+
+/** Also Grok, which `pokebots-runner` does not hold: its CLI is always a child of the app. */
+export type HostProvider = Provider | "grok";
 
 /** The provider of a host from its argument. */
 export function providerArgument(value: string | undefined): Provider {
@@ -60,6 +63,7 @@ const replies = new Map();
 const steers = new Map();
 const spent = new Map();
 const script = ${READ_SCRIPT};
+const sideEffect = ${SIDE_EFFECT};
 const gate = (name) => new Promise((done) => {
   const look = () => fs.existsSync(path.join(folder, "gate-" + name)) ? done() : setTimeout(look, 10);
   look();
@@ -82,6 +86,7 @@ async function turn(threadId, turnId, text) {
   write({ method: "item/started", params: { ...ids, item: { type: "agentMessage", id: itemId, text: "", phase: "final_answer" } } });
   let command = null;
   for (const [step, value, args] of steps) {
+    if (sideEffect(step, value)) continue;
     if (step === "delta") delta(value);
     else if (step === "gate") {
       log({ waits: value });
@@ -169,7 +174,7 @@ require("node:readline").createInterface({ input: process.stdin }).on("line", (l
 // The host process: one app start. It runs one command of the test for each line of stdin.
 // ---------------------------------------------------------------------------------------------------
 
-export async function hostProcess(folder: string, script: string, provider: Provider): Promise<void> {
+export async function hostProcess(folder: string, script: string, provider: HostProvider): Promise<void> {
   const home = join(folder, "home");
   const userData = join(folder, "user-data");
   const resumeFile = join(userData, "agent-resume.json");
@@ -178,7 +183,7 @@ export async function hostProcess(folder: string, script: string, provider: Prov
   const { runCauseEffect } = await import("../src/backend/effect-boundary");
   const { MailboxStore } = await import("../src/backend/mailbox-store");
   const { OpenBotDatabase } = await import("../src/backend/openbot-database");
-  const { RunnerConnection } = await import("../src/backend/runner-client/runner-connection");
+  const { RUNNER_PROVIDERS, RunnerConnection } = await import("../src/backend/runner-client/runner-connection");
   const { NO_PROVIDER_CREDENTIALS } = await import("../src/backend/provider-drivers");
   const { openProviderRunner } = await import("../src/backend/runner-client/provider-runner");
   const { openAgentResume, writeAgentResume } = await import("../src/main/agent-resume-file");
@@ -246,7 +251,7 @@ export async function hostProcess(folder: string, script: string, provider: Prov
   const runner = await Effect.runPromise(
     openProviderRunner({
       ...(keeper ? { server: true, keeper: openRunnerKeeper(keeper) } : {}),
-      environment: { POKEBOTS_RUNNER: provider },
+      environment: { POKEBOTS_RUNNER: provider === "grok" ? RUNNER_PROVIDERS.join() : provider },
       flags: process.env.TEST_RUNNER_FLAGS?.split(" ") ?? [],
       dir: join(folder, "runner"),
       installRoot: process.env.TEST_INSTALL_ROOT ?? join(folder, "installed"),
@@ -299,7 +304,8 @@ export async function hostProcess(folder: string, script: string, provider: Prov
           avatarHue: null,
           initialMessage: "hello",
           ...(provider === "claude" ? { provider, model: CLAUDE_MODEL } : {}),
-          ...(provider === "opencode" ? { provider, model: OPENCODE_MODEL } : {}),
+          // The fake of OpenCode speaks for Grok too.
+          ...(provider === "opencode" || provider === "grok" ? { provider, model: OPENCODE_MODEL } : {}),
         }),
       );
       return agents.listAgents().find((agent) => agent.name === name)?.id;
