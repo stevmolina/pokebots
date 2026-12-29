@@ -110,6 +110,27 @@ function connect(endpoint: Endpoint): Promise<Host> {
   );
 }
 
+/** The answer to `context/resolve`: the whole environment of the CLI. */
+async function createSession(host: Host, executable: string, home: string): Promise<void> {
+  host.send({ type: "client/create", commandId: commandId.create, session: "s1", spec: { provider: "codex" } });
+  await host.next(isType("context/resolve"), "context request");
+  const environment = {
+    PATH: `${dirname(process.execPath)}:${process.env.PATH ?? ""}`,
+    FAKE_HOME: home,
+    CODEX_HOME: home,
+  };
+  host.send({ type: "context", session: "s1", context: { executable, environment, configOverrides: [] } });
+}
+
+const commandId = {
+  create: "e.1",
+  turn: "e.2",
+  answer: "e.3",
+  answerAgain: "e.4",
+  steer: "e.5",
+  stale: "e.6",
+};
+
 const hello = (endpoint: Endpoint, token = endpoint.token) => ({ type: "hello", protocol: 1, build: "e2e", token });
 const isType = (type: string) => (message: DynamicRecord) => message.type === type;
 const result = (commandId: string) => (message: DynamicRecord) =>
@@ -128,12 +149,11 @@ async function helloAs(endpoint: Endpoint): Promise<Host> {
 /** The first host: it starts a turn, prints what it gets and waits to be killed. */
 async function runHost(endpoint: Endpoint, executable: string, home: string): Promise<void> {
   const host = await helloAs(endpoint);
-  const spec = { provider: "codex", executable, env: { FAKE_HOME: home, CODEX_HOME: home } };
-  host.send({ type: "client/create", commandId: "create", session: "s1", spec });
-  await host.next(result("create"), "create");
-  host.send({ type: "request", commandId: "turn", session: "s1", method: "turn/start", params: {} });
+  await createSession(host, executable, home);
+  await host.next(result(commandId.create), "create");
+  host.send({ type: "request", commandId: commandId.turn, session: "s1", method: "turn/start", params: {} });
   await host.next(isType("callback"), "approval");
-  await host.next(result("turn"), "turn result");
+  await host.next(result(commandId.turn), "turn result");
   for (const message of host.messages) process.stdout.write(`${JSON.stringify(message)}\n`);
   process.stdout.write('{"type":"ready"}\n');
 }
@@ -246,9 +266,9 @@ async function main(): Promise<void> {
     const broker = await startBroker(name, ...flags);
     const endpoint = await readEndpoint(broker.dir);
     const host = await helloAs(endpoint);
-    const spec = { provider: "codex", executable: cli, env: { FAKE_HOME: broker.home, CODEX_HOME: broker.home } };
-    host.send({ type: "client/create", commandId: "create", session: "s1", spec });
-    host.send({ type: "request", commandId: "turn", session: "s1", method: "turn/start", params: {} });
+    await createSession(host, cli, broker.home);
+    await host.next(result(commandId.create), "create");
+    host.send({ type: "request", commandId: commandId.turn, session: "s1", method: "turn/start", params: {} });
     await host.next(isType("callback"), "approval");
     return { ...broker, endpoint, host, pid: await cliPid(broker.home) };
   };
@@ -312,10 +332,11 @@ async function main(): Promise<void> {
     // The answered tool call does not come again.
     check("openApprovalSentAgain", approval.method === "item/commandExecution/requestApproval");
     const answer = { type: "respond", session: "s1", callback: approval.callback, result: { decision: "accept" } };
-    next.send({ ...answer, commandId: "answer" });
-    next.send({ ...answer, commandId: "answer-again", result: { decision: "decline" } });
-    const late = await next.next(result("answer-again"), "second answer");
-    const first = await next.next(result("answer"), "first answer");
+    check("callbackIsRedelivered", approval.redelivered === true);
+    next.send({ ...answer, commandId: commandId.answer });
+    next.send({ ...answer, commandId: commandId.answerAgain, result: { decision: "decline" } });
+    const late = await next.next(result(commandId.answerAgain), "second answer");
+    const first = await next.next(result(commandId.answer), "first answer");
     check("firstAnswerWins", JSON.stringify([first.value, late.value]) === '[{"accepted":true},{"accepted":false}]');
 
     process.kill(pid, "SIGUSR2");
@@ -334,16 +355,16 @@ async function main(): Promise<void> {
     const before = seen.filter(isType("event"));
     check("replayEqualsFirstDelivery", JSON.stringify(events.slice(0, before.length)) === JSON.stringify(before));
 
-    const steer = { type: "request", commandId: "steer", session: "s1", method: "turn/steer", params: {} };
+    const steer = { type: "request", commandId: commandId.steer, session: "s1", method: "turn/steer", params: {} };
     next.send(steer);
     next.send(steer);
-    await next.next(() => next.messages.filter(result("steer")).length === 2, "repeated command");
+    await next.next(() => next.messages.filter(result(commandId.steer)).length === 2, "repeated command");
     const writes = await received(main.home);
     check("sameCommandIdWritesOnce", writes.filter((line) => line.method === "turn/steer").length === 1);
     check("approvalAnsweredOnce", writes.filter((line) => line.id === 101 && "result" in line).length === 1);
 
     const newest = await helloAs(endpoint);
-    next.send({ ...steer, commandId: "stale" });
+    next.send({ ...steer, commandId: commandId.stale });
     next.send({ type: "stop" });
     await next.next(() => next.messages.filter(isType("error")).length === 2, "stale refusals");
     check(
@@ -380,6 +401,28 @@ async function main(): Promise<void> {
     after.send({ type: "stop" });
     await large.exited();
     check("secondStopLeavesNoChild", !alive(large.pid));
+
+    // A limit of two results: the first is dropped, and its repeat does not run again.
+    const few = await brokerWithTurn("few", "--result-limit=2");
+    const interrupt = { type: "request", session: "s1", method: "turn/interrupt", params: {} };
+    for (const number of [3, 4, 5]) {
+      few.host.send({ ...interrupt, commandId: `e.${number}` });
+      await few.host.next(result(`e.${number}`), "interrupt");
+    }
+    few.host.send({ ...interrupt, commandId: "e.3" });
+    await few.host.next(() => few.host.messages.filter(result("e.3")).length === 2, "dropped result");
+    const dropped = few.host.messages.filter(result("e.3"))[1];
+    check("droppedResultIsUnknown", isDynamicRecord(dropped?.error) && dropped.error.code === "result-unknown");
+    const sent = (await received(few.home)).filter((line) => line.method === "turn/interrupt");
+    check("droppedCommandDoesNotRunAgain", sent.length === 3);
+    process.kill(few.pid, "SIGUSR1");
+    const tool = await few.host.next((message) => message.method === "item/tool/call", "tool call");
+    const params = { threadId: "thread-1", turnId: "turn-1" };
+    few.host.send({ ...interrupt, commandId: "e.6", params });
+    const abort = await few.host.next(isType("callback/abort"), "abort");
+    check("interruptAbortsToolCall", tool.cancellable === true && abort.callback === tool.callback);
+    few.host.send({ type: "stop" });
+    await few.exited();
 
     const idle = await startBroker("idle", "--idle-exit-ms=300");
     await idle.exited();

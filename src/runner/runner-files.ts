@@ -62,6 +62,8 @@ export function openRunnerFiles(dir: string): RunnerFiles | null {
   rmSync(socketPath, { force: true });
 
   const endpoint = join(dir, "runner.json");
+  // So the file always names the holder of the lock, or a broker that ended.
+  rmSync(endpoint, { force: true });
   const token = randomBytes(32).toString("hex");
   return {
     socketPath,

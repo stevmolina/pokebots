@@ -1916,6 +1916,17 @@ provider account files or run upstream self-updaters against managed installatio
 Muse use the existing process confinement boundary. Workspace-only mode fails closed on hosts
 without confinement support.
 
+## The runner process
+
+`POKEBOTS_RUNNER=codex` puts each Codex client in `pokebots-runner` (`src/runner/`), a process of its
+own. The switch is off by default and always off on Windows. The app has no packaged runner yet, so a
+packaged app runs Codex itself. A development app runs `scripts/pokebots-runner.ts` with Bun.
+
+The host side is `src/backend/runner-client/`. `BrokerAgentClient` stands in for the Codex client, and
+a lost socket is the same exit as a CLI that ended. The host sends the environment of each CLI when the
+runner asks (`context/resolve`); it stays in memory. The app stops the runner at each end or restart,
+so the normal resume runs.
+
 ## Protocol compatibility
 
 Team API v7 adds Pi and Muse provider values. Released v1–v6 adapters remain unchanged. Older

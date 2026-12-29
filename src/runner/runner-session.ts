@@ -14,14 +14,11 @@ import { isDynamicRecord, isString } from "@pokebots/contracts/runtime-values";
 import { Effect } from "effect";
 import type { AgentClient } from "../backend/agent-client";
 import type { AppServerNotification, AppServerRequest, RpcError } from "../backend/protocol";
+import { encodeRunnerError } from "../backend/runner-client/runner-errors";
 import { runnerLog } from "./runner-log";
 
-/** The part of `AgentClient` that the broker uses, so each provider client fits. */
-export type RunnerClient = Pick<
-  AgentClient,
-  "provider" | "running" | "start" | "stop" | "request" | "respond" | "respondError" | "on" | "once"
-> &
-  Pick<AgentClient, "runningBackgroundWork">;
+/** A provider client, with the pid of its process while it runs. */
+export type RunnerClient = AgentClient & { readonly pid?: number | undefined };
 
 export interface RunnerRingLimits {
   readonly turnBytes: number;
@@ -53,6 +50,8 @@ interface Callback {
   readonly request: AppServerRequest;
   readonly ring: Ring;
   delivered: boolean;
+  /** A host got it at some time. */
+  redelivered: boolean;
   hold: ReturnType<typeof setTimeout> | null;
 }
 
@@ -75,7 +74,7 @@ export class RunnerSession {
   #seq = 0;
   #sink: RunnerSink | null = null;
   #holding = false;
-  #exit: string | null = null;
+  #exit: Error | null = null;
 
   constructor(
     readonly id: string,
@@ -90,7 +89,8 @@ export class RunnerSession {
   ) {
     client.on("notification", (notification) => this.#record(notification));
     client.on("request", (request) => this.#open(request));
-    client.on("diagnostic", (message) => runnerLog(`${client.provider}: ${message}`));
+    // Not logged here: the host redacts it with the secrets that it knows, and logs it.
+    client.on("diagnostic", (message) => this.#send({ type: "diagnostic", session: id, message }));
     client.once("exit", (error) => this.#exited(error));
   }
 
@@ -102,6 +102,13 @@ export class RunnerSession {
   get busy(): boolean {
     if (this.#turns.size > 0 || this.#callbacks.size > 0) return true;
     return [...this.#threads].some((thread) => (this.client.runningBackgroundWork?.(thread).length ?? 0) > 0);
+  }
+
+  /** Tells the host that the client runs, and the pid of its process. */
+  started(): void {
+    this.#send({ type: "state", session: this.id, running: this.client.running });
+    const { pid } = this.client;
+    if (pid !== undefined) this.#send({ type: "process", session: this.id, pid });
   }
 
   state(): RunnerSessionState {
@@ -127,7 +134,8 @@ export class RunnerSession {
     for (const lost of rings.filter((kept) => !kept.replayable)) this.#sendNotReplayable(lost);
     for (const event of rings.flatMap((kept) => kept.events).sort((a, b) => a.seq - b.seq)) sink(event.line);
     this.#send({ type: "replayed", session: this.id, lastSeq: this.#seq });
-    if (this.#exit !== null) this.#send({ type: "exit", session: this.id, message: this.#exit });
+    this.started();
+    if (this.#exit !== null) this.#sendExit(this.#exit);
     for (const callback of this.#callbacks.values()) this.#deliver(callback);
   }
 
@@ -195,6 +203,15 @@ export class RunnerSession {
     return Effect.runPromise(this.client.stop());
   }
 
+  /** Frees the kept events of a session that the broker drops. */
+  dispose(): void {
+    this.#sink = null;
+    for (const kept of [this.#loose, ...this.#turns.values()]) this.options.usage.bytes -= kept.bytes;
+    this.#turns.clear();
+    this.#loose.events = [];
+    this.#loose.bytes = 0;
+  }
+
   #record(notification: AppServerNotification): void {
     const { method, params } = notification;
     const turn = turnOf(params);
@@ -257,9 +274,15 @@ export class RunnerSession {
       request,
       ring: this.#ringOf(turnOf(request.params)),
       delivered: false,
+      redelivered: false,
       hold: null,
     };
     this.#callbacks.set(request.id, callback);
+    request.signal?.addEventListener("abort", () => {
+      // A callback that no host has goes with `aborted` when one gets it.
+      if (this.#callbacks.get(request.id) === callback && callback.delivered)
+        this.#send({ type: "callback/abort", session: this.id, callback: request.id });
+    });
     if (this.#sink && !this.#holding) this.#deliver(callback);
     else this.#hold(callback);
   }
@@ -267,9 +290,23 @@ export class RunnerSession {
   #deliver(callback: Callback): void {
     if (callback.hold) clearTimeout(callback.hold);
     callback.hold = null;
+    const { redelivered } = callback;
     callback.delivered = true;
-    const { id, method, params } = callback.request;
-    this.#send({ type: "callback", session: this.id, callback: id, method, params });
+    callback.redelivered = true;
+    const { id, method, params, signal, detachAfterMs, answerBeforeMs, subagent } = callback.request;
+    this.#send({
+      type: "callback",
+      session: this.id,
+      callback: id,
+      method,
+      params,
+      cancellable: signal !== undefined,
+      aborted: signal?.aborted === true,
+      ...(detachAfterMs === undefined ? {} : { detachAfterMs }),
+      ...(answerBeforeMs === undefined ? {} : { answerBeforeMs }),
+      ...(subagent ? { subagent } : {}),
+      redelivered,
+    });
   }
 
   /** A tool call gets an error when no host comes in time. A question waits for the lease. */
@@ -286,10 +323,15 @@ export class RunnerSession {
   }
 
   #exited(error: Error): void {
-    this.#exit = error.message;
+    this.#exit = error;
     for (const id of [...this.#callbacks.keys()]) this.#close(id);
-    this.#send({ type: "exit", session: this.id, message: error.message });
+    this.#send({ type: "state", session: this.id, running: false });
+    this.#sendExit(error);
     this.options.changed();
+  }
+
+  #sendExit(error: Error): void {
+    this.#send({ type: "exit", session: this.id, error: encodeRunnerError(error) });
   }
 
   #send(message: RunnerBrokerMessage): void {

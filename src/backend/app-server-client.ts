@@ -13,6 +13,7 @@ import { isTurnContextBlock } from "./agent/developer-instructions";
 import { LOG_TIMESTAMP_PREFIX } from "./agent/provider-diagnostics";
 import { TurnContext } from "./agent/turn-context";
 import {
+  type AgentClient,
   AgentProcessExitError,
   type AgentProvider,
   ProviderSessionBusyError,
@@ -267,6 +268,7 @@ export class CodexAppServerClient extends EventEmitter<ClientEvents> {
   /** Added to the inherited environment, such as the `CODEX_HOME` of an account after the first. */
   readonly #extraEnv: Readonly<Record<string, string>> | undefined;
   readonly #configOverrides: readonly string[];
+  readonly #baseEnvironment: NodeJS.ProcessEnv | undefined;
 
   constructor(
     executable: string,
@@ -277,8 +279,14 @@ export class CodexAppServerClient extends EventEmitter<ClientEvents> {
     configOverrides: readonly string[] = [],
     /** The variable whose address the overrides send the model requests to. */
     modelAddressVariable?: string,
+    /**
+     * What `extraEnv` is added to. `pokebots-runner` gives an empty one: the host sends the whole
+     * environment, and the process must not get the runner's own.
+     */
+    baseEnvironment?: NodeJS.ProcessEnv,
   ) {
     super();
+    this.#baseEnvironment = baseEnvironment;
     this.#turnContext = turnContext;
     this.#executable = executable;
     this.#requestTimeoutMs = requestTimeoutMs;
@@ -289,6 +297,11 @@ export class CodexAppServerClient extends EventEmitter<ClientEvents> {
 
   get running(): boolean {
     return this.#process !== null && this.#process.exitCode === null;
+  }
+
+  /** The process of the CLI, while it runs. `pokebots-runner` reports it to its host. */
+  get pid(): number | undefined {
+    return this.#process?.pid;
   }
 
   start(): void {
@@ -306,7 +319,7 @@ export class CodexAppServerClient extends EventEmitter<ClientEvents> {
     ]);
     const child = spawn(target.command, target.args, {
       stdio: ["pipe", "pipe", "pipe"],
-      env: codexEnvironment(this.#extraEnv),
+      env: codexEnvironment(this.#extraEnv, this.#baseEnvironment),
       windowsVerbatimArguments: target.windowsVerbatimArguments,
       windowsHide: true,
       detached: PROVIDER_PROCESS_GROUP,
@@ -518,87 +531,9 @@ export class CodexAppServerClient extends EventEmitter<ClientEvents> {
     yield* this.request("thread/name/set", { threadId, name }, decodeRecordResponse);
   });
 
-  /**
-   * Reads Codex history without asking the app server for the legacy full thread snapshot.
-   *
-   * The app server returns turns newest first. Items are read one turn at a time in ascending
-   * order, so consumers can persist each fragment and stop without retaining the transcript.
-   * Cursors belong to this adapter and never cross the provider-history boundary.
-   */
-  readonly readHistory = Effect.fn("CodexAppServer.readHistory")(function* (
-    this: CodexAppServerClient,
-    request: ProviderHistoryRequest,
-    consume: ProviderHistoryConsumer,
-  ) {
-    // These endpoints read the persisted rollout directly. Do not resume here: a resume applies
-    // runtime settings and can reopen an archived thread while this operation only needs history.
-    let cursor: string | undefined;
-    const seenTurnCursors = new Set<string>();
-    while (true) {
-      const page = yield* this.request(
-        "thread/turns/list",
-        {
-          threadId: request.threadId,
-          limit: PROVIDER_HISTORY_PAGE_SIZE,
-          sortDirection: "desc",
-          itemsView: "notLoaded",
-          ...(cursor === undefined ? {} : { cursor }),
-        },
-        decodeTurnHistoryPage,
-      );
-
-      for (const turn of page.data) {
-        if (request.items === "none") {
-          if (!(yield* consume(toHistoryFragment(turn, [], true)))) return;
-          continue;
-        }
-
-        let itemCursor: string | undefined;
-        const seenItemCursors = new Set<string>();
-        let itemOffset = 0;
-        while (true) {
-          const itemPage = yield* this.request(
-            "thread/items/list",
-            {
-              threadId: request.threadId,
-              turnId: turn.id,
-              limit: PROVIDER_HISTORY_PAGE_SIZE,
-              sortDirection: "asc",
-              ...(itemCursor === undefined ? {} : { cursor: itemCursor }),
-            },
-            decodeItemHistoryPage,
-          );
-          if (itemPage.data.some((entry) => entry.turnId !== turn.id)) {
-            return yield* new ProviderClientOperationError({
-              cause: new Error("Codex returned an item for the wrong turn."),
-            });
-          }
-          const complete = itemPage.nextCursor === null;
-          if (
-            !(yield* consume(
-              toHistoryFragment(
-                turn,
-                itemPage.data.map((entry) => entry.item),
-                complete,
-                itemOffset,
-              ),
-            ))
-          )
-            return;
-          itemOffset += itemPage.data.length;
-          if (complete) break;
-          const nextItemCursor = freshCursor(itemPage.nextCursor, itemCursor, seenItemCursors, "item");
-          if (nextItemCursor instanceof ProviderClientOperationError) return yield* nextItemCursor;
-          itemCursor = nextItemCursor;
-        }
-      }
-
-      if (page.nextCursor === null) return;
-      const nextTurnCursor = freshCursor(page.nextCursor, cursor, seenTurnCursors, "turn");
-      if (nextTurnCursor instanceof ProviderClientOperationError) return yield* nextTurnCursor;
-      cursor = nextTurnCursor;
-    }
-  });
+  /** See `readCodexHistory`. */
+  readonly readHistory = (request: ProviderHistoryRequest, consume: ProviderHistoryConsumer) =>
+    readCodexHistory(this, request, consume);
 
   readonly request = Effect.fn("CodexAppServer.request")(function* <T>(
     this: CodexAppServerClient,
@@ -1177,6 +1112,88 @@ export class CodexAppServerClient extends EventEmitter<ClientEvents> {
   }
 }
 
+/**
+ * Reads Codex history without asking the app server for the legacy full thread snapshot.
+ *
+ * The app server returns turns newest first. Items are read one turn at a time in ascending
+ * order, so consumers can persist each fragment and stop without retaining the transcript.
+ * Cursors belong to this adapter and never cross the provider-history boundary.
+ */
+export const readCodexHistory = Effect.fn("CodexAppServer.readHistory")(function* (
+  client: Pick<AgentClient, "request">,
+  request: ProviderHistoryRequest,
+  consume: ProviderHistoryConsumer,
+) {
+  // These endpoints read the persisted rollout directly. Do not resume here: a resume applies
+  // runtime settings and can reopen an archived thread while this operation only needs history.
+  let cursor: string | undefined;
+  const seenTurnCursors = new Set<string>();
+  while (true) {
+    const page = yield* client.request(
+      "thread/turns/list",
+      {
+        threadId: request.threadId,
+        limit: PROVIDER_HISTORY_PAGE_SIZE,
+        sortDirection: "desc",
+        itemsView: "notLoaded",
+        ...(cursor === undefined ? {} : { cursor }),
+      },
+      decodeTurnHistoryPage,
+    );
+
+    for (const turn of page.data) {
+      if (request.items === "none") {
+        if (!(yield* consume(toHistoryFragment(turn, [], true)))) return;
+        continue;
+      }
+
+      let itemCursor: string | undefined;
+      const seenItemCursors = new Set<string>();
+      let itemOffset = 0;
+      while (true) {
+        const itemPage = yield* client.request(
+          "thread/items/list",
+          {
+            threadId: request.threadId,
+            turnId: turn.id,
+            limit: PROVIDER_HISTORY_PAGE_SIZE,
+            sortDirection: "asc",
+            ...(itemCursor === undefined ? {} : { cursor: itemCursor }),
+          },
+          decodeItemHistoryPage,
+        );
+        if (itemPage.data.some((entry) => entry.turnId !== turn.id)) {
+          return yield* new ProviderClientOperationError({
+            cause: new Error("Codex returned an item for the wrong turn."),
+          });
+        }
+        const complete = itemPage.nextCursor === null;
+        if (
+          !(yield* consume(
+            toHistoryFragment(
+              turn,
+              itemPage.data.map((entry) => entry.item),
+              complete,
+              itemOffset,
+            ),
+          ))
+        )
+          return;
+        itemOffset += itemPage.data.length;
+        if (complete) break;
+        const nextItemCursor = freshCursor(itemPage.nextCursor, itemCursor, seenItemCursors, "item");
+        if (nextItemCursor instanceof ProviderClientOperationError) return yield* nextItemCursor;
+        itemCursor = nextItemCursor;
+      }
+    }
+
+    if (page.nextCursor === null) return;
+    const nextTurnCursor = freshCursor(page.nextCursor, cursor, seenTurnCursors, "turn");
+    if (nextTurnCursor instanceof ProviderClientOperationError) return yield* nextTurnCursor;
+    cursor = nextTurnCursor;
+  }
+});
+
 interface HistoryTurn {
   id: string;
   status?: string;
@@ -1215,8 +1232,11 @@ function hasTrustedRulesHook(value: unknown, script: string): boolean {
 }
 
 /** The environment of the Codex process. Windows compares variable names without case. */
-function codexEnvironment(extraEnv: Readonly<Record<string, string>> | undefined): NodeJS.ProcessEnv {
-  const env: NodeJS.ProcessEnv = { ...process.env, ...extraEnv };
+export function codexEnvironment(
+  extraEnv: Readonly<Record<string, string>> | undefined,
+  base: NodeJS.ProcessEnv = process.env,
+): NodeJS.ProcessEnv {
+  const env: NodeJS.ProcessEnv = { ...base, ...extraEnv };
   for (const key of Object.keys(env)) if (key.toUpperCase() === CODEX_APP_SANDBOX_ENV) delete env[key];
   return env;
 }

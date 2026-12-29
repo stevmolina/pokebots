@@ -36,6 +36,7 @@ import {
   type RoutineResultsHandle,
   routineResultNoticeEvent,
 } from "../backend/routine-results/routine-results";
+import { openCodexRunner } from "../backend/runner-client/codex-runner";
 import { clearFlatBackground } from "../backend/workflows/flat-background";
 import { WorkflowGitHubStore } from "../backend/workflows/workflow-github-store";
 import { WorkflowRunStore } from "../backend/workflows/workflow-run-store";
@@ -832,6 +833,8 @@ const TEARDOWN_ORDER = {
   automation: 108,
   storageUsage: 109,
   service: 110,
+  // After the agent service, which stops its Codex clients first.
+  codexRunner: 110.2,
   // After the agent service, which stops the provider processes and with them each `cua-driver mcp`
   // proxy. A turn that starts while the service stops still finds the daemon (#6494).
   cuaDriver: 110.5,
@@ -2835,6 +2838,20 @@ export async function createApplicationServices({
     shrinkFrame: scaleDeviceFrame,
   });
   teardown.push(TEARDOWN_ORDER.shiply, "the Shiply links", () => Effect.runPromise(shiply.stop()));
+  // `POKEBOTS_RUNNER=codex`, off by default: the Codex clients then live in `pokebots-runner`. It stops
+  // at each end or restart of the app, and today's resume runs.
+  const codexRunner = await Effect.runPromise(
+    openCodexRunner({
+      dir: join(app.getPath("userData"), "runner"),
+      build: app.getVersion(),
+      commands: app.isPackaged
+        ? [{ binary: join(process.resourcesPath, "pokebots-runner") }]
+        : [{ bun: "bun", script: resolve(__dirname, "../../scripts/pokebots-runner.ts") }],
+    }),
+  );
+  if (codexRunner) {
+    teardown.push(TEARDOWN_ORDER.codexRunner, "the provider runner", () => Effect.runPromise(codexRunner.close()));
+  }
   const service: AgentService = new AgentService({
     store,
     mailbox,
@@ -3020,6 +3037,7 @@ export async function createApplicationServices({
       // Node `fetch` ignores them, so the Gemini quota read timed out behind a system proxy (#11278).
       // The requests carry a bearer token: no browser cookie and no HTTP cache.
       systemProxyFetch: (url, init) => net.fetch(url, { ...init, credentials: "omit", cache: "no-store" }),
+      ...(codexRunner ? { codexRunner } : {}),
       appVersion: app.getVersion(),
       providerStateDirectory: join(app.getPath("userData"), "provider-state"),
       ...(process.platform === "win32" ? { providerTempDirectory } : {}),

@@ -12,6 +12,7 @@ import { createHash, randomUUID, timingSafeEqual } from "node:crypto";
 import { createServer, type Socket } from "node:net";
 import {
   decodeRunnerHostMessage,
+  RUNNER_COMMAND_ID,
   RUNNER_HELLO_LIMIT_BYTES,
   RUNNER_LINE_LIMIT_BYTES,
   RUNNER_PROTOCOL,
@@ -19,9 +20,13 @@ import {
   type RunnerBrokerMessage,
   type RunnerErrorCode,
   type RunnerHostMessage,
+  type RunnerMember,
+  type RunnerResultError,
 } from "@pokebots/contracts/runner-protocol";
-import type { DynamicRecord } from "@pokebots/contracts/runtime-values";
-import { Effect } from "effect";
+import { type DynamicRecord, isString } from "@pokebots/contracts/runtime-values";
+import { Cause, Effect } from "effect";
+import { encodeRunnerError } from "../backend/runner-client/runner-errors";
+import { readRunnerLines } from "../backend/runner-client/runner-lines";
 import { openRunnerFiles, type RunnerFiles } from "./runner-files";
 import { runnerLog } from "./runner-log";
 import { type RunnerClient, type RunnerRingLimits, type RunnerRingUsage, RunnerSession } from "./runner-session";
@@ -29,13 +34,19 @@ import { type RunnerClient, type RunnerRingLimits, type RunnerRingUsage, RunnerS
 export interface RunnerBrokerOptions {
   readonly dir: string;
   readonly build: string;
-  /** Makes the provider client of a `client/create`. The broker starts and stops it. */
-  readonly createClient: (spec: DynamicRecord) => RunnerClient;
+  /**
+   * Makes the provider client of a `client/create` from the host's answer to `context/resolve`. The
+   * broker starts and stops it.
+   */
+  readonly createClient: (spec: DynamicRecord, context: DynamicRecord) => RunnerClient;
   readonly toolHoldMs: number;
   readonly updateLeaseMs: number;
   readonly disconnectLeaseMs: number;
   readonly idleExitMs: number;
   readonly limits: RunnerRingLimits;
+  /** How many command results, and how many bytes of them, a repeat can still get. */
+  readonly resultLimit: number;
+  readonly resultLimitBytes: number;
 }
 
 export interface RunnerBroker {
@@ -44,12 +55,17 @@ export interface RunnerBroker {
   stop(): void;
 }
 
-/** How many command results a repeat can still get. */
-const STORED_RESULTS_LIMIT = 10_000;
 const FLUSH_LIMIT_MS = 2_000;
-const NEWLINE = 0x0a;
 
-type Outcome = { ok: true; value: unknown } | { ok: false; error: { code: RunnerErrorCode; message: string } };
+type Outcome = { ok: true; value: unknown } | { ok: false; error: RunnerResultError };
+
+interface StoredResult {
+  /** The result message as sent; null while the command runs. */
+  line: string | null;
+  bytes: number;
+  /** The connections that asked again while it ran. */
+  readonly waiting: Connection[];
+}
 
 class CommandError extends Error {
   constructor(readonly code: RunnerErrorCode) {
@@ -77,38 +93,17 @@ function sameSecret(given: string, expected: string): boolean {
   return timingSafeEqual(digest(given), digest(expected));
 }
 
-/** Calls `onLine` for each line, and closes the socket when a line passes the limit. */
-function readLines(connection: Connection, onLine: (line: string) => void): void {
-  let parts: Buffer[] = [];
-  let held = 0;
-  connection.socket.on("data", (chunk: Buffer) => {
-    let start = 0;
-    while (!connection.socket.destroyed) {
-      const newline = chunk.indexOf(NEWLINE, start);
-      const piece = chunk.subarray(start, newline < 0 ? chunk.length : newline);
-      const limit = connection.generation === null ? RUNNER_HELLO_LIMIT_BYTES : RUNNER_LINE_LIMIT_BYTES;
-      if (held + piece.length > limit) {
-        connection.socket.destroy();
-        return;
-      }
-      parts.push(piece);
-      held += piece.length;
-      if (newline < 0) return;
-      const line = Buffer.concat(parts).toString("utf8");
-      parts = [];
-      held = 0;
-      start = newline + 1;
-      onLine(line);
-    }
-  });
-}
-
 class Broker implements RunnerBroker {
   readonly closed: Promise<void>;
   readonly #resolveClosed: () => void;
   readonly #epoch = randomUUID();
   readonly #sessions = new Map<string, RunnerSession>();
-  readonly #results = new Map<string, Promise<Outcome>>();
+  readonly #results = new Map<string, StoredResult>();
+  /** The highest command number of each source whose result was dropped. */
+  readonly #dropped = new Map<string, number>();
+  #resultBytes = 0;
+  /** The `client/create` commands that wait for the host's environment. */
+  readonly #contexts = new Map<string, (context: DynamicRecord | null) => void>();
   readonly #usage: RunnerRingUsage = { bytes: 0 };
   readonly #connections = new Set<Connection>();
   readonly #stopRequests: Connection[] = [];
@@ -144,6 +139,7 @@ class Broker implements RunnerBroker {
     if (this.#lease) clearTimeout(this.#lease);
     if (this.#idle) clearTimeout(this.#idle);
     this.#server.close();
+    this.#dropContexts();
     void this.#shutDown();
   }
 
@@ -169,18 +165,29 @@ class Broker implements RunnerBroker {
     this.#connections.add(connection);
     socket.on("error", (error) => runnerLog(`A host connection failed: ${error.message}`));
     socket.on("close", () => this.#disconnected(connection));
-    readLines(connection, (line) => this.#receive(connection, line));
+    readRunnerLines(
+      socket,
+      () => (connection.generation === null ? RUNNER_HELLO_LIMIT_BYTES : RUNNER_LINE_LIMIT_BYTES),
+      (line) => this.#receive(connection, line),
+    );
   }
 
   #disconnected(connection: Connection): void {
     this.#connections.delete(connection);
     if (this.#host !== connection) return;
     this.#host = null;
+    this.#dropContexts();
     if (this.#stopping) return;
     for (const session of this.#sessions.values()) session.detach();
     // The lease of `prepare-restart` stays as it is.
     this.#lease ??= this.#startLease(this.options.disconnectLeaseMs);
     this.#reviewIdle();
+  }
+
+  /** The host that was asked is gone, so no CLI starts for it. */
+  #dropContexts(): void {
+    for (const resolve of this.#contexts.values()) resolve(null);
+    this.#contexts.clear();
   }
 
   #startLease(ms: number): ReturnType<typeof setTimeout> {
@@ -254,6 +261,7 @@ class Broker implements RunnerBroker {
     const [oldest, newest] = RUNNER_PROTOCOL_RANGE;
     connection.supported = message.protocol >= oldest && message.protocol <= newest;
     this.#host = connection;
+    this.#dropContexts();
     if (this.#lease) clearTimeout(this.#lease);
     this.#lease = null;
     // The new host gets the events of a session when it asks for the replay.
@@ -276,6 +284,10 @@ class Broker implements RunnerBroker {
         this.#lease = this.#startLease(this.options.updateLeaseMs);
         for (const session of this.#sessions.values()) session.holdCallbacks();
         return;
+      case "context":
+        this.#contexts.get(message.session)?.(message.context);
+        this.#contexts.delete(message.session);
+        return;
       case "ack":
         this.#sessions.get(message.session)?.acknowledge(message.seq);
         return;
@@ -290,61 +302,158 @@ class Broker implements RunnerBroker {
     }
   }
 
-  /** A repeated `commandId` gets the stored result, with no second write to the provider. */
-  #command(connection: Connection, commandId: string, run: () => Promise<unknown>): void {
-    let outcome = this.#results.get(commandId);
-    if (!outcome) {
-      this.#running += 1;
-      outcome = run()
-        .then(
-          (value): Outcome => ({ ok: true, value }),
-          (error: unknown): Outcome => ({
-            ok: false,
-            error:
-              error instanceof CommandError
-                ? { code: error.code, message: error.message }
-                : { code: "request-failed", message: error instanceof Error ? error.message : String(error) },
-          }),
-        )
-        .finally(() => {
-          this.#running -= 1;
-          this.#reviewIdle();
-        });
-      this.#results.set(commandId, outcome);
-      const oldest = this.#results.keys().next().value;
-      if (this.#results.size > STORED_RESULTS_LIMIT && oldest !== undefined) this.#results.delete(oldest);
+  /**
+   * A repeated `commandId` gets the stored result, with no second write to the provider. A result goes
+   * out in the same turn of the event loop as the client gets it, so it keeps its place among the
+   * events: a turn's events must follow the result of its `turn/start`.
+   */
+  #command(connection: Connection, commandId: string, run: () => Effect.Effect<unknown, unknown>): void {
+    const stored = this.#results.get(commandId);
+    if (stored) {
+      if (stored.line === null) stored.waiting.push(connection);
+      else write(connection, stored.line);
+      return;
     }
-    void outcome.then((result) => send(connection, { type: "result", commandId, ...result }));
+    const [, source = "", number = "0"] = RUNNER_COMMAND_ID.exec(commandId) ?? [];
+    if (Number(number) <= (this.#dropped.get(source) ?? -1)) {
+      send(connection, {
+        type: "result",
+        commandId,
+        ok: false,
+        error: { code: "result-unknown", message: "The result of this command is not known." },
+      });
+      return;
+    }
+    this.#running += 1;
+    const entry: StoredResult = { line: null, bytes: 0, waiting: [connection] };
+    this.#results.set(commandId, entry);
+    this.#dropResults();
+    Effect.runFork(
+      Effect.suspend(run).pipe(
+        Effect.matchCause({
+          onSuccess: (value): Outcome => ({ ok: true, value }),
+          onFailure: (cause): Outcome => {
+            const error = Cause.squash(cause);
+            return {
+              ok: false,
+              error:
+                error instanceof CommandError
+                  ? { code: error.code, message: error.message }
+                  : { code: "request-failed", message: "The provider failed.", cause: encodeRunnerError(error) },
+            };
+          },
+        }),
+        Effect.map((outcome) => this.#finish(commandId, entry, outcome)),
+      ),
+    );
   }
 
-  async #run(connection: Connection, message: Extract<RunnerHostMessage, { commandId: string }>): Promise<unknown> {
-    if (this.#stopping) throw new CommandError("stopping");
-    const current = this.#sessions.get(message.session);
-    if (message.type === "client/create") {
-      if (current && !current.exited) throw new CommandError("session-exists");
-      const client = this.options.createClient(message.spec);
-      const session = new RunnerSession(message.session, client, {
-        toolHoldMs: this.options.toolHoldMs,
-        limits: this.options.limits,
-        usage: this.#usage,
-        changed: () => this.#reviewIdle(),
-      });
-      session.attach((line) => write(connection, line));
-      client.start();
-      // Frees the kept events of an exited client that this one replaces.
-      current?.acknowledge(Number.MAX_SAFE_INTEGER);
-      this.#sessions.set(message.session, session);
-      return { provider: client.provider, running: client.running };
+  #finish(commandId: string, entry: StoredResult, outcome: Outcome): void {
+    const line = JSON.stringify({ type: "result", commandId, ...outcome } satisfies RunnerBrokerMessage);
+    this.#running -= 1;
+    entry.line = line;
+    for (const connection of entry.waiting.splice(0)) write(connection, line);
+    if (this.#results.get(commandId) === entry) {
+      entry.bytes = Buffer.byteLength(line);
+      this.#resultBytes += entry.bytes;
+      this.#dropResults();
     }
-    if (!current) throw new CommandError("unknown-session");
-    if (message.type === "request") {
-      return Effect.runPromise(
-        current.client.request(message.method, message.params, (value) => value, message.timeoutMs),
+    this.#reviewIdle();
+  }
+
+  /** Drops the oldest results until both limits hold. */
+  #dropResults(): void {
+    for (const [commandId, entry] of this.#results) {
+      const { resultLimit, resultLimitBytes } = this.options;
+      if (this.#results.size <= resultLimit && this.#resultBytes <= resultLimitBytes) return;
+      this.#results.delete(commandId);
+      this.#resultBytes -= entry.bytes;
+      const [, source = "", number = "0"] = RUNNER_COMMAND_ID.exec(commandId) ?? [];
+      this.#dropped.set(source, Math.max(Number(number), this.#dropped.get(source) ?? -1));
+    }
+  }
+
+  #run(
+    connection: Connection,
+    message: Extract<RunnerHostMessage, { commandId: string }>,
+  ): Effect.Effect<unknown, unknown> {
+    if (this.#stopping) return Effect.fail(new CommandError("stopping"));
+    if (message.type === "client/create") return Effect.promise(() => this.#create(connection, message));
+    const current = this.#sessions.get(message.session);
+    if (message.type === "client/stop") {
+      if (!current) return Effect.succeed({ stopped: false });
+      return Effect.promise(() => current.stop()).pipe(
+        Effect.map(() => {
+          current.dispose();
+          this.#sessions.delete(message.session);
+          return { stopped: true };
+        }),
       );
     }
-    const reply = message.type === "respond" ? { result: message.result } : { error: message.error };
-    return { accepted: current.answer(message.callback, reply) };
+    if (!current) return Effect.fail(new CommandError("unknown-session"));
+    const { client } = current;
+    switch (message.type) {
+      case "request":
+        return client.request(message.method, message.params, (value) => value, message.timeoutMs);
+      case "notify":
+        return Effect.sync(() => {
+          client.notify(message.method, message.params);
+          return {};
+        });
+      case "call":
+        return callMember(client, message.member, message.args);
+      default: {
+        const reply = message.type === "respond" ? { result: message.result } : { error: message.error };
+        return Effect.sync(() => ({ accepted: current.answer(message.callback, reply) }));
+      }
+    }
   }
+
+  /** Asks the host for the environment, then starts the client. */
+  async #create(
+    connection: Connection,
+    message: Extract<RunnerHostMessage, { type: "client/create" }>,
+  ): Promise<unknown> {
+    const previous = this.#sessions.get(message.session);
+    if ((previous && !previous.exited) || this.#contexts.has(message.session)) throw new CommandError("session-exists");
+    const resolved = new Promise<DynamicRecord | null>((done) => this.#contexts.set(message.session, done));
+    send(connection, { type: "context/resolve", session: message.session });
+    const context = await resolved;
+    // A stop or another host can come while the host answers.
+    if (!context || this.#stopping || this.#host !== connection) throw new CommandError("stopping");
+    const client = this.options.createClient(message.spec, context);
+    const session = new RunnerSession(message.session, client, {
+      toolHoldMs: this.options.toolHoldMs,
+      limits: this.options.limits,
+      usage: this.#usage,
+      changed: () => this.#reviewIdle(),
+    });
+    session.attach((line) => write(connection, line));
+    client.start();
+    // Frees the kept events of an exited client that this one replaces.
+    previous?.dispose();
+    this.#sessions.set(message.session, session);
+    session.started();
+    return { provider: client.provider, running: client.running };
+  }
+}
+
+function callMember(client: RunnerClient, member: RunnerMember, args: unknown[]): Effect.Effect<unknown, unknown> {
+  const [first, second, third] = args;
+  const text = isString(first) ? first : "";
+  const effect =
+    member === "releaseThread"
+      ? client.releaseThread?.(text, second === true, third === true)
+      : member === "holdsBackgroundWork"
+        ? client.holdsBackgroundWork?.(text)
+        : member === "replaceForNextTurn"
+          ? client.replaceForNextTurn?.(Array.isArray(first) ? first.filter(isString) : [])
+          : member === "archiveThread"
+            ? client.archiveThread?.(text)
+            : member === "nameThread"
+              ? client.nameThread?.(text, isString(second) ? second : "")
+              : client.nativeHomeRuleDirectories?.(text);
+  return effect ?? Effect.void;
 }
 
 /** Null when another broker already serves this folder. */

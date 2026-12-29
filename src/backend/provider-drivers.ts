@@ -42,7 +42,7 @@ import type { TurnContext } from "./agent/turn-context";
 import type { AgentClient } from "./agent-client";
 import { ANTIGRAVITY_TOKEN_FILE, importAntigravityToken } from "./antigravity-token-import";
 import { readAntigravityEmail, readAntigravityQuota } from "./antigravity-usage";
-import { CodexAppServerClient } from "./app-server-client";
+import { CodexAppServerClient, codexEnvironment } from "./app-server-client";
 import { ClaudeAgentClient } from "./claude-client";
 import {
   type AgentCliInfo,
@@ -126,6 +126,7 @@ import {
 } from "./process-confinement";
 import { type AccountReadResult, isCodexLoginType, type ModelListResponse } from "./protocol";
 import { type ProviderClientOperationError, providerCall, providerFailure } from "./provider-client-effects";
+import type { CodexRunner } from "./runner-client/codex-runner";
 
 /** One command OpenBot runs against a provider's own CLI, waiting for the process to exit. */
 interface ProviderCliCommand {
@@ -732,6 +733,8 @@ export interface ProviderClientContext {
    * for the same reason as `reportMcpDrops`: without it each client keeps its own.
    */
   readonly codexTurnContext?: TurnContext;
+  /** With `POKEBOTS_RUNNER=codex`, where each Codex client lives. Absent, it runs in this process. */
+  readonly codexRunner?: CodexRunner;
   /**
    * The environment variables of a provider on this server, read at each spawn. Each process of the
    * provider gets them after OpenBot's own values, except the names that the host refuses
@@ -1125,19 +1128,33 @@ export const BUILT_IN_PROVIDER_DRIVERS: readonly BuiltInProviderDriver[] = [
       // Codex leaves a name with KEY, SECRET or TOKEN out of the shells that its agents run.
       const variables = context.providerEnvironment?.("codex") ?? {};
       const overrides = codexVariableOverrides(variables);
-      return new CodexAppServerClient(
-        cli.executable,
-        requestTimeoutMs,
+      const extraEnv = {
+        ...cliPathEnvironment(cli),
+        ...serverEnvironment,
+        ...context.accountEnvironment,
+        // The host refuses `CODEX_HOME`, the account's folder.
+        ...variables,
+      };
+      const modelAddressVariable = overrides.length > 0 ? CODEX_ADDRESS_VARIABLE : undefined;
+      const inHost = () =>
+        new CodexAppServerClient(
+          cli.executable,
+          requestTimeoutMs,
+          extraEnv,
+          context.codexTurnContext,
+          overrides,
+          modelAddressVariable,
+        );
+      if (!context.codexRunner) return inHost();
+      return context.codexRunner.client(
         {
-          ...cliPathEnvironment(cli),
-          ...serverEnvironment,
-          ...context.accountEnvironment,
-          // The host refuses `CODEX_HOME`, the account's folder.
-          ...variables,
+          executable: cli.executable,
+          requestTimeoutMs,
+          environment: () => codexEnvironment(extraEnv),
+          configOverrides: overrides,
+          modelAddressVariable,
         },
-        context.codexTurnContext,
-        overrides,
-        overrides.length > 0 ? CODEX_ADDRESS_VARIABLE : undefined,
+        inHost,
       );
     },
     authState: (account) => ({ kind: "chatgpt", email: account?.email ?? null }),

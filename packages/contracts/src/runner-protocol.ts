@@ -15,8 +15,33 @@ export const RUNNER_PROTOCOL_RANGE: readonly [number, number] = [1, 1];
 export const RUNNER_LINE_LIMIT_BYTES = 256 * 1024 * 1024;
 /** The longest line of a peer that did not yet send a valid `hello`. */
 export const RUNNER_HELLO_LIMIT_BYTES = 8 * 1024;
+/**
+ * A `commandId` is `<source>.<number>`, and one source sends rising numbers. The broker can then tell
+ * a repeat of a result that it dropped from a new command.
+ */
+export const RUNNER_COMMAND_ID = /^(.+)\.(\d{1,15})$/u;
 
 export type RunnerCallbackId = string | number;
+
+/** The methods of `AgentClient` that the broker calls by name, apart from `request` and `notify`. */
+export const RUNNER_MEMBERS = [
+  "releaseThread",
+  "holdsBackgroundWork",
+  "replaceForNextTurn",
+  "archiveThread",
+  "nameThread",
+  "nativeHomeRuleDirectories",
+] as const;
+export type RunnerMember = (typeof RUNNER_MEMBERS)[number];
+
+/** A provider error as data, so that the host can make the same error class again. */
+export type RunnerProviderError =
+  | { kind: "app-server"; message: string; code: number; data?: unknown }
+  | { kind: "timeout"; providerName: string; method: string }
+  | { kind: "session-busy"; providerName: string }
+  | { kind: "stopped"; providerName: string; message: string }
+  | { kind: "exit"; message: string; detail: string | null }
+  | { kind: "error"; message: string };
 
 export type RunnerHostMessage =
   /** Frozen. */
@@ -24,7 +49,12 @@ export type RunnerHostMessage =
   /** Frozen. */
   | { type: "stop" }
   | { type: "client/create"; commandId: string; session: string; spec: DynamicRecord }
+  /** The answer to `context/resolve`. It can hold secrets: keep it in memory only. */
+  | { type: "context"; session: string; context: DynamicRecord }
+  | { type: "client/stop"; commandId: string; session: string }
   | { type: "request"; commandId: string; session: string; method: string; params: unknown; timeoutMs?: number }
+  | { type: "call"; commandId: string; session: string; member: RunnerMember; args: unknown[] }
+  | { type: "notify"; commandId: string; session: string; method: string; params: unknown }
   | { type: "respond"; commandId: string; session: string; callback: RunnerCallbackId; result: unknown }
   | {
       type: "respondError";
@@ -63,7 +93,31 @@ export type RunnerErrorCode =
   | "unknown-session"
   | "session-exists"
   | "stopping"
+  /** A repeat of a command whose result the broker dropped. The command does not run again. */
+  | "result-unknown"
   | "request-failed";
+
+export interface RunnerResultError {
+  code: RunnerErrorCode;
+  message: string;
+  cause?: RunnerProviderError;
+}
+
+export interface RunnerCallback {
+  type: "callback";
+  session: string;
+  callback: RunnerCallbackId;
+  method: string;
+  params: unknown;
+  /** True when the request has an abort signal. `callback/abort` follows when it fires. */
+  cancellable: boolean;
+  aborted: boolean;
+  detachAfterMs?: number;
+  answerBeforeMs?: number;
+  subagent?: true;
+  /** An earlier host already got this callback, so its work can have started. */
+  redelivered: boolean;
+}
 
 export type RunnerBrokerMessage =
   /** Frozen. */
@@ -79,13 +133,25 @@ export type RunnerBrokerMessage =
   | { type: "stopped" }
   | { type: "error"; code: RunnerErrorCode; commandId?: string }
   | { type: "result"; commandId: string; ok: true; value: unknown }
-  | { type: "result"; commandId: string; ok: false; error: { code: RunnerErrorCode; message: string } }
+  | { type: "result"; commandId: string; ok: false; error: RunnerResultError }
+  /** The broker starts a provider child and needs its environment. */
+  | { type: "context/resolve"; session: string }
+  /** A synchronous value of `AgentClient` changed. */
+  | { type: "state"; session: string; running: boolean }
+  /** A provider child started. The host counts it for the memory guard and the resource monitor. */
+  | { type: "process"; session: string; pid: number }
+  | { type: "diagnostic"; session: string; message: string }
   | { type: "event"; session: string; seq: number; at: number; body: { method: string; params?: unknown } }
-  | { type: "callback"; session: string; callback: RunnerCallbackId; method: string; params: unknown }
+  | RunnerCallback
+  | { type: "callback/abort"; session: string; callback: RunnerCallbackId }
   /** `turnId` is null for the events of no turn. */
   | { type: "not-replayable"; session: string; threadId: string | null; turnId: string | null }
   | { type: "replayed"; session: string; lastSeq: number }
-  | { type: "exit"; session: string; message: string };
+  | { type: "exit"; session: string; error: RunnerProviderError };
+
+function isMember(value: unknown): value is RunnerMember {
+  return RUNNER_MEMBERS.some((member) => member === value);
+}
 
 /** Null when the line is not a host message. The broker then closes the connection. */
 export function decodeRunnerHostMessage(value: unknown): RunnerHostMessage | null {
@@ -99,14 +165,25 @@ export function decodeRunnerHostMessage(value: unknown): RunnerHostMessage | nul
   if (!isString(session)) return null;
   if (type === "replay") return { type, session };
   if (type === "ack") return isNumber(value.seq) ? { type, session, seq: value.seq } : null;
-  if (!isString(commandId)) return null;
+  if (type === "context") {
+    return isDynamicRecord(value.context) ? { type, session, context: value.context } : null;
+  }
+  if (!isString(commandId) || !RUNNER_COMMAND_ID.test(commandId)) return null;
   if (type === "client/create") {
     return isDynamicRecord(value.spec) ? { type, commandId, session, spec: value.spec } : null;
   }
+  if (type === "client/stop") return { type, commandId, session };
   if (type === "request") {
     const { method, params, timeoutMs } = value;
     if (!isString(method)) return null;
     return { type, commandId, session, method, params, ...(isNumber(timeoutMs) ? { timeoutMs } : {}) };
+  }
+  if (type === "notify") {
+    return isString(value.method) ? { type, commandId, session, method: value.method, params: value.params } : null;
+  }
+  if (type === "call") {
+    const { member, args } = value;
+    return isMember(member) && Array.isArray(args) ? { type, commandId, session, member, args } : null;
   }
   if (!isString(callback) && !isNumber(callback)) return null;
   if (type === "respond") return { type, commandId, session, callback, result: value.result };
