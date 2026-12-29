@@ -1,11 +1,10 @@
 import { Effect } from "effect";
-import { GitHubOperationError, githubCall, toGitHubOperationError } from "./github-effects";
+import { type GitHubOperationError, githubCall, toGitHubOperationError } from "./github-effects";
 // The GitHub MCP server that agents reach on this computer. It forwards to GitHub's remote MCP
 // server with the token for each call: the bot token of the repository that the call names, or
 // the user token.
 
-import { timingSafeEqual } from "node:crypto";
-import { createServer, type Server as HttpServer, type IncomingMessage, type ServerResponse } from "node:http";
+import type { IncomingMessage, ServerResponse } from "node:http";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport, StreamableHTTPError } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 import { Server } from "@modelcontextprotocol/sdk/server/index.js";
@@ -24,7 +23,9 @@ import { isDynamicRecord, isString } from "@pokebots/contracts/runtime-values";
 import { createOpenBotLogger, toLogValue } from "@pokebots/logging";
 import { runCauseEffect } from "../backend/effect-boundary";
 import { readJsonBody } from "../backend/local-mcp-bridge";
+import { hasBearer } from "../backend/loopback-bearer";
 import { cutModelText, MCP_RESULT_MORE, MCP_RESULT_TEXT_LIMIT } from "../backend/model-text-limit";
+import { type LoopbackListener, openLoopbackListener, type RunnerFronts } from "../backend/runner-client/runner-front";
 
 const logger = createOpenBotLogger("github-mcp-proxy");
 
@@ -72,6 +73,8 @@ export interface GitHubMcpProxyOptions {
   canRead: (owner: string, name: string, signal: AbortSignal) => Effect.Effect<boolean | null>;
   /** GitHub refused `token` with HTTP 401. */
   refused: (token: string) => Effect.Effect<void>;
+  /** With a runner, it holds the port, so the address stays while the app restarts. */
+  fronts?: RunnerFronts | undefined;
 }
 
 interface Upstream {
@@ -90,8 +93,7 @@ interface Upstream {
 export class GitHubMcpProxy {
   readonly #options: GitHubMcpProxyOptions;
   readonly #upstreams = new Map<string, Upstream>();
-  #server: HttpServer | null = null;
-  #port: number | null = null;
+  #listener: LoopbackListener | null = null;
 
   constructor(options: GitHubMcpProxyOptions) {
     this.#options = options;
@@ -99,7 +101,7 @@ export class GitHubMcpProxy {
 
   /** The URL that agents are given, or null before `start`. */
   url(): string | null {
-    return this.#port === null ? null : `http://127.0.0.1:${this.#port}/mcp`;
+    return this.#listener ? `http://127.0.0.1:${this.#listener.port}/mcp` : null;
   }
 
   /**
@@ -107,18 +109,25 @@ export class GitHubMcpProxy {
    * port when it is not. Returns the port.
    */
   readonly start = Effect.fn("GitHubMcpProxy.start")(function* (this: GitHubMcpProxy, preferredPort: number | null) {
-    if (this.#port !== null) return this.#port;
-    const server = yield* this.#listen(preferredPort ?? 0).pipe(
-      Effect.catch((error) => (preferredPort === null ? Effect.fail(error) : this.#listen(0))),
+    if (this.#listener) return this.#listener.port;
+    const listener = yield* githubCall(() =>
+      openLoopbackListener({
+        name: "github",
+        port: preferredPort,
+        secret: this.#options.secret,
+        handle: (request, response) => void runCauseEffect(this.#handleEffect(request, response)),
+        fronts: this.#options.fronts,
+      }),
     );
-    const address = server.address();
-    if (!address || isString(address)) {
-      server.close();
-      return yield* new GitHubOperationError({ cause: new Error("The GitHub MCP proxy has no loopback port.") });
-    }
-    this.#server = server;
-    this.#port = address.port;
-    return address.port;
+    this.#listener = listener;
+    listener.ready();
+    return listener.port;
+  });
+
+  /** After the secret changed: the runner that holds the port checks the new one. */
+  readonly secretChanged = Effect.fn("GitHubMcpProxy.secretChanged")(function* (this: GitHubMcpProxy) {
+    const listener = this.#listener;
+    if (listener) yield* githubCall(() => listener.update());
   });
 
   readonly retain = Effect.fn("GitHubMcpProxy.retain")(function* (this: GitHubMcpProxy, tokens: ReadonlySet<string>) {
@@ -135,41 +144,17 @@ export class GitHubMcpProxy {
 
   readonly stop = Effect.fn("GitHubMcpProxy.stop")(function* (this: GitHubMcpProxy) {
     yield* this.retain(new Set());
-    const server = this.#server;
-    this.#server = null;
-    this.#port = null;
-    if (server)
-      yield* Effect.callback<void>((resume) => {
-        server.close(() => resume(Effect.void));
-      });
+    const listener = this.#listener;
+    this.#listener = null;
+    if (listener) yield* githubCall(() => listener.close());
   });
-
-  #listen(port: number): Effect.Effect<HttpServer, GitHubOperationError> {
-    return Effect.callback((resume) => {
-      const server = createServer((request, response) => {
-        void runCauseEffect(this.#handleEffect(request, response));
-      });
-      let transferred = false;
-      const failed = (cause: Error) => resume(Effect.fail(new GitHubOperationError({ cause })));
-      server.once("error", failed);
-      server.listen(port, "127.0.0.1", () => {
-        transferred = true;
-        server.off("error", failed);
-        resume(Effect.succeed(server));
-      });
-      return Effect.sync(() => {
-        server.off("error", failed);
-        if (!transferred) server.close();
-      });
-    });
-  }
 
   readonly #handleEffect = Effect.fn("GitHubMcpProxy.handle")(function* (
     this: GitHubMcpProxy,
     request: IncomingMessage,
     response: ServerResponse,
   ): Effect.fn.Return<void, GitHubOperationError> {
-    if (!this.#authorized(request)) {
+    if (!hasBearer(request.headers.authorization, this.#options.secret())) {
       response.writeHead(401, { "content-type": "application/json" });
       response.end(JSON.stringify({ error: "unauthorized" }));
       return;
@@ -353,14 +338,6 @@ export class GitHubMcpProxy {
     this.#upstreams.delete(token);
     yield* githubCall(() => client.close()).pipe(Effect.catch(() => Effect.void));
   });
-
-  #authorized(request: IncomingMessage): boolean {
-    const header = request.headers.authorization;
-    if (!header?.startsWith("Bearer ")) return false;
-    const candidate = Buffer.from(header.slice("Bearer ".length));
-    const secret = Buffer.from(this.#options.secret());
-    return candidate.length === secret.length && timingSafeEqual(candidate, secret);
-  }
 }
 
 /** GitHub's answer to a token that is not valid, for example after the user revoked the app on GitHub. */

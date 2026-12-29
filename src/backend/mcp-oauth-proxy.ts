@@ -2,15 +2,23 @@
 // adds the OAuth token upstream, so a provider process holds a bearer for this address only, and
 // it renews a token that the server refuses during a session.
 
-import { createHash, createHmac, randomBytes, timingSafeEqual } from "node:crypto";
+import { createHash, randomBytes } from "node:crypto";
 import { once } from "node:events";
-import { createServer, type Server as HttpServer, type IncomingMessage, type ServerResponse } from "node:http";
+import type { IncomingMessage, ServerResponse } from "node:http";
 import { type DynamicRecord, isDynamicRecord, isString } from "@pokebots/contracts/runtime-values";
 import { sourceText } from "@pokebots/i18n/source";
 import { createOpenBotLogger, registerSecretValue, toLogValue } from "@pokebots/logging";
 import { Effect, Semaphore } from "effect";
 import { runCauseEffect } from "./effect-boundary";
+import {
+  allowedLoopbackHost,
+  hasBearer,
+  jsonRpcRequests,
+  mcpOAuthRequestPath,
+  mcpOAuthRouteBearer,
+} from "./loopback-bearer";
 import { McpOperationError, mcpCall, mcpSync } from "./mcp-effects";
+import { type LoopbackListener, openLoopbackListener, type RunnerFronts } from "./runner-client/runner-front";
 
 const logger = createOpenBotLogger("mcp-oauth-proxy");
 
@@ -86,6 +94,8 @@ export interface McpOAuthProxyOptions {
   signInEnded: (url: string) => boolean;
   /** What the proxy tells a server about the client. Without it, the provider's own `clientInfo` goes through. */
   client?: McpOAuthProxyClient;
+  /** With a runner, it holds the port, so the address stays while the app restarts. */
+  fronts?: RunnerFronts | undefined;
 }
 
 /** The client that a server sees: OpenBot, and the agent of the route when it has one. */
@@ -118,7 +128,7 @@ export interface McpOAuthProxyRoute {
 export class McpOAuthProxy {
   readonly #options: McpOAuthProxyOptions;
   readonly #starting = Semaphore.makeUnsafe(1);
-  #server: HttpServer | null = null;
+  #listener: LoopbackListener | null = null;
   #port: number | null = null;
   #secret: string | null = null;
   /**
@@ -151,7 +161,7 @@ export class McpOAuthProxy {
   ): Effect.fn.Return<McpOAuthProxyRoute, McpOperationError> {
     const { port, secret } = yield* this.#start();
     const path = agentKey ? `${route}/${agentKey}` : route;
-    const bearer = routeBearer(secret, path);
+    const bearer = mcpOAuthRouteBearer(secret, path);
     registerSecretValue(bearer);
     let attempt = this.#attempts.get(path) ?? 0;
     if (this.#failedStarts.delete(path)) this.#attempts.set(path, ++attempt);
@@ -184,18 +194,14 @@ export class McpOAuthProxy {
   });
 
   readonly close = Effect.fn("McpOAuthProxy.close")(function* (this: McpOAuthProxy) {
-    const server = this.#server;
-    this.#server = null;
+    const listener = this.#listener;
+    this.#listener = null;
     this.#port = null;
     this.#secret = null;
     this.#failedStarts.clear();
     this.#attempts.clear();
-    if (!server) return;
-    yield* Effect.callback<void>((resume) => {
-      server.close(() => resume(Effect.void));
-      // An event stream stays open as long as the server sends nothing, so `close` alone never ends.
-      server.closeAllConnections();
-    });
+    // An event stream stays open as long as the server sends nothing, so the close ends the connections.
+    if (listener) yield* mcpCall(() => listener.close());
   });
 
   readonly #start = Effect.fn("McpOAuthProxy.start")(function* (this: McpOAuthProxy) {
@@ -203,26 +209,30 @@ export class McpOAuthProxy {
       Effect.gen({ self: this }, function* () {
         if (this.#port !== null && this.#secret !== null) return { port: this.#port, secret: this.#secret };
         const saved = yield* mcpSync(() => this.#options.settings?.read() ?? null);
-        const server = yield* this.#listen(saved?.port ?? 0).pipe(
-          Effect.catch((error) => (saved?.port == null ? Effect.fail(error) : this.#listen(0))),
+        let secret = saved?.secret ?? randomBytes(32).toString("base64url");
+        const listener = yield* mcpCall(() =>
+          openLoopbackListener({
+            name: "mcp-oauth",
+            port: saved?.port ?? null,
+            secret: () => secret,
+            handle: (request, response) => void runCauseEffect(this.#handle(request, response)),
+            fronts: this.#options.fronts,
+          }),
         );
-        const address = server.address();
-        if (!address || isString(address)) {
-          server.close();
-          return yield* new McpOperationError({ cause: new Error("The MCP sign-in proxy has no loopback port.") });
-        }
+        const { port } = listener;
         // Sessions resumed with the old address send the old bearers to a port that another program
         // may hold now. A new secret makes those bearers worthless.
-        const secret =
-          saved && (saved.port === null || saved.port === address.port)
-            ? saved.secret
-            : randomBytes(32).toString("base64url");
+        if (saved && saved.port !== null && saved.port !== port) {
+          secret = randomBytes(32).toString("base64url");
+          yield* mcpCall(() => listener.update());
+        }
         registerSecretValue(secret);
-        this.#server = server;
-        this.#port = address.port;
+        this.#listener = listener;
+        this.#port = port;
         this.#secret = secret;
-        if (this.#options.settings && (saved?.port !== address.port || saved.secret !== secret)) {
-          yield* this.#options.settings.write({ port: address.port, secret }).pipe(
+        listener.ready();
+        if (this.#options.settings && (saved?.port !== port || saved.secret !== secret)) {
+          yield* this.#options.settings.write({ port, secret }).pipe(
             Effect.catch((error) =>
               Effect.sync(() => {
                 logger.warn("The MCP sign-in proxy port could not be saved.", { cause: toLogValue(error.cause) });
@@ -230,30 +240,10 @@ export class McpOAuthProxy {
             ),
           );
         }
-        return { port: address.port, secret };
+        return { port, secret };
       }),
     );
   });
-
-  #listen(port: number): Effect.Effect<HttpServer, McpOperationError> {
-    return Effect.callback((resume) => {
-      const server = createServer((request, response) => {
-        void runCauseEffect(this.#handle(request, response));
-      });
-      let transferred = false;
-      const failed = (cause: Error) => resume(Effect.fail(new McpOperationError({ cause })));
-      server.once("error", failed);
-      server.listen(port, "127.0.0.1", () => {
-        transferred = true;
-        server.off("error", failed);
-        resume(Effect.succeed(server));
-      });
-      return Effect.sync(() => {
-        server.off("error", failed);
-        if (!transferred) server.close();
-      });
-    });
-  }
 
   readonly #handle = Effect.fn("McpOAuthProxy.handle")(function* (
     this: McpOAuthProxy,
@@ -275,17 +265,16 @@ export class McpOAuthProxy {
     const secret = this.#secret;
     // A page in a browser can reach a loopback port. It cannot send a matching `Host` through DNS
     // rebinding, and it cannot know a bearer, so both are checked before anything else is read.
-    if (port === null || secret === null || !allowedHost(request.headers.host, port)) return refuse(response, 403);
+    if (port === null || secret === null || !allowedLoopbackHost(request.headers.host, port))
+      return refuse(response, 403);
     const controller = new AbortController();
     // The provider closed the connection: the upstream request and its event stream end too. This is
     // set before the first wait, so a close during a token refresh is not missed.
     response.once("close", () => controller.abort());
-    // The query is the `attempt` of `route`: each address of a path has the same bearer.
-    const [, route, agentKey] =
-      /^\/mcp\/([0-9a-f]{32})(?:\/([0-9a-f]{32}))?(?:\?[^#]*)?$/u.exec(request.url ?? "") ?? [];
-    if (!route) return refuse(response, 403);
-    const path = agentKey ? `${route}/${agentKey}` : route;
-    if (!authorized(request, routeBearer(secret, path))) return refuse(response, 403);
+    const target = mcpOAuthRequestPath(request.url ?? "");
+    if (!target) return refuse(response, 403);
+    const { route, agentKey, path } = target;
+    if (!hasBearer(request.headers.authorization, mcpOAuthRouteBearer(secret, path))) return refuse(response, 403);
     const method = request.method ?? "";
     if (method !== "POST" && method !== "GET" && method !== "DELETE") {
       response.writeHead(405, { allow: "POST, GET, DELETE" });
@@ -297,7 +286,7 @@ export class McpOAuthProxy {
     // A start counts when the server answered it with a 2xx. One that ends in any other way, the
     // provider's own timeout included, is a failed start.
     const start = { answered: false };
-    const relay = this.#relay(request, response, method, read, route, agentKey ?? null, controller, start);
+    const relay = this.#relay(request, response, method, read, route, agentKey, controller, start);
     if (!read || initializeRequest(read, request) === null) return yield* relay;
     yield* relay.pipe(
       Effect.ensuring(
@@ -397,11 +386,6 @@ function onRoute(path: string, route: string): boolean {
   return path === route || path.startsWith(`${route}/`);
 }
 
-/** The bearer of one route: a keyed digest, so no table of bearers is kept or written anywhere. */
-function routeBearer(secret: string, route: string): string {
-  return createHmac("sha256", secret).update(route).digest("base64url");
-}
-
 /** The route of one row. A new URL is a new route, so a session that holds the old one is refused. */
 export function mcpOAuthProxyRoute(mcpServerId: string, url: string): string {
   return createHash("sha256").update(`${mcpServerId}\u0000${url}`).digest("hex").slice(0, 32);
@@ -472,18 +456,6 @@ function withClientInfo(
   if (parsed === null || !isDynamicRecord(parsed.params)) return body;
   const params = { ...parsed.params, clientInfo: clientInfo(client, agentKey) };
   return Buffer.from(JSON.stringify({ ...parsed, params }));
-}
-
-function allowedHost(host: string | undefined, port: number): boolean {
-  return host === `127.0.0.1:${port}` || host === `localhost:${port}`;
-}
-
-function authorized(request: IncomingMessage, bearer: string): boolean {
-  const header = request.headers.authorization;
-  if (!header?.startsWith("Bearer ")) return false;
-  const candidate = Buffer.from(header.slice("Bearer ".length));
-  const expected = Buffer.from(bearer);
-  return candidate.length === expected.length && timingSafeEqual(candidate, expected);
 }
 
 function refuse(response: ServerResponse, status: number): void {
@@ -686,29 +658,6 @@ function notificationMethods(body: Buffer | null): string[] | null {
     methods.push(item.method);
   }
   return methods.length > 0 ? methods : null;
-}
-
-type JsonRpcId = string | number | null;
-
-/** The ids of the JSON-RPC requests in a body, and whether it was a batch. Notifications have no id. */
-function jsonRpcRequests(body: Buffer | null): { batch: boolean; requests: JsonRpcId[] } {
-  let parsed: unknown = null;
-  try {
-    parsed = body && body.length > 0 ? JSON.parse(body.toString("utf8")) : null;
-  } catch {
-    parsed = null;
-  }
-  const messages = Array.isArray(parsed) ? parsed : [parsed];
-  return {
-    batch: Array.isArray(parsed),
-    requests: messages.flatMap((item) =>
-      isDynamicRecord(item) &&
-      isString(item.method) &&
-      (isString(item.id) || typeof item.id === "number" || item.id === null)
-        ? [item.id]
-        : [],
-    ),
-  };
 }
 
 /**
