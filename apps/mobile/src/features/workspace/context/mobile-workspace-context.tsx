@@ -2503,6 +2503,13 @@ export function MobileWorkspaceProvider({ children }: PropsWithChildren) {
       },
       requestIntegrationBearer: (input) => runTeamEffect(directory.requestIntegrationBearer(input)),
       ...hostRequests.actions,
+      deleteMessage: async (serverId, target) => {
+        await hostRequests.actions.deleteMessage(serverId, target);
+        if (target.kind === "channel") channelStore.removeMessage(serverId, target.channelId, target.messageId);
+        else if (!target.taskId) conversationStore.removeMessage(target.agentId, target.messageId);
+        else return;
+        persistServer(serverId);
+      },
       loadAgentAnalytics: async (input, serverId) => {
         if (!agentsRef.current.some((agent) => agent.id === input.agentId && agent.serverId === serverId))
           throw new Error(currentText().t("mobile.workspace.error.agentNotOnHost"));
@@ -2930,6 +2937,7 @@ export function MobileWorkspaceProvider({ children }: PropsWithChildren) {
     browser,
     workflows,
     hostRequests,
+    persistServer,
     request,
     teamApi,
     queryClient,
