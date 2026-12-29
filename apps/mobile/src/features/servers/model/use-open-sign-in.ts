@@ -11,6 +11,8 @@ export interface SignInTarget {
   method: "code" | "relay" | "account-code";
   account?: string;
   add?: "1";
+  /** The chat card that started this sign-in. The page reports its success to it. */
+  attempt?: string;
 }
 
 /**

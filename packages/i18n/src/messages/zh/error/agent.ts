@@ -185,6 +185,7 @@ export const messages = {
     "没有机器能以自动方式运行。请检查是否已登录服务商，或选择一台机器。本地文件会保留在原来的机器上。",
   "error.agent.runnerUnknown": "此服务器不认识该机器。",
   "error.agent.runnerNoProvider": "{machine} 无法运行 {provider}。请选择其他模型或其他机器。",
+  "error.agent.runnerSignInExpired": "{machine} 上的 {provider} 登录已过期。请在该电脑上重新登录以继续。",
   "error.agent.runnerRefused": "该电脑未运行此会话：{reason}",
   "error.agent.workPushFailed": "无法将此会话的工作保存到 git：{reason}",
 } as const satisfies PartialTranslation<typeof source>;

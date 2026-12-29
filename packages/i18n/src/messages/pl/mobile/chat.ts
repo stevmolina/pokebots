@@ -491,6 +491,12 @@ export const messages = {
   "mobile.chat.mcpSignIn.continueNamed": "Poproś agenta o ponowny test {name}",
   "mobile.chat.mcpSignIn.message": "Zalogowałem się do serwera MCP {name}. Przetestuj go ponownie.",
   "mobile.chat.mcpSignIn.unavailable": "Zaloguj się do {name} w Pokebots na komputerze, w Ustawieniach serwera, MCP.",
+  "mobile.chat.providerSignIn.title": "Połącz {provider}",
+  "mobile.chat.providerSignIn.connect": "Połącz",
+  "mobile.chat.providerSignIn.connected": "Połączono",
+  "mobile.chat.providerSignIn.askAdmin": "Poproś właściciela lub administratora tego serwera o połączenie {provider}.",
+  "mobile.chat.providerSignIn.runOnServer": "Uruchom na serwerze",
+  "mobile.chat.providerSignIn.sendAgain": "Wyślij ponownie",
   "mobile.chat.browserSecret.signInBlockedTitle": "Zaloguj się na swoim komputerze",
   "mobile.chat.browserSecret.signInBlockedBody":
     "Ta witryna nie akceptuje logowania z serwera. Otwórz ten czat w aplikacji Pokebots na komputer i zaloguj się tam.",

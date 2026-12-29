@@ -1,12 +1,13 @@
-import {
-  type AgentProviderId,
-  isKnownAgentProvider,
-  agentProviderName as providerName,
-} from "@pokebots/contracts/agent-providers";
+import { isKnownAgentProvider, agentProviderName as providerName } from "@pokebots/contracts/agent-providers";
 import { bridgedAuthorOrigin } from "@pokebots/contracts/channel-bridge";
 import { chatVisualReply } from "@pokebots/contracts/chat-visual";
-import type { AgentApproval, ConversationMessageSender, MessageReaction } from "@pokebots/contracts/ipc";
-import { chatQueueWait } from "@pokebots/contracts/ipc";
+import {
+  type AgentApproval,
+  type ConversationMessageSender,
+  chatQueueWait,
+  DEFAULT_PROVIDER_ACCOUNT_ID,
+  type MessageReaction,
+} from "@pokebots/contracts/ipc";
 import { FEEDBACK_WITHDRAW_CAPABILITY } from "@pokebots/contracts/team-protocol/feedback-withdraw-v1";
 import type { ConversationUiBlock } from "@pokebots/contracts/ui-blocks";
 import { sourceText } from "@pokebots/i18n/source";
@@ -85,6 +86,7 @@ import { ConversationBrowserTakeover } from "./ConversationBrowserTakeover";
 import { ConversationQuestionPrompt } from "./ConversationQuestionPrompt";
 import { printsOwnDate } from "./chat-day-summary";
 import { chatSearchCanOpen, chatSearchOpensMessage } from "./chat-search";
+import { cardStatesFailure } from "./connect-card-model";
 import {
   ApprovalCard,
   MarketplaceSuggestionChatCard,
@@ -770,58 +772,33 @@ export function ConversationTimeline() {
     const target = shiply();
     return marker.kind === "device-session" && target ? { event: marker.event, target } : undefined;
   };
-  /**
-   * Only the newest note of an expired sign-in offers Sign in: a later message shows the sign-in worked.
-   * The agent must still use that provider. OpenCode signs in with a key in settings, so its note has no
-   * button, as above the composer.
-   */
-  const signInAction = (message: AgentMessage | undefined) => {
-    const signIn = props.onSignInProvider;
-    const marker = message?.actionMarker;
-    return signIn &&
-      marker?.kind === "sign-in-failure" &&
-      marker.provider !== "opencode" &&
-      marker.provider === props.agent?.provider &&
-      props.messages.at(-1)?.id === message?.id
-      ? (provider: AgentProviderId) => void signIn(provider)
-      : undefined;
+  /** The sign-in card above the message box states these failures, so the row does not repeat them. */
+  const pendingError = (error: string | null | undefined) => {
+    const provider = props.threads?.open ? undefined : props.agent?.provider;
+    const onRunner = Boolean(props.threads?.placement?.current);
+    const noAccountSignIn =
+      (props.agent?.providerAccountId ?? DEFAULT_PROVIDER_ACCOUNT_ID) !== DEFAULT_PROVIDER_ACCOUNT_ID &&
+      !props.onSignInProviderAccount;
+    return provider &&
+      isKnownAgentProvider(provider) &&
+      cardStatesFailure(error, provider, onRunner, localize, noAccountSignIn)
+      ? null
+      : (error ?? null);
   };
-  // The provider dialog signs in on the home. A runner has its own account.
   const sendRecovery = (error: string | null | undefined) => {
     const provider = props.agent?.provider;
-    if (!error || !provider || !isKnownAgentProvider(provider) || props.threads?.open) return undefined;
-    const name = providerName(provider);
     const placement = props.threads?.placement;
-    const matches = (message: string) => error === message || error === localize(message);
-    if (placement?.current) {
-      const machine = placement.machines.find((row) => row.id === placement.current);
-      if (!machine || !matches(sourceText("error.agent.runnerNoProvider", { machine: machine.name, provider: name })))
-        return undefined;
-      return {
-        label: t("chat.send.moveHome"),
-        busy: placement.busy,
-        action: () => placement.onChange(null),
-      };
-    }
-    const signIn = props.onSignInProvider;
-    if (!signIn || provider === "opencode") return undefined;
-    const status = props.agentStatus.providers?.find((row) => row.id === provider);
-    if (
-      status?.state !== "sign-in-required" &&
-      !(
-        status?.state !== "available" &&
-        (matches(sourceText("error.provider.signInExpired", { provider: name })) ||
-          (provider === "antigravity" && matches(sourceText("error.provider.antigravitySignIn"))))
-      )
-    )
+    if (!error || !provider || !isKnownAgentProvider(provider) || props.threads?.open || !placement?.current)
       return undefined;
-    const busy = status?.connectionState === "connecting";
+    const matches = (message: string) => error === message || error === localize(message);
+    const machine = placement.machines.find((row) => row.id === placement.current);
+    const name = providerName(provider);
+    if (!machine || !matches(sourceText("error.agent.runnerNoProvider", { machine: machine.name, provider: name })))
+      return undefined;
     return {
-      label: busy
-        ? t("composer.signIn.pending")
-        : t("composer.signIn.label", { provider: provider === "antigravity" ? "Antigravity" : name }),
-      busy,
-      action: () => void signIn(provider),
+      label: t("chat.send.moveHome"),
+      busy: placement.busy,
+      action: () => placement.onChange(null),
     };
   };
   /** An install command card, where this client can watch its server list. Elsewhere it keeps the marker. */
@@ -1328,7 +1305,6 @@ export function ConversationTimeline() {
                                                                     onOpenInstructions={
                                                                       changeMarkerActions.onOpenInstructions
                                                                     }
-                                                                    onSignInProvider={signInAction(message())}
                                                                   />
                                                                 }
                                                               >
@@ -1877,7 +1853,7 @@ export function ConversationTimeline() {
                                     serverName={props.server?.name}
                                     updateRequired={Boolean(providerUpdateRequired())}
                                     recovery={sendRecovery(pendingSend()?.error)}
-                                    error={pendingSend()?.error ?? null}
+                                    error={pendingError(pendingSend()?.error)}
                                     errorReference={pendingSend()?.errorReference ?? null}
                                     retrySafe={pendingRetrySafe()}
                                     canEdit={

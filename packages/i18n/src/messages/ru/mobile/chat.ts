@@ -487,6 +487,12 @@ export const messages = {
   "mobile.chat.mcpSignIn.continueNamed": "Попросить агента снова проверить {name}",
   "mobile.chat.mcpSignIn.message": "Я вошёл на MCP-сервер {name}. Проверь его ещё раз.",
   "mobile.chat.mcpSignIn.unavailable": "Войдите в {name} в Pokebots на компьютере: Настройки сервера, MCP.",
+  "mobile.chat.providerSignIn.title": "Подключить {provider}",
+  "mobile.chat.providerSignIn.connect": "Подключить",
+  "mobile.chat.providerSignIn.connected": "Подключено",
+  "mobile.chat.providerSignIn.askAdmin": "Попросите владельца или администратора этого сервера подключить {provider}.",
+  "mobile.chat.providerSignIn.runOnServer": "Запустить на сервере",
+  "mobile.chat.providerSignIn.sendAgain": "Отправить снова",
   "mobile.chat.browserSecret.signInBlockedTitle": "Войдите на своём компьютере",
   "mobile.chat.browserSecret.signInBlockedBody":
     "Этот сайт не принимает вход с сервера. Откройте этот чат в приложении Pokebots для компьютера и войдите там.",

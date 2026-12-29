@@ -204,6 +204,8 @@ export const messages = {
     "Hiçbir makine bunu otomatik olarak çalıştıramıyor. Sağlayıcıda oturum açıldığını kontrol edin veya bir makine seçin. Yerel dosyalar ilk makinede kalır.",
   "error.agent.runnerUnknown": "Bu sunucu o makineyi tanımıyor.",
   "error.agent.runnerNoProvider": "{machine}, {provider} çalıştıramaz. Başka bir model veya başka bir makine seç.",
+  "error.agent.runnerSignInExpired":
+    "{machine} üzerindeki {provider} oturumunun süresi doldu. Devam etmek için o bilgisayarda yeniden oturum aç.",
   "error.agent.runnerRefused": "Bilgisayar bu oturumu çalıştırmadı: {reason}",
   "error.agent.workPushFailed": "Bu oturumun işi git'e kaydedilemedi: {reason}",
 } as const satisfies PartialTranslation<typeof source>;

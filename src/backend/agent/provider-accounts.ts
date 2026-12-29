@@ -137,6 +137,10 @@ export class ProviderAccounts {
   readonly #host: ProviderAccountsHost;
   readonly #states = new Map<string, AccountState>();
   readonly #signIns = new Map<string, Fiber.Fiber<string | null>>();
+  /** When each account last signed in here. */
+  readonly #signedInAt = new Map<string, number>();
+  /** Accounts whose token a turn found dead. A check still reads the saved account, so only a sign-in ends this. */
+  readonly #expired = new Set<string>();
   /** Accounts whose first sign-in runs. A cancel removes them with their folder. */
   readonly #added = new Set<string>();
   /**
@@ -382,6 +386,14 @@ export class ProviderAccounts {
       }),
     ).pipe(
       Effect.andThen(this.#check(account, true)),
+      Effect.tap(() =>
+        Effect.gen({ self: this }, function* () {
+          this.#signedInAt.set(account.id, Date.now());
+          // Their processes still hold the dead token.
+          if (this.#expired.delete(account.id) && !this.#host.isAccountBusy(provider, account.id))
+            yield* this.#host.stopAgentClients(provider, account.id);
+        }),
+      ),
       Effect.onError((cause) =>
         Cause.hasInterruptsOnly(cause)
           ? Effect.void
@@ -728,8 +740,11 @@ export class ProviderAccounts {
    * offers the sign-in again. Returns the text of the row, or null when a sign-in of the account
    * runs, which reports its own end.
    */
-  foundSignedOut(account: StoredProviderAccount): string | null {
+  foundSignedOut(account: StoredProviderAccount, processStartedAt?: number): string | null {
     if (this.#signIns.has(account.id)) return null;
+    // A process from before the last sign-in holds the old token.
+    if (processStartedAt !== undefined && (this.#signedInAt.get(account.id) ?? 0) >= processStartedAt) return null;
+    if (processStartedAt !== undefined) this.#expired.add(account.id);
     const message = signedOutMessage(account.provider);
     this.#setState(account.id, { state: "signed-out", message });
     return message;
@@ -890,6 +905,7 @@ export class ProviderAccounts {
     afterSignIn = false,
   ) {
     const provider = account.provider;
+    if (!afterSignIn && this.#expired.has(account.id)) return;
     const cli = this.#host.cli(provider);
     if (!cli)
       return yield* accountFailure(
@@ -1118,6 +1134,8 @@ export class ProviderAccounts {
     this.#usage.delete(accountId);
     this.#usageGates.delete(accountId);
     this.#models.delete(accountId);
+    this.#signedInAt.delete(accountId);
+    this.#expired.delete(accountId);
   }
 
   #usageGate(accountId: string): UsageReadGate {

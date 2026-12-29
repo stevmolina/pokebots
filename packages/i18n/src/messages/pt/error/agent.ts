@@ -209,6 +209,8 @@ export const messages = {
     "Nenhuma máquina pode executar isto no automático. Verifique o login no provedor ou escolha uma máquina. Os arquivos locais ficam na máquina original.",
   "error.agent.runnerUnknown": "Este servidor não conhece essa máquina.",
   "error.agent.runnerNoProvider": "{machine} não pode executar {provider}. Escolha outro modelo ou outra máquina.",
+  "error.agent.runnerSignInExpired":
+    "O login do {provider} em {machine} expirou. Entre novamente nesse computador para continuar.",
   "error.agent.runnerRefused": "O computador não executou esta sessão: {reason}",
   "error.agent.workPushFailed": "Não foi possível salvar o trabalho desta sessão no git: {reason}",
 } as const satisfies PartialTranslation<typeof source>;

@@ -425,6 +425,13 @@ export const messages = {
   "mobile.chat.mcpSignIn.message": "Inicié sesión en el servidor MCP {name}. Pruébalo de nuevo.",
   "mobile.chat.mcpSignIn.unavailable":
     "Inicia sesión en {name} en Pokebots en tu ordenador, en Ajustes del servidor, MCP.",
+  "mobile.chat.providerSignIn.title": "Conectar {provider}",
+  "mobile.chat.providerSignIn.connect": "Conectar",
+  "mobile.chat.providerSignIn.connected": "Conectado",
+  "mobile.chat.providerSignIn.askAdmin":
+    "Pide a un propietario o administrador de este servidor que conecte {provider}.",
+  "mobile.chat.providerSignIn.runOnServer": "Ejecutar en el servidor",
+  "mobile.chat.providerSignIn.sendAgain": "Enviar de nuevo",
   "mobile.chat.browserSecret.signInBlockedTitle": "Inicia sesión en tu ordenador",
   "mobile.chat.browserSecret.signInBlockedBody":
     "Este sitio no acepta un inicio de sesión desde el servidor. Abre este chat en la aplicación de escritorio de Pokebots en tu ordenador e inicia sesión allí.",

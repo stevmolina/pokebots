@@ -214,6 +214,8 @@ export const messages = {
     "Ningún equipo puede ejecutar esto en automático. Comprueba que hayas iniciado sesión en el proveedor o elige un equipo. Los archivos locales se quedan en el equipo original.",
   "error.agent.runnerUnknown": "Este servidor no conoce esa máquina.",
   "error.agent.runnerNoProvider": "{machine} no puede ejecutar {provider}. Elige otro modelo u otra máquina.",
+  "error.agent.runnerSignInExpired":
+    "El inicio de sesión de {provider} en {machine} caducó. Vuelve a iniciar sesión en ese equipo para continuar.",
   "error.agent.runnerRefused": "El equipo no ejecutó esta sesión: {reason}",
   "error.agent.workPushFailed": "No se pudo guardar el trabajo de esta sesión en git: {reason}",
 } as const satisfies PartialTranslation<typeof source>;

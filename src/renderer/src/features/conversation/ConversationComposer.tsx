@@ -1,4 +1,4 @@
-import { type AgentProviderId, agentSteersTurns, isKnownAgentProvider } from "@pokebots/contracts/agent-providers";
+import { agentSteersTurns, isKnownAgentProvider } from "@pokebots/contracts/agent-providers";
 import { supportedAttachmentExtensions } from "@pokebots/contracts/attachment-files";
 import {
   type AccountUsageLimit,
@@ -28,7 +28,6 @@ import { ComposerEditor } from "@pokebots/ui/features/conversation/ComposerEdito
 import { ComposerErrorBanner } from "@pokebots/ui/features/conversation/ComposerErrorBanner";
 import {
   ComposerNotice,
-  ComposerSignInNotice,
   ComposerUpdateNotice,
   ComposerUsageLimitNotice,
 } from "@pokebots/ui/features/conversation/ComposerNotice";
@@ -55,11 +54,14 @@ import { onShortcutCommand } from "../shortcuts/shortcut-commands";
 import { useAgentModelPicker } from "./agent-model-picker";
 import { backgroundWorkerItems } from "./background-worker-items";
 import { createComposerResize } from "./composer-resize";
+import { createConnectCard } from "./connect-card";
+import { resendClientMessageId } from "./connect-card-model";
 import { useConversationController } from "./conversation-controller-context";
 import { composerDraftKey } from "./conversation-keys";
 import { useConversationViewScope } from "./conversation-scope";
 import { useConversationSurface } from "./conversation-surface";
 import { currentConversationTarget } from "./stores/composer-store";
+import { pendingSendRetrySafe } from "./stores/pending-send-store";
 
 // Module scope: the composer remounts on navigation, and a dismissed notice must stay dismissed.
 const [dismissedCompactions, setDismissedCompactions] = createSignal<Record<string, string>>({});
@@ -130,6 +132,9 @@ export function ConversationComposer() {
     hostSteers,
     composerAnswersPrompt,
     submitting,
+    currentTarget,
+    pendingSends,
+    retryPendingSend,
     rowDraftAttachments,
     currentPastePreviews,
     updateCurrentDraft,
@@ -284,18 +289,60 @@ export function ConversationComposer() {
   };
 
   /**
-   * The provider status is the only source of truth for a signed-out provider, so the notice and the
-   * model picker's "Sign in required" label can never disagree, and the notice is shown before the
-   * user sends rather than only after a request comes back 401.
+   * The sign-in card of the agent's own chat: before a send when the provider is signed out, and after
+   * a turn or a send that failed because the sign-in expired.
    */
-  const signInRequired = createMemo(() => {
+  const connectCard = createConnectCard(() => {
     const provider = props.agent?.provider;
-    if (!provider || !props.onSignInProvider) return null;
-    // OpenCode is signed in by pasting a key in settings, not by a login this button can start, so
-    // its notice would carry a button that does nothing. Every other provider opens its own OAuth.
-    if (provider === "opencode") return null;
-    const status = props.agentStatus.providers?.find((item) => item.id === provider);
-    return status?.state === "sign-in-required" ? status : null;
+    const target = currentTarget();
+    const key = currentChatConversationKey();
+    if (!provider || !isKnownAgentProvider(provider) || !target || !key) return undefined;
+    return {
+      key,
+      provider,
+      status: props.agentStatus.providers?.find((item) => item.id === provider),
+      error: currentChatError(),
+      messages: props.messages,
+      pending: pendingSends
+        .list(target)
+        .filter((send) => send.state !== "sent")
+        .map((send) => ({
+          clientMessageId: send.clientMessageId,
+          state: send.state,
+          error: send.error,
+          deliveryUnconfirmed: send.deliveryUnconfirmed,
+          retrySafe: pendingSendRetrySafe(send),
+        })),
+      // A channel routes each message to its members, so nothing runs again there.
+      blocked: Boolean(channel || props.activeTurnId || presentedQueueDeliveries().length > 0 || props.discontinuous),
+      isOwn: props.isOwnSender,
+      accountId: props.agent?.providerAccountId ?? DEFAULT_PROVIDER_ACCOUNT_ID,
+      server: props.server,
+      placement: props.threads?.placement,
+      onSignIn: props.onSignInProvider,
+      onSignInWithCode: props.onSignInWithCodeProvider,
+      onSignInAccount: props.onSignInProviderAccount,
+      browserAlternative: props.browserAlternative,
+      resend: async (subject) => {
+        if (subject.kind === "pending") {
+          retryPendingSend(subject.id);
+          return true;
+        }
+        const id = resendClientMessageId(subject.id);
+        if (!id) return false;
+        const result = await props.onSendMessage(subject.text, [], subject.replyToMessageId, target, id);
+        return !("error" in result);
+      },
+      onShown: () =>
+        reportNotification({
+          operation: "provider",
+          source: "provider",
+          cause_code: "authentication",
+          severity: "warning",
+          presentation: "banner",
+          provider,
+        }),
+    };
   });
   /**
    * An expired or refused OpenCode key is replaced in this server's Providers settings, so its
@@ -441,7 +488,7 @@ export function ConversationComposer() {
   const usageNotice = () => {
     const spent = usageExhausted();
     return spent &&
-      !signInRequired() &&
+      !connectCard.shown() &&
       spent.covers &&
       dismissedUsageLimits[usageNoticeAccount()]?.[currentChatConversationKey() ?? ""] !== spent.key
       ? spent
@@ -561,32 +608,6 @@ export function ConversationComposer() {
       <ComposerBody />
     </Show>
   );
-  /** Built again for each provider: a sign-in that failed for one provider says nothing about the next. */
-  function SignInCard(card: { provider: AgentProviderId }) {
-    return (
-      <Show when={card.provider} keyed>
-        {(provider) => (
-          <ComposerSignInNotice
-            provider={provider}
-            onShown={() =>
-              reportNotification({
-                operation: "provider",
-                source: "provider",
-                cause_code: "authentication",
-                severity: "warning",
-                presentation: "banner",
-                provider,
-              })
-            }
-            signingIn={signInRequired()?.connectionState === "connecting"}
-            onSignIn={(provider) => props.onSignInProvider?.(provider)}
-            browserAlternative={props.browserAlternative}
-            onSignInWithCode={props.onSignInWithCodeProvider}
-          />
-        )}
-      </Show>
-    );
-  }
   function ComposerBody() {
     return (
       <div class={["composer-wrap", { "conversation-covered": sideThreadOpen() }]} inert={sideThreadOpen()}>
@@ -735,9 +756,7 @@ export function ConversationComposer() {
               />
             )}
           </ComposerStackCard>
-          <ComposerStackCard when={signInRequired()?.id}>
-            {(shown) => <SignInCard provider={shown()} />}
-          </ComposerStackCard>
+          <ComposerStackCard when={connectCard.shown()}>{() => <connectCard.Card />}</ComposerStackCard>
           <ComposerStackCard when={usageNotice()}>
             {(spent) => (
               <ComposerUsageLimitNotice
@@ -782,7 +801,8 @@ export function ConversationComposer() {
             when={
               currentChatError() &&
               currentChatError() !== providerUpdateRequired()?.message &&
-              !errorInChat(currentChatError() ?? "")
+              !errorInChat(currentChatError() ?? "") &&
+              !connectCard.handles(currentChatError())
                 ? currentChatError()
                 : null
             }

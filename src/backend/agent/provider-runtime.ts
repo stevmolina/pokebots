@@ -25,6 +25,7 @@ import {
   AGENT_PROVIDERS,
   accountUsageCoversModel,
   agentProviderDescriptor,
+  agentProviderName,
   COMPUTER_USE_MCP_SERVER_ID,
   CUSTOM_AGENT_DEFAULT_MODEL,
   CUSTOM_AGENT_LIMITS,
@@ -85,6 +86,7 @@ import {
   decodeCodexAccountReadResult,
   decodeRateLimitResetCreditConsumeResult,
   decodeRecordResponse,
+  getRecord,
   getString,
 } from "./../protocol";
 import { ProviderSignInError } from "../provider-client-effects";
@@ -99,7 +101,7 @@ import {
 import { ProviderTempDiskSpaceError } from "../provider-temp";
 import { startProviderTerminalLogin } from "../provider-terminal-login";
 import { recordRestartActivity } from "../restart-activity";
-import { RunnerAwayError } from "../session-runner/remote-session-client";
+import { RemoteSessionClient, RunnerAwayError } from "../session-runner/remote-session-client";
 import { RUNNER_IDLE_CLOSED_MESSAGE, type SessionRunnerPort } from "../session-runner/session-runner-port";
 import { shortenDiagnostic } from "./../stderr-diagnostics";
 import { stopProcessTree } from "../windows-process-tree";
@@ -210,6 +212,25 @@ function signInFileVersion(paths: readonly string[]): string {
       }
     })
     .join("|");
+}
+
+/** The start of the sentence that Codex's ChatGPT sign-in writes when it cannot refresh its token. */
+const CODEX_TOKEN_REFRESH_FAILED = /^Your access token could not be refreshed\b/u;
+
+/** See `ProviderRuntime.turnSignInFailure` for the rule. */
+function isAccountSignInFailure(provider: AgentProvider, message: string): boolean {
+  return (
+    message === sourceText("error.provider.signInExpired", { provider: agentProviderName(provider) }) ||
+    (provider === "codex" && CODEX_TOKEN_REFRESH_FAILED.test(message))
+  );
+}
+
+function signInFileChangedSince(path: string, since: number): boolean {
+  try {
+    return (statSync(path, { throwIfNoEntry: false })?.mtimeMs ?? 0) > since;
+  } catch {
+    return false;
+  }
 }
 
 /**
@@ -375,6 +396,7 @@ interface ConfinedClient {
   /** The provider account it signed in to, or null for the provider's own sign-in. */
   readonly accountId: string | null;
   lastUsed: number;
+  readonly startedAt: number;
 }
 
 /** What the provider domain needs from the rest of the service. Four calls, no state. */
@@ -656,6 +678,12 @@ export class ProviderRuntime implements ProviderPort {
   readonly #slowStarts = new Map<AgentProvider, number>();
   /** When each provider's current client became its client. */
   readonly #activatedAt = new Map<AgentProvider, number>();
+  /**
+   * The providers whose own sign-in a turn found dead. The value is the version of the sign-in files at
+   * that moment, or null for a provider with none. While the files stay the same, a new process that
+   * still reads the saved account is not believed: it has the same dead token.
+   */
+  readonly #expiredSignIns = new Map<AgentProvider, string | null>();
   readonly #restartTimers = new Map<AgentProvider, NodeJS.Timeout>();
   /**
    * Providers whose client exited and whose deliveries `onProviderLost` left for restart recovery.
@@ -738,6 +766,7 @@ export class ProviderRuntime implements ProviderPort {
         this.#bindClient(client);
         return client;
       },
+      signInExpired: () => this.#signInStillExpired("codex"),
       hasActiveClient: (client) => (client ? this.#clients.get("codex") === client : this.#clients.has("codex")),
       activate: (client, cli, account, activateOptions) =>
         this.#activateProviderClient("codex", client, cli, account, activateOptions).pipe(toCodexLoginFailed),
@@ -1243,6 +1272,9 @@ export class ProviderRuntime implements ProviderPort {
     this.requireProviderOn(provider);
     if (provider === "acp" && this.#removingCustomRuntime)
       throw new Error(sourceText("error.provider.registryRemoveBusy"));
+    // The home reads this text and names this computer in it.
+    if (this.signInRequired(provider))
+      throw new Error(sourceText("error.provider.signInExpired", { provider: agentProviderName(provider) }));
     const cli = this.#cli.get(provider);
     if (!cli || !this.sessionRunnerProviders().includes(provider))
       throw new Error(sourceText("error.provider.cliNotReady", { provider: providerLabel(provider) }));
@@ -1896,7 +1928,10 @@ export class ProviderRuntime implements ProviderPort {
     this: ProviderRuntime,
     options: { automatic: boolean },
   ) {
-    if (!options.automatic) this.#startFailures.clear();
+    if (!options.automatic) {
+      this.#startFailures.clear();
+      this.#expiredSignIns.clear();
+    }
     // A refresh cancels a sign-in that has not finished. The sign-in process of an expired account
     // writes a 401 for the old token, and the renderer refreshes after each auth error, so the
     // sign-in would end before the user enters the code. The sign-in is what fixes that error. A
@@ -1924,6 +1959,7 @@ export class ProviderRuntime implements ProviderPort {
     if (this.#off.has(provider) || this.#clients.has(provider)) return this.status();
     this.#resetRestarts(provider);
     this.#startFailures.delete(provider);
+    this.#expiredSignIns.delete(provider);
     yield* this.#startProvider(provider, { preserveCheckErrors: true, refreshRuntimeInBackground: true });
     return this.status();
   }).bind(this);
@@ -3319,7 +3355,15 @@ export class ProviderRuntime implements ProviderPort {
         cause: new Error(sourceText("error.provider.stoppedBeforeAgentProcess", { provider: providerLabel(provider) })),
       });
     }
-    this.#confined.set(slot, { agentId, client, key, accountId: own.account?.id ?? null, lastUsed: Date.now() });
+    const now = Date.now();
+    this.#confined.set(slot, {
+      agentId,
+      client,
+      key,
+      accountId: own.account?.id ?? null,
+      lastUsed: now,
+      startedAt: now,
+    });
     this.#compactionModes.set(provider, client.contextCompaction ?? "unsupported");
     logger.info("Started an agent's own provider process.", {
       provider,
@@ -3834,6 +3878,38 @@ export class ProviderRuntime implements ProviderPort {
     return this.status();
   }, Effect.uninterruptible);
 
+  /** Stops the processes of a sign-in that ended and reports the provider as waiting for a sign-in. */
+  readonly #dropSignedOutClient = Effect.fn("ProviderRuntime.dropSignedOutClient")(function* (
+    this: ProviderRuntime,
+    provider: AgentProvider,
+    client: AgentClient,
+  ) {
+    const version = this.#cli.get(provider)?.version ?? null;
+    this.#clients.delete(provider);
+    this.#cli.delete(provider);
+    this.#accounts.delete(provider);
+    // The next sign-in can be another login.
+    this.#forgetUsage(provider);
+    // Before the stop ends the client's turns: the drain that each end schedules then holds the
+    // queued messages for the sign-in, and does not fail them on a provider it cannot start (#4326).
+    this.#setStatus({
+      providers: updateProviderStatus(this.#status.providers, provider, {
+        state: "sign-in-required",
+        version,
+        message: this.#signInRequiredMessage(provider),
+        email: null,
+        checkError: null,
+      }),
+    });
+    yield* client.stop().pipe(toProviderOperationFailed).pipe(Effect.ignore);
+    yield* this.#hooks.onClientStopped(client);
+    yield* Effect.forEach(
+      [...this.#confined].filter(([, confined]) => confined.client.provider === provider),
+      ([slot, confined]) => this.#stopConfined(slot, confined),
+      { concurrency: "unbounded", discard: true },
+    );
+  });
+
   readonly #refreshAccount = Effect.fn("ProviderRuntime.refreshAccount")(function* (
     this: ProviderRuntime,
     provider: AgentProvider,
@@ -3847,7 +3923,7 @@ export class ProviderRuntime implements ProviderPort {
           .pipe(toProviderOperationFailed);
         // An activation can replace this client while the account request is pending.
         if (this.#clients.get(provider) !== client) return;
-        if (account.account) {
+        if (account.account && !this.#signInStillExpired(provider)) {
           const value = account.account;
           yield* providerStep(() => requireProviderDriver(provider).validateAccount(value));
           this.#accounts.set(provider, value);
@@ -3862,30 +3938,7 @@ export class ProviderRuntime implements ProviderPort {
           });
           return;
         }
-        const version = this.#cli.get(provider)?.version ?? null;
-        this.#clients.delete(provider);
-        this.#cli.delete(provider);
-        this.#accounts.delete(provider);
-        // The next sign-in can be another login.
-        this.#forgetUsage(provider);
-        // Before the stop ends the client's turns: the drain that each end schedules then holds the
-        // queued messages for the sign-in, and does not fail them on a provider it cannot start (#4326).
-        this.#setStatus({
-          providers: updateProviderStatus(this.#status.providers, provider, {
-            state: "sign-in-required",
-            version,
-            message: this.#signInRequiredMessage(provider),
-            email: null,
-            checkError: null,
-          }),
-        });
-        yield* client.stop().pipe(toProviderOperationFailed).pipe(Effect.ignore);
-        yield* this.#hooks.onClientStopped(client);
-        yield* Effect.forEach(
-          [...this.#confined].filter(([, confined]) => confined.client.provider === provider),
-          ([slot, confined]) => this.#stopConfined(slot, confined),
-          { concurrency: "unbounded", discard: true },
-        );
+        yield* this.#dropSignedOutClient(provider, client);
       }),
     );
     if (Result.isFailure(result) && this.#clients.get(provider) === client) {
@@ -4541,7 +4594,7 @@ export class ProviderRuntime implements ProviderPort {
               providerCheckTimeoutMs(5_000),
             )
             .pipe(toProviderOperationFailed);
-          if (!account.account) {
+          if (!account.account || this.#signInStillExpired(provider)) {
             const message = this.#signInRequiredMessage(provider);
             // The process answered, so it ends the failed starts in a row: a later failure starts a
             // new count (#8071).
@@ -4912,15 +4965,79 @@ export class ProviderRuntime implements ProviderPort {
   /**
    * Marks the account of an agent's own process signed out when a turn of it found no login (#12479),
    * as a start that finds no login does (#8277): its row then offers the sign-in again, and no backup
-   * model moves to it. Only the client's sign-in expired text counts, which Claude sends for "Not logged
-   * in". A refusal without it, such as a 403, can pass, so the account keeps its state.
+   * model moves to it. A process that started before the account signed in again holds the old token,
+   * so it changes nothing.
    */
   #reportTurnSignedOut(client: AgentClient, params: unknown): void {
-    const expired = sourceText("error.provider.signInExpired", { provider: providerLabel(client.provider) });
-    if (getString(params, "message") !== expired) return;
-    const accountId = [...this.#confined.values()].find((confined) => confined.client === client)?.accountId;
-    const account = accountId ? this.#providerAccounts?.account(client.provider, accountId) : null;
-    if (account) this.#providerAccounts?.foundSignedOut(account);
+    if (getRecord({ params }, "params")?.willRetry === true) return;
+    const message = getString(params, "message") ?? getString(getRecord(params, "error"), "message") ?? "";
+    if (!isAccountSignInFailure(client.provider, message)) return;
+    const confined = [...this.#confined.values()].find((candidate) => candidate.client === client);
+    if (!confined?.accountId) return;
+    const account = this.#providerAccounts?.account(client.provider, confined.accountId);
+    if (account) this.#providerAccounts?.foundSignedOut(account, confined.startedAt);
+  }
+
+  /**
+   * The text for a turn error that says that the provider account's own sign-in is dead, or null for
+   * every other error. The rule reads the source, not the status code: only a turn error counts, and
+   * only two texts. One is the client's own `signInExpired` sentence (Claude sends it only for an
+   * account, never with an API key). The other is Codex's token refresh failure, which only its ChatGPT
+   * sign-in writes: an MCP server, a tool, a custom endpoint, an API key or a usage read that answers
+   * 401 has neither. A session on a runner signed in there, so it names that machine and leaves this
+   * server's sign-in alone. For the home's own sign-in, it also records the dead sign-in, unless the
+   * sign-in is newer than the turn; `applyExpiredSignIns` then marks the provider.
+   */
+  turnSignInFailure(client: AgentClient, message: string, turnStartedAt: number): string | null {
+    const { provider } = client;
+    if (!isAccountSignInFailure(provider, message)) return null;
+    const name = agentProviderName(provider);
+    if (client instanceof RemoteSessionClient)
+      return sourceText("error.agent.runnerSignInExpired", {
+        machine: this.#sessionRunners?.machineName?.(client.runnerId) ?? client.runnerId,
+        provider: name,
+      });
+    const confined = [...this.#confined.values()].find((candidate) => candidate.client === client);
+    const activatedAt = this.#activatedAt.get(provider) ?? 0;
+    const current = confined
+      ? !confined.accountId && confined.startedAt >= activatedAt
+      : this.#clients.get(provider) === client;
+    const paths = requireProviderDriver(provider).signInFiles?.() ?? [];
+    if (
+      current &&
+      activatedAt <= turnStartedAt &&
+      !this.#providerConnectionCommands.has(provider) &&
+      !this.#cliLogin.has(provider) &&
+      !(provider === "codex" && this.#codexLogin.pending) &&
+      !paths.some((path) => signInFileChangedSince(path, turnStartedAt))
+    )
+      this.#expiredSignIns.set(provider, paths.length > 0 ? signInFileVersion(paths) : null);
+    return sourceText("error.provider.signInExpired", { provider: name });
+  }
+
+  /**
+   * Marks each provider that `turnSignInFailure` recorded as waiting for a sign-in, as an account check
+   * that finds no account does. Called when a turn has ended, so that the stop of the process does not
+   * cut off the turn that reported the failure.
+   */
+  readonly applyExpiredSignIns = Effect.fn("ProviderRuntime.applyExpiredSignIns")(function* (this: ProviderRuntime) {
+    for (const provider of [...this.#expiredSignIns.keys()]) {
+      const expired = this.#signInStillExpired(provider);
+      // With no file to watch, a later check of the account is the only way back.
+      if (this.#expiredSignIns.get(provider) === null) this.#expiredSignIns.delete(provider);
+      const client = this.#clients.get(provider);
+      if (expired && client) yield* this.#dropSignedOutClient(provider, client).pipe(Effect.ignore);
+    }
+  }).bind(this);
+
+  /** Whether the sign-in that a turn found dead is still the saved one. A new sign-in ends the record. */
+  #signInStillExpired(provider: AgentProvider): boolean {
+    const version = this.#expiredSignIns.get(provider);
+    if (version === undefined) return false;
+    if (version === null || signInFileVersion(requireProviderDriver(provider).signInFiles?.() ?? []) === version)
+      return true;
+    this.#expiredSignIns.delete(provider);
+    return false;
   }
 
   /**

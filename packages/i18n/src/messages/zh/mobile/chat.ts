@@ -404,6 +404,12 @@ export const messages = {
   "mobile.chat.mcpSignIn.continueNamed": "让助手再次测试 {name}",
   "mobile.chat.mcpSignIn.message": "我已登录 MCP 服务器 {name}，请再测试一次。",
   "mobile.chat.mcpSignIn.unavailable": "请在你电脑上的 Pokebots 中登录 {name}：服务器设置，MCP。",
+  "mobile.chat.providerSignIn.title": "连接 {provider}",
+  "mobile.chat.providerSignIn.connect": "连接",
+  "mobile.chat.providerSignIn.connected": "已连接",
+  "mobile.chat.providerSignIn.askAdmin": "请让此服务器的所有者或管理员连接 {provider}。",
+  "mobile.chat.providerSignIn.runOnServer": "在服务器上运行",
+  "mobile.chat.providerSignIn.sendAgain": "重新发送",
   "mobile.chat.browserSecret.signInBlockedTitle": "请在你的电脑上登录",
   "mobile.chat.browserSecret.signInBlockedBody":
     "此网站不接受来自服务器的登录。请在你电脑上的 Pokebots 桌面应用中打开此聊天，并在那里登录。",

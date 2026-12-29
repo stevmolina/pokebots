@@ -150,7 +150,7 @@ export interface ProviderConnectionController extends ProviderConnectionApi {
    * Signs one account of a joined server's provider in: through the relay when the host relays it,
    * otherwise on the host's page. Null signs a new one in.
    */
-  connectAccount: (provider: AgentProviderId, accountId: string | null) => void;
+  connectAccount: (provider: AgentProviderId, accountId: string | null, opener?: ProviderCodeLoginOpener) => void;
   /** Signs one account of a provider in with a code that the person types on any device. Null signs a new one in. */
   connectAccountWithCode: (provider: AgentProviderId, accountId: string | null) => void;
 }
@@ -649,9 +649,9 @@ export function createProviderConnection(options: ProviderConnectionOptions): Pr
     state: codeLoginState,
     opener: codeLoginOpener,
     connect: (provider, opener) => run(provider, route(provider).connect, opener ?? null),
-    connectAccount: (provider, accountId) => {
+    connectAccount: (provider, accountId, opener) => {
       const relay = options.target().accountRelay?.providers.includes(provider);
-      void startProviderCodeLogin(provider, relay ? "relay" : "host-page", null, accountId);
+      void startProviderCodeLogin(provider, relay ? "relay" : "host-page", opener ?? null, accountId);
     },
     connectAccountWithCode: (provider, accountId) => void startProviderCodeLogin(provider, "code", null, accountId),
     alternative: (provider, opener) => run(provider, route(provider).alternative, opener ?? null),

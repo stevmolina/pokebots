@@ -40,6 +40,8 @@ export interface CodexLoginHost {
   createClient(cli: CodexCliInfo): AgentClient;
   /** True when this client, or any client when none is given, is the active Codex client. */
   hasActiveClient(client?: AgentClient): boolean;
+  /** True while the saved account is the one whose token a turn found dead. */
+  signInExpired(): boolean;
   activate(
     client: AgentClient,
     cli: CodexCliInfo,
@@ -322,7 +324,8 @@ export class CodexLoginFlow {
         (client) =>
           Effect.gen({ self: this }, function* () {
             yield* initializeLoginClient(client);
-            if (!this.#host.hasActiveClient()) {
+            // A saved account whose token a turn found dead is not a sign-in: ask for a new one.
+            if (!this.#host.hasActiveClient() && !this.#host.signInExpired()) {
               const existing = yield* client
                 .request("account/read", { refreshToken: false }, decodeCodexAccountReadResult)
                 .pipe(

@@ -152,6 +152,7 @@ export function WorkspaceConversation(props: {
     downloadProviderRuntime,
     cancelProviderRuntimeDownload,
     providerAdminServerId,
+    providerAccounts,
     connection,
     activeCustomProviders,
   } = useProviders();
@@ -167,6 +168,8 @@ export function WorkspaceConversation(props: {
     else await connection.connect(provider, "composer");
   };
   const signInWithCode = (provider: AgentProviderId) => connection.alternative(provider, "composer");
+  const signInAccount = (provider: AgentProviderId, accountId: string) =>
+    providerAccounts()?.connect(provider, accountId, "composer");
   const responseStyle = createServerResponseStyle(activeServer, window.openbot.hostAdmin);
   const { customAgents } = useCustomAgents();
   const localEndpoints = useCustomProviders();
@@ -844,6 +847,7 @@ export function WorkspaceConversation(props: {
         onConnectProvider={localProviderDownloads() || providerAdminServerId() ? connectFromComposer : undefined}
         canConnectProvider={(provider) => connection.connectKind(provider) !== null}
         onSignInProvider={composerSignIn() ? connectFromComposer : undefined}
+        onSignInProviderAccount={providerAccounts() ? signInAccount : undefined}
         browserAlternative={
           conversationAgent()?.provider === "codex" && connection.alternativeKind("codex") === "address"
         }
