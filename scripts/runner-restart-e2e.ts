@@ -28,11 +28,13 @@ import {
   killStarted,
   PROXY_STARTS,
   type Provider,
+  providerArgument,
   type State,
   testCase,
   until,
 } from "./runner-e2e-harness";
 import { FAKE_CLAUDE, run, type Step } from "./runner-fake-claude";
+import { FAKE_OPENCODE } from "./runner-fake-opencode";
 
 const OUT = resolve(import.meta.dirname, "../.openbot-build/runner-restart-e2e");
 /** Each host loads the whole service, so only some cases run at one time. */
@@ -244,7 +246,7 @@ async function openCard(test: Case, kind: "question" | "vault" | "takeover"): Pr
 }
 
 /** The id of the only question of the fake CLI: Claude's SDK form names it by its text. */
-const questionId = async (test: Case) => (test.provider === "codex" ? "color" : "question-0");
+const questionId = async (test: Case) => (test.provider === "claude" ? "question-0" : "color");
 
 /** A tool ends while the old host stops, and the socket loses its answer: the next host has it. */
 async function lostAnswer(test: Case): Promise<Result> {
@@ -583,7 +585,7 @@ async function refusedRecord(test: Case, change: (turn: DynamicRecord) => void):
 
 async function main(): Promise<void> {
   const root = await mkdtemp(join(tmpdir(), "pokebots-runner-restart-"));
-  const clis = { codex: join(root, "codex"), claude: join(root, "claude") };
+  const clis = { codex: join(root, "codex"), claude: join(root, "claude"), opencode: join(root, "opencode") };
   const script = resolve(import.meta.dirname, "../out/main/pokebots-runner.js");
   const started = performance.now();
   // One bundle for all hosts: each would else compile the whole service again at its start.
@@ -600,6 +602,7 @@ async function main(): Promise<void> {
   try {
     await writeFile(clis.codex, FAKE_CODEX);
     await writeFile(clis.claude, FAKE_CLAUDE);
+    await writeFile(clis.opencode, FAKE_OPENCODE);
     for (const cli of Object.values(clis)) await chmod(cli, 0o755);
     execFileSync(process.execPath, ["run", "build:pokebots-runner"], {
       cwd: resolve(import.meta.dirname, ".."),
@@ -632,7 +635,7 @@ async function main(): Promise<void> {
       "next app with another protocol": (test) => otherProtocol(test, next),
     };
     const scenarios: [string, Provider, (test: Case) => Promise<Result>][] = [
-      ...(["codex", "claude"] as const).flatMap((provider) =>
+      ...(["codex", "claude", "opencode"] as const).flatMap((provider) =>
         Object.entries(both).map(([name, scenario]): [string, Provider, typeof scenario] => [
           `${provider}: ${name}`,
           provider,
@@ -640,6 +643,7 @@ async function main(): Promise<void> {
         ]),
       ),
       ["codex: open approval", "codex", openApproval],
+      ["opencode: open approval", "opencode", openApproval],
       ["codex: turn that no chat knows", "codex", strayTurn],
       [
         "codex: record with a missing field",
@@ -686,7 +690,7 @@ async function main(): Promise<void> {
     const results = Object.values(report.cases);
     assert.ok(!results.some((result) => typeof result === "string"), "A case failed.");
     assert.ok(results.length > 0, "No case has this name.");
-    for (const provider of ["codex", "claude"]) {
+    for (const provider of ["codex", "claude", "opencode"]) {
       const names = ["no restart", "one restart", "three restarts"].map((end) =>
         Object.keys(report.cases).find((name) => name.startsWith(`${provider}: stream `) && name.endsWith(end)),
       );
@@ -725,7 +729,7 @@ async function main(): Promise<void> {
 }
 
 if (process.argv[2] === "host")
-  await hostProcess(process.argv[3] ?? "", process.argv[4] ?? "", process.argv[5] === "claude" ? "claude" : "codex");
+  await hostProcess(process.argv[3] ?? "", process.argv[4] ?? "", providerArgument(process.argv[5]));
 else {
   await main();
   process.exit(0);

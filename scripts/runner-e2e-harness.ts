@@ -22,6 +22,7 @@ import { Effect } from "effect";
 import type { AgentBrowserHost } from "../src/backend/agent/turn-lifecycle";
 import type { VaultItems } from "../src/backend/vault-items";
 import { CLAUDE_MODEL, READ_SCRIPT } from "./runner-fake-claude";
+import { OPENCODE_MODEL } from "./runner-fake-opencode";
 
 const DEADLINE_MS = 30_000;
 /** Marks the lines of the protocol between the test and a host; the host also logs on stdout. */
@@ -34,7 +35,12 @@ export const PROXY_STARTS = "The sign-in proxy starts.";
 export const PROXY_SECRET = "local-port-secret";
 export const PROXY_HOLDS = "A call is held.";
 
-export type Provider = "codex" | "claude";
+export type Provider = "codex" | "claude" | "opencode";
+
+/** The provider of a host from its argument. */
+export function providerArgument(value: string | undefined): Provider {
+  return value === "claude" || value === "opencode" ? value : "codex";
+}
 
 export const FAKE_CODEX = `#!/usr/bin/env node
 const fs = require("node:fs");
@@ -288,6 +294,7 @@ export async function hostProcess(folder: string, script: string, provider: Prov
           avatarHue: null,
           initialMessage: "hello",
           ...(provider === "claude" ? { provider, model: CLAUDE_MODEL } : {}),
+          ...(provider === "opencode" ? { provider, model: OPENCODE_MODEL } : {}),
         }),
       );
       return agents.listAgents().find((agent) => agent.name === name)?.id;
@@ -563,6 +570,12 @@ export async function testCase(
         ANTHROPIC_API_KEY: "",
         OPENBOT_CODEX_PATH: clis.codex,
         OPENBOT_CLAUDE_PATH: clis.claude,
+        OPENBOT_OPENCODE_PATH: clis.opencode,
+        FAKE_OPENCODE_LOG: logPath,
+        XDG_CONFIG_HOME: join(home, ".config"),
+        XDG_DATA_HOME: join(home, ".local", "share"),
+        XDG_CACHE_HOME: join(home, ".cache"),
+        XDG_STATE_HOME: join(home, ".local", "state"),
         FAKE_CODEX_LOG: logPath,
         FAKE_CLAUDE_LOG: logPath,
         ...(runnerFlags ? { TEST_RUNNER_FLAGS: runnerFlags } : {}),
