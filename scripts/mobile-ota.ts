@@ -41,13 +41,13 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { promisify } from "node:util";
 import { S3Client } from "bun";
+import { isUpstreamUpdateCertificate } from "../apps/mobile/update-certificate";
 import {
   CHANNEL_PATTERN,
   RUNTIME_VERSION_PATTERN,
   UPDATE_PLATFORMS,
   type UpdatePlatform,
 } from "../apps/mobile-updates/src/protocol";
-import { isUpstreamUpdateCertificate } from "../apps/mobile/update-certificate";
 import {
   changeRollout,
   chooseLane,
@@ -713,7 +713,8 @@ async function commandPlan() {
   const outputs: string[] = [];
   const lines = ["## Mobile release plan"];
   for (const platform of UPDATE_PLATFORMS) {
-    const runtimeVersion = needsRuntime ? await fingerprint(platform, MOBILE) : null;
+    const recorded = builds.some((build) => build.platform === platform);
+    const runtimeVersion = recorded ? await fingerprint(platform, MOBILE) : null;
     const { lane, reason } = chooseLane({ platform, missing, upstreamCertificate, builds, runtimeVersion });
     if (lane === "ota") overTheAir.push(platform);
     outputs.push(`${platform}=${lane}`);

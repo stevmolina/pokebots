@@ -129,10 +129,9 @@ jobs:
         with:
           persist-credentials: false
 
+      # The same install as the build and the update: an install script can change the fingerprint.
       - name: Set up Bun and Node
         uses: ./.github/actions/setup-bun
-        with:
-          install: ignore-scripts
 
       - name: Read the commit subject
         id: message
@@ -303,8 +302,6 @@ jobs:
 
       - name: Set up Bun and Node
         uses: ./.github/actions/setup-bun
-        with:
-          install: ignore-scripts
 
       - name: Record the store build
         env:
