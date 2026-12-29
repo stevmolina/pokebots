@@ -499,7 +499,6 @@ import { RemoteComputerHost } from "./remote-computer-host";
 import { RemoteConnectTrace } from "./remote-connect-trace";
 import { createRemoteControlPolicyStore } from "./remote-control-policy-store";
 import { createRemoteControlQuestion } from "./remote-control-question";
-import { createRendererBundles, rendererUpdateSettings } from "./renderer-bundles";
 import { RemoteDesktopManager } from "./remote-desktop-manager";
 import { resolveRemoteDesktopRuntime } from "./remote-desktop-runtime-artifact";
 import { appendRemoteDiagnosticLog } from "./remote-diagnostics";
@@ -516,6 +515,7 @@ import {
   type RemoteSessionReusePreferenceStore,
 } from "./remote-session-reuse-preference-store";
 import { remoteSyncProfileFile } from "./remote-sync-profile-file";
+import { createRendererBundles, rendererUpdateSettings } from "./renderer-bundles";
 import { sendToRenderer } from "./renderer-ipc";
 import { RequestedUpdate, RequestedUpdateRefusal } from "./requested-update";
 import { RequiredUpdate } from "./required-update";
@@ -581,7 +581,6 @@ import {
   UPDATE_HANDOVER_FILE,
   UPDATE_INSTALL_RECORD_FILE,
 } from "./update-install-guard";
-import { UPDATE_SIGNING_PUBLIC_KEYS } from "./update-signing-keys";
 import { recordUpdateInstall } from "./update-install-record";
 import { readUpdatePreference, UPDATE_PREFERENCE_FILE, writeUpdatePreference } from "./update-preference-store";
 import { checkRestartReadiness, type RestartReadiness, RUNNER_WORK_WITHOUT_PAUSE } from "./update-readiness";
@@ -595,6 +594,7 @@ import {
   UpdateService,
 } from "./update-service";
 import { listSiblingOpenBotInstances } from "./update-sibling-instances";
+import { UPDATE_SIGNING_PUBLIC_KEYS } from "./update-signing-keys";
 import { VaultService } from "./vault-service";
 import { VaultStore } from "./vault-store";
 import { VerifiedWork } from "./verified-work";

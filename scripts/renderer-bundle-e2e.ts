@@ -28,7 +28,7 @@ import { runCauseEffect } from "../src/backend/effect-boundary";
 import { MailboxStore } from "../src/backend/mailbox-store";
 import { OpenBotDatabase } from "../src/backend/openbot-database";
 import { developmentInstanceIdForWorktree, developmentUserDataName } from "../src/main/development-profile";
-import { sha256, signingKeyId } from "../src/main/renderer-bundle-manifest";
+import { type ManifestPayload, sha256, signingKeyId } from "../src/main/renderer-bundle-manifest";
 import { writeSetupState } from "../src/main/setup-store";
 import { signInBenchAccount } from "./dev-automation/bench-auth";
 import { writeFakeCodex } from "./dev-automation/bench-fake-codex";
@@ -123,7 +123,12 @@ const updateHandler: RequestListener = (request, response) => {
     (body) => {
       const etag = `"${sha256(body)}"`;
       const fresh = request.headers["if-none-match"] === etag;
-      requests.push({ path, bytes: fresh ? 0 : body.byteLength, at: Date.now(), headers: Object.keys(request.headers) });
+      requests.push({
+        path,
+        bytes: fresh ? 0 : body.byteLength,
+        at: Date.now(),
+        headers: Object.keys(request.headers),
+      });
       response.writeHead(fresh ? 304 : 200, { etag });
       response.end(fresh ? undefined : body);
     },
@@ -195,7 +200,7 @@ async function publish(
 }
 
 /** A manifest that the publisher refuses to make, signed with the right key. */
-async function publishByHand(change: (payload: Record<string, unknown>) => void, corrupt = false): Promise<void> {
+async function publishByHand(change: (payload: ManifestPayload) => void, corrupt = false): Promise<void> {
   const channel = join(published, "channels", "main.json");
   const envelope = JSON.parse(await readFile(channel, "utf8"));
   const payload = JSON.parse(Buffer.from(envelope.payload, "base64").toString("utf8"));
@@ -337,7 +342,8 @@ async function appChecked(): Promise<void> {
 }
 
 const readState = async () => JSON.parse(await readFile(join(userData, "renderer-bundles", "state.json"), "utf8"));
-const fileRequests = (since: number) => requests.filter((entry) => entry.at >= since && entry.path.startsWith("files/"));
+const fileRequests = (since: number) =>
+  requests.filter((entry) => entry.at >= since && entry.path.startsWith("files/"));
 
 const report: { passed: boolean; checks: { name: string; detail?: unknown }[]; error?: string } = {
   passed: false,
@@ -366,7 +372,10 @@ try {
     ["unknown key", () => publish("unknown-key", { key: generateKeyPairSync("ed25519").privateKey })],
     ["another IPC contract version", () => publish("contract", { contract: "0".repeat(64) })],
     ["a sequence that is not newer", () => publish("old", { sequence: buildNumber })],
-    ["a wrong signature", () => publishByHand((payload) => Object.assign(payload, { sequence: buildNumber + 50 }), true)],
+    [
+      "a wrong signature",
+      () => publishByHand((payload) => Object.assign(payload, { sequence: buildNumber + 50 }), true),
+    ],
     [
       "a path that leaves the bundle",
       () =>

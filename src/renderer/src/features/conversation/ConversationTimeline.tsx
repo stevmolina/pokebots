@@ -60,6 +60,7 @@ import { useShowAgentSteps } from "../../agent-steps-preference";
 import { planItems, planTitle, replacedPlanIds } from "../../app-message-projection";
 import { writeClipboardText } from "../../clipboard";
 import { useCompactMessageActions } from "../../compact-message-actions-preference";
+import { useReloadBlocker } from "../../reload-safety";
 import { PullRequestChatCards } from "../pull-requests/PullRequestChatCards";
 import {
   remoteRoutineRecovery,
@@ -112,7 +113,6 @@ import { PENDING_SEND_ID_PREFIX, pendingSendRetrySafe } from "./stores/pending-s
 import { createSubagentDock } from "./subagent-dock";
 import { createTurnSteps, SUBAGENT_SPAN_PREFIX } from "./turn-steps";
 import { useTurnTrace } from "./turn-trace";
-import { useReloadBlocker } from "../../reload-safety";
 
 /**
  * A message that renders only an action marker, with no bubble of its own. A routine instruction is

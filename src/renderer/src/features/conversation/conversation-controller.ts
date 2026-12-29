@@ -12,6 +12,7 @@ import type { UserErrorDetails } from "@pokebots/user-errors";
 import { createEffect, createSignal, createStore, onCleanup, untrack } from "solid-js";
 import { actionToast } from "../../action-toast";
 import { readSidePanelWidth } from "../../components/side-panel-width";
+import { useReloadBlocker } from "../../reload-safety";
 import { windowNavigationStorage } from "../window/chat-window";
 import type { ChatSearchMatch } from "./chat-search";
 import {
@@ -45,7 +46,6 @@ import { createPendingSendStore } from "./stores/pending-send-store";
 import type { SideQuestionState } from "./stores/side-question-store";
 import { createVoiceSessions } from "./stores/voice-session-store";
 import type { VoiceCloudStream } from "./stores/voice-store";
-import { useReloadBlocker } from "../../reload-safety";
 
 const BROWSER_PIP_STORAGE_KEY = "openbot:browser-pip-native-bounds";
 

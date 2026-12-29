@@ -1,5 +1,12 @@
 import { generateKeyPairSync, type KeyObject, sign } from "node:crypto";
-import { isBundlePath, matchesFile, refusalReason, sha256, signingKeyId, verifyManifest } from "./renderer-bundle-manifest";
+import {
+  isBundlePath,
+  matchesFile,
+  refusalReason,
+  sha256,
+  signingKeyId,
+  verifyManifest,
+} from "./renderer-bundle-manifest";
 
 const signing = generateKeyPairSync("ed25519");
 const publicKeyOf = (key: KeyObject) => key.export({ type: "spki", format: "der" }).toString("base64");
@@ -13,7 +20,7 @@ const payload = {
   renderer: { files: [file] },
 };
 
-function manifest(value: object, keys = signing): string {
+function manifest(value: typeof payload & { mac?: { files: never[] } }, keys = signing): string {
   const bytes = Buffer.from(JSON.stringify(value));
   return JSON.stringify({
     keyId: signingKeyId(keys.publicKey),

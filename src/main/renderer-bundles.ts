@@ -123,13 +123,15 @@ export function createRendererBundles({ directory, embeddedRoot, settings, appPa
 
   const save = () => store.writeState(state);
 
-  async function answer(page: ReloadablePage, script: string): Promise<unknown> {
+  /** The answer of the page, or null when it gives none in time or one of the wrong shape. */
+  async function answer<T>(page: ReloadablePage, script: string, shape: z.ZodType<T>): Promise<T | null> {
     let timer: ReturnType<typeof setTimeout> | undefined;
     const late = new Promise<null>((done) => {
       timer = setTimeout(() => done(null), PAGE_ANSWER_MS);
     });
     try {
-      return await Promise.race([page.executeJavaScript(script).catch(() => null), late]);
+      const value = await Promise.race([page.executeJavaScript(script).catch(() => null), late]);
+      return shape.safeParse(value).data ?? null;
     } finally {
       clearTimeout(timer);
     }
@@ -140,8 +142,7 @@ export function createRendererBundles({ directory, embeddedRoot, settings, appPa
   async function reloadBlockers(): Promise<string[]> {
     const lists = await Promise.all(
       livePages().map(async (page) => {
-        const parsed = z.array(z.string()).safeParse(await answer(page, BLOCKERS_SCRIPT));
-        return parsed.success ? parsed.data : ["no-answer"];
+        return (await answer(page, BLOCKERS_SCRIPT, z.array(z.string()))) ?? ["no-answer"];
       }),
     );
     return lists.flat();
@@ -162,7 +163,13 @@ export function createRendererBundles({ directory, embeddedRoot, settings, appPa
     const wasActive = active?.commit === bundle.commit;
     active = null;
     earlier = [];
-    state = { ...state, active: null, previous: null, activating: null, bad: [...state.bad, bundle.commit].slice(-100) };
+    state = {
+      ...state,
+      active: null,
+      previous: null,
+      activating: null,
+      bad: [...state.bad, bundle.commit].slice(-100),
+    };
     await save();
     if (wasActive) reload();
   }
@@ -187,8 +194,8 @@ export function createRendererBundles({ directory, embeddedRoot, settings, appPa
     const pages = livePages();
     for (const page of pages) {
       if (page.isLoading()) return false;
-      const origin = await answer(page, STARTED_SCRIPT);
-      if (typeof origin !== "number" || origin < since) return false;
+      const origin = await answer(page, STARTED_SCRIPT, z.number());
+      if (origin === null || origin < since) return false;
     }
     return pages.length > 0;
   }
@@ -244,7 +251,7 @@ export function createRendererBundles({ directory, embeddedRoot, settings, appPa
     await save();
     // A page that hangs takes no reload, so end its process first.
     for (const page of livePages()) {
-      if ((await answer(page, "1")) !== 1 && !page.isCrashed()) page.forcefullyCrashRenderer();
+      if ((await answer(page, "1", z.number())) !== 1 && !page.isCrashed()) page.forcefullyCrashRenderer();
     }
     reload();
   }

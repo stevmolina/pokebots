@@ -2,9 +2,9 @@ import type { OpenBotDesktopApi, VoiceLiveEvent } from "@pokebots/contracts/ipc"
 import type { VoicePhase } from "@pokebots/ui/features/conversation/VoicePill";
 import { currentText } from "@pokebots/ui/text";
 import { createStore, onCleanup } from "solid-js";
+import { useReloadBlocker } from "../../../reload-safety";
 import { SPEECH_LEVEL_COUNT } from "../../speech/speech-playback";
 import { voiceCaptureError } from "../voice-status";
-import { useReloadBlocker } from "../../../reload-safety";
 
 /** How often the loudness of the microphone and of the reply is read, for the face. */
 const LEVEL_INTERVAL_MS = 80;
