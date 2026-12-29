@@ -64,8 +64,10 @@ The inherited workflows stay disabled. None of these commands publishes a GitHub
   Do not publish a DMG blockmap generated before stapling.
 - TestFlight: run `POKEBOTS_BUILD_NUMBER=<number> bash scripts/apple-release.sh ios` with a number
   above the last TestFlight build and below the next GitHub run's, then `bash scripts/apple-release.sh testflight` for the reviewed archive.
-  Apple distributes updates. This single-target beta omits push, widgets, share extensions,
-  shortcuts and universal links. No Expo update server or upstream project is attached.
+  Apple distributes updates. The app identifier stays `xyz.pokebots.mobile`. The build embeds the
+  notification service extension, so a sealed notification shows its text before the app opens, and
+  it keeps both `pokebots://` and `openbot://` links. The signed app must include the widget extension. Share, shortcuts and universal links stay out.
+  No Expo update server or upstream project is attached.
   Submit only to external beta review. Check public enrollment before linking it.
 
 ### Build them on GitHub
@@ -88,9 +90,14 @@ build. Both automatic and manual jobs use GitHub-hosted Macs.
 
 The keys are secrets of the `apple-release` environment, which only `main` can use: `APPLE_MAC_P12`
 and `APPLE_IOS_P12` (certificates with their private keys), `APPLE_P12_PASSWORD`,
-`APPLE_IOS_PROFILE` (App Store profile), `APPLE_API_KEY_P8`, `APPLE_API_KEY_ID` and
-`APPLE_API_ISSUER` (App Store Connect key). The build steps get no key. They
+`APPLE_IOS_PROFILE` (App Store profile of `xyz.pokebots.mobile`), `APPLE_IOS_NSE_PROFILE`
+(profile of `xyz.pokebots.mobile.NotificationService`) and `APPLE_IOS_WIDGET_PROFILE`
+(profile of `xyz.pokebots.mobile.widgets`).
+Each extension profile needs the app group `group.xyz.pokebots.mobile`. The app profile also needs
+production push and communication notifications. `APPLE_API_KEY_P8`, `APPLE_API_KEY_ID` and
+`APPLE_API_ISSUER` are the App Store Connect key. The build steps get no key. They
 do share the machine with the later signing steps, so a harmful dependency could still reach a key.
+Signing stops when a profile is missing, expired, or does not match the embedded extension.
 
 The iPhone certificate and profile expire on 2027-12-18 and the Mac certificate on 2028-01-17. Replace
 the secret before then. A new app right, such as push, also needs a new profile: the signing step

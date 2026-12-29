@@ -86,6 +86,7 @@ const AGENT_STARTED_FINISHED_KEPT = 8;
 
 export const START_TASK_TOOL = "start_task";
 export const START_AGENT_TASK_TOOL = "start_agent_task";
+export const WORKER_TAKEOVER_TOOL = "worker_takeover";
 export const STOP_AGENT_TASK_TOOL = "stop_agent_task";
 
 const threadOptions = {
@@ -106,6 +107,11 @@ export const startAgentTaskToolSchema = z.strictObject({
   ...threadOptions,
   brief: startTaskToolSchema.shape.brief,
   agentId: identifier.optional(),
+});
+
+export const workerTakeoverToolSchema = z.strictObject({
+  threadId: identifier,
+  withdraw: z.strictObject({ handle: z.uuid(), alternateCompletionVerified: z.literal(true) }).optional(),
 });
 
 export const stopAgentTaskToolSchema = z.strictObject({ threadId: identifier });

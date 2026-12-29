@@ -97,6 +97,8 @@ import {
   STOP_AGENT_TASK_TOOL,
   startAgentTaskToolSchema,
   stopAgentTaskToolSchema,
+  WORKER_TAKEOVER_TOOL,
+  workerTakeoverToolSchema,
 } from "../agent-tasks/agent-tasks";
 import { codingComputer } from "../agent-tasks/coding-computer";
 import { isOwnerThread } from "../agent-threads/owner-thread";
@@ -2314,7 +2316,11 @@ export class OpenBotToolRouter {
     }
 
     const executionThreadId = this.#conversation.publicThreadId(senderAgentId, params.threadId);
-    if (params.tool === START_AGENT_TASK_TOOL || params.tool === STOP_AGENT_TASK_TOOL)
+    if (
+      params.tool === START_AGENT_TASK_TOOL ||
+      params.tool === STOP_AGENT_TASK_TOOL ||
+      params.tool === WORKER_TAKEOVER_TOOL
+    )
       return yield* this.#agentTaskTool(params, senderAgentId, executionThreadId);
     // Any agent can post on its own initiative, such as a routine that reports to a Discord channel,
     // and read a place that it names, such as a routine that summarizes a WhatsApp chat.
@@ -3783,6 +3789,22 @@ export class OpenBotToolRouter {
         messageId: origin.id,
         requesterIds,
       });
+    }
+    if (params.tool === WORKER_TAKEOVER_TOOL) {
+      const input = workerTakeoverToolSchema.safeParse(params.arguments);
+      if (!input.success) return openBotToolFailure(z.prettifyError(input.error));
+      const { threadId: workerId, withdraw } = input.data;
+      const launch = this.#tasks.ownedLaunch(workerId, agentId, threadId, requesterIds);
+      const workerTask = this.#tasks.taskForThread(workerId);
+      const worker = launch && workerTask ? this.#tasks.openTask(launch.delivery.recipientAgentId, workerTask) : null;
+      if (
+        worker?.purpose !== "internal" ||
+        worker.parent?.parentAgentId !== agentId ||
+        worker.parent.parentTaskId !== taskId
+      )
+        return openBotToolFailure(sourceText("error.backend.threadNotFound"));
+      const result = this.#attention.workerTakeover(worker.agentId, workerId, worker.activeTurnId, withdraw?.handle);
+      return result ? openBotToolResult(result) : openBotToolFailure(sourceText("error.backend.takeoverInactive"));
     }
     const parsed = stopAgentTaskToolSchema.safeParse(params.arguments);
     if (!parsed.success) return openBotToolFailure("Give the threadId returned by openbot.start_agent_task.");

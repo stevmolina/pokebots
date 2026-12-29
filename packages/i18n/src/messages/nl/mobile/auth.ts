@@ -28,12 +28,12 @@ export const messages = {
   "mobile.auth.camera.allow": "Sta cameratoegang toe",
   "mobile.auth.camera.openSettings": "Open instellingen",
   "mobile.auth.signIn.title": "Je agents, overal.",
-  "mobile.auth.signIn.subtitle": "Maak verbinding met Pokebots op je computer.",
+  "mobile.auth.signIn.subtitle": "Gebruik je e-mailadres of scan een QR-code.",
   "mobile.auth.signIn.helpTitle": "Waar is de QR-code?",
   "mobile.auth.signIn.helpStep1": "1. Open Pokebots op je Mac.",
   "mobile.auth.signIn.helpStep2": "2. Klik onderaan de zijbalk op je profiel en kies Telefoon verbinden.",
   "mobile.auth.signIn.helpStep3": "3. Scan de code op je Mac.",
-  "mobile.auth.signIn.emailButton": "Ga door met e-mail",
+  "mobile.auth.signIn.emailButton": "Inloggen",
   "mobile.auth.done.title": "Verbonden",
   "mobile.auth.done.body": "Je bent ingelogd.",
   "mobile.auth.email.title": "Log in met e-mail",
@@ -95,4 +95,5 @@ export const messages = {
   "mobile.auth.error.profileSaveFailed": "Kan je profiel niet opslaan. Controleer je verbinding en probeer opnieuw.",
   "mobile.auth.error.signOutUnconfirmed":
     "Kan het uitloggen niet bevestigen. Controleer je verbinding en probeer opnieuw.",
+  "mobile.auth.email.workosContinue": "Inloggen",
 } as const satisfies PartialTranslation<typeof source>;

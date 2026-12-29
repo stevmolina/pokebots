@@ -11,12 +11,12 @@ import { manualRestartBlockers, type RestartReadiness } from "./update-readiness
 
 const run = promisify(execFile);
 
-/** The job checks every 5 minutes, so 20 minutes without a sign of it means it does not run. */
+/** Allow four missed checks at the old five-minute interval before reporting an outage. */
 const STALE_AFTER_MS = 20 * 60_000;
 /** After sleep, launchd starts the missed run a moment after wake. Wait before calling the job off. */
 const STALE_GRACE_MS = 2 * 60_000;
-/** The job's `StartInterval`: a scheduled run takes an approval within this time. */
-const JOB_INTERVAL_MS = 5 * 60_000;
+/** Keep the old approval grace period. A loaded job can still use 300 seconds until the next login. */
+const APPROVAL_GRACE_MS = 5 * 60_000;
 /**
  * launchd ignores a kickstart while an earlier run exits, so an approval that no run took is kicked
  * again. Each kick waits this long first.
@@ -265,7 +265,7 @@ export function createPokebotsUpdateJob(options: PokebotsUpdateJobOptions) {
       void run(launchctl, ["kickstart", service], { timeout: 5_000 }).catch(() => undefined);
       return false;
     }
-    return now() - approvedAt >= JOB_INTERVAL_MS;
+    return now() - approvedAt >= APPROVAL_GRACE_MS;
   }
 
   /** True while an approval waits, so the app must look at the job's requests more often. */

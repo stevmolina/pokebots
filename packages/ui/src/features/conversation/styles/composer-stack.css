@@ -229,13 +229,6 @@
   margin-top: 0;
 }
 
-@starting-style {
-  .composer-stack-card {
-    grid-template-rows: 0fr;
-    margin-top: 0;
-  }
-}
-
 .composer-stack-card-inner {
   min-height: 0;
   overflow: hidden;
@@ -244,12 +237,6 @@
 
 .composer-stack-card[data-open="false"] > .composer-stack-card-inner {
   opacity: 0;
-}
-
-@starting-style {
-  .composer-stack-card-inner {
-    opacity: 0;
-  }
 }
 
 /* The row is the movement of a card in the stack, so the card does not also rise on its own. */

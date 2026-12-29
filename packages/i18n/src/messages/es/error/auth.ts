@@ -29,4 +29,14 @@ export const messages = {
     "La conexión terminó antes de que Pokebots confirmara la entrega. Comprueba la entrega para evitar enviar otro código.",
   "error.auth.deliveryUnknown":
     "Pokebots no pudo confirmar si se envió el código de inicio de sesión. Comprueba la entrega antes de enviarlo de nuevo.",
+  "error.auth.workosSignInFailed": "No se completó el inicio de sesión. Inténtalo de nuevo.",
+  "error.auth.workosSignInCancelled": "Se canceló el inicio de sesión.",
+  "error.auth.workosSignInTimeout": "Se agotó el tiempo. Abre otra vez la página de inicio de sesión.",
+  "error.auth.workosSignInRefused": "Se denegó el acceso.",
+  "error.auth.workosSignInUnavailable": "El inicio de sesión no está disponible.",
+  "error.auth.workosSignInEmailMissing": "No se recibió un correo verificado.",
+  "error.auth.workosSignInProviderRejected": "No se pudo iniciar sesión. Inténtalo de nuevo.",
+  "error.auth.workosSignInTokenInvalid": "Pokebots no pudo verificar el inicio de sesión.",
+  "error.auth.workosSignInProviderUnreachable": "El servicio de acceso no respondió.",
+  "error.auth.workosSignInRequired": "Continúa en el navegador para iniciar sesión.",
 } as const satisfies PartialTranslation<typeof source>;

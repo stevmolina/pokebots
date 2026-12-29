@@ -2,8 +2,8 @@ import { providerDisplayName } from "@pokebots/contracts/agent-providers";
 import type { AgentTask } from "@pokebots/contracts/ipc";
 import { router } from "expo-router";
 import { createElement, type ReactNode, useMemo } from "react";
-import { DRAFT_THREAD_ID } from "@/features/chat/components/chat-thread-menu";
 import { useDraftThreadRuntime } from "@/features/chat/model/draft-thread-runtime";
+import { isUnstartedSession } from "@/features/chat/model/local-session";
 import { ProviderMark } from "@/features/servers/components/provider-mark";
 import { useMobileWorkspaceSelector } from "@/features/workspace/context/mobile-workspace-context";
 import { haptics } from "@/shared/lib/haptics";
@@ -12,7 +12,7 @@ import { useText } from "@/shared/lib/text";
 /** The agent whose model the button changes. Null when this chat is not an agent. */
 export function useAgentModelButton(
   agent: { readonly id: string; readonly serverId: string } | null,
-  /** The open side thread, or `DRAFT_THREAD_ID` for a new one: the sheet then changes that thread only. */
+  /** The open side thread, or a new session that has not started: the sheet then changes that thread only. */
   taskId?: string,
   task?: Pick<AgentTask, "runtime" | "pendingRuntime">,
 ): { label: string; logo: ReactNode; onPress: () => void } | undefined {
@@ -20,8 +20,8 @@ export function useAgentModelButton(
   const found = useMobileWorkspaceSelector((current) =>
     agent ? current.agents.find((item) => item.id === agent.id && item.serverId === agent.serverId) : undefined,
   );
-  const isDraft = taskId === DRAFT_THREAD_ID;
-  const draftPick = useDraftThreadRuntime(agent?.serverId ?? "", agent?.id ?? "");
+  const isDraft = isUnstartedSession(taskId);
+  const draftPick = useDraftThreadRuntime(agent?.serverId ?? "", agent?.id ?? "", taskId);
   const agentPending = found?.pendingRuntime;
   const effective = isDraft ? (draftPick ?? agentPending ?? found) : (task?.runtime ?? found);
   const provider = effective?.provider;

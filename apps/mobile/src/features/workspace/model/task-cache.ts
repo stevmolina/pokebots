@@ -9,6 +9,7 @@ import type {
 import { agentsOfLostParents, purposeMayChange } from "@pokebots/team-client/chat-lineage";
 import type { QueryClient } from "@tanstack/react-query";
 import { type QueryScope, queryKeys } from "./query-keys";
+import { dropDepartedTaskPages } from "./session-requests";
 
 type TaskDelta = Extract<AgentEvent, { type: "agent-task-conversation-delta" }>;
 
@@ -170,6 +171,8 @@ export function applyTaskEvent(
         }));
     if (superseded) void queryClient.cancelQueries({ queryKey: key, exact: true });
     queryClient.setQueryData(key, current);
+    // The event is the host's list. A task that left it is deleted or outside the host window.
+    dropDepartedTaskPages(queryClient, scope, serverId, stored, current);
     // The event carries no branch link. A task that the list did not have can be a branch from
     // another device, so the list loads again with the links. The event carries no worker link either: a
     // thread that the agent started can start a new turn as a worker, so its list loads again too. Nor does

@@ -7,9 +7,10 @@
 //   - slow: a client that stops reading fills the queue only to its limit.
 //   - orphan: a killed host takes the bridge process with it.
 //
-// Run: xvfb-run -a bun scripts/team-bridge-process-e2e.ts [--measure]
+// Run: xvfb-run -a bun scripts/team-bridge-process-e2e.ts [--measure | --ports]
 // `--measure` compares delay, throughput and memory of the two modes, one after the other.
-// Writes .openbot-build/team-bridge-process-e2e/<report|measure>.json.
+// `--ports` checks the UDP candidates of both session modes in sequence.
+// Writes .openbot-build/team-bridge-process-e2e/<report|measure|ports>.json.
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
@@ -24,6 +25,37 @@ import { Effect, type Layer } from "effect";
 const ROOT = resolve(import.meta.dirname, "..");
 const OUT = join(ROOT, ".openbot-build/team-bridge-process-e2e");
 const measure = process.argv.includes("--measure");
+const portsOnly = process.argv.includes("--ports");
+// Two containers can share a host when their WebRTC ranges do not overlap.
+const ranges = { window: [20000, 20031], process: [20032, 20063] } as const;
+const hostPorts = new Map<string, Set<number>>();
+const hostIds = new WeakMap<SignalSocket, string>();
+
+function noteHostCandidate(socket: SignalSocket, text: string) {
+  const frame: { type: string; peer?: string; token?: string; candidate?: string } = JSON.parse(text);
+  if (frame.type === "hello" && frame.peer === "host" && frame.token) {
+    const ticket: { claims: RemoteTicketClaims } = JSON.parse(frame.token);
+    hostIds.set(socket, ticket.claims.hostId);
+  }
+  const id = hostIds.get(socket);
+  if (!id || frame.type !== "ice-candidate" || !frame.candidate) return;
+  const fields = frame.candidate.split(/\s+/u);
+  if (fields[2]?.toLowerCase() !== "udp" || fields[7] !== "host") return;
+  const ports = hostPorts.get(id) ?? new Set<number>();
+  ports.add(Number(fields[5]));
+  hostPorts.set(id, ports);
+}
+
+function checkPorts(mode: "window" | "process") {
+  const [min, max] = ranges[mode];
+  const ports = [...(hostPorts.get(`host-session-${mode}`) ?? [])];
+  assert.ok(ports.length > 0, `No UDP host candidate from ${mode}.`);
+  assert.ok(
+    ports.every((port) => port >= min && port <= max),
+    `A UDP port escaped its ${mode} range.`,
+  );
+  return ports;
+}
 const logger = createOpenBotLogger("team-bridge-process-e2e");
 
 // The part of Signal that this script uses. Signal has its own TypeScript project, so the script loads
@@ -102,6 +134,7 @@ const server = serve<{ socket: SignalSocket }, never>({
       signal.connect(ws.data.socket);
     },
     message(ws, message) {
+      noteHostCandidate(ws.data.socket, String(message));
       void Effect.runPromise(
         signal.receive(ws.data.socket, String(message)).pipe(Effect.provide(signal.dependencies), Effect.ignore),
       );
@@ -153,6 +186,7 @@ function start(scenario: string, mode: "window" | "process", name: string) {
     stdio: ["ignore", "inherit", "pipe"],
     env: {
       ...process.env,
+      POKEBOTS_TEAM_UDP_PORT_RANGE: scenario === "session" ? ranges[mode].join("-") : "",
       TEAM_BRIDGE_E2E: JSON.stringify({
         scenario,
         mode,
@@ -219,6 +253,12 @@ try {
       window: await run("measure", "window", 300_000),
       process: await run("measure", "process", 300_000),
     };
+  } else if (portsOnly) {
+    for (const mode of ["window", "process"] as const) {
+      const session = await run<SessionResult>("session", mode);
+      assert.equal(Boolean(session.bridgeProcess), mode === "process");
+    }
+    report = { status: "passed", window: checkPorts("window"), process: checkPorts("process") };
   } else {
     const [off, on, kill, fallback, slow, host] = await Promise.all([
       run<SessionResult>("session", "window"),
@@ -236,10 +276,21 @@ try {
     writeFileSync(join(OUT, "parity-off.json"), JSON.stringify(before, null, 1));
     writeFileSync(join(OUT, "parity-on.json"), JSON.stringify(after, null, 1));
     assert.deepEqual(after, before, "The switch must not change what each end gets.");
-    report = { status: "passed", parity: before, kill, fallback, slow, orphan: host };
+    report = {
+      status: "passed",
+      parity: before,
+      udpPorts: { window: checkPorts("window"), process: checkPorts("process") },
+      kill,
+      fallback,
+      slow,
+      orphan: host,
+    };
   }
   mkdirSync(OUT, { recursive: true });
-  writeFileSync(join(OUT, measure ? "measure.json" : "report.json"), JSON.stringify(report, null, 1));
+  writeFileSync(
+    join(OUT, measure ? "measure.json" : portsOnly ? "ports.json" : "report.json"),
+    JSON.stringify(report, null, 1),
+  );
   logger.info(measure ? JSON.stringify(report) : "All cases passed.");
 } finally {
   signal.close();

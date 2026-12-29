@@ -121,4 +121,6 @@ export const messages = {
   "account.language.next": "اللغة التالية",
   "account.language.continue": "متابعة",
   "account.language.change": "تغيير اللغة",
+  "account.login.workosTitle": "تسجيل الدخول",
+  "account.login.workosStart": "تسجيل الدخول",
 } as const satisfies PartialTranslation<typeof source>;

@@ -198,7 +198,7 @@ function toolDefinitions(catalog: typeof BUILTIN_TOOL_CATALOG) {
     ...OPENBOT_TOOL_DEFINITIONS.filter((tool) => DIRECT_NAMES.has(tool.name)),
     {
       name: "tool_search",
-      description: `Find built-in tools by keywords or qualified name: queries (array) or query. Returns short descriptions, default 5, max 10; the best matches also give inputSchema and guidance. Run found tools with tool_call, not directly. Describe others before use. Catalog: ${names}`,
+      description: `Find built-ins by keyword or qualified name via queries (array) or query. Default 5, max 10. Top matches include inputSchema and guidance. Run found tools with tool_call, not directly. Describe others before use. Catalog: ${names}`,
       shape: searchShape,
     },
     {
@@ -414,7 +414,14 @@ const CANVAS_WORDS = new Set(["canvas", "canvases"]);
  * returned unrelated list tools. These tools are the ones that open, continue, stop, or read a session.
  */
 const SESSION_WORDS = new Set(["session", "sessions", "thread", "threads"]);
-const SESSION_TOOLS = new Set(["send_message", "start_task", "start_agent_task", "stop_agent_task", "history_search"]);
+const SESSION_TOOLS = new Set([
+  "send_message",
+  "start_task",
+  "start_agent_task",
+  "stop_agent_task",
+  "worker_takeover",
+  "history_search",
+]);
 const WORKFLOW_TOOLS = BUILTIN_TOOL_CATALOG.filter(
   (entry) =>
     entry.namespace === OPENBOT_DYNAMIC_TOOLS.name && words(entry.tool).some((word) => WORKFLOW_WORDS.has(word)),

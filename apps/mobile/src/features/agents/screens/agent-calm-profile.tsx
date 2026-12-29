@@ -2,6 +2,7 @@ import { createEntityShareUrl } from "@pokebots/contracts/entity-links";
 import { canAdministerServer, providerDisplayName } from "@pokebots/contracts/ipc";
 import { useQuery } from "@tanstack/react-query";
 import * as Clipboard from "expo-clipboard";
+import * as Crypto from "expo-crypto";
 import { router, Stack, useNavigation } from "expo-router";
 import { StackActions } from "expo-router/react-navigation";
 import { Typography } from "heroui-native";
@@ -22,7 +23,9 @@ import { agentSkillsQuery } from "@/features/agents/model/agent-skills-query";
 import { useQueryScope } from "@/features/auth/context/mobile-session-context";
 import { AgentChatSwitcher } from "@/features/chat/components/agent-sessions-section";
 import { useChatListPages } from "@/features/chat/components/chat-list-groups";
-import { DRAFT_THREAD_ID, MAIN_THREAD_ID } from "@/features/chat/components/chat-thread-menu";
+import { MAIN_THREAD_ID } from "@/features/chat/components/chat-thread-menu";
+import { usePendingLocalSessions } from "@/features/chat/context/outbox-context";
+import { createLocalSessionId, isUnstartedSession } from "@/features/chat/model/local-session";
 import { setMainSession, useMainSession } from "@/features/chat/model/main-session";
 import { ProviderMark } from "@/features/servers/components/provider-mark";
 import { SettingsContent, SettingsRow, SettingsSection } from "@/features/settings/components/settings-content";
@@ -72,6 +75,13 @@ export function AgentCalmProfile({ agent }: { agent: MobileAgent }) {
   // While the server reconnects after a reload, its capabilities are not known yet. A task list that
   // the phone kept for this agent shows the host has threads, so the Sessions card stays.
   const hostHasTasks = useMobileWorkspaceSelector((current) => current.canUseTasks(serverId));
+  const canStart = useMobileWorkspaceSelector(
+    (current) =>
+      host &&
+      (host.state === "online"
+        ? current.canUseTasks(serverId)
+        : current.knownServerChecks(serverId)?.canUseTasks(serverId)),
+  );
   const keptTasks = useQuery({
     queryKey: queryKeys.agentTasks(queryScope, serverId, agent.id),
     enabled: false,
@@ -79,8 +89,9 @@ export function AgentCalmProfile({ agent }: { agent: MobileAgent }) {
     queryFn: () => workspace.loadAgentTasks(agent.id, serverId),
     select: () => true,
   }).data;
-  const tasksSupported = hostHasTasks || keptTasks === true;
+  const tasksSupported = hostHasTasks || canStart === true || keptTasks === true;
   const mainId = useMainSession(serverId, agent.id) ?? MAIN_THREAD_ID;
+  const pendingSessions = usePendingLocalSessions(serverId, agent.id);
   // The same reads as the Model, Routines and Skills pages, so each row shows what its page shows.
   const models = useQuery({
     queryKey: queryKeys.agentModels(queryScope, serverId),
@@ -119,7 +130,7 @@ export function AgentCalmProfile({ agent }: { agent: MobileAgent }) {
       router.dismissTo({ pathname: "/chat/[agentId]", params: { agentId: agent.id, serverId, mainChat: "1" } });
       return;
     }
-    if (id !== DRAFT_THREAD_ID) setMainSession(serverId, agent.id, id);
+    if (!isUnstartedSession(id)) setMainSession(serverId, agent.id, id);
     sheetStack?.dispatch(StackActions.replace(TASK_ROUTE, { serverId, agentId: agent.id, taskId: id }));
   };
   // The model of the quiet meta line under the name, as the Model row showed it.
@@ -289,8 +300,9 @@ export function AgentCalmProfile({ agent }: { agent: MobileAgent }) {
           agent={agent}
           activeId={mainId}
           pages={pages}
+          pending={pendingSessions}
           onOpen={openSession}
-          onNew={available && hostHasTasks ? () => openSession(DRAFT_THREAD_ID) : undefined}
+          onNew={canStart ? () => openSession(createLocalSessionId(Crypto.randomUUID)) : undefined}
           onAll={
             tasksSupported
               ? () => {

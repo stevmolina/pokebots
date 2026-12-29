@@ -107,4 +107,6 @@ export const messages = {
   "account.language.next": "Próximo idioma",
   "account.language.continue": "Continuar",
   "account.language.change": "Alterar idioma",
+  "account.login.workosTitle": "Entrar",
+  "account.login.workosStart": "Entrar",
 } as const satisfies PartialTranslation<typeof source>;

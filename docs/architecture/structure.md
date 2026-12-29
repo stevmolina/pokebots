@@ -208,7 +208,17 @@ process reads its commit from there, so equal sources give equal `out/main` file
    hash in `Info.plist` and checks each file. The job signs the result and offers it as before.
 4. When only the UI changed and the running app takes live UI updates, the job offers nothing. The app
    writes `live-ui-updates` in the state folder of the job for this.
-5. On any failure the job takes the full app.
+5. The job waits up to 30 seconds for the manifest or the GitHub app of the selected commit.
+   It then builds locally. After 30 seconds without progress, the job retries a download once
+   within 60 seconds from the first check. A new merge waits for the next run. An existing
+   offer stays installable during the build.
+
+The default launchd interval is 25 seconds. The job changes only the previous 300-second
+default in its own plist on disk. The loaded job keeps its interval until the next login.
+Do not reload a running job. Use `scripts/custom-auto-update-setup.sh --status` to see the
+loaded interval, offer, phase and elapsed time. The log gives seconds since the commit.
+For the four-minute target, compare the merge time on GitHub with the signed offer time.
+Approval and installation are separate.
 
 ## Shared UI package
 
