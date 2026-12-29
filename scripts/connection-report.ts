@@ -79,6 +79,7 @@ if (asJson) {
   }
   const relayShare = summary.relayShare === null ? "-" : `${Math.round(summary.relayShare * 100)}% of known ICE paths`;
   logger.info(`Relay share: ${relayShare}`);
+  logger.info(`Fresh retry in ${summary.freshRetryCount} records; rescued ${summary.rescuedCount}.`);
   logger.info(`Workspace blocked in ${summary.blockedCount} records; cached content shown in ${summary.cachedCount}.`);
   logger.info(`Wrote ${outPath}.`);
 }

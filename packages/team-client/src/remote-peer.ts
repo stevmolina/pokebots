@@ -67,6 +67,7 @@ import { errorReference, referenceFrom } from "@pokebots/user-errors/reference";
 import { Context, Deferred, Effect, Exit, Layer, ManagedRuntime, Result, Schema, Scope, Semaphore } from "effect";
 import { base64ToBytes, base64UrlToBytes, bytesToBase64Url } from "./base64";
 import { canInflateResponses, capabilityListKey, inflateRpcBody } from "./compact-rpc";
+import { shortConnectionId } from "./connection-log";
 import { ConversationPageReuse, type PageRead } from "./conversation-page-reuse";
 import { createEd25519Identity, type Ed25519Identity, signEd25519, verifyEd25519Pem } from "./ed25519";
 import {
@@ -185,6 +186,12 @@ export interface RemoteTeamBootstrapPayload {
   ticket: string;
 }
 
+/** Stage durations measured in the page. `peer` is eight hex characters, never the raw connection id. */
+export interface RemoteTeamConnectTiming {
+  stagesMs: Partial<Record<"signal" | "ice" | "auth", number>>;
+  peer?: string;
+}
+
 export interface RemoteTeamCommandResult {
   commandId: string;
   ok: boolean;
@@ -198,6 +205,8 @@ export interface RemoteTeamCommandResult {
    * no event was lost. A lost event resets the stream, which asks for a resync.
    */
   kept?: boolean;
+  /** Present on `connect`. The page measured these before it answered, including a failed connect. */
+  timing?: RemoteTeamConnectTiming;
 }
 
 // The phone reads side threads with POST. A suspended bridge can lose a reply, so the
@@ -397,6 +406,13 @@ export interface RemoteTeamConnectionUpdate {
   lostAfterMs?: number;
 }
 
+/** One measured stage, for the phone log. `peer` is the short hash, never the connection id. */
+interface RemoteTeamStageFact {
+  stage: "signal" | "ice" | "auth";
+  ms?: number;
+  peer?: string;
+}
+
 /**
  * One step of a connection, for the support log on the device. It names no ticket, token, address,
  * candidate or content: `detail` is a fixed state, a number, or the English error the peer reports.
@@ -429,6 +445,11 @@ export interface RemoteTeamDiagnostic {
     | "stalled"
     | "failed";
   detail?: string;
+  /** Set when this step closed a stage. Local to the phone. Not a wire field. */
+  stage?: "signal" | "ice" | "auth";
+  ms?: number;
+  /** Eight hex characters from SHA-256 of the Signal connection id. */
+  peer?: string;
 }
 
 /** How much of one upload command's file has been sent. */
@@ -577,6 +598,16 @@ interface PeerState {
   lastSignalClose: number | null;
   /** For the support log: when the current socket opened, and when and why the last offer went out. */
   signalOpenedAt: number;
+  /** First socket open of this connection. A later socket does not move it. */
+  signalStartedAt: number | null;
+  signalMarked: boolean;
+  iceMarked: boolean;
+  /** When the data channels opened and authentication started. */
+  authStartedAt: number | null;
+  authMarked: boolean;
+  stageMs: { signal?: number; ice?: number; auth?: number };
+  /** Short hash of the Signal connection id. The raw id stays in `connectionId` only. */
+  peerHash: string | null;
   offerSentAt: number | null;
   offerKind: "new connection" | "ICE restart" | null;
   /**
@@ -768,6 +799,8 @@ export function createRemoteTeamPeer(
   /** When the consumer last made this peer inactive, such as when the app went to the background. */
   let inactiveSince: number | null = null;
   let peer: PeerState | null = null;
+  /** Stages of the connect that just failed, kept if `closePeer` clears `peer` before the answer. */
+  let lastTiming: RemoteTeamConnectTiming | undefined;
   // Keep the rate-limit wait when recovery replaces a peer or the app returns to the foreground.
   let signalRetryAt = 0;
   let generation = 0;
@@ -954,15 +987,83 @@ export function createRemoteTeamPeer(
       void runPeerEffect(peerCall(() => actions.current.onNetworkRestored?.())).catch(() => undefined);
     },
   };
-  function diagnosticCall(state: PeerState, step: RemoteTeamDiagnostic["step"], detail?: string) {
+  function diagnosticCall(
+    state: PeerState,
+    step: RemoteTeamDiagnostic["step"],
+    detail?: string,
+    fact?: RemoteTeamStageFact,
+  ) {
     markRemoteSync(`peer:${step}`);
-    const diagnostic: RemoteTeamDiagnostic = { hostId: state.hostId, step, ...(detail ? { detail } : {}) };
+    const diagnostic: RemoteTeamDiagnostic = {
+      hostId: state.hostId,
+      step,
+      ...(detail ? { detail } : {}),
+      ...(fact?.stage ? { stage: fact.stage } : {}),
+      ...(fact?.ms !== undefined ? { ms: fact.ms } : {}),
+      ...(fact?.peer ? { peer: fact.peer } : {}),
+    };
     return peerCall(() => actions.current.onDiagnostic?.(diagnostic));
   }
 
   /** For native callbacks. Effect code yields `notify(diagnosticCall(...))` instead. */
-  function diagnose(state: PeerState, step: RemoteTeamDiagnostic["step"], detail?: string): void {
-    void runPeerEffect(diagnosticCall(state, step, detail)).catch(() => undefined);
+  function diagnose(
+    state: PeerState,
+    step: RemoteTeamDiagnostic["step"],
+    detail?: string,
+    fact?: RemoteTeamStageFact,
+  ): void {
+    void runPeerEffect(diagnosticCall(state, step, detail, fact)).catch(() => undefined);
+  }
+
+  function stageElapsed(from: number): number {
+    return Math.min(3_600_000, Math.max(0, Math.round(Date.now() - from)));
+  }
+  function rememberPeer(state: PeerState): void {
+    if (state.peerHash || !state.connectionId) return;
+    state.peerHash = shortConnectionId(state.connectionId);
+  }
+  function finishSignal(state: PeerState, turnRefresh: boolean): void {
+    rememberPeer(state);
+    if (turnRefresh || state.signalMarked || state.signalStartedAt === null) return;
+    state.signalMarked = true;
+    state.stageMs.signal = stageElapsed(state.signalStartedAt);
+  }
+  function finishIce(state: PeerState): void {
+    if (state.iceMarked || state.offerSentAt === null) return;
+    state.iceMarked = true;
+    state.stageMs.ice = stageElapsed(state.offerSentAt);
+  }
+  function finishAuth(state: PeerState): void {
+    if (state.authMarked || state.authStartedAt === null) return;
+    state.authMarked = true;
+    state.stageMs.auth = stageElapsed(state.authStartedAt);
+  }
+  function closeOpenStages(state: PeerState): void {
+    finishSignal(state, false);
+    finishIce(state);
+    finishAuth(state);
+    rememberPeer(state);
+  }
+  function stageFact(state: PeerState, stage: "signal" | "ice" | "auth"): RemoteTeamStageFact | undefined {
+    const ms = state.stageMs[stage];
+    if (ms === undefined) return undefined;
+    return { stage, ms, ...(state.peerHash ? { peer: state.peerHash } : {}) };
+  }
+  function connectTimingOf(state: PeerState): RemoteTeamConnectTiming | undefined {
+    const stagesMs: RemoteTeamConnectTiming["stagesMs"] = {};
+    if (state.stageMs.signal !== undefined) stagesMs.signal = state.stageMs.signal;
+    if (state.stageMs.ice !== undefined) stagesMs.ice = state.stageMs.ice;
+    if (state.stageMs.auth !== undefined) stagesMs.auth = state.stageMs.auth;
+    if (Object.keys(stagesMs).length === 0 && !state.peerHash) return undefined;
+    return state.peerHash ? { stagesMs, peer: state.peerHash } : { stagesMs };
+  }
+  function publishTiming(state: PeerState): void {
+    const timing = connectTimingOf(state);
+    if (timing) lastTiming = timing;
+  }
+  function timingField(): { timing?: RemoteTeamConnectTiming } {
+    const timing = (peer ? connectTimingOf(peer) : undefined) ?? lastTiming;
+    return timing ? { timing } : {};
   }
 
   /** Starts a consumer callback in the peer's work scope without waiting for it; a failure is ignored. */
@@ -1209,6 +1310,8 @@ export function createRemoteTeamPeer(
       let commandGeneration = generation;
       const result = yield* Effect.gen(function* () {
         if (command.type === "connect") {
+          // A kept path and a background refusal must not report the previous attempt.
+          lastTiming = undefined;
           if (!active) return yield* new AppInBackgroundError();
           if (peer && peer.hostId === command.hostId && peer.hostPublicKey === command.hostPublicKey) {
             if (canRecoverPeer(peer)) {
@@ -1240,7 +1343,8 @@ export function createRemoteTeamPeer(
           });
           commandGeneration = generation + 1;
           yield* connectPeerEffect(command.hostId, command.hostPublicKey, actions);
-          return { commandId: command.id, ok: true };
+          if (peer) publishTiming(peer);
+          return { commandId: command.id, ok: true, ...timingField() };
         }
         if (command.type === "disconnect") {
           yield* closePeer(actions.current.endSession);
@@ -1302,6 +1406,7 @@ export function createRemoteTeamPeer(
           ok: false,
           error: message,
           ...referenceField,
+          ...(command.type === "connect" ? timingField() : {}),
         };
       }
     })();
@@ -1311,6 +1416,7 @@ export function createRemoteTeamPeer(
     return Effect.fn("RemotePeer.connectPeer")(function* () {
       if (!active) return yield* new AppInBackgroundError();
       const currentGeneration = ++generation;
+      lastTiming = undefined;
       yield* RemotePeerIO.use((io) => io.connectionUpdate({ hostId, state: "connecting", message: null }));
       const identity = yield* createEd25519Identity((size) => crypto.getRandomValues(new Uint8Array(size)));
       // The account API reuses an active logical session. A same-host bootstrap
@@ -1400,6 +1506,13 @@ export function createRemoteTeamPeer(
         lastAnswerAt: 0,
         lastSignalClose: null,
         signalOpenedAt: 0,
+        signalStartedAt: null,
+        signalMarked: false,
+        iceMarked: false,
+        authStartedAt: null,
+        authMarked: false,
+        stageMs: {},
+        peerHash: null,
         offerSentAt: null,
         offerKind: null,
         localCandidates: new Set(),
@@ -1515,6 +1628,7 @@ export function createRemoteTeamPeer(
     const opened = () => {
       if (state.closed || peer !== state || state.socket !== socket) return;
       state.signalOpenedAt = Date.now();
+      if (state.signalStartedAt === null) state.signalStartedAt = state.signalOpenedAt;
       // The kind of token only, never the token.
       diagnose(
         state,
@@ -1720,6 +1834,8 @@ export function createRemoteTeamPeer(
         // Null on the `ready` that answers a TURN refresh: the credentials are new, the connection is
         // the one already open.
         state.connectionId = message.connectionId ?? state.connectionId;
+        rememberPeer(state);
+        finishSignal(state, turnRefresh);
         state.iceServers = message.iceServers;
         // An older Signal names no grace: it drops the connection 30 s after the socket closes.
         if (!turnRefresh) state.reconnectGraceMs = message.reconnectGraceMs ?? DEFAULT_RECONNECT_GRACE_MS;
@@ -1768,7 +1884,14 @@ export function createRemoteTeamPeer(
                 `new connection, made ${state.offerSentAt - state.preparedAt} ms before, ${candidateCounts(state.localCandidates)}`,
               ),
             );
-            yield* notify(diagnosticCall(state, "signal-ready", `${state.iceServers.length} ICE servers`));
+            yield* notify(
+              diagnosticCall(
+                state,
+                "signal-ready",
+                `${state.iceServers.length} ICE servers`,
+                stageFact(state, "signal"),
+              ),
+            );
             // The relay candidates use the cached credentials, which `setConfiguration` does not
             // replace until the next gathering, so their refresh is due from when they arrived.
             scheduleTurnRefresh(
@@ -1783,6 +1906,7 @@ export function createRemoteTeamPeer(
             state,
             "signal-ready",
             `${state.iceServers.length} ICE servers${turnRefresh ? ", TURN refresh" : `, ${Date.now() - state.signalOpenedAt} ms after open`}`,
+            stageFact(state, "signal"),
           ),
         );
         // A kept path still uses the credentials of its last ICE restart, so keep their deadline. The
@@ -1919,12 +2043,20 @@ export function createRemoteTeamPeer(
     };
     connection.oniceconnectionstatechange = () => {
       if (state.connection !== connection || state.closed || peer !== state) return;
-      diagnose(state, "ice-state", connection.iceConnectionState);
+      const iceState = connection.iceConnectionState;
+      if (iceState === "connected" || iceState === "completed") finishIce(state);
+      diagnose(state, "ice-state", iceState, stageFact(state, "ice"));
     };
     connection.onconnectionstatechange = () => {
       if (state.connection !== connection || state.closed || peer !== state) return;
       const connectionState = connection.connectionState;
-      diagnose(state, "peer-state", connectionState);
+      if (connectionState === "connected") finishIce(state);
+      diagnose(
+        state,
+        "peer-state",
+        connectionState,
+        connectionState === "connected" ? stageFact(state, "ice") : undefined,
+      );
       if (connectionState === "connected") void runPeerEffect(reportRoute(state, connection)).catch(() => undefined);
       // ICE can recover a network change without replacing the authenticated session. A failed
       // path waits for nothing: only an ICE restart can recover it.
@@ -1978,6 +2110,7 @@ export function createRemoteTeamPeer(
     let handled = Promise.resolve();
     channel.onopen = () => {
       if (CHANNELS.every((name) => state.channels[name]?.readyState === "open") && !state.binding) {
+        if (state.authStartedAt === null) state.authStartedAt = Date.now();
         diagnose(state, "channels-open");
         void runPeerEffect(beginAuthentication(state)).catch((error) => failPeer(state, error, actions));
       }
@@ -2374,7 +2507,8 @@ export function createRemoteTeamPeer(
   function markAuthenticated(state: PeerState) {
     return Effect.fn("RemotePeer.markAuthenticated")(function* () {
       state.authenticated = true;
-      yield* notify(diagnosticCall(state, "authenticated"));
+      finishAuth(state);
+      yield* notify(diagnosticCall(state, "authenticated", undefined, stageFact(state, "auth")));
       settleConnected(state);
       // The events channel is not ordered with `auth-complete`, so its first frame waits for the
       // confirmation when the requests went out with `auth-complete`.
@@ -2991,6 +3125,8 @@ export function createRemoteTeamPeer(
     code?: RemoteTeamConnectionUpdate["code"],
   ): void {
     if (state.closed || peer !== state) return;
+    closeOpenStages(state);
+    publishTiming(state);
     // A host that did not confirm requests sent with `auth-complete` gets them after it confirms next time.
     if (state.awaitingConfirmation) rememberCompactRpc(state.hostId, false);
     const failure = referenced(failureMessage(error), failureReference(error));
@@ -3010,6 +3146,8 @@ export function createRemoteTeamPeer(
   ) {
     return Effect.gen(function* () {
       if (state.closed || peer !== state) return;
+      closeOpenStages(state);
+      publishTiming(state);
       if (state.awaitingConfirmation) rememberCompactRpc(state.hostId, false);
       const failure = referenced(failureMessage(error), failureReference(error));
       yield* notify(diagnosticCall(state, "failed", failureDetail(failure, code)));
