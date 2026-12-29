@@ -1,5 +1,8 @@
-# Builds Steven's everyday Pokebots Mac app for each commit of `main`, so his Mac does not build it.
-# The update job on that Mac (`scripts/custom-auto-update.sh`) downloads the app, signs it with its
+# Builds Steven's everyday Pokebots Mac app, so his Mac does not build it. A commit of `main` that
+# changes no native part gets no build: the update job makes its app from an app that it has and the
+# signed manifest of the commit (`scripts/custom-app-delta.mjs`, `update-manifest.yml`). The native
+# parts have one hash (`scripts/native-shell-hash.ts`), and an app with that hash is the artifact
+# `pokebots-mac-shell-<hash>`. The update job on that Mac (`scripts/custom-auto-update.sh`) downloads the app, signs it with its
 # own certificate and offers it. This workflow has no key: the app leaves it with an ad hoc signature.
 name: Pokebots Mac build
 
@@ -22,6 +25,9 @@ on:
     paths:
       - .github/workflows/pokebots-mac-build.yml
       - scripts/custom-build-install.sh
+      - scripts/native-shell-hash.ts
+      - scripts/custom-app-delta.mjs
+      - scripts/custom-app-delta-mac-proof.ts
       - electron-builder.custom.yml
   workflow_dispatch:
 
@@ -34,9 +40,83 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
+  # A push to main needs no Mac when an app with its native parts is there and its manifest is
+  # published. In any doubt, the Mac job builds.
+  shell:
+    name: Need a Mac build?
+    if: github.repository == 'stevmolina/pokebots'
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      reuse: ${{ steps.shell.outputs.reuse }}
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Bun and Node
+        uses: ./.github/actions/setup-bun
+        with:
+          install: ${{ github.event_name == 'pull_request' && 'frozen' || 'none' }}
+
+      # The artifact must stay for two more days, so that a Mac that was off can still get it. The
+      # manifest of this commit comes from `update-manifest.yml`, which runs at the same time.
+      - name: Look for an app with these native parts
+        id: shell
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          hash="$(node scripts/native-shell-hash.ts)"
+          reuse=false
+          if [[ "$GITHUB_EVENT_NAME" == push ]]; then
+            found="$(gh api "repos/$GITHUB_REPOSITORY/actions/artifacts?name=pokebots-mac-shell-$hash&per_page=30" \
+              --jq '[.artifacts[] | select((.expired | not) and .workflow_run.head_branch == "main" and .workflow_run.head_repository_id == .workflow_run.repository_id and (.expires_at | fromdate) > now + 172800)] | length')" || found=0
+            if ((found > 0)) && node scripts/custom-app-delta.mjs published --commit "$GITHUB_SHA" --hash "$hash" \
+              --keys src/main/update-signing-keys.ts --wait 900; then
+              reuse=true
+            fi
+          fi
+          echo "reuse=$reuse" >>"$GITHUB_OUTPUT"
+          echo "Native parts $hash. No Mac build needed: $reuse." >>"$GITHUB_STEP_SUMMARY"
+
+      # For the proof on a pull request: the files of a build on Linux, to compare with the Mac build.
+      - name: Hash a Linux build
+        if: github.event_name == 'pull_request'
+        env:
+          OPENBOT_BRAND_AUTH_API_URL: https://api.pokebots.xyz
+          OPENBOT_BRAND_SIGNAL_URL: wss://signal.pokebots.xyz/v1/signal
+        run: |
+          POKEBOTS_BUILD_IDENTITY_FILE=1 POKEBOTS_BUILD_COMMIT="$(git rev-parse HEAD)" bunx electron-vite build
+          node -e '
+            const fs = require("node:fs");
+            const { createHash } = require("node:crypto");
+            const files = fs.readdirSync("out", { recursive: true, withFileTypes: true }).filter((entry) => entry.isFile());
+            const hashes = files.map((entry) => {
+              const path = `${entry.parentPath}/${entry.name}`;
+              return [path, createHash("sha256").update(fs.readFileSync(path)).digest("hex")];
+            });
+            fs.writeFileSync(`${process.env.RUNNER_TEMP}/linux-out.json`, JSON.stringify(hashes));
+          '
+
+      - name: Save the hashes of the Linux build
+        if: github.event_name == 'pull_request'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: linux-out-hashes
+          path: ${{ runner.temp }}/linux-out.json
+          if-no-files-found: error
+          overwrite: true
+          retention-days: 1
+
   mac:
     name: Everyday Mac app
-    if: github.repository == 'stevmolina/pokebots'
+    needs: shell
+    # A failed look is no reason to skip: then this builds.
+    if: ${{ !cancelled() && github.repository == 'stevmolina/pokebots' && needs.shell.outputs.reuse != 'true' }}
     runs-on: macos-26
     timeout-minutes: 60
     steps:
@@ -112,10 +192,50 @@ jobs:
           screencapture -x "$RUNNER_TEMP/opened.png" || true
           pkill -f "$binary" || true
 
+      - name: Get the hashes of the Linux build
+        if: github.event_name == 'pull_request'
+        continue-on-error: true
+        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        with:
+          name: linux-out-hashes
+          path: ${{ runner.temp }}/linux-out
+
+      # Replaces the app of the step before with one that the small update made from it.
+      - name: Make a small update and open it
+        if: github.event_name == 'pull_request'
+        run: bun scripts/custom-app-delta-mac-proof.ts "$RUNNER_TEMP/linux-out/linux-out.json"
+
+      - name: Save the proof of the small update
+        if: github.event_name == 'pull_request' && !cancelled()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: delta-proof
+          path: .openbot-build/custom-app-delta-mac-proof
+          include-hidden-files: true
+          if-no-files-found: warn
+          overwrite: true
+          retention-days: 7
+
       - name: Save the app
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: pokebots-everyday-mac
+          path: ${{ runner.temp }}/Pokebots.app.tar.gz
+          if-no-files-found: error
+          compression-level: 0
+          overwrite: true
+          retention-days: 7
+
+      # The base of a small update on a Mac that has other native parts. Named by those parts.
+      - name: Read the native hash
+        id: native
+        run: echo "hash=$(jq -r .nativeShellHash .openbot-build/build-identity.json)" >>"$GITHUB_OUTPUT"
+
+      - name: Save the app for small updates
+        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: pokebots-mac-shell-${{ steps.native.outputs.hash }}
           path: ${{ runner.temp }}/Pokebots.app.tar.gz
           if-no-files-found: error
           compression-level: 0

@@ -245,7 +245,8 @@ async function plan({ commit, keys: keysFile, installed, manifest, live, pids })
   }
   if (identity?.nativeShellHash !== payload.mac.nativeShellHash) return `base shell ${payload.mac.nativeShellHash}`;
   const running = (pids ?? "").split(" ").filter(Boolean);
-  if (liveUpdatesOn(live, running, identity, commit) && sameRestartParts(installed, payload.mac.files)) return "ui-live";
+  if (liveUpdatesOn(live, running, identity, commit) && sameRestartParts(installed, payload.mac.files))
+    return "ui-live";
   return "base installed";
 }
 
@@ -402,7 +403,8 @@ async function apply({ commit, keys: keysFile, manifest, base, out }) {
   const { baseUrl, keys } = settings(keysFile);
   const payload = verifyMacManifest(fs.readFileSync(manifest, "utf8"), keys, commit);
   const identity = identityOf(base);
-  if (identity?.nativeShellHash !== payload.mac.nativeShellHash) throw new Error("The base app has other native parts.");
+  if (identity?.nativeShellHash !== payload.mac.nativeShellHash)
+    throw new Error("The base app has other native parts.");
   if (identity.sequence && payload.sequence < identity.sequence) {
     throw new Error("The manifest is older than the base app.");
   }

@@ -58,12 +58,12 @@ import { type AgentHostSettingsService, createAgentHostSettings } from "./agent-
 import { fitImageForAgent } from "./agent-image-fit";
 import { type AgentInstructionsFiles, createAgentInstructionsFiles } from "./agent-instructions-files";
 import { AttachmentPreviews } from "./attachment-previews";
-import { buildIdentity } from "./build-identity";
 import {
   type BrowserProfileService,
   browserProxyConnection,
   createBrowserProfileService,
 } from "./browser-profile-service";
+import { buildIdentity } from "./build-identity";
 import { ChannelBridgeService } from "./channel-bridge-service";
 import { createCrmPreferenceStore, crmSettingsStore } from "./crm-preference-store";
 import { feedbackFacts, feedbackSender } from "./feedback";
@@ -468,6 +468,7 @@ import { PasswordManagersService } from "./password-managers/password-managers-s
 import { managedProtonPassCli } from "./password-managers/proton-pass-cli-installer";
 import { ProtonPassDriver, protonPassRecordSchema } from "./password-managers/proton-pass-driver";
 import { PointerForwardingGate } from "./pointer-forwarding-gate";
+import { reportPokebotsLiveUiUpdates, usesPokebotsUpdateJob } from "./pokebots-update-job";
 import { PromptCacheTtlPreferenceStore } from "./prompt-cache-ttl-preference-store";
 import { ProviderAccountsHost } from "./provider-accounts-host";
 import {
@@ -517,7 +518,6 @@ import {
   type RemoteSessionReusePreferenceStore,
 } from "./remote-session-reuse-preference-store";
 import { remoteSyncProfileFile } from "./remote-sync-profile-file";
-import { reportPokebotsLiveUiUpdates, usesPokebotsUpdateJob } from "./pokebots-update-job";
 import { createRendererBundles, rendererUpdateSettings } from "./renderer-bundles";
 import { sendToRenderer } from "./renderer-ipc";
 import { RequestedUpdate, RequestedUpdateRefusal } from "./requested-update";
@@ -3777,10 +3777,7 @@ export async function createApplicationServices({
   });
   providerRuntimes.on("status", forwardProviderRuntimeStatus);
   // After the status forward, so the offer a check finds reaches the renderer.
-  const appBuild = providerCliAppBuild(app.getVersion(), [
-    buildIdentity().commit,
-    process.env.OPENBOT_IMAGE_REVISION,
-  ]);
+  const appBuild = providerCliAppBuild(app.getVersion(), [buildIdentity().commit, process.env.OPENBOT_IMAGE_REVISION]);
   const appUpgraded = providerCliAppUpgraded(providerCliAppVersion.get(), appBuild, Date.now());
   // A hosted server checks after its disk restore: the check reads and removes CLI versions, and the
   // start of the server waits for its own files first.

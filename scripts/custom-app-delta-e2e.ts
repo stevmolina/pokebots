@@ -33,7 +33,7 @@ const source = join(root, "source");
 const state = join(root, "state");
 const installed = join(root, "Applications", "Pokebots.app");
 const served = join(root, "served");
-const report: { cases: Record<string, unknown>[] } = { cases: [] };
+const report: { cases: { name: string; passed: boolean; error?: string }[] } = { cases: [] };
 
 const sha256 = (data: Buffer | string) => createHash("sha256").update(data).digest("hex");
 const put = (file: string, data: string | Buffer, mode?: number) => {
@@ -135,7 +135,15 @@ async function publish(commit: string, sequence: number, tree: Tree, hash = HASH
 }
 
 /** Signs the published manifest again after a change that the publisher would refuse to sign. */
-function tamper(commit: string, change: (payload: any) => void, privateKey: KeyObject = keys.privateKey) {
+interface Payload {
+  mac: { files: { path: string }[] };
+}
+function rename(payload: Payload, path: string) {
+  const [file] = payload.mac.files;
+  assert(file);
+  file.path = path;
+}
+function tamper(commit: string, change: (payload: Payload) => void, privateKey: KeyObject = keys.privateKey) {
   const file = join(served, "commits", `${commit}.json`);
   const envelope = JSON.parse(readFileSync(file, "utf8"));
   const payload = JSON.parse(Buffer.from(envelope.payload, "base64").toString("utf8"));
@@ -165,9 +173,9 @@ const url = `http://127.0.0.1:${address.port}`;
 // The repository that the job reads. It holds the real helper and no real public key.
 mkdirSync(remote, { recursive: true });
 sh("git init -q -b main . && git config user.email e2e@pokebots.test && git config user.name e2e", remote);
-for (const path of ["scripts/custom-app-delta.mjs", "src/main/update-signing-keys.ts"]) {
-  put(join(remote, path), readFileSync(join(repo, path)));
-}
+put(join(remote, "scripts", "custom-app-delta.mjs"), readFileSync(join(repo, "scripts", "custom-app-delta.mjs")));
+// With a real key, a run outside the test mode would ask the real server.
+put(join(remote, "src", "main", "update-signing-keys.ts"), "export const UPDATE_SIGNING_PUBLIC_KEYS = [];\n");
 put(join(remote, "scripts", "custom-build-install.sh"), 'touch "$2/Contents/.signed"\n');
 function commitApp(name: string): string {
   put(join(remote, "src", `${name}.ts`), `export const ${name} = 1;\n`);
@@ -273,6 +281,13 @@ async function reset(tree: Tree, commit: string, sequence: number) {
   await makeApp(installed, tree, { commit, sequence, hash: HASH });
 }
 
+interface Header {
+  files?: Record<string, Header>;
+  integrity?: { hash: string };
+}
+const entryOf = (header: Header, path: string) =>
+  path.split("/").reduce<Header | undefined>((node, name) => node?.files?.[name], header);
+
 /** Reads an app with `@electron/asar` and compares each file with the source tree. */
 function assertApp(app: string, tree: Tree, commit: string, hash = HASH) {
   const resources = join(app, "Contents", "Resources");
@@ -296,8 +311,8 @@ function assertApp(app: string, tree: Tree, commit: string, hash = HASH) {
     tree["out/main/agent-database-host.js"],
   );
   const { header, headerString } = getRawHeader(archive);
-  const entry = (header as any).files.out.files.main.files["index.js"];
-  assert.equal(entry.integrity.hash, sha256(tree["out/main/index.js"] ?? ""));
+  const entry = entryOf(header, "out/main/index.js");
+  assert.equal(entry?.integrity?.hash, sha256(tree["out/main/index.js"] ?? ""));
   const plist = JSON.parse(readFileSync(join(app, "Contents", "Info.plist"), "utf8"));
   assert.equal(plist.ElectronAsarIntegrity["Resources/app.asar"].hash, sha256(headerString));
   const identity = JSON.parse(readFileSync(join(resources, "build-identity.json"), "utf8"));
@@ -308,10 +323,10 @@ function assertApp(app: string, tree: Tree, commit: string, hash = HASH) {
 async function check(name: string, test: () => Promise<object>) {
   try {
     report.cases.push({ name, passed: true, ...(await test()) });
-    console.log(`ok  ${name}`);
+    process.stdout.write(`ok  ${name}\n`);
   } catch (error) {
     report.cases.push({ name, passed: false, error: String(error) });
-    console.log(`FAIL ${name}\n${String(error)}\n${read("update.log")}`);
+    process.stdout.write(`FAIL ${name}\n${String(error)}\n${read("update.log")}\n`);
     process.exitCode = 1;
   }
 }
@@ -382,7 +397,11 @@ try {
   await check("other native parts take the GitHub app with those parts as the base", async () => {
     await reset(first, installedCommit, 1);
     await publish(ui, 2, mainChange, OTHER_HASH);
-    await makeApp(join(root, "shell", "Pokebots.app"), first, { commit: installedCommit, sequence: 1, hash: OTHER_HASH });
+    await makeApp(join(root, "shell", "Pokebots.app"), first, {
+      commit: installedCommit,
+      sequence: 1,
+      hash: OTHER_HASH,
+    });
     sh(`tar -czf ${root}/shell.tar.gz -C ${root}/shell Pokebots.app`);
     const result = await run();
     assert.equal(read("staged-commit"), ui, result.log);
@@ -420,16 +439,10 @@ try {
     }, /does not match the manifest/u),
   );
   await check("a path with .. takes the full app", () =>
-    full(
-      () => tamper(ui, (payload) => (payload.mac.files[0].path = "out/../../escape.js")),
-      /path that is not allowed/u,
-    ),
+    full(() => tamper(ui, (payload) => rename(payload, "out/../../escape.js")), /path that is not allowed/u),
   );
   await check("a path outside out/ and resources/ takes the full app", () =>
-    full(
-      () => tamper(ui, (payload) => (payload.mac.files[0].path = "resources/icons/icon.png")),
-      /path that is not allowed/u,
-    ),
+    full(() => tamper(ui, (payload) => rename(payload, "resources/icons/icon.png")), /path that is not allowed/u),
   );
   await check("an older manifest takes the full app", () => full(() => {}, /not newer than the installed/u, true, 9));
   await check("a test key outside the test mode takes the full app", () =>
