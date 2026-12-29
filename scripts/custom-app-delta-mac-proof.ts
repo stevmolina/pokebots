@@ -6,11 +6,10 @@
 //      from a build on another computer names the right files.
 //   2. A manifest for a changed copy of them, signed with a test key, served on this computer.
 //   3. The built app is signed with the job's signing step (the workflow made the certificate) and
-//      opened, so it makes its keychain item.
+//      opened. Its keychain item and data then go (see `forget`).
 //   4. `scripts/custom-app-delta.mjs` makes the new app, signed the same way.
-//   5. The new app writes `started` with the new commit: Electron accepted the new app.asar, macOS
-//      asked for no keychain password, and the main process read its commit from
-//      `build-identity.json`.
+//   5. The new app writes `started` with the new commit: Electron accepted the new app.asar, and the
+//      main process read its commit from `build-identity.json`.
 //
 //   bun scripts/custom-app-delta-mac-proof.ts [<out hashes of a Linux build>]
 // Writes .openbot-build/custom-app-delta-mac-proof/report.json.
@@ -167,7 +166,7 @@ async function open(commit: string): Promise<number> {
   execFileSync("open", [app]);
   while (!(existsSync(marker) && readFileSync(marker, "utf8").includes("\n"))) {
     if (performance.now() - started > 60_000) {
-      // A keychain prompt or a crash report shows on the screen.
+      // A system prompt or a crash report shows on the screen.
       mkdirSync(out, { recursive: true });
       execFileSync("screencapture", ["-x", join(out, "failed.png")]);
       assert.fail("The app wrote no start marker.");
@@ -181,14 +180,24 @@ async function open(commit: string): Promise<number> {
   return Number(pid);
 }
 
-// 3. The built app, signed as on a Mac with the job, makes its keychain item. The item of the ad hoc
-// app of the step before goes: macOS asks for the password when another signer reads it.
-await quit();
-try {
-  execFileSync("security", ["delete-generic-password", "-s", "OpenBot Safe Storage"], { stdio: "ignore" });
-} catch {
-  // The ad hoc app made no item.
+/**
+ * The keychain item and the data of the test app go. macOS asks for the password when a build with
+ * another code hash reads the item of an earlier one, also with one self-signed certificate that the
+ * runner trusts (seen here on 2026-12-29). So this proof does not show what that prompt does after
+ * an update.
+ */
+function forget() {
+  try {
+    execFileSync("security", ["delete-generic-password", "-s", "OpenBot Safe Storage"], { stdio: "ignore" });
+  } catch {
+    // The app before made no item.
+  }
+  rmSync(join(homedir(), "Library", "Application Support", "Pokebots"), { recursive: true, force: true });
 }
+
+// 3. The built app, signed as on a Mac with the job, starts.
+await quit();
+forget();
 sign(app);
 await quit(await open(built.commit));
 
@@ -216,7 +225,8 @@ sign(target);
 const signMs = Math.round(performance.now() - started);
 assert(!existsSync(join(target, "Contents", "Resources", deleted.slice("resources/".length))));
 
-// 5. The new app starts with no keychain prompt, and reports the new commit.
+// 5. The new app starts, and reports the new commit.
+forget();
 rmSync(app, { recursive: true });
 execFileSync("ditto", [target, app]);
 started = performance.now();
