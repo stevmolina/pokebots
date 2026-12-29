@@ -1,9 +1,14 @@
 import { NOTIFICATION_SOUND_FILES } from "@pokebots/contracts/notification-relay";
+import { requireOptionalNativeModule } from "expo";
 import { File, Paths } from "expo-file-system";
 import * as Notifications from "expo-notifications";
 import type { NotificationPermission } from "@/features/settings/model/push-notifications";
 import { nativeApplication } from "@/shared/lib/native-application";
 import { type PushNotificationsNative, SOUND_PREVIEW_KEY } from "./push-notifications-native.types";
+
+const preview = requireOptionalNativeModule<{ supported: boolean; replace(payload: string | null): boolean }>(
+  "PokebotsNotificationPreview",
+);
 
 /** The installed extension keeps its App Group across JavaScript updates. */
 const APP_GROUP =
@@ -34,15 +39,23 @@ export const pushNotificationsNative: PushNotificationsNative | null = {
     return () => subscription.remove();
   },
   writeKeys(servers) {
+    const text = JSON.stringify({ version: 1, servers });
+    if (preview?.supported) {
+      if (!preview.replace(text)) throw new Error("Preview key storage failed");
+      return;
+    }
     const directory = Paths.appleSharedContainers[APP_GROUP];
     // The App Group is missing when the app was built without the extension.
     if (!directory) return;
-    const text = JSON.stringify({ version: 1, servers });
     const file = new File(directory, KEYS_FILE);
     if (file.exists && file.textSync() === text) return;
     file.writeSync(text);
   },
   removeKeys() {
+    if (preview?.supported) {
+      if (!preview.replace(null)) throw new Error("Preview key removal failed");
+      return;
+    }
     const directory = Paths.appleSharedContainers[APP_GROUP];
     if (!directory) return;
     const file = new File(directory, KEYS_FILE);
