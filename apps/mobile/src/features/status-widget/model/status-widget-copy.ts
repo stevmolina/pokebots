@@ -15,7 +15,7 @@ export function statusWidgetText(): StatusWidgetText {
 }
 
 /** Match the installed app even when more than one app accepts the legacy scheme. */
-export function statusWidgetPrefix(): string {
+export function statusWidgetPrefix() {
   return nativeApplication?.applicationId === "xyz.pokebots.mobile" ? "pokebots://widget" : "openbot://widget";
 }
 
