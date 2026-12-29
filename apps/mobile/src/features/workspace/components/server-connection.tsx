@@ -2,6 +2,7 @@ import {
   MOBILE_CONNECTION_METRICS_ROUTES,
   type MobileConnectionSample,
 } from "@pokebots/contracts/team-protocol/mobile-connection-metrics-v1";
+import { MOBILE_CONNECTION_METRICS_V2_ROUTES } from "@pokebots/contracts/team-protocol/mobile-connection-metrics-v2";
 import { sourceText } from "@pokebots/i18n/source";
 import {
   createRemoteConnectionRecovery,
@@ -11,6 +12,7 @@ import {
   type RemoteTeamDirectoryClient,
   remoteConnectionFailureDetails,
 } from "@pokebots/team-client";
+import { sanitizeConnectionRecord } from "@pokebots/team-client/connection-log";
 import {
   REMOTE_PEER_LOST_AFTER_MS,
   type RemoteTeamConnectionUpdate,
@@ -22,6 +24,7 @@ import { Platform } from "react-native";
 import { MobileConnectionAnalytics } from "@/features/analytics/connection";
 import { mobileAnalytics } from "@/features/analytics/mobile-analytics";
 import { supportLog, supportLogValue } from "@/features/support/model/support-log";
+import { peekConnectionAttempt } from "@/features/workspace/model/connection-attempt";
 import { recordMobileConnection } from "@/features/workspace/model/connection-log-store";
 import { connectionFailureReason, connectionMetrics } from "@/features/workspace/model/connection-metrics";
 import { FOREGROUND_ATTEMPT_MS, finishForegroundAttempt } from "@/features/workspace/model/connection-waits";
@@ -60,6 +63,8 @@ export interface ServerLoadContext {
   connectedAt?: number;
   /** Only set by the compatibility read of this attempt. */
   metricsReady?: RemoteConnectionStage;
+  /** Which owner report this host accepts. v2 when the host advertises it, otherwise v1. */
+  metricsReport?: "v1" | "v2";
   /**
    * The first attempt after a return to the app with an online connection. When the peer kept that
    * connection, its event stream continued, and a check of the path is enough: no full load.
@@ -317,10 +322,14 @@ export const ServerConnection = memo(function ServerConnection({
         lastStatus.current = { status, failure };
         onStatus(hostId, status, failure, resuming.current);
         // Recovery emits the successful record before this status. No report is on the load path.
-        if (status.phase === "online" && context.metricsReady && context.isCurrent())
+        if (status.phase === "online" && context.metricsReady && context.isCurrent()) {
+          const version = context.metricsReport ?? "v1";
           void metrics?.flush(async (report) => {
-            await client.fetchRaw("POST", MOBILE_CONNECTION_METRICS_ROUTES.report, report);
-          });
+            const route =
+              version === "v2" ? MOBILE_CONNECTION_METRICS_V2_ROUTES.report : MOBILE_CONNECTION_METRICS_ROUTES.report;
+            await client.fetchRaw("POST", route, report);
+          }, version);
+        }
       },
       undefined,
       true,
@@ -328,20 +337,40 @@ export const ServerConnection = memo(function ServerConnection({
         client: "mobile",
         serverId: hostId,
         onRecord: (record) => {
+          const facts = peekConnectionAttempt(hostId);
+          const merged =
+            sanitizeConnectionRecord({
+              ...record,
+              stagesMs: { ...facts.stagesMs, ...record.stagesMs },
+              ...(facts.peer ? { peer: facts.peer } : {}),
+              ...(facts.freshRetry ? { freshRetry: true, rescued: facts.rescued } : {}),
+            }) ?? record;
           const sample =
-            record.result === "online"
-              ? { ...record, blocked: !cachedAtAttemptStart, cached: cachedAtAttemptStart }
-              : record;
+            merged.result === "online"
+              ? { ...merged, blocked: !cachedAtAttemptStart, cached: cachedAtAttemptStart }
+              : merged;
           recordMobileConnection(sample);
           if (!metrics || disposed) return;
+          const reportFacts = {
+            stagesMs: sample.stagesMs,
+            ...(sample.peer ? { peer: sample.peer } : {}),
+            ...(sample.freshRetry ? { freshRetry: true, rescued: sample.rescued === true } : {}),
+          };
           if (interruption.current) {
-            metrics.record(sample, "connection", interruption.current, interruption.current === "resume_reset");
+            metrics.record(
+              sample,
+              "connection",
+              interruption.current,
+              interruption.current === "resume_reset",
+              reportFacts,
+            );
             return;
           }
           const reason =
             record.result === "online" ? "ready" : record.result === "failed" ? failureReason : "background";
-          metrics.record(sample, context.metricsReady ?? context.stage, reason, foregroundReturn);
+          metrics.record(sample, context.metricsReady ?? context.stage, reason, foregroundReturn, reportFacts);
         },
+        stagesMs: () => peekConnectionAttempt(hostId).stagesMs,
         trigger: () =>
           (interruption.current ? interruption.current === "resume_reset" : foregroundReturn)
             ? "foreground_return"

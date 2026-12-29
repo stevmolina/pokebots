@@ -49,6 +49,10 @@ import {
   MOBILE_CONNECTION_METRICS_LIMIT,
   MOBILE_CONNECTION_METRICS_ROUTES,
 } from "@pokebots/contracts/team-protocol/mobile-connection-metrics-v1";
+import {
+  MOBILE_CONNECTION_METRICS_V2_CAPABILITY,
+  MOBILE_CONNECTION_METRICS_V2_ROUTES,
+} from "@pokebots/contracts/team-protocol/mobile-connection-metrics-v2";
 import { teamSideRouteCodec } from "@pokebots/contracts/team-protocol/side-routes";
 import {
   decodeTeamProtocolV2Json,
@@ -490,7 +494,45 @@ try {
     assert.equal((await request(metricsPath, ownerToken, { ...reportBody, device: "private text" })).status, 400);
     const overflow = Array.from({ length: MOBILE_CONNECTION_METRICS_LIMIT + 1 }, () => sample);
     assert.equal((await request(metricsPath, ownerToken, { ...reportBody, samples: overflow })).status, 400);
-    assert.equal(lines.length, 3);
+    const v2Path = MOBILE_CONNECTION_METRICS_V2_ROUTES.report;
+    assert.equal(isClientUse("POST", v2Path), false);
+    const v2Sample = {
+      result: "online",
+      stage: "reads",
+      reason: "ready",
+      foregroundReturn: false,
+      durationMs: 80,
+      attempt: 1,
+      cached: true,
+      blocked: false,
+      endedAtMs: 20,
+      stagesMs: { account: 11, signal: 22, ice: 33, auth: 4, reads: 5 },
+      peer: "ab12cd34",
+      freshRetry: true,
+      rescued: true,
+    };
+    assert.equal(
+      (
+        await request(v2Path, ownerToken, {
+          device: "ipad",
+          samples: [{ ...v2Sample, message: "must-stay-on-device", connectionId: "raw-connection-id" }],
+        })
+      ).status,
+      200,
+    );
+    assert.match(lines[3] ?? "", /"peer":"ab12cd34"/u);
+    assert.match(lines[3] ?? "", /"account":11/u);
+    assert.ok(!lines[3]?.includes("must-stay-on-device"));
+    assert.ok(!lines[3]?.includes("raw-connection-id"));
+    assert.equal((await request(v2Path, memberToken, { device: "ipad", samples: [] })).status, 403);
+    const noV2 = capabilities.filter((capability) => capability !== MOBILE_CONNECTION_METRICS_V2_CAPABILITY);
+    assert.equal((await request(v2Path, ownerToken, { device: "ipad", samples: [] }, noV2)).status, 404);
+    assert.equal((await request(metricsPath, ownerToken, reportBody, noV2)).status, 200);
+    assert.equal(
+      (await request(v2Path, ownerToken, { device: "ipad", samples: [{ ...v2Sample, peer: "not-a-peer-id" }] })).status,
+      400,
+    );
+    assert.equal(lines.length, 4);
     report.checks.mobileConnectionMetrics = { accepted, samples: lines.length, ownerOnly: true };
   } finally {
     recovery.dispose();

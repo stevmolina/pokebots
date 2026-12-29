@@ -7,16 +7,26 @@
 import assert from "node:assert/strict";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
+import {
+  MOBILE_CONNECTION_METRICS_CODECS,
+  MOBILE_CONNECTION_METRICS_ROUTES,
+} from "@pokebots/contracts/team-protocol/mobile-connection-metrics-v1";
+import {
+  MOBILE_CONNECTION_METRICS_V2_CODECS,
+  MOBILE_CONNECTION_METRICS_V2_ROUTES,
+} from "@pokebots/contracts/team-protocol/mobile-connection-metrics-v2";
 import { createOpenBotLogger } from "@pokebots/logging";
 import {
   type ConnectionLogRecord,
   createConnectionLogBuffer,
   hashServerId,
   sanitizeConnectionRecord,
+  shortConnectionId,
   summarizeConnectionRecords,
 } from "@pokebots/team-client/connection-log";
 import { createRemoteConnectionRecovery } from "@pokebots/team-client/remote-recovery";
 import { ConnectionDropLog } from "../src/main/connection-drop-log";
+import { shortDevicePeerId } from "../src/main/device-peer-log";
 
 const ROOT = resolve(import.meta.dirname, "..");
 const OUT = resolve(ROOT, ".openbot-build", "connection-log");
@@ -173,6 +183,74 @@ assert.deepEqual(
     ["unknown", "online", null],
   ],
 );
+
+const connectionId = "signal-connection-42";
+assert.equal(shortConnectionId(connectionId), shortDevicePeerId(connectionId));
+assert.equal(shortConnectionId(connectionId).length, 8);
+assert.ok(!shortConnectionId(connectionId).includes("signal"));
+
+const withPeer = sanitizeConnectionRecord({
+  ...base,
+  peer: shortConnectionId(connectionId),
+  freshRetry: true,
+  rescued: true,
+  connectionId,
+  ticket: "secret-ticket",
+  stagesMs: { account: 40, signal: 80, ice: 300, auth: 20, reads: 15 },
+});
+assert.ok(withPeer);
+assert.equal(withPeer.peer, shortConnectionId(connectionId));
+assert.equal(withPeer.freshRetry, true);
+assert.equal(withPeer.rescued, true);
+assert.equal(withPeer.stagesMs.signal, 80);
+assert.equal(withPeer.stagesMs.ice, 300);
+const withPeerText = JSON.stringify(withPeer);
+assert.ok(!withPeerText.includes(connectionId));
+assert.ok(!withPeerText.includes("secret-ticket"));
+
+const rescuedAlone = sanitizeConnectionRecord({ ...base, rescued: true, peer: connectionId });
+assert.equal(rescuedAlone?.freshRetry, undefined);
+assert.equal(rescuedAlone?.rescued, undefined);
+assert.equal(rescuedAlone?.peer, undefined);
+const oldRecord = sanitizeConnectionRecord({ ...base });
+assert.equal(oldRecord?.peer, undefined);
+assert.equal(oldRecord?.freshRetry, undefined);
+
+const sample = {
+  result: "failed",
+  stage: "connection",
+  reason: "ice_failed",
+  foregroundReturn: false,
+  durationMs: 100,
+  attempt: 1,
+  cached: false,
+  blocked: false,
+  endedAtMs: 10,
+  peer: shortConnectionId(connectionId),
+  message: "must-stay-on-device",
+  connectionId,
+  stagesMs: { signal: 12, account: 4_000_000 },
+  freshRetry: true,
+  rescued: false,
+};
+const v1Codec = MOBILE_CONNECTION_METRICS_CODECS.get(MOBILE_CONNECTION_METRICS_ROUTES.report);
+const v2Codec = MOBILE_CONNECTION_METRICS_V2_CODECS.get(MOBILE_CONNECTION_METRICS_V2_ROUTES.report);
+assert.ok(v1Codec && v2Codec);
+const v1Projected = JSON.stringify(v1Codec.request({ device: "iphone", samples: [sample] }));
+assert.ok(!v1Projected.includes("must-stay-on-device"));
+assert.ok(!v1Projected.includes("peer"));
+assert.ok(!v1Projected.includes(connectionId));
+assert.ok(!v1Projected.includes("stagesMs"));
+const v2Projected = JSON.stringify(
+  v2Codec.request({ device: "iphone", samples: [{ ...sample, stagesMs: { signal: 12, account: 40 } }] }),
+);
+assert.ok(v2Projected.includes(shortConnectionId(connectionId)));
+assert.ok(v2Projected.includes("signal"));
+assert.ok(!v2Projected.includes("must-stay-on-device"));
+assert.ok(!v2Projected.includes(connectionId));
+assert.throws(() => v2Codec.request({ device: "iphone", samples: [{ ...sample, peer: connectionId }] }));
+assert.throws(() => v2Codec.request({ device: "iphone", samples: [{ ...sample, stagesMs: { account: 4_000_000 } }] }));
+assert.throws(() => v2Codec.request({ device: "private text", samples: [] }));
 
 mkdirSync(OUT, { recursive: true });
 const path = resolve(OUT, "report.json");
