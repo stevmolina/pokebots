@@ -11,10 +11,9 @@
  * gets.
  */
 import { setTimeout as sleep } from "node:timers/promises";
-import { isDynamicRecord } from "@pokebots/contracts/runtime-values";
 import { sourceText } from "@pokebots/i18n/source";
-import { createOpenBotLogger, toLogValue } from "@pokebots/logging";
-import { Effect } from "effect";
+import { createOpenBotLogger } from "@pokebots/logging";
+import { Effect, Option, Schema } from "effect";
 import type { AgentClient } from "../agent-client";
 import { deleteAggregateHistory } from "../database/database-core";
 import { withTransaction } from "../database/sqlite-transaction";
@@ -26,7 +25,8 @@ import type { CodexRunner } from "../runner-client/codex-runner";
 import type { AttentionRegistry } from "./attention-registry";
 import type { ConversationRuntime } from "./conversation-runtime";
 import { openBotToolFailure } from "./routine-tools";
-import type { RunnerTurns, TurnLifecycle } from "./turn-lifecycle";
+import { decodeRunnerTurns, encodeRunnerTurns } from "./runner-turns";
+import type { TurnLifecycle } from "./turn-lifecycle";
 
 const logger = createOpenBotLogger("runner-handoff");
 
@@ -37,10 +37,8 @@ const DRAIN_LIMIT_MS = 5_000;
 const DRAIN_POLL_MS = 20;
 const AGGREGATE = "runner-handoff";
 const RECORD = "record";
-const CALLS = "calls";
 const RECORD_COMMAND = "runner-handoff";
-const CALL_COMMAND = "runner-call:";
-/** A longer answer is not kept: its call then gets "result unknown". */
+/** A longer answer of a tool is not kept: its call then gets "result unknown". */
 const ANSWER_LIMIT_BYTES = 256 * 1024;
 
 /** Tools that only read, so a second run changes nothing. */
@@ -85,40 +83,31 @@ export interface RunnerThread {
   turnId: string;
 }
 
-interface HandoffRecord {
-  version: number;
-  epoch: string;
-  session: string;
-  seq: number;
+/** Our own record. The turns have a schema of their own, and the version covers the rest. */
+const HandoffRecord = Schema.Struct({
+  version: Schema.Literal(RUNNER_HANDOFF_VERSION),
+  epoch: Schema.String,
+  session: Schema.String,
+  seq: Schema.Number,
   /** When the earlier app stopped to read events, in epoch milliseconds. */
-  at: number;
-  threads: RunnerThread[];
+  at: Schema.Number,
+  threads: Schema.Array(
+    Schema.Struct({
+      agentId: Schema.String,
+      externalThreadId: Schema.String,
+      publicThreadId: Schema.String,
+      turnId: Schema.String,
+    }),
+  ),
   /** The open tool calls that waited for a person, so their tools did nothing yet. */
-  waiting: RequestId[];
-  /** `RunnerTurns` as `encode` wrote it. */
-  turns: string;
-}
+  waiting: Schema.Array(Schema.Union([Schema.String, Schema.Number])),
+  /** The answers that the earlier app sent while it stopped, by call: the socket can lose them. */
+  answers: Schema.Array(Schema.Tuple([Schema.String, Schema.String])),
+  /** `RunnerTurns` as `encodeRunnerTurns` wrote it. */
+  turns: Schema.String,
+});
 
-/** Our own record. Its version says that it has the shape that this app writes. */
-function isHandoffRecord(value: unknown): value is HandoffRecord {
-  return isDynamicRecord(value) && value.version === RUNNER_HANDOFF_VERSION;
-}
-
-function encode(turns: RunnerTurns): string {
-  return JSON.stringify(turns, (_, value) => {
-    if (value instanceof Map) return { $map: [...value] };
-    return value instanceof Set ? { $set: [...value] } : value;
-  });
-}
-
-/** Our own record, of the same `RUNNER_HANDOFF_VERSION`. */
-function decode(turns: string): RunnerTurns {
-  return JSON.parse(turns, (_, value) => {
-    if (value === null || typeof value !== "object") return value;
-    if (Array.isArray(value.$map)) return new Map(value.$map);
-    return Array.isArray(value.$set) ? new Set(value.$set) : value;
-  });
-}
+const decodeRecord = Schema.decodeUnknownOption(HandoffRecord, { onExcessProperty: "error" });
 
 export interface RunnerHandoffOptions {
   runner: CodexRunner | undefined;
@@ -140,6 +129,8 @@ export class RunnerHandoff {
   readonly #options: RunnerHandoffOptions;
   /** The calls of the adopted session that waited for a person. */
   #waiting: ReadonlySet<RequestId> = new Set();
+  /** The kept answers of tool calls, by call. */
+  readonly #answers = new Map<string, string>();
   /** The turns of an adoption that waits for its client. */
   #pending: ReadonlySet<string> = new Set();
 
@@ -166,8 +157,7 @@ export class RunnerHandoff {
       });
     const now = turn.exportRunnerTurns(client);
     if (!now || (now.running.size === 0 && deliveries().length === 0)) return left;
-    // The answers that an earlier restart kept are of no use now.
-    this.#drop(CALLS);
+    this.#answers.clear();
 
     client.prepareRestart((call, result) => this.#keepAnswer(call, result));
     const deadline = performance.now() + DRAIN_LIMIT_MS;
@@ -201,7 +191,7 @@ export class RunnerHandoff {
     );
     // The session of a routine run is known in memory only.
     if (threads.some((thread) => conversation.isRoutineSession(thread.externalThreadId))) return left;
-    const record: HandoffRecord = {
+    const record: typeof HandoffRecord.Type = {
       version: RUNNER_HANDOFF_VERSION,
       epoch,
       session: read.session,
@@ -209,7 +199,8 @@ export class RunnerHandoff {
       at: Date.now(),
       threads,
       waiting: client.openToolCalls().filter((id) => attention.waitsForPerson(client, id)),
-      turns: encode(turns),
+      answers: [...this.#answers],
+      turns: encodeRunnerTurns(turns),
     };
     withTransaction(database.connection, () => {
       for (const { agentId, publicThreadId, turnId } of threads) {
@@ -222,7 +213,11 @@ export class RunnerHandoff {
           eventType: "runner.turn-handed-off",
         });
       }
-      this.#dispatch(RECORD, RECORD_COMMAND, record);
+      database.dispatch(
+        RECORD_COMMAND,
+        [{ aggregateType: AGGREGATE, aggregateId: RECORD, eventType: "runner.kept", payload: {} }],
+        () => record,
+      );
     });
     attention.forgetRunnerClient(client);
     client.release();
@@ -239,13 +234,17 @@ export class RunnerHandoff {
   readonly adopt = Effect.fn("RunnerHandoff.adopt")(function* (this: RunnerHandoff) {
     const { runner, database, conversation } = this.#options;
     const stored = database.commandResult(RECORD_COMMAND);
-    const record = isHandoffRecord(stored) ? stored : undefined;
+    const record = Option.getOrUndefined(decodeRecord(stored));
+    const turns = record ? decodeRunnerTurns(record.turns) : null;
     // One start uses a record. A crash after this goes the usual way.
-    if (record) this.#drop(RECORD);
+    // With the switch off and no record, the start stays as it was.
+    if (!runner && stored === undefined) return [];
+    if (stored !== undefined) this.#drop();
     const found = runner?.found() ?? null;
     const session = found?.sessions.find((candidate) => candidate.session === record?.session);
     const matches =
       record !== undefined &&
+      turns !== null &&
       found?.epoch === record.epoch &&
       session?.running === true &&
       session.turns.every((kept) => kept.replayable) &&
@@ -253,16 +252,15 @@ export class RunnerHandoff {
         (thread) =>
           database.readConversationRuntime(thread.agentId, thread.publicThreadId).activeTurnId === thread.turnId,
       );
-    if (!runner || !found || !record || !matches) {
-      if (record) logger.warn("The turns of the runner cannot be adopted.");
+    if (!runner || !found || !record || !turns || !matches) {
+      if (stored !== undefined) logger.warn("The turns of the runner cannot be adopted.");
       if (runner) yield* runner.discard();
-      this.#drop(CALLS);
       return [];
     }
     // Two CLIs must never run one chat, so each other session ends now.
     for (const other of found.sessions) if (other.session !== record.session) yield* runner.stopSession(other.session);
     const turnIds = new Set(record.threads.map((thread) => thread.turnId));
-    const turns = decode(record.turns);
+    for (const [call, answer] of record.answers) this.#answers.set(call, answer);
     this.#waiting = new Set(record.waiting);
     this.#pending = turnIds;
     runner.adopt({
@@ -300,8 +298,11 @@ export class RunnerHandoff {
   answerAgain(request: AppServerRequest): { result: unknown } | null {
     const call = request.redelivered;
     if (!call || request.method !== "item/tool/call") return null;
-    const stored = this.#options.database.commandResult(`${CALL_COMMAND}${call}`);
-    if (stored !== undefined) return { result: stored };
+    const kept = this.#answers.get(call);
+    if (kept !== undefined) {
+      this.#answers.delete(call);
+      return { result: JSON.parse(kept) };
+    }
     let tool = getString(request.params, "tool");
     if (tool === "tool_call") tool = getString(getRecord(request.params, "arguments"), "name");
     if (this.#waiting.has(request.id) || (tool && REPEATABLE_TOOLS.has(tool))) return null;
@@ -309,25 +310,18 @@ export class RunnerHandoff {
   }
 
   #keepAnswer(call: string, result: unknown): void {
-    try {
-      if (Buffer.byteLength(JSON.stringify(result) ?? "") > ANSWER_LIMIT_BYTES) return;
-      this.#dispatch(CALLS, `${CALL_COMMAND}${call}`, result);
-    } catch (error) {
-      // The next app then says that the result is unknown.
-      logger.warn("The answer of a tool call could not be kept.", toLogValue(error));
-    }
+    const answer = JSON.stringify(result);
+    if (answer !== undefined && Buffer.byteLength(answer) <= ANSWER_LIMIT_BYTES) this.#answers.set(call, answer);
   }
 
-  #drop(id: string): void {
+  /** The record holds text of the user, so the space that it leaves in the file is overwritten too. */
+  #drop(): void {
     const { connection } = this.#options.database;
-    withTransaction(connection, () => deleteAggregateHistory(connection, AGGREGATE, [id]));
-  }
-
-  #dispatch(aggregateId: string, commandId: string, result: unknown): void {
-    this.#options.database.dispatch(
-      commandId,
-      [{ aggregateType: AGGREGATE, aggregateId, eventType: "runner.kept", payload: {} }],
-      () => result,
-    );
+    connection.exec("PRAGMA secure_delete = ON");
+    try {
+      withTransaction(connection, () => deleteAggregateHistory(connection, AGGREGATE, [RECORD]));
+    } finally {
+      connection.exec("PRAGMA secure_delete = OFF");
+    }
   }
 }

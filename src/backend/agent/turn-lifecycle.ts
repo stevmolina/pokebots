@@ -95,6 +95,7 @@ import {
   teammateRequest,
   textAnswersOnly,
 } from "./routine-quiet-runs";
+import type { InSchema, RunnerTurns } from "./runner-turns";
 import { SendStages } from "./send-stages";
 import { type SkillLoad, skillLoads, skillLoadTokens } from "./skill-loads";
 import { type EndedTurnSteers, endedTurnSteers, PENDING_STEERS_METHOD, steerIds } from "./steer-waits";
@@ -445,9 +446,6 @@ export interface TurnLifecycleOptions {
   hooks: TurnHooks;
 }
 
-/** The turn state that moves to the next app with `pokebots-runner`. */
-export type RunnerTurns = NonNullable<ReturnType<TurnLifecycle["exportRunnerTurns"]>>;
-
 export interface LiveSession {
   agentId: string;
   providerThreadId: string;
@@ -690,11 +688,11 @@ export class TurnLifecycle {
 
   /**
    * What the next app needs to go on with the turns of this client, after a restart into an update
-   * that `pokebots-runner` survives: each map of a running turn, as it is. The maps and sets stay
-   * maps and sets; `encodeRunnerHandoff` writes them. Null when a turn holds a timer, which cannot
-   * move. Raise `RUNNER_HANDOFF_VERSION` when the shape changes.
+   * that `pokebots-runner` survives: each map of a running turn. Clients and deliveries stay
+   * behind. Null when a turn holds a timer, which cannot move. A change of a field here needs the
+   * same change in `runner-turns.ts`, which the compiler asks for.
    */
-  exportRunnerTurns(client: AgentClient) {
+  exportRunnerTurns(client: AgentClient): RunnerTurns | null {
     const running = [...this.#runningTurns].filter(([, turn]) => turn.client === client);
     const turnIds = new Set(running.map(([turnId]) => turnId));
     const threadIds = new Set(running.map(([, turn]) => turn.threadId));
@@ -703,8 +701,13 @@ export class TurnLifecycle {
     const ofTurns = <V>(map: ReadonlyMap<string, V>) => new Map([...map].filter(([turnId]) => turnIds.has(turnId)));
     const among = (turns: ReadonlySet<string>) => new Set([...turns].filter((turnId) => turnIds.has(turnId)));
     const held = (threadId: string) => this.#conversation.openClientFor(threadId) === client;
-    return {
-      running: new Map(running.map(([turnId, turn]) => [turnId, { ...turn, client: undefined, start: null }])),
+    const turns = {
+      running: new Map(
+        running.map(([turnId, { client: _, start: __, ...turn }]) => [
+          turnId,
+          { ...turn, continues: [...turn.continues] },
+        ]),
+      ),
       itemTurns: new Map([...this.#itemTurns].filter(([, turnId]) => turnIds.has(turnId))),
       traces: this.#traces.snapshot(turnIds),
       turnErrors: ofTurns(this.#turnErrors),
@@ -721,7 +724,12 @@ export class TurnLifecycle {
       quietRepeats: among(this.#quietRepeats),
       observedCompactions: new Map([...this.#observedCompactions].filter(([threadId]) => threadIds.has(threadId))),
       unreadReports: this.#unreadReports,
-      lastResults: this.#lastResults,
+      lastResults: new Map(
+        [...this.#lastResults].map(([key, { turnIds, requests }]) => [
+          key,
+          { turnIds: [...turnIds], requests: requests.map(({ delivery }) => delivery.id) },
+        ]),
+      ),
       lastEventAt: this.#lastEventAt,
       failedTurns: this.#failedTurns,
       endedTurns: this.#endedTurns,
@@ -734,12 +742,15 @@ export class TurnLifecycle {
       backgroundLaunches: new Map(
         [...this.#backgroundLaunches]
           .filter(([, launch]) => launch.client === client)
-          .map(([threadId, launch]) => [threadId, { ...launch, client: undefined }]),
+          .map(([threadId, { client: _, delivery, ...launch }]) => [
+            threadId,
+            { ...launch, deliveryId: delivery.delivery.id },
+          ]),
       ),
       waitingThreads: new Map(
         [...this.#waitingThreads]
           .filter(([, work]) => work.client === client)
-          .map(([threadId, work]) => [threadId, { ...work, client: undefined }]),
+          .map(([threadId, { client: _, ...work }]) => [threadId, work]),
       ),
       codexChildTurns: new Map(
         [...this.#codexChildTurns]
@@ -754,6 +765,9 @@ export class TurnLifecycle {
         ]),
       ),
     };
+    // Fails to compile when a map holds a field that the schema does not.
+    const complete: InSchema<typeof turns> = true;
+    return complete ? turns : null;
   }
 
   /** Takes over the turns that `exportRunnerTurns` gave. `client` is the one that runs them now. */
@@ -764,7 +778,8 @@ export class TurnLifecycle {
     const add = <V>(into: Set<V>, from: ReadonlySet<V>) => {
       for (const value of from) into.add(value);
     };
-    for (const [turnId, turn] of state.running) this.#runningTurns.set(turnId, { ...turn, client });
+    const delivery = (id: string) => this.#mailbox.getDelivery(id) ?? [];
+    for (const [turnId, turn] of state.running) this.#runningTurns.set(turnId, { ...turn, client, start: null });
     fill(this.#itemTurns, state.itemTurns);
     this.#traces.restore(state.traces);
     fill(this.#turnErrors, state.turnErrors);
@@ -781,7 +796,8 @@ export class TurnLifecycle {
     add(this.#quietRepeats, state.quietRepeats);
     fill(this.#observedCompactions, state.observedCompactions);
     fill(this.#unreadReports, state.unreadReports);
-    fill(this.#lastResults, state.lastResults);
+    for (const [key, { turnIds, requests }] of state.lastResults)
+      this.#lastResults.set(key, { turnIds, requests: requests.flatMap(delivery) });
     fill(this.#lastEventAt, state.lastEventAt);
     fill(this.#failedTurns, state.failedTurns);
     add(this.#endedTurns, state.endedTurns);
@@ -791,8 +807,10 @@ export class TurnLifecycle {
     add(this.#refusedRetries, state.refusedRetries);
     fill(this.#sessionFailures, state.sessionFailures);
     add(this.#archivableRoutineSessions, state.archivableRoutineSessions);
-    for (const [threadId, launch] of state.backgroundLaunches)
-      this.#backgroundLaunches.set(threadId, { ...launch, client });
+    for (const [threadId, { deliveryId, ...launch }] of state.backgroundLaunches) {
+      const context = this.#mailbox.getDelivery(deliveryId);
+      if (context) this.#backgroundLaunches.set(threadId, { ...launch, client, delivery: context });
+    }
     for (const [threadId, work] of state.waitingThreads) this.#waitingThreads.set(threadId, { ...work, client });
     for (const [threadId, turn] of state.codexChildTurns) this.#codexChildTurns.set(threadId, { ...turn, client });
     fill(this.#codexChildren, state.codexChildren);
