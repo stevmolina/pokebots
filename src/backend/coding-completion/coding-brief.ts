@@ -17,7 +17,7 @@ const BUILT_IN_SHIP_SKILL = `# Ship
 4. Merge it when the required checks pass. If the repository allows it, turn on auto-merge: \`gh pr merge <pr> --squash --auto\`. Never use \`--admin\` or force-push to the target branch.
 5. When a check fails, read its log, fix the cause and push. When GitHub reports a conflict, update the branch and resolve it.
 6. Read \`gh pr view <pr> --json state,mergeCommit\`. The work is merged only when it says \`MERGED\`.
-7. Follow the after-merge rules of the repository. Then report the pull request, the merge commit and what you verified.`;
+7. The work ends at the merge. Report the pull request, the merge commit and what you verified. Do not wait for builds, installs or device checks, unless the person asked for a release or deployment.`;
 
 /** The first readable `<folder>/ship/SKILL.md`, or a short built-in text. Give the repository's folder first. */
 export function loadShipSkill(folders: readonly string[]): string {
@@ -38,7 +38,19 @@ export function loadShipSkill(folders: readonly string[]): string {
 }
 
 const RECOVERY =
-  "Keep ownership through the requested rollout. Check each requested feature on its target and report the build, test and result. If a release or device check is pending, say which one and keep working. Check existing jobs before retrying. Diagnose stalled checks, use an authorized alternate runner or an authorized worker with device access, and verify the result. A disconnected session alone does not prove the computer is offline. Use available signed-in tools within the approved scope. Never disclose credentials or bypass permissions. Ask only for a required human action or decision, with the evidence and the smallest action needed.";
+  "Check existing jobs before retrying. Diagnose stalled checks, use an authorized alternate runner or an authorized worker, and verify the result. A disconnected session alone does not prove the computer is offline. Use available signed-in tools within the approved scope. Never disclose credentials or bypass permissions. Ask only for a required human action or decision, with the evidence and the smallest action needed.";
+
+const ROLLOUT =
+  "The person asked for a release or deployment, so you own it until it is proven. Check each requested feature on its target and report the build, test and result. If a release or device check is pending, say which one, open a wait with `openbot.await_event` and end the turn. Do not hold a turn open to watch it. Continue when the wait ends.";
+
+const ENDS_AT_MERGE =
+  "The work ends at the merge that GitHub shows. Then report and end. Do not wait for app builds, TestFlight, server installs or device checks, and do not open a wait for them. Say in one line what is merged and what is not installed yet. This wins over a ship skill or a repository rule that waits after the merge. Only a person who asks for a release or deployment extends the work: then use `rescope`.";
+
+/** Where the work ends, so that a merge alone never keeps a chat open for a rollout that nobody asked for. */
+function ending({ criteria }: CodingWork): string[] {
+  if (criteria.deployment) return [ROLLOUT];
+  return criteria.finish === "merged" ? [ENDS_AT_MERGE] : [];
+}
 
 const DELIVERY =
   "Confirm the person requested a repository change. Never publish private files, examples or unrelated edits. If no repository change was requested, use release. A local edit or commit is not delivery. Push only the requested changes to a branch, open a PR, resolve conflicts and requested changes, and fix failing checks until they pass. Respect local-only, draft and review instructions. Only auto-merge low-risk changes, including small UI fixes. For risk to data, secrets, money or irreversible operations, never enable auto-merge. Bring a ready PR with passing checks and evidence to the person for approval with needs_user before merging. These limits override any ship skill.";
@@ -115,6 +127,7 @@ export function codingBrief(work: CodingWork, shipSkill: string): string {
     "You are the owner until then. You can give parts to workers, but you check their result, land it and report. Do not ask the person to merge, to confirm or to say continue when you can do the step yourself.",
     DELIVERY,
     RECOVERY,
+    ...ending(work),
     TOOL_USE,
     "",
     "Follow this ship skill. If the repository has its own `.agents/skills/ship/SKILL.md`, that file wins.",
@@ -133,6 +146,7 @@ export function workerBrief(work: CodingWork): string {
     "You are a worker on a coding request that another chat owns. Follow the brief of the owner. The owner keeps the responsibility for the merge and for the report to the person.",
     DELIVERY,
     RECOVERY,
+    ...ending(work),
     "The request is complete only when:",
     ...criteriaLines(work)
       .slice(0, -1)
@@ -161,8 +175,10 @@ export function codingWakeText(work: CodingWork, blockers: readonly CodingBlocke
       }),
       ...(work.criteria.deployment ? ["The deployment is confirmed too."] : []),
       "",
-      ...(work.criteria.finish === "merged" ? [RECOVERY] : []),
-      "Follow the after-merge rules of the repository, then report the final result to the person. Name each pull request and its state.",
+      ...ending(work),
+      work.criteria.deployment
+        ? "Follow the after-merge rules of the repository, then report the final result to the person. Name each pull request and its state."
+        : "Report the final result to the person now. Name each pull request and its state.",
     ].join("\n");
   }
   // The person sees this message too. The rest of the criteria, the tool and the ship skill are in the hidden block.
@@ -173,6 +189,7 @@ export function codingWakeText(work: CodingWork, blockers: readonly CodingBlocke
     `It is complete when: ${criteriaLines(work).slice(0, -1).join(" ")}`,
     DELIVERY,
     RECOVERY,
+    ...ending(work),
     "Follow the ship skill until then. Look first at the branch, the pull requests and the workers that exist. If only a person can decide, use `needs_user`.",
   ].join("\n");
 }

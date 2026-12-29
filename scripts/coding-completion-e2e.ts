@@ -17,7 +17,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { Deferred, Effect } from "effect";
 import { createdPullRequest, type PullRequestRef } from "../src/backend/agent-tasks/thread-pull-requests";
-import { codingBrief, loadShipSkill, workerBrief } from "../src/backend/coding-completion/coding-brief";
+import { codingBrief, codingWakeText, loadShipSkill, workerBrief } from "../src/backend/coding-completion/coding-brief";
 import { CodingCompletion } from "../src/backend/coding-completion/coding-completion";
 import { readCodingIntent } from "../src/backend/coding-completion/coding-request";
 import type {
@@ -335,7 +335,7 @@ try {
     world.nextResult = "running";
     await world.pass(MINUTE);
     assert.equal(world.state, "reporting");
-    assert.match(world.lastText(), /GitHub confirms[\s\S]*after-merge rules/u);
+    assert.match(world.lastText(), /GitHub confirms[\s\S]*Report the final result/u);
     world.chat().status = "busy";
     await world.pass(MINUTE);
     assert.equal(world.state, "reporting");
@@ -626,11 +626,42 @@ try {
     assert.equal(world.state, "done");
   });
 
-  await check("a completed report turn cannot close a pending release", async (world) => {
+  await check("a coding request ends at the merge, also when nothing is installed yet", async (world) => {
     world.autoReport = false;
-    world.say("Fix the login bug");
+    const work = world.say("Fix the login bug");
+    assert.ok(work);
     world.open(10);
     world.merge(10);
+    for (const text of [codingBrief(work, "Wait for the app."), workerBrief(work), codingWakeText(work, [])]) {
+      assert.match(text, /The work ends at the merge that GitHub shows/u);
+      assert.match(text, /Do not wait for app builds, TestFlight, server installs or device checks/u);
+      assert.doesNotMatch(text, /keep working|await_event|after-merge rules/u);
+    }
+    world.reply("PR #10 is not merged.");
+    await world.pass(MINUTE);
+    assert.equal(world.state, "reporting", "a report that denies the merge is no report");
+    world.reply("Merged #10. The Mac build is pending and it is not installed yet.");
+    await world.pass();
+    assert.equal(world.state, "done");
+  });
+
+  await check("a requested release stays with the agent, which waits outside its turn", async (world) => {
+    const work = world.say("Fix the login bug in the app and ship it to TestFlight");
+    assert.equal(work?.criteria.deployment, true);
+    assert.ok(work);
+    for (const text of [codingBrief(work, ""), workerBrief(work), codingWakeText(work, [])]) {
+      assert.match(text, /you own it until it is proven/u);
+      assert.match(text, /openbot\.await_event/u);
+      assert.doesNotMatch(text, /The work ends at the merge that GitHub shows/u);
+    }
+  });
+
+  await check("a completed report turn cannot close a pending release", async (world) => {
+    world.autoReport = false;
+    world.say("Fix the login bug in the app and ship it to TestFlight");
+    world.open(10);
+    world.merge(10);
+    world.deployments.set("10".padStart(40, "0"), "yes");
     world.reply("Merged #10. TestFlight is pending.");
     await world.pass(MINUTE);
     assert.equal(world.state, "reporting");

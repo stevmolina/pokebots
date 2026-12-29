@@ -385,9 +385,15 @@ its env file keeps that tag and offers no update in the app. An instance made be
 ### Automatic updates (Pokebots)
 
 `openbot-instance-auto-update.timer` runs `openbot-instance auto-update --all` every 10 minutes, so
-each instance updates by itself, about once a day. An update disconnects the clients once. So the images of a day go in together, 20 hours or more after the
-last update. `OPENBOT_AUTO_UPDATE_HOURS` in the env file changes the time; `0` installs each image.
-An update from the app and `openbot-instance upgrade <name>` do not wait. A push to `main` publishes
+but an instance updates by itself only at night, one time each night at most. An update disconnects the
+clients, so the images of a day go in together. The window is two hours from `OPENBOT_NIGHT_UPDATE_HOUR`
+in the env file of the instance (UTC, default 4: 04:00 to 06:00). When agents work through the whole
+window, the update waits for the next night. `OPENBOT_AUTO_UPDATE_HOURS` replaces the window with a
+number of hours between two updates, at any time of day; `0` installs each image. Before 2026-12-29 the
+default was 20 hours at any time of day.
+
+For an urgent fix, do not wait for the night: install it in Server Settings > Updates, or run
+`sudo openbot-instance upgrade <name>`. A push to `main` publishes
 `ghcr.io/stevmolina/pokebots:latest`, the default image of the instances. For each instance it:
 
 1. pulls the image, without the lock of the instance, and stops when the container already runs it, or when it is older than the
@@ -542,9 +548,17 @@ open a database that a newer one migrated, so it does not start.
 ### Updates from the app on a VPS (Pokebots)
 
 A VPS that runs one Pokebots container from a Compose stack, such as `/srv/stacks/openbot`, downloads
-new images by itself and installs one only when the owner or an admin selects Install in Server
-Settings > Updates, on the desktop, the web client or the phone. An install restarts the server, and
-each restart drops every client, so it never happens by itself. **Update all** on the desktop also asks
+new images by itself. The owner or an admin installs one at any time in Server Settings > Updates, on
+the desktop, the web client or the phone. By itself, the server installs one time each night at most, in
+the two hours from `OPENBOT_NIGHT_UPDATE_HOUR` (default 4), when no work runs. When work runs through the
+whole window, the install waits for the next night. The automatic install switch in Server Settings >
+Updates turns this off. An install restarts the server, and each restart drops every client.
+
+For an urgent fix, do not wait for the night: select Install in Server Settings > Updates. From a shell on the VPS, run
+`sudo openbot-vps-update stage`, then `sudo openbot-vps-update install`. The shell install exits with 75
+and changes nothing when agents work.
+
+**Update all** on the desktop also asks
 this server. It does not wait for running agents, and their work continues after the restart.
 
 Set it up once, as root, from a checkout of this repository on the VPS:
@@ -679,7 +693,9 @@ that container again, its name ends in that number, for example `-openbot-2`. Th
 #### Agents that run through an update
 
 Off by default. With `KEEPER=1`, a turn of Codex, Claude or OpenCode goes on while an install replaces
-the app container. A second container, the keeper, stays. It owns the network and PID namespaces that the app
+the app container. A turn of each other agent, such as Muse or Grok, runs in the app container, so an
+automatic install and a shell install wait for it (`RUNNER_PROVIDERS` in
+`src/backend/runner-client/runner-connection.ts` has the list). A second container, the keeper, stays. It owns the network and PID namespaces that the app
 container joins, and it holds the processes of those agents.
 
 To turn it on, first install a build that has the keeper (label `run.pokebots.keeper=1`). Then, as root,
@@ -706,8 +722,10 @@ An install then goes like this:
    keeper restarts first, so those turns resume as after any restart.
 
 A `docker stop` or `docker compose down` by a person writes no marker, so it ends the agents. The
-keeper has its own image tag. An install moves it, and so makes the keeper again, only when no agent
-works in it. Until then, the agents and their new processes run on the files of the earlier image.
+keeper has its own image tag. An install moves it, and so makes the keeper again, only when nothing
+works in it: no agent, and no command that an agent detached and that goes on after its turn. Until then,
+the agents and their new processes run on the files of the earlier image. A command that never ends, such
+as a dev server, keeps the earlier keeper.
 
 Limits:
 
@@ -717,8 +735,11 @@ Limits:
 - Memory limits apply to each container alone. The agents count in the keeper, the app and the browser
   in the app container. The memory that the app shows, and its memory guard, do not see the limit of
   the keeper.
-- A volume or a setting that agents need, such as an extra mount in `compose.override.yaml`, must be on
-  both services.
+- A volume or a setting that agents need, such as an extra mount or a memory limit in
+  `compose.override.yaml`, must be on both services.
+- A detached command of Codex, Claude or OpenCode goes on through an install. It ends with a rollback that
+  restores a copy of the data, because that restarts the keeper. A detached command of another agent is in
+  the app container, so it ends with each install.
 - The browser, agent screens and computer use are in the app container. An action in progress during an
   install fails, and the agent can do it again.
 - There is no standby with a keeper. A standby refuses a shared network. Two apps in the namespaces of
@@ -726,8 +747,10 @@ Limits:
 - Only the Compose setup of `openbot-vps-update` has a keeper. `openbot-instance` and servers with
   systemd do not.
 
-`scripts/keeper-e2e.ts` checks it with real Docker and a fake Codex CLI. It needs a local server image,
-so CI does not run it. `scripts/vps-standby-e2e.ts` checks the script part.
+`scripts/keeper-e2e.ts` checks it with real Docker and fake CLIs of Codex, Claude, OpenCode and Grok.
+`.github/workflows/server-image.yml` runs it on each new image before it publishes the image, so a build
+that stops agents during an update does not reach a server. The official release workflow does not run it.
+`scripts/vps-standby-e2e.ts` checks the script part.
 
 `openbot-vps-update` and `openbot-instance` share the lock `/run/lock/openbot-image-prune.lock`, because
 Docker refuses two prunes at once. A run that finds another prune skips its own.
@@ -845,7 +868,7 @@ environment of Pokebots, so they can read these values.
 | --- | --- |
 | `XAI_API_KEY`, `CURSOR_API_KEY`, `CLINE_API_KEY` | A provider API key. |
 | `OPENBOT_CODEX_PATH`, `OPENBOT_CLAUDE_PATH`, `OPENBOT_GROK_PATH`, `OPENBOT_OPENCODE_PATH`, `OPENBOT_CURSOR_PATH`, `OPENBOT_CLINE_PATH`, `OPENBOT_KIMI_PATH`, `OPENBOT_DEVIN_PATH`, `OPENBOT_COPILOT_PATH`, `OPENBOT_MISTRAL_PATH`, `OPENBOT_ANTIGRAVITY_PATH`, `OPENBOT_PI_PATH`, `OPENBOT_MUSE_PATH` | Another provider executable. Mount it read-only in the container. |
-| `OPENBOT_NIGHT_UPDATE_HOUR` | The hour, 0 to 23 in the time zone of the container, when the automatic install switch installs an update. The default is 4. A container uses UTC when `TZ` is not set. |
+| `OPENBOT_NIGHT_UPDATE_HOUR` | The hour, 0 to 23 in the time zone of the container, when the automatic install switch installs an update. The window is two hours. The default is 4. A container uses UTC when `TZ` is not set. |
 | `OPENBOT_AUTH_API_URL` | Another account server, for example a [self-hosted account service](self-hosting.md). |
 | `OPENBOT_DISPLAY_SIZE` | The size of the virtual display that computer use reads, as `WIDTHxHEIGHT` from 640x480 to 2576x2576. The default is 1280x800. A value that is not valid writes a warning in `docker logs`, and the container starts with 1280x800. See [Display size](self-hosted-server.md#display-size) for when to use 1920x1080. `docker/instances/compose.yaml` does not pass it, so an instance uses 1280x800. |
 | `OPENBOT_SETUP_PAGE_PORT` | A port from 1024 to 65535 for the [setup page](umbrel.md#the-setup-page), which signs the server in from a browser. The Umbrel app sets it. Publish the port only behind a proxy that asks for a password: any client that reaches it can sign in a server that is signed out. |

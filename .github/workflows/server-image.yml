@@ -2,7 +2,7 @@ name: Server image
 
 # Builds the Custom self-hosted server image (docker/Dockerfile) from the x64 AppImage of one commit,
 # for the personal VPS servers. Runs automatically on pushes to main and publishes to GHCR after the
-# container smoke test passes. Official releases still use release.yml. A manual proof run does not
+# container smoke test and the update test with running agents (scripts/keeper-e2e.ts) pass. Official releases still use release.yml. A manual proof run does not
 # publish: it uploads the tested image as a tarball artifact.
 on:
   push:
@@ -165,6 +165,25 @@ jobs:
           echo "The control socket did not answer." >&2
           exit 1
 
+      # An update must not stop the agents. The app container of this image is replaced in the middle of
+      # turns of fake CLIs. A failure stops the job here, so no server gets the image. The test makes and
+      # reads files as the user of the image (1000), and the runner is another user, so it runs as root.
+      - name: Update the server while agents work
+        run: |
+          set -euo pipefail
+          sudo env "PATH=$PATH" "KEEPER_E2E_IMAGE=openbot-custom:${GITHUB_SHA::9}" \
+            timeout 900 "$(command -v bun)" scripts/keeper-e2e.ts
+
+      - name: Keep the report of the update test
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: keeper-e2e
+          path: .openbot-build/keeper-e2e/report.json
+          if-no-files-found: ignore
+          include-hidden-files: true
+          retention-days: 7
+
       - name: Save the image for a proof run
         if: inputs.proof
         run: |
@@ -186,7 +205,7 @@ jobs:
           retention-days: 3
           compression-level: 0
 
-      # Only after the image passed its start above.
+      # Only after the image passed its start and the update test above.
       - name: Push image to GHCR
         id: push
         if: github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.proof == false)

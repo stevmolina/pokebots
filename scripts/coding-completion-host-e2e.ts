@@ -229,7 +229,7 @@ async function child(root: string, policy: boolean): Promise<void> {
   const github: CodingGitHub = {
     beginSweep: () => undefined,
     pullRequest: (ref) => Effect.sync(() => pulls.get(pullRequestKey(ref)) ?? { ...open, state: "unknown" }),
-    deployed: () => Effect.succeed("no"),
+    deployed: () => Effect.succeed("yes"),
   };
 
   // The fake agents. Each one has a script for its turns; `inputs` keeps what the provider got.
@@ -683,12 +683,11 @@ async function child(root: string, policy: boolean): Promise<void> {
     await idle(local, 1);
     check("local work stays local", !work(local), wakes(local).length);
     let reports = 0;
+    let releases = 0;
     const opener = await agent("Opener", ({ text }) => {
       if (text.includes("GitHub confirms")) {
         reports += 1;
-        return [
-          { text: reports === 1 ? "Merged #10. TestFlight is pending." : "Merged #10. Verified the installed build." },
-        ];
+        return [{ text: "Merged #10. TestFlight is pending." }];
       }
       return [{ edits: "src/header.tsx" }, { opens: link(10) }, { text: "I changed the header." }];
     });
@@ -698,7 +697,23 @@ async function child(root: string, policy: boolean): Promise<void> {
     check("a pull request without a request starts work and holds the chat", inWorking(opener), work(opener)?.criteria);
     merge(10);
     await until("the report", () => work(opener)?.state === "done");
-    check("a pending release requires another report", reports === 2, reports);
+    check("one report after the merge ends the work, also when a build is pending", reports === 1, reports);
+    const releaser = await agent("Releaser", ({ text }) =>
+      text.includes("GitHub confirms")
+        ? [
+            {
+              text:
+                ++releases === 1 ? "Merged #52. TestFlight is pending." : "Merged #52. Verified the installed build.",
+            },
+          ]
+        : [{ opens: link(52) }, { text: "The checks run." }],
+    );
+    set(52, { checks: "pending" });
+    await say(releaser, "Fix the login bug in the app and ship it to TestFlight");
+    await until("the pull request of the release", () => work(releaser)?.pullRequests.length === 1);
+    merge(52);
+    await until("the report of the release", () => work(releaser)?.state === "done");
+    check("a requested release that is pending needs another report", releases === 2, releases);
   }
 
   /** The host restarts while GitHub still runs the checks of one chat and another one waits for a person. */

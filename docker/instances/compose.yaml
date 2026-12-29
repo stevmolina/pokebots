@@ -18,6 +18,8 @@ services:
       OPENBOT_AUTH_API_URL: ${OPENBOT_AUTH_API_URL:-https://api.pokebots.xyz}
       # The page that connects to Signal may open only this socket (content security policy).
       OPENBOT_REMOTE_SIGNAL_URL: ${OPENBOT_REMOTE_SIGNAL_URL:-wss://signal.pokebots.xyz/v1/signal}
+      # The hour (UTC) when the night window of automatic updates starts, for the app and for the timer.
+      OPENBOT_NIGHT_UPDATE_HOUR: ${OPENBOT_NIGHT_UPDATE_HOUR:-4}
     cpus: ${OPENBOT_CPUS:?}
     mem_limit: ${OPENBOT_MEM:?}
     # No swap above the memory limit.

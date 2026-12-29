@@ -5952,6 +5952,7 @@ export async function createApplicationServices({
     // boat restores the disk of a woken server lazily, so its start no longer applies a release.
     clientInUse: hostedServer ? clientInUseSinceStart : undefined,
     night: createNightWindow({ hour: nightHourFrom(process.env.OPENBOT_NIGHT_UPDATE_HOUR) }),
+    nightOnly: serverModeEnvironment !== null,
     lastInstalledAt: recordUpdateInstall(
       join(app.getPath("userData"), "pokebots-update-install-v1.json"),
       updaterVersion,

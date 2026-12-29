@@ -17,6 +17,20 @@ export const READ_SCRIPT = `(text) => {
 }`;
 
 /**
+ * What a turn does outside the app, in the process of the CLI: `effect` adds one line to `effects.log`,
+ * and `job` starts a shell command that the CLI leaves behind, in a session of its own. The job ends at
+ * its gate. Both show what an update repeats or kills.
+ */
+export const SIDE_EFFECT = `(step, name) => {
+  if (step === "effect") fs.appendFileSync(path.join(folder, "effects.log"), name + "\\n");
+  else if (step === "job") {
+    const command = 'echo "start $1" >>jobs.log; until [ -e "gate-$1" ]; do sleep 0.1; done; echo "end $1" >>jobs.log';
+    require("node:child_process").spawn("bash", ["-c", command, "detached-job", name], { cwd: folder, detached: true, stdio: "ignore" }).unref();
+  } else return false;
+  return true;
+}`;
+
+/**
  * The stand-in for the Claude CLI: the stream-json protocol of the SDK, with the tools of the app
  * over `mcp_message` and a question over `can_use_tool`. It runs the same steps as the fake Codex.
  */
@@ -43,6 +57,7 @@ const folder = path.dirname(process.env.FAKE_CLAUDE_LOG);
 const log = (entry) => fs.appendFileSync(process.env.FAKE_CLAUDE_LOG, JSON.stringify({ pid: process.pid, ...entry }) + "\\n");
 const write = (message) => process.stdout.write(JSON.stringify({ session_id: sessionId, uuid: randomUUID(), ...message }) + "\\n");
 const script = ${READ_SCRIPT};
+const sideEffect = ${SIDE_EFFECT};
 if (option("--input-format")) log({ start: true, parent: process.ppid, names: Object.keys(process.env).sort(), secrets: [!!process.env.RUNNER_E2E_SECRET, process.env.RUNNER_E2E_PROVIDER ? process.env.RUNNER_E2E_VARIANT : null] });
 const gate = (name) => new Promise((done) => {
   const look = () => fs.existsSync(path.join(folder, "gate-" + name)) ? done() : setTimeout(look, 10);
@@ -110,6 +125,7 @@ async function turn(text) {
   let background = null;
   for (const [step, value, args] of script(text)) {
     if (running.stopped) return;
+    if (sideEffect(step, value)) continue;
     if (step === "delta") out.delta(value);
     else if (step === "gate") {
       log({ waits: value });
@@ -171,7 +187,7 @@ require("node:readline").createInterface({ input: process.stdin }).on("line", (l
 `;
 
 export type Step =
-  | ["delta" | "gate" | "tool" | "background", string]
+  | ["delta" | "gate" | "tool" | "background" | "effect" | "job", string]
   | ["call", string, DynamicRecord]
   | ["approval" | "steers" | "question" | "stray" | "echo-steers" | "crash" | "environment"];
 export const run = (...steps: Step[]) => `run:${Buffer.from(JSON.stringify(steps)).toString("base64url")}`;

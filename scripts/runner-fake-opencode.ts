@@ -3,7 +3,7 @@
  * question, steering, and the tools of the app over the MCP servers of the session. It runs the same
  * steps as the fake Codex.
  */
-import { READ_SCRIPT } from "./runner-fake-claude";
+import { READ_SCRIPT, SIDE_EFFECT } from "./runner-fake-claude";
 
 export const OPENCODE_MODEL = "opencode/fake-free";
 export const FAKE_OPENCODE = `#!/usr/bin/env node
@@ -18,6 +18,7 @@ const folder = path.dirname(process.env.FAKE_OPENCODE_LOG);
 const log = (entry) => fs.appendFileSync(process.env.FAKE_OPENCODE_LOG, JSON.stringify({ pid: process.pid, parent: process.ppid, ...entry }) + "\\n");
 const write = (message) => process.stdout.write(JSON.stringify({ jsonrpc: "2.0", ...message }) + "\\n");
 const script = ${READ_SCRIPT};
+const sideEffect = ${SIDE_EFFECT};
 const gate = (name) => new Promise((done) => {
   const look = () => fs.existsSync(path.join(folder, "gate-" + name)) ? done() : setTimeout(look, 10);
   look();
@@ -66,6 +67,7 @@ async function turn(request) {
   const delta = (value) => update(sessionId, { sessionUpdate: "agent_message_chunk", messageId, content: { type: "text", text: value } });
   for (const [step, value, args] of script(text)) {
     if (!open.has(sessionId)) return;
+    if (sideEffect(step, value)) continue;
     if (step === "delta") delta(value);
     else if (step === "gate") {
       log({ waits: value });

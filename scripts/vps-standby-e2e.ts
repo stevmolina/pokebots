@@ -168,6 +168,9 @@ case "$1" in
   update) id=$(find_ct "$3") || exit 1; put $id restart "${"$"}{2#--restart=}" ;;
   cp) id=$(find_ct "${"$"}{3%%:*}") || exit 1; cp "$2" "$C/$id/marker" ;;
   start) id=$(find_ct "$2") || exit 1; boot $id ;;
+  top)
+    printf 'PID COMMAND\n10 /usr/bin/tini -s -- /opt/x/hosting/openbot-keeper\n11 /bin/bash /opt/x/hosting/openbot-keeper\n'
+    [ ! -e "$F/detached" ] || echo '12 bash -c long-build' ;;
   restart) id=$(find_ct "$4") || exit 1; if [ "$id" = idK ]; then rm -f "$F/runner"; else boot $id; fi ;;
   stop)
     id=$(find_ct "$4") || exit 1
@@ -642,6 +645,13 @@ async function keeperInstall(): Promise<void> {
     "with a keeper, kept turns do not stop an install, the app gets the marker and the keeper stays",
     state.join("|") === `0|installed|yes|${OLD}|` && !(await busy.read("fake/log")).includes("compose create"),
     state.join("|"),
+  );
+  const detached = await keeperServer("keeper-detached", false, { files: { "fake/detached": "" } });
+  await detached.script("install");
+  check(
+    "with no runner but a detached command in it, the keeper stays",
+    (await detached.installed()) === "installed" && (await detached.keeperImage()) === OLD,
+    await detached.keeperImage(),
   );
   const idle = await keeperServer("keeper-idle", false);
   await idle.script("install");

@@ -405,10 +405,13 @@ app (`/Applications/Pokebots.app`), which `electron-builder.custom.yml` builds. 
   import outside `scripts/openbot-references-allowlist.json`.
 - Do not build or install the app yourself after a merge, and do not ask Steven to quit it. Builds
   from agent sessions stopped when the session ended, and they raced each other.
-- After a merge, wait for the job. `scripts/custom-auto-update-setup.sh --status` shows the
-  installed commit, the status (`building`, `ready`, `waiting`, `installed`, `build_failed`,
-  `launch_failed`) and the log. Check the phase and elapsed seconds. The target is under four minutes from merge to offer.
-- In the report, give the commit of the installed app from `--status`. When the status is
+- The work ends at the merge. Do not wait for the Mac install, TestFlight or a server install after a
+  merge, unless the person asked for a release or deployment. Read
+  `scripts/custom-auto-update-setup.sh --status` one time: it shows the installed commit, the status
+  (`building`, `ready`, `waiting`, `installed`, `build_failed`, `launch_failed`) and the log. Where the
+  job does not run, such as on a server, skip this and say so.
+- In the report, say what is merged and what is installed, with the commit of the installed app from
+  `--status`. When that one read shows
   `build_failed` or `launch_failed`, read the log, fix the cause on `main`, and the next merge
   builds again. `scripts/custom-auto-update-setup.sh --run-now` starts a check at once.
 - Never run `scripts/custom-auto-update-setup.sh` (with no option) to start a run: a reload can stop
@@ -417,8 +420,8 @@ app (`/Applications/Pokebots.app`), which `electron-builder.custom.yml` builds. 
   prints a warning when the job is not loaded. "Merged" does not mean "on Steven's Mac": that is true
   only when `--status` shows the commit as installed.
 - When Steven says that a change is missing from the app, check the installed commit first.
-- To show the result, take a screenshot of the changed screen in the running app and show it inline
-  in the chat reply. Use `bun run dev:automation screenshot` (read-only) as `README.md` describes;
+- To show the result, take a screenshot of the changed screen and show it inline in the chat reply:
+  in the installed app when it has the commit, else in the dev app of your worktree. Use `bun run dev:automation screenshot` (read-only) as `README.md` describes;
   when it cannot reach the installed app, say so.
 - `scripts/custom-auto-update-setup.sh` installs the job on a new Mac; `--remove` removes it.
   `scripts/custom-build-install.sh` stays for a build by hand when the job is off.

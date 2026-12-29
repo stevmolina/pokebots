@@ -183,8 +183,14 @@ export function joinStatus(
 const MERGED = /\b(?:merged|landed|shipped|merge(?:ado|ada|ados|adas)|fusionad[oa]s?)\b/iu;
 const LIVE =
   /\b(?:deployed|live|released|published|installed|in production|desplegad[oa]s?|publicad[oa]s?|instalad[oa]s?|en producci[oó]n)\b/iu;
-const NOT_YET =
-  /\b(?:not|never|isn'?t|aren'?t|wasn'?t|hasn'?t|will|to be|once|until|when|if|before|being|cannot|can'?t|no (?:est[aá]n?|ha sido|fue)|sin|cuando|hasta que)\s+(?:[^\s,.;:]+\s+){0,2}?(?:merged|landed|shipped|deployed|live|released|published|installed|merge(?:ado|ada)|fusionad[oa]|desplegad[oa]|publicad[oa])\b/iu;
+const NOT_YET_BEFORE =
+  "\\b(?:not|never|isn'?t|aren'?t|wasn'?t|hasn'?t|will|to be|once|until|when|if|before|being|cannot|can'?t|no (?:est[aá]n?|ha sido|fue)|sin|cuando|hasta que)\\s+(?:[^\\s,.;:]+\\s+){0,2}?";
+const MERGE_DONE = "merged|landed|shipped|merge(?:ado|ada)|fusionad[oa]";
+const NOT_MERGED = new RegExp(`${NOT_YET_BEFORE}(?:${MERGE_DONE})\\b`, "iu");
+const NOT_YET = new RegExp(
+  `${NOT_YET_BEFORE}(?:${MERGE_DONE}|deployed|live|released|published|installed|desplegad[oa]|publicad[oa])\\b`,
+  "iu",
+);
 
 // A merge and a partial rollout can appear in the same answer.
 const DELIVERY_PENDING =
@@ -204,6 +210,7 @@ export function reportsResult(work: CodingWork, reply: { text: string; at: numbe
   }
   const anyMerged = work.pullRequests.some((pull) => pull.status?.state === "merged");
   if (work.criteria.finish === "pull-request" && !work.criteria.deployment && !anyMerged) return true;
-  if (NOT_YET.test(reply.text) || DELIVERY_PENDING.test(reply.text)) return false;
-  return !work.criteria.deployment || LIVE.test(reply.text);
+  // Without a requested deployment, "merged, not installed yet" is the final result.
+  if (!work.criteria.deployment) return !NOT_MERGED.test(reply.text);
+  return !NOT_YET.test(reply.text) && !DELIVERY_PENDING.test(reply.text) && LIVE.test(reply.text);
 }
