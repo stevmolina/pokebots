@@ -67,7 +67,7 @@ function statusWidgetLayout(props: StatusWidgetProps, environment: WidgetEnviron
     </Link>
   );
   if (family === "accessoryInline") {
-    return <Text modifiers={[lineLimit(1), widgetURL(props.homeUrl)]}>{props.inline}</Text>;
+    return <Text modifiers={[lineLimit(1), privacySensitive(), widgetURL(props.homeUrl)]}>{props.inline}</Text>;
   }
   if (family === "accessoryCircular") {
     const mark = props.focus === "empty" ? props.appName.slice(0, 1) : props.focusCount;

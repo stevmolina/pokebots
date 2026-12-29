@@ -100,9 +100,9 @@ function flat(props: StatusWidgetProps): string {
 const shown = buildStatusWidget(input());
 assert.deepEqual(
   shown.rows.map((row) => row.section),
-  ["approval", "running", "unread", "unread"],
+  ["approval", "approval", "running", "unread", "unread"],
 );
-assert.equal(shown.rows.filter((row) => row.title.startsWith("Ada")).length, 1);
+assert.equal(shown.rows.filter((row) => row.title.startsWith("Ada")).length, 2);
 assert.equal(
   shown.rows.some((row) => row.section === "running" && row.title.startsWith("Ada")),
   false,
@@ -136,8 +136,10 @@ assert.equal(shown.approvalLine, "2 Approval");
 assert.equal(shown.runningLine, "1 Working");
 assert.equal(shown.unreadLine, "7 unread");
 assert.equal(shown.inline, "2 Approval · 1 Working · 7 unread");
-assert.equal(shown.homeUrl, shown.rows[0]?.url);
-assert.equal(shown.approvalUrl, shown.rows[0]?.url);
+assert.equal(shown.rows[1]?.url.includes("thread-again"), true);
+assert.notEqual(shown.rows[0]?.key, shown.rows[1]?.key);
+assert.equal(shown.homeUrl, statusWidgetListUrl(prefix));
+assert.equal(shown.approvalUrl, shown.homeUrl);
 
 const hidden = buildStatusWidget(input({ hiddenServerIds: new Set(["server-beta"]) }));
 assert.equal(

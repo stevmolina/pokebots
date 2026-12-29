@@ -199,7 +199,8 @@ function approvalItems(
       const agent = byAgent.get(`${serverId}\n${approval.agentId}`);
       if (!agent) continue;
       const key = `${serverId}\n${agent.id}`;
-      const previous = seen.get(key);
+      const destination = JSON.stringify([key, approval.threadId ?? null]);
+      const previous = seen.get(destination);
       if (previous) {
         previous.count += 1;
         continue;
@@ -214,7 +215,7 @@ function approvalItems(
         count: 1,
         threadId: approval.threadId ?? null,
       };
-      seen.set(key, item);
+      seen.set(destination, item);
       items.push(item);
     }
   }
@@ -297,7 +298,7 @@ function itemUrl(prefix: string, item: BuiltItem): string {
 
 function row(item: BuiltItem, severalServers: boolean, prefix: string): StatusWidgetRow {
   return {
-    key: `${item.section}:${item.key}`,
+    key: JSON.stringify([item.section, item.key, item.threadId]),
     section: item.section,
     title: item.title,
     count: item.section === "unread" || item.count > 1 ? String(item.count) : "",
