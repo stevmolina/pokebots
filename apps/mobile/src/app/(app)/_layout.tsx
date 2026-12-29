@@ -4,7 +4,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { router, useGlobalSearchParams, useSegments } from "expo-router";
 import { Stack } from "expo-router/stack";
 import { useThemeColor } from "heroui-native/hooks";
-import { type PropsWithChildren, useCallback, useEffect, useMemo, useRef } from "react";
+import { type PropsWithChildren, useCallback, useEffect, useMemo, useRef, useSyncExternalStore } from "react";
 import { TextInput } from "react-native";
 import { useCSSVariable } from "uniwind";
 import { AgentPinTransitionProvider } from "@/features/agents/components/agent-pin-transition";
@@ -36,8 +36,10 @@ import { setShortcutNavigator } from "@/features/shortcuts/shortcuts-native";
 import {
   MobileWorkspaceProvider,
   useMobileWorkspaceReader,
+  useMobileWorkspaceSelector,
 } from "@/features/workspace/context/mobile-workspace-context";
 import {
+  channelForThread,
   knownSideThread,
   type OutsideTarget,
   type OutsideTargetSources,
@@ -103,33 +105,49 @@ function AuthenticatedStack() {
     title: "",
   } as const;
   const { closeDrawer } = useAppDrawer();
-  const { agentId: openAgentId, taskId: openTaskId } = useGlobalSearchParams<{ agentId?: string; taskId?: string }>();
+  const workspace = useMobileWorkspaceReader();
+  const {
+    agentId: openAgentId,
+    taskId: openTaskId,
+    channelId,
+    serverId,
+  } = useGlobalSearchParams<{
+    agentId?: string;
+    taskId?: string;
+    channelId?: string;
+    serverId?: string;
+  }>();
   /** The chat or the side thread on the screen. `taskId` is null for an agent's own chat. */
-  const shown = useRef<{ agentId: string; taskId: string | null } | null>(null);
+  const shown = useRef<{ serverId: string | undefined; agentId: string; taskId: string | null } | null>(null);
   const screen = segments.at(-2);
   shown.current =
     typeof openAgentId !== "string"
       ? null
       : screen === "chat"
-        ? { agentId: openAgentId, taskId: null }
+        ? { serverId, agentId: openAgentId, taskId: null }
         : screen === "task" && typeof openTaskId === "string"
-          ? { agentId: openAgentId, taskId: openTaskId }
+          ? { serverId, agentId: openAgentId, taskId: openTaskId }
           : null;
+  const shownServer = useCallback(() => {
+    const current = shown.current;
+    return current?.serverId ?? workspace().agents.find((agent) => agent.id === current?.agentId)?.serverId;
+  }, [workspace]);
   const showsChat = useCallback(
-    (agentId: string) => shown.current?.agentId === agentId && shown.current.taskId === null,
-    [],
+    (agentId: string, host?: string | null) =>
+      shown.current?.agentId === agentId && shown.current.taskId === null && (!host || shownServer() === host),
+    [shownServer],
   );
   /** Shows a chat, or the chat list for `null`. */
   const showChat = useCallback(
-    (agentId: string | null) => {
+    (agentId: string | null, host?: string | null) => {
       closeDrawer();
       // Opening the chat that shows already would mount it again and load it again.
-      if (agentId !== null && showsChat(agentId)) return;
+      if (agentId !== null && showsChat(agentId, host)) return;
       // The chat opens on top of the main screen, so Back returns there and not to an earlier chat.
       if (router.canDismiss()) router.dismissAll();
       if (agentId === null) return;
       // The native stack runs the push after the dismissal ends.
-      router.push({ pathname: "/chat/[agentId]", params: { agentId } });
+      router.push({ pathname: "/chat/[agentId]", params: { agentId, ...(host ? { serverId: host } : {}) } });
     },
     [closeDrawer, showsChat],
   );
@@ -142,7 +160,7 @@ function AuthenticatedStack() {
     ({ serverId, agentId, taskId }: SideThreadDestination) => {
       closeDrawer();
       const current = shown.current;
-      if (current?.agentId === agentId) {
+      if (current?.agentId === agentId && shownServer() === serverId) {
         // Opening the thread that shows already would mount it again and load it again.
         if (current.taskId === taskId) return;
         if (current.taskId !== null) {
@@ -152,7 +170,7 @@ function AuthenticatedStack() {
       } else if (router.canDismiss()) router.dismissAll();
       router.push({ pathname: "/task/[taskId]", params: { serverId, agentId, taskId } });
     },
-    [closeDrawer],
+    [closeDrawer, shownServer],
   );
   /** Opens a chat, or the chat list for `null`, from outside the app. */
   const openFromOutside = useCallback(
@@ -207,7 +225,6 @@ function AuthenticatedStack() {
   useEffect(() => setShareSheetOpener(() => whenUnlocked(() => router.push("/share"))), []);
   // Android can give a share without a route change, so the stack looks for one itself.
   useEffect(() => (isAndroid ? watchAndroidShares() : undefined), []);
-  const workspace = useMobileWorkspaceReader();
   const queryClient = useQueryClient();
   // The scope is a new list at each render. The sources read the latest one.
   const scope = useQueryScope();
@@ -265,13 +282,13 @@ function AuthenticatedStack() {
       outsideOpens.current += 1;
       const order = outsideOpens.current;
       if (!target?.serverId || !target.threadId) {
-        openFromOutside(target?.agentId ?? null);
+        whenUnlocked(() => showChat(target?.agentId ?? null, target?.serverId));
         return;
       }
       const { agentId } = target;
       void outsideDestination(target, targetSources).then((destination) => {
         if (outsideOpens.current !== order) return;
-        if (chatOpened && !showsChat(agentId)) return;
+        if (chatOpened && !showsChat(agentId, target.serverId)) return;
         if (destination.type === "channel") {
           const { channelId, serverId } = destination;
           whenUnlocked(() => {
@@ -290,20 +307,20 @@ function AuthenticatedStack() {
         if (!chatOpened)
           whenUnlocked(() => {
             chatShown = true;
-            showChat(agentId);
+            showChat(agentId, target.serverId);
           });
         void sideThreadDestination(target, targetSources, THREAD_LOOKUP_MS).then((thread) => {
           if (!thread || outsideOpens.current !== order) return;
           // A locked app holds one action only: the thread then opens in place of the chat.
           whenUnlocked(() => {
             // The person left the chat while the host answered. The thread does not take them away.
-            if (chatShown && !showsChat(agentId)) return;
+            if (chatShown && !showsChat(agentId, target.serverId)) return;
             showThread(thread);
           });
         });
       });
     },
-    [targetSources, openFromOutside, showChat, showThread, showsChat, closeDrawer],
+    [targetSources, showChat, showThread, showsChat, closeDrawer],
   );
   useEffect(() => setLiveActivityNavigator(openTarget), [openTarget]);
   const openEntityLink = useCallback(
@@ -331,18 +348,42 @@ function AuthenticatedStack() {
     [workspace, openTarget, openFromOutside, closeDrawer],
   );
   useEffect(() => setEntityLinkNavigator(openEntityLink), [openEntityLink]);
-  /** A notification of the chat or the thread on the screen is not shown again. */
+  const openChannelId = screen === "channel" || screen === "channel-thread" ? channelId : undefined;
+  const chatAgentId = shown.current?.agentId;
+  const visibleServer = useMobileWorkspaceSelector(
+    (state) => serverId ?? (chatAgentId ? state.agents.find((agent) => agent.id === chatAgentId)?.serverId : undefined),
+  );
+  const channelStore = useMobileWorkspaceSelector((state) => state.channelStore);
+  const channelServer = openChannelId || chatAgentId ? visibleServer : undefined;
+  // Retry dismissal once the server identifies its channel threads.
+  const listed = useSyncExternalStore(
+    useCallback(
+      (listener) => (channelServer ? channelStore.subscribe(channelServer, listener) : () => {}),
+      [channelStore, channelServer],
+    ),
+    () => (channelServer ? channelStore.peek(channelServer)?.listed === true : false),
+  );
   const onScreen = useCallback(
     (target: NotificationTarget) => {
+      if (target.serverId && visibleServer !== target.serverId) return false;
       const current = shown.current;
-      if (!current || current.agentId !== target.agentId) return false;
-      // A thread that the phone has not read counts as the agent's own chat.
-      return current.taskId === (knownSideThread(target, targetSources)?.taskId ?? null);
+      const side = knownSideThread(target, targetSources);
+      if (side) return current?.agentId === target.agentId && current.taskId === side.taskId;
+      if (target.serverId && target.threadId) {
+        const state = channelStore.peek(target.serverId);
+        if (!state?.listed) return false;
+        const channel = channelForThread(state.channels, target.threadId);
+        if (channel) return openChannelId === channel.id;
+      }
+      return current?.agentId === target.agentId && current.taskId === null;
     },
-    [targetSources],
+    [targetSources, channelStore, openChannelId, visibleServer],
   );
-  // The chat or the thread on the screen: opening it closes its delivered notifications.
-  const shownKey = shown.current ? `${shown.current.agentId}:${shown.current.taskId ?? ""}` : null;
+  const shownKey = openChannelId
+    ? `channel:${visibleServer}:${openChannelId}:${listed}`
+    : shown.current
+      ? `${visibleServer}:${shown.current.agentId}:${shown.current.taskId ?? ""}:${listed}`
+      : null;
   useNotificationTaps(openTarget, onScreen, shownKey);
 
   return (

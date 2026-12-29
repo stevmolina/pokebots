@@ -719,7 +719,7 @@ try {
     const chatOpened: boolean[] = [];
     const link = `openbot://live-activity?${new URLSearchParams({ server: SERVER, agent: AGENT, thread: SIDE_THREAD })}`;
     // The link starts the app: its route is the agent's chat, and the thread opens when the app can navigate.
-    assert.equal(liveActivityRoute(link, true), `/chat/${AGENT}`);
+    assert.equal(liveActivityRoute(link, true), `/chat/${AGENT}?serverId=${SERVER}`);
     const stop = setLiveActivityNavigator((opened, routeOpenedChat) => {
       openedTargets.push(opened);
       chatOpened.push(routeOpenedChat === true);
@@ -733,7 +733,7 @@ try {
     assert.deepEqual(chatOpened, [true, false]);
     // A link from an earlier host names no thread, and opens the agent's chat as before.
     const plain = `openbot://live-activity?${new URLSearchParams({ server: SERVER, agent: AGENT })}`;
-    assert.equal(liveActivityRoute(plain, true), `/chat/${AGENT}`);
+    assert.equal(liveActivityRoute(plain, true), `/chat/${AGENT}?serverId=${SERVER}`);
     assert.equal(liveActivityRoute(plain, false), null);
     assert.deepEqual(openedTargets.at(-1), target(null));
     assert.equal(openedTargets.length, 3, "A link without a thread opened a thread when the app started.");
@@ -760,6 +760,11 @@ try {
       serverId: SERVER,
       channelId: CHANNEL,
     });
+    const archived = {
+      ...known,
+      channels: async () => [{ id: CHANNEL, archived: true, threads: [{ threadId: CHANNEL_THREAD }] }],
+    };
+    assert.deepEqual(await outsideDestination(target(CHANNEL_THREAD), archived), { type: "chat", agentId: AGENT });
     assert.deepEqual(await outsideDestination(target(MAIN_THREAD), known), { type: "chat", agentId: AGENT });
     // A notification from an earlier host, or one that the phone could not open, names no thread.
     assert.deepEqual(await outsideDestination(target(null), known), { type: "chat", agentId: AGENT });
