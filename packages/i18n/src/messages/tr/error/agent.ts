@@ -2,6 +2,8 @@ import type { PartialTranslation } from "../../../message";
 import type { messages as source } from "../../en/error/agent";
 
 export const messages = {
+  "error.agent.toolResultUnknown":
+    "Bu araç çalışırken Pokebots yeniden başlatıldı, bu yüzden sonucu bilinmiyor. Aracı yeniden çağırmadan önce neyi değiştirdiğini kontrol edin.",
   "error.agent.historyUnavailable":
     "Bu istek için geçmiş kullanılamıyor. Son geçmişi tekrar okuyun veya kanal çalışması için channel_history kullanın.",
   "error.agent.historyArgumentsInvalid":
