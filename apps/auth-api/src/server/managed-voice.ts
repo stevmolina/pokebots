@@ -17,6 +17,7 @@ interface ManagedVoiceBindings {
   MANAGED_VOICE_GROQ_FREE_VERIFIED?: string;
   MANAGED_VOICE_GEMINI_KEY?: string;
   MANAGED_VOICE_GEMINI_FREE_VERIFIED?: string;
+  MANAGED_VOICE_UNCAPPED_ACCOUNT_ID?: string;
 }
 
 const DAY_MS = 86_400_000;
@@ -214,6 +215,8 @@ export const managedVoice = Effect.fn("ManagedVoice.request")(function* (
   );
   if (!body) return json({ dictation: !!groq, live: !!gemini } satisfies ManagedVoiceStatus);
   if (!groq && !gemini) return failure(503, "voice_unavailable");
+  // The caller supplies the ID from the authenticated session on both voice routes.
+  const uncapped = account === env.MANAGED_VOICE_UNCAPPED_ACCOUNT_ID?.trim();
   return yield* Effect.tryPromise({
     try: async () => {
       if (body.action === "learn") {
@@ -232,7 +235,7 @@ export const managedVoice = Effect.fn("ManagedVoice.request")(function* (
       }
       if (body.action === "live") {
         if (!gemini) return failure(503, "voice_unavailable");
-        if (!(await reserve(env.DB, account, "live", now, MANAGED_VOICE_LIVE_MS / 1000)))
+        if (!uncapped && !(await reserve(env.DB, account, "live", now, MANAGED_VOICE_LIVE_MS / 1000)))
           return failure(429, "voice_limit");
         const token = await providerJson(fetcher, "https://generativelanguage.googleapis.com/v1beta/auth_tokens", {
           method: "POST",
@@ -259,7 +262,7 @@ export const managedVoice = Effect.fn("ManagedVoice.request")(function* (
       const audio = readAudio(body.audio);
       if (!audio) return failure(400, "voice_invalid_audio");
       const seconds = Math.max(10, Math.ceil((audio.length - 44) / 32_000));
-      if (!(await reserve(env.DB, account, "dictation", now, seconds))) return failure(429, "voice_limit");
+      if (!uncapped && !(await reserve(env.DB, account, "dictation", now, seconds))) return failure(429, "voice_limit");
       const entries = await corrections(env.DB, account);
       const terms = managedVoiceTerms([...managedVoiceTerms(body.terms), ...entries.map((entry) => entry.term)]);
       const form = new FormData();

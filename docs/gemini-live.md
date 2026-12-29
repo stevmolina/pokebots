@@ -38,8 +38,8 @@ The account service does the following.
 
 1. Confirms the signed-in account and the notice version.
 2. Checks that a dedicated provider key has a current free-plan verification.
-3. Reserves use in the account database before contacting the provider. The same write checks
-   account limits, shared limits and active reservations.
+3. Reserves capped usage in the account database before contacting the provider. The same write
+   checks account limits, shared limits and active reservations.
 4. Sends at most a minute of mono WAV and a short vocabulary to Groq Whisper Large V3, or requests
    a one-use Gemini 4 Live token with a two-minute message deadline.
 5. Applies spelling corrections to dictation. It preserves all other words, punctuation and
@@ -61,6 +61,12 @@ the account service's secret environment, never in the app, client, or chat host
 
 - `MANAGED_VOICE_GROQ_KEY` and `MANAGED_VOICE_GROQ_FREE_VERIFIED`
 - `MANAGED_VOICE_GEMINI_KEY` and `MANAGED_VOICE_GEMINI_FREE_VERIFIED`
+
+To exempt one account from the app's quotas and request throttling, set
+`MANAGED_VOICE_UNCAPPED_ACCOUNT_ID` in the account service environment to that account's exact
+signed-in user ID. Use Steven's verified account ID for the Pokebots deployment. Unset the value
+to apply quotas to every account. Exempt requests skip the shared app counters. The same provider
+free-only checks, provider limits, recording size and single-use Live token deadlines still apply.
 
 For each provider, confirm that the key belongs to a dedicated free-only project or organization
 with billing disabled and that it can use the exact voice model. Keep billing disabled for that

@@ -13,6 +13,7 @@ export interface WorkerBindings {
   MANAGED_VOICE_GROQ_FREE_VERIFIED?: string;
   MANAGED_VOICE_GEMINI_KEY?: string;
   MANAGED_VOICE_GEMINI_FREE_VERIFIED?: string;
+  MANAGED_VOICE_UNCAPPED_ACCOUNT_ID?: string;
   AVATARS: R2Bucket;
   SKILLS: R2Bucket;
   SITES: R2Bucket;
