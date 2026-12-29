@@ -7,7 +7,7 @@ const SHIP_SKILL_LIMIT = 24 * 1024;
 
 /** The agent settles this alone: the person must not answer a question about the bookkeeping of the host. */
 export const ALREADY_MERGED =
-  "If the work was already merged before the request, compare the merged change with everything that the person asked for. If nothing is left to do, call `add_pull_request` with its URL and `already_merged: true`, then report it. If something is left, do it in a new pull request. Do not ask the person.";
+  "If the work was already merged before the request, compare the merged change with everything that the person asked for. If nothing is left to do, call `add_pull_request` with its URL and a `reason` that says how it completes the request, then report it. If something is left, do it in a new pull request. Do not ask the person.";
 
 const BUILT_IN_SHIP_SKILL = `# Ship
 

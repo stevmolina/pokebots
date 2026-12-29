@@ -899,11 +899,11 @@ try {
 
     begin("Finish the dark mode and merge it");
     const released = world.engine.release("owner", null, "Already merged");
-    assert.ok(!released.ok && released.error.includes("already_merged"), "the refusal says what to do");
+    assert.ok(!released.ok && released.error.includes("a `reason` that says"), "the refusal says what to do");
     const asked = world.engine.needsPerson("owner", null, `Does ${url} complete this?`, ["Yes, it is already done"]);
-    assert.ok(!asked.ok && asked.error.includes("already_merged"), "the old question is refused");
+    assert.ok(!asked.ok && asked.error.includes("a `reason` that says"), "the old question is refused");
     const old = await add();
-    assert.ok(!old.ok && old.error.includes("already_merged"), "the owner must say that it checked the merge");
+    assert.ok(!old.ok && old.error.includes("a `reason` that says"), "the owner must say that it checked the merge");
     await report();
     assert.equal(world.state, "open", "the text of the agent alone ends nothing");
     assert.equal((await add(true)).ok, true);
