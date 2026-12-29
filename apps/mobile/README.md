@@ -719,12 +719,35 @@ One-time setup:
 ## Over-the-air updates
 
 An over-the-air (OTA) update sends a new JavaScript bundle to the phones that have a store binary.
-It needs no store review. The phones get it from OpenBot's own update server,
-[`apps/mobile-updates`](../mobile-updates/README.md) at `https://updates.openbot.run`, not from EAS
-Update. `expo-updates` is the client in the app.
+It needs no store review. The phones get it from the Pokebots update server,
+[`apps/mobile-updates`](../mobile-updates/README.md) at `https://updates.pokebots.xyz/mobile`, not
+from EAS Update. `expo-updates` is the client in the app. The binaries that can get an update are the
+TestFlight build and the Pokebots APK.
 
-Version 1.4.8 and earlier binaries ask Expo's server and get no update. A binary cannot change its
-update server, so only a newer store version can get one.
+The app accepts only an update that the Pokebots key signed. While `certs/certificate.pem` is still
+the upstream certificate, the store builds have updates off.
+
+**Installed binaries need one native build.** Each Pokebots binary that was built before this change
+(TestFlight, APK and `ios:personal`) has updates off. It asks no update server, the old one included,
+so no update can reach it. Install a build that has the Pokebots certificate one time. The APK does
+not offer this by itself: download it again from pokebots.xyz.
+
+### A push to `main`
+
+The `Pokebots Apple release` workflow runs when a push changes a build input of the phone app.
+`mobile-ota.ts plan` then compares the fingerprint of each platform with the runtime version of the
+newest recorded build:
+
+| Result | iPhone and iPad | Android |
+| --- | --- | --- |
+| Same runtime version | Over-the-air update (`mobile-ota.yml`) | Over-the-air update |
+| Other runtime version, or no recorded build | New TestFlight build | Notice only. Run `Pokebots Android APK` by hand. |
+| A secret is not set, or the certificate is the upstream one | New TestFlight build, and a notice | Notice only |
+
+A build is recorded after TestFlight or the `android-latest` release has it, and only when the binary
+can get updates. The record is the tag `mobile-build/<platform>/<version>/<build>/<runtime version>`.
+A TestFlight build expires after 90 days. When no native change comes in that time, run the workflow
+by hand with **ios**.
 
 ### What an update can change
 
@@ -740,6 +763,8 @@ store build:
 - `app.json` (also `version`), `app.config.js`, `eas.json`, `.gitignore` and the `scripts` of
   `apps/mobile/package.json`. Put a new script in the root `package.json`.
 - `modules/`, `plugins/`, `certs/`, `assets/sounds`, and the assets that `app.json` names.
+  The root `patches/` folder has a patch of `@expo/fingerprint`: without it, the Android
+  runtime version has no Expo native module. Keep it until upstream has the fix.
 - A native dependency, and a file in the root `patches/` folder.
 - The share extension code (`src/features/share/extension/share-sender.ts`).
 
@@ -768,6 +793,8 @@ build has no tag, so the guard does not stop this publish: build the preview bin
 commit, or from a commit with the same runtime version (`mobile:ota:check` prints it).
 
 ### Publish a fix
+
+A push to `main` publishes by itself. To publish by hand:
 
 1. Merge the fix to `main` with its note file in `changelog.d`.
 2. Run `bun run mobile:ota:check`. When it names the store builds, `main` has no native change since
@@ -859,27 +886,37 @@ other files stay for the next store version. See
 
 ### One-time setup of over-the-air updates
 
-1. The update server: see [its README](../mobile-updates/README.md#deployment).
-2. In GitHub repository settings, the `release-mobile-ota` environment has the deployment branches
-   `main` and `mobile-hotfix/*`. Add required reviewers there if a second person must approve each
-   publish.
-3. Environment secrets of `release-mobile-ota`:
-   - `MOBILE_OTA_PRIVATE_KEY`: the PEM text of the update signing key.
-   - `MOBILE_OTA_R2_ACCESS_KEY_ID` and `MOBILE_OTA_R2_SECRET_ACCESS_KEY`: an R2 API token with
-     **Object Read & Write** for the bucket `openbot-mobile-updates` only. The token in Cloudflare
-     is `openbot-mobile-ota-publish`. The access key ID is the ID of the token, and the secret
-     access key is the SHA-256 of its value.
-   - `EXPO_TOKEN`: the same token as in `release-ios`. The workflow reads the public values of the
-     EAS environment with it, such as the OpenPanel client. It does not use EAS Update.
-   The workflow also reads the repository variable `CLOUDFLARE_ACCOUNT_ID`.
-4. The release workflows make the `mobile-build/` tags. No tag rule may stop GitHub Actions from
-   making them.
+Do the steps in this order. Before the last step, each push still makes a native build.
 
-The signing key pair comes from `expo-updates codesigning:generate`. The certificate
-`certs/certificate.pem` is public and in each binary; it is valid until November 2046. The private
-key is only in the GitHub secret and in the backup of the developer who made it: it is never in the
-repository or in Cloudflare. If the key is lost, no update can go to the binaries that have this
-certificate. Then make a new pair, replace the certificate, and release a store build.
+1. The update server: see [its README](../mobile-updates/README.md#deployment).
+2. In GitHub repository settings, make the environment `release-mobile-ota` with the deployment
+   branches `main` and `mobile-hotfix/*`. Do not add required reviewers: each push asks this
+   environment for its plan.
+3. Make an R2 API token with **Object Read & Write** for the bucket `pokebots-mobile-updates` only.
+   Add its two values as the environment secrets `MOBILE_OTA_R2_ACCESS_KEY_ID` and
+   `MOBILE_OTA_R2_SECRET_ACCESS_KEY`.
+4. Make the signing key and certificate. Keep the private key out of the repository:
+
+   ```bash
+   root=$(git rev-parse --show-toplevel)
+   keys=$(mktemp -d)
+   (cd "$root/apps/mobile" && ../../node_modules/.bin/expo-updates codesigning:generate \
+     --key-output-directory "$keys/keys" --certificate-output-directory "$keys/certs" \
+     --certificate-validity-duration-years 20 --certificate-common-name "Pokebots Mobile Updates")
+   gh secret set MOBILE_OTA_PRIVATE_KEY --repo stevmolina/pokebots --env release-mobile-ota \
+     < "$keys/keys/private-key.pem"
+   cp "$keys/certs/certificate.pem" "$root/apps/mobile/certs/certificate.pem"
+   ```
+
+   Back up `$keys/keys/private-key.pem`, then delete `$keys`.
+5. Commit `certs/certificate.pem` and merge. The merge makes a TestFlight build. Run
+   `Pokebots Android APK` for Android.
+
+No Expo token is necessary. The account ID is in the workflow and in `wrangler.jsonc`. A tag rule
+must not stop GitHub Actions from making the `mobile-build/` tags.
+
+If the private key is lost, no update can go to the binaries that have its certificate. Make a new
+pair, replace the certificate, and release a native build.
 
 ### Check before a store release
 

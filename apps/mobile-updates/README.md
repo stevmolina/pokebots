@@ -1,6 +1,6 @@
-# OpenBot mobile update server
+# Pokebots mobile update server
 
-This Worker gives the mobile app its over-the-air updates at `https://updates.openbot.run`. It
+This Worker gives the mobile app its over-the-air updates at `https://updates.pokebots.xyz/mobile`. It
 answers the [Expo Updates protocol](https://docs.expo.dev/technical-specs/expo-updates-1/), version
 1, for the `expo-updates` client in each store binary. It replaces EAS Update: the binaries name
 this server in `updates.url` of `apps/mobile/app.json`.
@@ -12,15 +12,15 @@ How to publish, roll out and take back an update is in
 
 | Route | Answer |
 | --- | --- |
-| `GET /manifest` | The update that the phone must run, as `multipart/mixed` with a signed `manifest` part, or a signed `directive` part that returns the phone to the bundle in its binary. `204` when the phone must keep what it runs. |
-| `GET /assets/<hash>` | A bundle or an asset. The name is the SHA-256 of the file, so the answer never changes and has a one-year cache time. |
+| `GET /mobile/manifest` | The update that the phone must run, as `multipart/mixed` with a signed `manifest` part, or a signed `directive` part that returns the phone to the bundle in its binary. `204` when the phone must keep what it runs. |
+| `GET /mobile/assets/<hash>` | A bundle or an asset. The name is the SHA-256 of the file, so the answer never changes and has a one-year cache time. |
 
 The phone sends `expo-platform`, `expo-runtime-version` and `expo-channel-name`. One binary is one
 combination of these three values, and the server keeps one pointer for each binary.
 
 ## Bucket
 
-The private R2 bucket `openbot-mobile-updates` (binding `UPDATES`) has three kinds of objects.
+The private R2 bucket `pokebots-mobile-updates` (binding `UPDATES`) has three kinds of objects.
 `src/protocol.ts` defines them, and `scripts/mobile-ota-lib.ts` writes them.
 
 | Key | Content |
@@ -45,7 +45,7 @@ manifest whose files are not there.
   a crash, the last fatal error text of the app (`Expo-Fatal-Error`). The Worker reads neither the
   error text nor any header that it does not need, logs no header, and stores nothing. Invocation
   logs are off in `wrangler.jsonc`, because they record request headers. Do not turn them on.
-- Keep the bucket private. Do not add an R2 public development URL or a custom R2 domain.
+- Keep this bucket private. Do not add an R2 public development URL or a custom R2 domain.
 
 ## Cache
 
@@ -78,22 +78,24 @@ body, so the script reads each object as a whole. The deployed Worker streams.
 
 `.github/workflows/mobile-updates-deploy.yml` deploys the Worker when a file in this folder changes
 on `main`. It runs the two checks first, and then asks the deployed server for the empty answer.
-`bun run updates:deploy` deploys by hand.
+Without the deploy token, it skips the deploy with a notice. `bun run updates:deploy` deploys by hand.
+
+The host `updates.pokebots.xyz` is a custom domain of the public bucket `pokebots-updates`, which
+has the desktop updates. The Worker has only the route `updates.pokebots.xyz/mobile/*`, so no
+desktop file may be under `mobile/`.
 
 One-time setup:
 
-1. `bun run updates:bucket:create` makes the bucket `openbot-mobile-updates`. Make
-   `openbot-mobile-updates-test` in the same way for `wrangler dev`.
-2. The route `updates.openbot.run` is a custom domain of the Worker. The first deploy makes its DNS
-   record.
-3. In the `cloudflare-production` environment of the repository, add the secret
+1. `bun run updates:bucket:create` makes the bucket `pokebots-mobile-updates`. Make
+   `pokebots-mobile-updates-test` in the same way only for `wrangler dev`.
+2. In the `cloudflare-production` environment of the repository, add the secret
    `CLOUDFLARE_MOBILE_UPDATES_DEPLOY_TOKEN`: a Cloudflare API token with **Workers Scripts Write**
-   for the account and **Workers Routes Write** for the zone `openbot.run`. A deploy needs no more,
-   and the token cannot read or write a bucket. Cloudflare has no permission for one Worker only,
-   so the token can deploy each Worker of the account: keep it in this environment only. Do not use
-   the token of the account Worker. The token in Cloudflare is `openbot-mobile-updates-deploy`.
+   for the account and **Workers Routes Write** for the zone `pokebots.xyz`. The token in Cloudflare
+   is `pokebots-mobile-updates-deploy`. It can deploy each Worker of the account, so keep it in this
+   environment only.
+3. Start the first deploy: `gh workflow run mobile-updates-deploy.yml --repo stevmolina/pokebots`.
 4. The publish workflow needs its own credentials. See
    [the mobile README](../mobile/README.md#one-time-setup-of-over-the-air-updates).
 
-Do not change the domain or the path `/manifest`. Each store binary has the URL, and a binary
+Do not change the host or the path `/mobile/manifest`. Each store binary has the URL, and a binary
 cannot change it.
