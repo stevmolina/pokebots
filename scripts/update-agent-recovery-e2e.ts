@@ -11,14 +11,15 @@
 //      continuation that is queued is not queued again.
 //   3. Nothing continues after a Stop, past the attempt limit, without the session, from a damaged file,
 //      or after a crash with no checkpoint. A mark of an older app still continues the cut turn.
-//   4. The checkpoint of 50 chats is written in less than 5 seconds.
+//   4. A start closes an open question and a running subagent in a chat with no turn, and writes no other.
+//   5. The checkpoint of 50 chats is written in less than 5 seconds.
 // `bun run test:update-agent-recovery`. Writes .openbot-build/update-agent-recovery-e2e/report.json.
 import assert from "node:assert/strict";
 import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { AGENT_PROVIDERS, defaultProviderModel } from "@pokebots/contracts/ipc";
+import { AGENT_PROVIDERS, type ConversationMessage, defaultProviderModel } from "@pokebots/contracts/ipc";
 import { Effect } from "effect";
 import type { AgentBrowserHost } from "../src/backend/agent/turn-lifecycle";
 import type { ResponseDecoder } from "../src/backend/protocol";
@@ -605,6 +606,53 @@ try {
     assert.equal(current().database.readConversationRuntime(agentId, threadId).activeTurnId, null);
     assert.equal(busy(agentId), false);
     assert.equal(notes().length, before);
+  });
+
+  await check("a start closes what is open in a chat with no turn, and nothing else", async () => {
+    const asked = await createAgent("Asked");
+    const answered = await createAgent("Answered");
+    const helped = await createAgent("Helped");
+    const { database } = current();
+    const createdAt = new Date().toISOString();
+    const add = ({ id: agentId, threadId }: typeof asked, message: Partial<ConversationMessage>) => {
+      assert.ok(threadId);
+      const id = `${agentId}:open-item`;
+      const changed = { id, author: "assistant", text: "Item", createdAt, status: "completed" } as const;
+      database.persistConversationChanges({
+        agentId,
+        threadId,
+        activeTurnId: null,
+        changedMessages: [{ ...changed, ...message }],
+        eventType: "message.updated",
+        detail: {},
+      });
+      return () => current().database.readConversationMessages(agentId, threadId, [id])[0];
+    };
+    const questionPrompt = { requestId: "open-question", questions: [], resolution: null };
+    const question = add(asked, { itemType: "question_prompt", questionPrompt });
+    const resolution = { status: "expired" } as const;
+    const closed = add(answered, {
+      itemType: "question_prompt",
+      questionPrompt: { ...questionPrompt, resolution },
+    });
+    const work = { id: "open-subagent", title: "Survey", agentType: null, prompt: null, steps: [], error: null };
+    const helper = add(helped, {
+      itemType: "subagents",
+      subagents: [{ ...work, status: "running", startedAt: createdAt, endedAt: null, background: true }],
+    });
+    const settled = [asked, answered, helped].map(({ id, threadId }) => () => {
+      return current().database.readConversationRevision(id, threadId);
+    });
+    assert.deepEqual([...database.readThreadsWithOpenItems()].sort(), [asked.threadId, helped.threadId].sort());
+    const revisions = settled.map((read) => read());
+    await stop();
+    await start();
+    assert.deepEqual(question()?.questionPrompt?.resolution, resolution);
+    assert.equal(helper()?.subagents?.[0]?.status, "stopped");
+    assert.deepEqual(closed()?.questionPrompt?.resolution, resolution);
+    assert.deepEqual([...current().database.readThreadsWithOpenItems()], []);
+    const written = settled.map((read, index) => read() !== revisions[index]);
+    assert.deepEqual(written, [true, false, true], "The chat with nothing open is not written.");
   });
 
   await check("the checkpoint of 50 chats takes less than 5 seconds", async () => {

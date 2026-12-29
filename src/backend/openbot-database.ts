@@ -273,6 +273,10 @@ export class OpenBotDatabase {
     return this.#conversations.readConversationMessagesOfItemType(agentId, threadId, itemType);
   }
 
+  readThreadsWithOpenItems(): Set<string> {
+    return this.#conversations.readThreadsWithOpenItems();
+  }
+
   readConversationRecoveryMessages(
     agentId: string,
     threadId: string | null,

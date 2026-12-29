@@ -368,6 +368,35 @@ export class ConversationQueries {
     ).map((row) => decodeConversationMessageJson(requiredStringColumn(row, "message_json")));
   }
 
+  /**
+   * The threads with a question or a subagent that is still open, for the start of the app. The index
+   * holds the item type, so this does not read the text of each message: on a server with 38,000
+   * messages that took 9 s from a cold disk. A question always has its item type.
+   */
+  readThreadsWithOpenItems(): Set<string> {
+    return new Set(
+      databaseRows(
+        this.#core.connection
+          .prepare(
+            `SELECT DISTINCT message.thread_id
+             FROM (
+               SELECT thread_id, message_id
+               FROM projection_thread_messages INDEXED BY thread_messages_shown_order
+               WHERE item_type IN ('question_prompt', 'subagents')
+             ) AS item
+             CROSS JOIN projection_thread_messages AS message
+               ON message.thread_id = item.thread_id AND message.message_id = item.message_id
+             WHERE json_type(message.message_json, '$.questionPrompt.resolution') = 'null'
+                OR EXISTS (
+                  SELECT 1 FROM json_each(message.message_json, '$.subagents')
+                  WHERE json_extract(value, '$.status') = 'running'
+                )`,
+          )
+          .all(),
+      ).map((row) => requiredStringColumn(row, "thread_id")),
+    );
+  }
+
   /** Reads only messages that restart recovery can change. */
   readConversationRecoveryMessages(
     agentId: string,

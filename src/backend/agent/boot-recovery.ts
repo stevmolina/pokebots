@@ -770,15 +770,17 @@ export class BootRecovery {
       this.#hooks.expectRunner?.(delivery);
     }
     const runningTurns = this.#store.database.readRunningTurnIds();
+    const openItems = this.#store.database.readThreadsWithOpenItems();
     for (const agent of this.threads()) {
       if (!agent.threadId || this.#adoptedThreads.has(agent.threadId)) continue;
-      const turnId = this.#store.database.readConversationRuntime(agent.id, agent.threadId).activeTurnId;
+      const turnId = this.#store.database.readActiveTurnId(agent.id, agent.threadId);
       const stoppedEntry = entries.find((entry) => entry.agentId === agent.id && entry.threadId === agent.threadId);
       if (turnId && stoppedEntry?.turnId === turnId) stoppedEntry.cut = true;
       // A running turn that is not the thread's active turn has no writer left, and no turn of
       // this process runs yet, so the recovery write below closes it too (#2214).
       const staleTurns = (runningTurns.get(agent.threadId) ?? []).filter((candidate) => candidate !== turnId);
-      const changedMessages = this.#closedMessages(agent.id, agent.threadId, turnId);
+      const changedMessages =
+        turnId !== null || openItems.has(agent.threadId) ? this.#closedMessages(agent.id, agent.threadId, turnId) : [];
       const changed = turnId !== null || changedMessages.length > 0 || staleTurns.length > 0;
       if (!changed) continue;
       const revision = this.#store.database.persistConversationChanges({
