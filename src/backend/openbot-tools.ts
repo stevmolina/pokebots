@@ -636,7 +636,7 @@ export const OPENBOT_TOOL_DEFINITIONS: readonly OpenBotToolDefinition[] = [
   {
     name: AWAIT_EVENT_TOOL,
     description:
-      "For waits over 15 minutes, open a visible wait. Your next routine or a script naming waitId resumes the request with your note. Set routineId to restrict wakeups. Tell the user and end your turn. Close when finished.",
+      "For waits over 15 minutes, open a visible wait. Your next routine or a script naming waitId resumes the request with your note. Set routineId to restrict wakeups. For a job on this computer give job.pid (and job.logPath): Pokebots checks it without a turn and wakes you when it dies or stalls. Tell the user and end your turn. Close when finished.",
     shape: awaitEventToolSchema.shape,
   },
   {

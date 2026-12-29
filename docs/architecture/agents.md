@@ -1076,9 +1076,16 @@ A restart into an update stops turns, and the subagents and commands that run in
    then says that the work did not continue. The same notice appears for an active turn missing from
    both the checkpoint and the queue. An older request in that chat stays complete.
 
-A crash or an ordinary quit writes no checkpoint. `hasActiveWork` reports `background-work` while a chat
-has only background work, so an automatic update waits for it. `bun run test:update-agent-recovery` checks
-these rules.
+**After a crash.** A crash or a kill gives no time for a checkpoint. So `RunningWorkFile`
+(`agent-resume-file.ts`) writes the same list to `agent-running.json` while the app runs, within one second
+of each change. An ordinary quit, also one that the operating system asks for, deletes that file as its first
+step, so the turns that it stops do not continue. That is deliberate: the user stopped them. When the next
+start finds the file, the app did not quit: the list becomes a checkpoint, and the steps above apply. The
+note says that Pokebots stopped unexpectedly. A chat that crashes the app again and again continues at most
+3 times in 24 hours.
+
+`hasActiveWork` reports `background-work` while a chat has only background work, so an automatic update
+waits for it. `bun run test:update-agent-recovery` and `bun run test:agent-wait-checkins` check these rules.
 
 **Runners of a joined server.** A runner reports active work while one of its sessions has background
 work, so its automatic update waits. A manual update does not. When a runner pauses for an update, the
@@ -1086,6 +1093,35 @@ home reads what runs in its sessions before it unloads them (`BootRecovery.conti
 queues the same one continuation, with no checkpoint file. The drain holds it until the runner returns.
 The home does not know the id that resumes a runner's Claude subagent, so the note gives the tool call id
 and says so. `bun run test:session-runner-pause` checks these rules.
+
+## Check-ins of open waits
+
+An open wait (`openbot.await_event`, table `agent_waits`) has no provider process, and the job that it waits
+for can die without its wake. So the host checks each open wait (`src/backend/agent-waits/wait-checkins.ts`).
+
+1. **The job.** `await_event` takes an optional `job`: the `pid` of a local process and a `logPath`. The host
+   stores the pid with the start time of the process (`job-process.ts`), so another process with the same pid
+   does not count. When the host cannot read a process, the state is unknown, never ended. A session on a
+   runner cannot give a job, because its pids are of another computer.
+2. **The schedule.** 3, 15 and 30 minutes, then 1, 2 and 4 hours after the wait opened, then each 2 hours.
+   `next_check_at` is in the row, so an overdue check runs at the next start. The host also reads the pids each
+   30 seconds, so it finds a dead job before the next check-in.
+3. **A healthy job** costs no turn: it runs, and its log grew since the last check-in.
+4. **A finding** wakes the agent one time: the job ended and its wake did not come in 2 minutes, or its log did
+   not grow between two check-ins. The decision is in the row (`check_key`) before the run is queued, and it is
+   the idempotency key of the run, so a crash repeats no wake and loses none. Waits of one chat that need the
+   agent at the same time make one run. A job that ended with `wake.sh` makes no second wake.
+5. **An event that the host cannot check** (CI, another computer, a wait from before migration 72, a job that
+   ended and whose wait stays open) wakes the agent on the schedule from 30 minutes on, to check it. No wake
+   comes when another run woke the wait since the last check-in.
+
+The wake is a run with no routine: `sender.kind` is `routine` with a `runId` that starts with `wait-check:`, so
+clients of each released version show it as an automatic run. It can end with no text.
+
+A live local job counts as `background-work`, so an automatic update waits for it, for at most 12 hours after
+the wait opened. A job whose log stopped, and a job on another computer, do not hold the update. A manual update
+does not wait. A server that sleeps when it is idle checks its waits when it is awake again.
+`bun run test:agent-wait-checkins` checks these rules.
 
 ## Deleted chat messages
 

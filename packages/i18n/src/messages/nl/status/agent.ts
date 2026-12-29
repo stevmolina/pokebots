@@ -158,6 +158,8 @@ export const messages = {
     "De verbinding viel weg terwijl de agent zijn context comprimeerde. De agent gaat verder.",
   "status.agent.updateWorkNotResumed":
     "De update heeft achtergrondwerk gestopt dat niet vanzelf verderging. Stuur een bericht om het te hervatten.",
+  "status.agent.crashWorkNotResumed":
+    "Pokebots is onverwacht gestopt en het lopende werk is niet vanzelf verdergegaan. Stuur een bericht om het voort te zetten.",
   "status.agent.providerExitContinues": "De agent stopte voordat zijn antwoord klaar was. De agent gaat verder.",
   "status.agent.updateRestartContinues":
     "Pokebots is opnieuw gestart om een update te installeren. De agent gaat verder.",

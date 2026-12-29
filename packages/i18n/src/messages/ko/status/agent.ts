@@ -124,6 +124,8 @@ export const messages = {
   "status.agent.compactionContinues": "에이전트가 컨텍스트를 압축하는 동안 연결이 끊겼어요. 에이전트가 계속해요.",
   "status.agent.updateWorkNotResumed":
     "업데이트로 중지된 백그라운드 작업이 자동으로 이어지지 않았습니다. 계속하려면 메시지를 보내세요.",
+  "status.agent.crashWorkNotResumed":
+    "Pokebots가 예기치 않게 중지되었고, 실행 중이던 작업이 자동으로 계속되지 않았습니다. 계속하려면 메시지를 보내세요.",
   "status.agent.providerExitContinues": "에이전트가 답변을 끝내기 전에 멈췄어요. 에이전트가 계속해요.",
   "status.agent.updateRestartContinues": "Pokebots가 업데이트를 설치하려고 다시 시작했어요. 에이전트가 계속해요.",
   "status.agent.branchTitle": "분기된 채팅",

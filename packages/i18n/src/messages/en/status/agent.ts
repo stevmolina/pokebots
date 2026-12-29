@@ -182,6 +182,8 @@ export const messages = defineMessages("status.agent", {
     "The connection stopped while the agent compacted its context. The agent continues.",
   "status.agent.updateWorkNotResumed":
     "The update stopped background work that did not continue by itself. Send a message to continue it.",
+  "status.agent.crashWorkNotResumed":
+    "Pokebots stopped unexpectedly, and work that ran then did not continue by itself. Send a message to continue it.",
   "status.agent.providerExitContinues": "The agent stopped before it finished its answer. The agent continues.",
   "status.agent.updateRestartContinues": "Pokebots restarted to install an update. The agent continues.",
   "status.agent.branchTitle": "Branched chat",

@@ -11,6 +11,7 @@
 //      continuation that is queued is not queued again.
 //   3. Nothing continues after a Stop, past the attempt limit, without the session, from a damaged file,
 //      or after a crash with no checkpoint. A mark of an older app still continues the cut turn.
+//      Background work that a crash stopped continues one time from the list of running work.
 //   4. A start closes an open question and a running subagent in a chat with no turn, and writes no other.
 //   5. The checkpoint of 50 chats is written in less than 5 seconds.
 // `bun run test:update-agent-recovery`. Writes .openbot-build/update-agent-recovery-e2e/report.json.
@@ -24,7 +25,14 @@ import { Effect } from "effect";
 import type { AgentBrowserHost } from "../src/backend/agent/turn-lifecycle";
 import type { ResponseDecoder } from "../src/backend/protocol";
 import { providerSync } from "../src/backend/provider-client-effects";
-import { AGENT_RESUME_FILE, openAgentResume, writeAgentResume } from "../src/main/agent-resume-file";
+import {
+  AGENT_RESUME_FILE,
+  AGENT_RUNNING_FILE,
+  openAgentResume,
+  openAgentResumeAfterStop,
+  RunningWorkFile,
+  writeAgentResume,
+} from "../src/main/agent-resume-file";
 
 const OUT = resolve(import.meta.dirname, "../.openbot-build/update-agent-recovery-e2e");
 const root = await mkdtemp(join(tmpdir(), "pokebots-agent-recovery-"));
@@ -534,6 +542,36 @@ try {
       assert.equal(notes().length, before);
       assert.equal(existsSync(resumeFile), false);
     }
+  });
+
+  await check("background work that a crash stopped continues one time", async () => {
+    const { agent, sessionId } = await background("Killed");
+    const [work] = current()
+      .service.restartSnapshot()
+      .flatMap((thread) => thread.work);
+    const runningFile = join(userData, AGENT_RUNNING_FILE);
+    const log = (message: string) => logs.push(message);
+    // What the app wrote while it ran. A crash leaves the file, because only a quit removes it.
+    const running = new RunningWorkFile(runningFile, log);
+    running.begin();
+    running.start(() => current().service.restartSnapshot());
+    const written = readFileSync(runningFile, "utf8");
+    running.quit();
+    await stop();
+    assert.equal(existsSync(runningFile), false, "A quit removes the list.");
+    assert.ok(!written.includes("PROMPT-TEXT"), "No prompt in the list.");
+    writeFileSync(runningFile, written);
+    const next = new RunningWorkFile(runningFile, log);
+    app = openService(true);
+    await runCauseEffect(app.service.initialize({ continueTurns: openAgentResumeAfterStop(resumeFile, next, log) }));
+    const crashNotes = () => turns().filter((turn) => turn.text.includes("Pokebots stopped unexpectedly"));
+    await waitFor("the continuation", () => crashNotes().length > 0 && !busy(agent.id));
+    await settle();
+    assert.equal(crashNotes().length, 1);
+    assert.equal(crashNotes()[0]?.sessionId, sessionId, "The same session.");
+    assert.ok(work && crashNotes()[0]?.text.includes(work.taskId), "The note names the subagent.");
+    assert.equal(existsSync(resumeFile), false);
+    next.quit();
   });
 
   await check("a mark of an older app continues the cut turn", async () => {

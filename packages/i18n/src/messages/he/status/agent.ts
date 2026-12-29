@@ -149,6 +149,8 @@ export const messages = {
   "status.agent.planStopped": "הסוכן עצר כשבתוכנית שלו יש שלבים פתוחים. שלחו הודעה כדי להמשיך.",
   "status.agent.compactionContinues": "החיבור נפסק בזמן שהסוכן כיווץ את ההקשר שלו. הסוכן ממשיך.",
   "status.agent.updateWorkNotResumed": "העדכון עצר עבודת רקע שלא המשיכה מעצמה. שלחו הודעה כדי להמשיך אותה.",
+  "status.agent.crashWorkNotResumed":
+    "Pokebots נעצר באופן לא צפוי, והעבודה שהייתה בתהליך לא המשיכה מעצמה. יש לשלוח הודעה כדי להמשיך אותה.",
   "status.agent.providerExitContinues": "הסוכן נעצר לפני שסיים את התשובה שלו. הסוכן ממשיך.",
   "status.agent.updateRestartContinues": "Pokebots הופעל מחדש כדי להתקין עדכון. הסוכן ממשיך.",
   "status.agent.branchTitle": "צ'אט מסועף",

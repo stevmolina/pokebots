@@ -240,7 +240,13 @@ import {
   reloadingAgentMemoryLimit,
 } from "./agent-memory-limit-preference-store";
 import { AgentNotificationLevelStore, OWNER_NOTIFICATION_KEY } from "./agent-notification-level-store";
-import { AGENT_RESUME_FILE, openAgentResume, writeAgentResume } from "./agent-resume-file";
+import {
+  AGENT_RESUME_FILE,
+  AGENT_RUNNING_FILE,
+  openAgentResumeAfterStop,
+  RunningWorkFile,
+  writeAgentResume,
+} from "./agent-resume-file";
 import { AgentTemplateService } from "./agent-template-service";
 import { HostAnalytics } from "./analytics";
 import { readAnalyticsInstallId } from "./analytics-install-id";
@@ -736,6 +742,8 @@ const PACKAGED_BUNDLE_IDENTIFIER = "app.openbot.desktop";
 const DEVELOPMENT_BUNDLE_IDENTIFIER = "com.github.Electron";
 
 const TEARDOWN_ORDER = {
+  // Before all other steps: from here the app quits, so a kill during the teardown is not a crash.
+  runningWork: 8,
   // First, so a process that the teardown ends does not count as a crash.
   resourceMonitor: 9,
   startupTiming: 9.5,
@@ -1923,6 +1931,10 @@ export async function createApplicationServices({
   const updatePreferenceFile = join(app.getPath("userData"), UPDATE_PREFERENCE_FILE);
   const routineHoldFile = join(app.getPath("userData"), ROUTINE_HOLD_FILE);
   const agentResumeFile = join(app.getPath("userData"), AGENT_RESUME_FILE);
+  const runningWork = new RunningWorkFile(join(app.getPath("userData"), AGENT_RUNNING_FILE), (message) =>
+    logger.warn(message),
+  );
+  teardown.push(TEARDOWN_ORDER.runningWork, "the list of running work", () => runningWork.quit());
   const logoColor = new LogoColorService({ path: join(app.getPath("userData"), LOGO_COLOR_PREFERENCE_FILE) });
   // Before the renderer loads, so the window background takes the saved colors.
   const appearance = new AppearanceService({
@@ -5863,9 +5875,11 @@ export async function createApplicationServices({
       // there, and a session made while it still probes would keep a command that it can stop.
       yield* service
         .initialize({
-          continueTurns: openAgentResume(agentResumeFile, (message) => logger.warn(message)),
+          continueTurns: openAgentResumeAfterStop(agentResumeFile, runningWork, (message) => logger.warn(message)),
           heldRoutines: takeRoutineHold(routineHoldFile, (message) => logger.warn(message)),
-          rosterLoaded,
+          rosterLoaded: Effect.sync(() => runningWork.start(() => service.restartSnapshot())).pipe(
+            Effect.andThen(rosterLoaded),
+          ),
           beforeProviderStart: Fiber.join(computerUseWarmUp).pipe(Effect.asVoid),
         })
         .pipe(Effect.tapError(() => Effect.sync(() => localAccess.unavailable())));

@@ -102,6 +102,7 @@ import {
 } from "../agent-tasks/agent-tasks";
 import { codingComputer } from "../agent-tasks/coding-computer";
 import { isOwnerThread } from "../agent-threads/owner-thread";
+import { sessionRunOn } from "../agent-threads/session-placement";
 import type { AgentWaits } from "../agent-waits/agent-waits";
 import { attachmentCall, attachmentFailure } from "../attachment-effects";
 import { repairBrowserToolInput } from "../browser-tool-input";
@@ -2839,10 +2840,15 @@ export class OpenBotToolRouter {
     // A side thread waits as the agent's own chat does: the run that wakes the wait runs in it. A channel or
     // messaging task has no thread of the agent, so it cannot wait. An approved action of a shared room runs one
     // time, and all members of the server see the waits.
-    const waitResult = this.#waits.handleTool(params, {
+    const awaitedJob = yield* this.#waits.readJob(params, {
+      onRunner:
+        sessionRunOn(this.#store.database, senderAgentId, callerTaskId === null ? null : callerThreadId) !== null,
+    });
+    const waitCaller = {
       ...caller,
       inExecutionThread: caller.inExecutionThread && (callerTaskId === null || isOwnerThread(callerThreadId)),
-    });
+    };
+    const waitResult = this.#waits.handleTool(params, waitCaller, awaitedJob);
     if (waitResult) return waitResult;
 
     const codingResult = yield* handleCodingWorkTool(

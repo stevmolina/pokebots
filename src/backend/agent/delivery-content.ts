@@ -15,7 +15,7 @@ import type {
 import { isScreenQuoteId, screenQuoteLabel } from "@pokebots/contracts/screen-context";
 import { sourceText } from "@pokebots/i18n/source";
 import { redactSecrets, redactText } from "@pokebots/logging";
-import { wokenWaitsPromptText } from "../agent-waits/agent-waits";
+import { AWAIT_EVENT_TOOL, CLOSE_WAIT_TOOL, isWaitCheck, wokenWaitsPromptText } from "../agent-waits/agent-waits";
 import { homeSkillRoot, homeSkillTagSlug } from "../home-skills";
 import type { DeliveryContext } from "../mailbox-store";
 import { managedRunnerInput } from "../session-runner/runner-attachments";
@@ -519,7 +519,16 @@ export function deliveryPromptInput(context: DeliveryContext, sources: DeliveryP
       .filter(Boolean)
       .join("\n");
   }
-  if (delivery.sender.kind === "routine") {
+  if (isWaitCheck(delivery)) {
+    text = [
+      "Pokebots note, not a message from the user. Pokebots checked work that you wait for.",
+      displayText,
+      "First inspect what finished: files, logs, git and remote state. Do not repeat finished work, and do not repeat an external action (send, post, merge, deploy, pay, delete) whose result you cannot confirm. This note does not approve a risky action.",
+      `Then fix it, finish the request, close the wait with openbot.${CLOSE_WAIT_TOOL}, or tell the user what is wrong. When you start the job again, call openbot.${AWAIT_EVENT_TOOL} with its new job.pid, so that the wait follows it.`,
+      `When all is fine and there is nothing new for the user, leave the wait open and call the ${ROUTINE_NO_UPDATE_TOOL} tool instead of a written answer.`,
+      wokenWaitsPromptText(sources.wokenWaits ?? []) ?? "The wait is closed now, so there is nothing to continue.",
+    ].join("\n");
+  } else if (delivery.sender.kind === "routine") {
     const run = sources.routineRun;
     const testRun = run !== null && !quietRoutineRun(run);
     const runKind = testRun
@@ -708,7 +717,12 @@ export function providerExitContinuationPrompt(): string {
  * The note for work that a restart into an update stopped: a cut turn, or with `background` only the
  * subagents and commands of a turn that had ended. `work` names them, with the ids that resume them.
  */
-export function restartContinuationPrompt(stopped: { work?: readonly StoppedWork[]; background?: true } = {}): string {
+export function restartContinuationPrompt(
+  stopped: { work?: readonly StoppedWork[]; background?: true; crashed?: true } = {},
+): string {
+  const restarted = stopped.crashed
+    ? "Pokebots stopped unexpectedly and started again"
+    : "Pokebots restarted to install an update";
   const work = (stopped.work ?? []).map((item) => {
     const name = `- ${item.kind === "subagent" ? "Subagent" : "Command"} ${JSON.stringify(item.title)}`;
     return item.unnamed
@@ -717,8 +731,8 @@ export function restartContinuationPrompt(stopped: { work?: readonly StoppedWork
   });
   return [
     stopped.background
-      ? "Pokebots note, not a message from the user. Pokebots restarted to install an update, so background work that you started stopped before it ended. Your last turn had ended."
-      : "Pokebots note, not a message from the user. Pokebots restarted to install an update while you worked, so your last turn stopped before it ended.",
+      ? `Pokebots note, not a message from the user. ${restarted}, so background work that you started stopped before it ended. Your last turn had ended.`
+      : `Pokebots note, not a message from the user. ${restarted} while you worked, so your last turn stopped before it ended.`,
     ...(work.length ? ["These stopped with the restart:", ...work] : []),
     "Before you do anything again, check what finished for each interrupted action and each subagent: files, git, remote state, and the subagent's transcript or output. Then continue until the request is done. Do not repeat finished work or restate earlier answers.",
     "Resume a stopped subagent with SendMessage (or your tool for that) and its id. Do not start a new one for the same task. A command that still ran stopped with the restart: start it again only if you need its result and it is safe to run twice.",

@@ -120,6 +120,8 @@ export const messages = {
   "status.agent.compactionContinues": "Połączenie przerwało się, gdy agent kompaktował kontekst. Agent kontynuuje.",
   "status.agent.updateWorkNotResumed":
     "Aktualizacja zatrzymała pracę w tle, która nie została wznowiona samoczynnie. Wyślij wiadomość, aby ją kontynuować.",
+  "status.agent.crashWorkNotResumed":
+    "Pokebots nieoczekiwanie się zatrzymał, a trwająca praca nie została wznowiona samoczynnie. Wyślij wiadomość, aby ją kontynuować.",
   "status.agent.providerExitContinues": "Agent zatrzymał się, zanim skończył odpowiedź. Agent kontynuuje.",
   "status.agent.updateRestartContinues":
     "Pokebots uruchomił się ponownie, aby zainstalować aktualizację. Agent kontynuuje.",

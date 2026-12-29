@@ -159,6 +159,11 @@ routine or has this routine. A run with `waitId` wakes only that wait. When no s
 the run starts without a wait. The run's input repeats the request and the agent's note, so the
 agent can continue the request.
 
+The agent can give the wait the `job` that it waits for: the pid of a local process, and a log path. Pokebots
+then checks the job by itself. It wakes the agent one time when the job ends and no run comes in 2 minutes, so
+the script can still send its event, or when the log stops growing. Without a `job`, Pokebots wakes the agent
+from 30 minutes on to check the event ([Check-ins of open waits](architecture/agents.md#check-ins-of-open-waits)).
+
 Answer: `202 { "runId": string, "deliveryId": string | null }`. With an `idempotencyKey`, the answer also has
 `status`, the state of the run.
 
