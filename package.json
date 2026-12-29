@@ -465,7 +465,7 @@
     "test:window-routing": "bun scripts/window-routing-e2e.ts && bun --conditions=browser scripts/server-selection-refresh-identity-e2e.mjs",
     "test:server-mute": "bun scripts/server-mute-e2e.ts",
     "test:desktop-notifications": "bun scripts/desktop-notifications-e2e.ts",
-    "test:push-notification-away": "bun scripts/push-notification-away-e2e.ts && bun scripts/host-message-notifications-e2e.ts && bun scripts/member-dm-notifications-e2e.ts",
+    "test:push-notification-away": "bun scripts/push-notification-away-e2e.ts && bun scripts/host-message-notifications-e2e.ts && bun scripts/member-dm-notifications-e2e.ts && bun scripts/mobile-member-conversation-e2e.ts",
     "test:computer-activity": "bun scripts/computer-activity-e2e.ts",
     "test:computer-use-coordination": "bun scripts/computer-use-coordination-e2e.ts",
     "test:notification-summary": "bun scripts/notification-summary-e2e.ts",

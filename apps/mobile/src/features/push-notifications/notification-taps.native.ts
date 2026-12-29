@@ -1,7 +1,7 @@
-import { isString } from "@pokebots/contracts/runtime-values";
 import * as Notifications from "expo-notifications";
 import { useEffect, useRef } from "react";
 import { AppState } from "react-native";
+import { notificationTargetFromData } from "./notification-target";
 import { type NotificationTarget, SOUND_PREVIEW_KEY } from "./push-notifications-native.types";
 
 /**
@@ -29,7 +29,8 @@ let handled: string | null = null;
 /**
  * Opens the conversation of a notification that the user taps, also when the tap starts the app. The
  * Notification Service Extension on iOS, and `OpenBotMessagingService.kt` on Android, put the agent
- * and the thread into the notification data when they open the seal.
+ * and the thread into the notification data when they open the seal. A direct message names the other
+ * member instead, and the tap does not open an agent.
  * While the app is on screen, a notification of the conversation that shows is not shown again:
  * `onScreen` says whether the screen shows the chat or the thread of a target.
  */
@@ -102,15 +103,5 @@ async function closeShownNotifications(onScreen: (target: NotificationTarget) =>
 function notificationTarget(notification: Notifications.Notification): NotificationTarget | null {
   // A notification that the extension could not open has no data.
   const data = notification.request.content.data;
-  const agentId = data?.agentId;
-  if (!isString(agentId) || !agentId) return null;
-  const serverId = data?.serverId;
-  const threadId = data?.threadId;
-  const channelId = data?.channelId;
-  return {
-    agentId,
-    serverId: isString(serverId) && serverId ? serverId : null,
-    ...(isString(channelId) && channelId ? { channelId } : {}),
-    threadId: isString(threadId) && threadId ? threadId : null,
-  };
+  return data && typeof data === "object" ? notificationTargetFromData(data) : null;
 }

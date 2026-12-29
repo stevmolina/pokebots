@@ -21,14 +21,19 @@ internal data class OpenedNotification(
   val body: String,
   /** Set when the phone has more than one server, so the notification says which one it is. */
   val serverName: String?,
+  /** The other member of a direct message. Absent for an agent notification. */
+  val directMemberId: String? = null,
 ) {
   /** The notification data that the app reads, as `NotificationService.swift` gives it on iOS. */
-  fun data(): JSONObject =
-    JSONObject()
+  fun data(): JSONObject {
+    val json = JSONObject()
       .put("serverId", serverId)
       .put("agentId", agentId)
       .put("threadId", threadId ?: JSONObject.NULL)
       .put("kind", kind)
+    if (!directMemberId.isNullOrEmpty()) json.put("directMemberId", directMemberId)
+    return json
+  }
 }
 
 /**
@@ -80,6 +85,7 @@ internal object SealedNotification {
       val kind = json.opt("kind") as? String ?: return null
       val title = json.opt("title") as? String ?: return null
       val text = json.opt("body") as? String ?: return null
+      val memberId = json.opt("directMemberId") as? String
       return OpenedNotification(
         serverId = server.serverId,
         agentId = agentId,
@@ -88,6 +94,7 @@ internal object SealedNotification {
         title = title,
         body = text,
         serverName = if (servers.size > 1) server.name else null,
+        directMemberId = memberId?.takeIf { it.isNotEmpty() },
       )
     }
     return null
