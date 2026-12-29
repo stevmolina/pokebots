@@ -1,5 +1,6 @@
-import type { AgentTaskRuntime } from "@pokebots/contracts/ipc";
+import { type AgentTaskRuntime, HOME_MACHINE_ID } from "@pokebots/contracts/ipc";
 import { useSyncExternalStore } from "react";
+import { draftRunOn, setDraftRunOn } from "@/features/chat/model/draft-run-on";
 
 /**
  * The model that a new thread of an agent starts on, when the person picked one in the model sheet
@@ -17,7 +18,20 @@ export function draftThreadRuntime(serverId: string, agentId: string): AgentTask
 export function setDraftThreadRuntime(serverId: string, agentId: string, runtime: AgentTaskRuntime | null): void {
   if (runtime) picks.set(keyOf(serverId, agentId), runtime);
   else picks.delete(keyOf(serverId, agentId));
+  // An account is signed in on the server, so a thread with its own account runs there.
+  if (runtime?.providerAccountId && draftRunOn(serverId, agentId) !== HOME_MACHINE_ID)
+    setDraftRunOn(serverId, agentId, HOME_MACHINE_ID);
   for (const listener of listeners) listener();
+}
+
+/** Picks the machine of a new thread. Only the server has its accounts, so another machine clears the account. */
+export function chooseDraftRunOn(serverId: string, agentId: string, runOn: string): void {
+  const picked = draftThreadRuntime(serverId, agentId);
+  if (runOn !== HOME_MACHINE_ID && picked?.providerAccountId) {
+    const { provider, model, reasoningEffort } = picked;
+    setDraftThreadRuntime(serverId, agentId, { provider, model, reasoningEffort });
+  }
+  setDraftRunOn(serverId, agentId, runOn);
 }
 
 export function useDraftThreadRuntime(serverId: string, agentId: string): AgentTaskRuntime | undefined {

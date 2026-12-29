@@ -126,6 +126,7 @@ const ROUTE_WORDS = new Set([
   "list",
   "agent-thread-requests",
   "agent-thread-runtime",
+  "agent-thread-account",
   "agent-thread-reads",
   "agent-threads",
   "agent-workers",

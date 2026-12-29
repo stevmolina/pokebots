@@ -34,6 +34,11 @@ export interface AgentThreadTabsOptions {
   starts?: StartingThreads | undefined;
 }
 
+/** The model choice of a thread, with the account left to the agent. */
+function withoutThreadAccount({ provider, model, reasoningEffort }: AgentTaskRuntime): AgentTaskRuntime {
+  return { provider, model, reasoningEffort };
+}
+
 /**
  * The sessions of each agent on this device: which session is the main session, and which side
  * threads have a tab in the side panel. The main session is the one that the user created or opened
@@ -55,6 +60,8 @@ export function createAgentThreadTabs(options: AgentThreadTabsOptions) {
   const [draftRuntimes, setDraftRuntimes] = createSignal<ReadonlyMap<string, AgentTaskRuntime>>(new Map());
   const draftRuntime = (agentId: string): AgentTaskRuntime | null => draftRuntimes().get(agentId) ?? null;
   function setDraftRuntime(agentId: string, runtime: AgentTaskRuntime | null): void {
+    // An account is signed in on the server, so a thread with its own account runs there.
+    if (runtime?.providerAccountId && draftRunOns().get(agentId)) setDraftRunOn(agentId, null);
     setDraftRuntimes((current) => {
       const next = new Map(current);
       if (runtime) next.set(agentId, runtime);
@@ -66,10 +73,13 @@ export function createAgentThreadTabs(options: AgentThreadTabsOptions) {
   const [draftRunOns, setDraftRunOns] = createSignal<ReadonlyMap<string, string | null>>(new Map());
   function draftRunOn(agentId: string): string | null {
     const choice = draftRunOns().get(agentId);
+    if (choice === undefined && draftRuntime(agentId)?.providerAccountId) return null;
     if (choice === undefined || choice === AUTO_MACHINE_ID) return tasks.autoPlaceable() ? AUTO_MACHINE_ID : null;
     return choice;
   }
   function setDraftRunOn(agentId: string, runOn: string | null | undefined): void {
+    const runtime = draftRuntime(agentId);
+    if (runOn && runtime?.providerAccountId) setDraftRuntime(agentId, withoutThreadAccount(runtime));
     setDraftRunOns((current) => {
       const next = new Map(current);
       if (runOn === undefined) next.delete(agentId);
@@ -532,8 +542,15 @@ export function createAgentThreadTabs(options: AgentThreadTabsOptions) {
     if (!entry?.task || entry.done) return;
     starts.update(startId, { done: true });
     replaceActive(agentId, startId, entry.task.id);
-    if (entry.runtimeChanged && entry.runtime)
-      void tasks.updateTaskRuntime({ agentId, taskId: entry.task.id, ...entry.runtime });
+    if (!entry.runtimeChanged) return;
+    void tasks.updateTaskRuntime({
+      agentId,
+      taskId: entry.task.id,
+      // The task has the account that the start named, so a choice without one clears it.
+      ...(entry.runtime
+        ? { ...(tasks.accountSettable() ? { providerAccountId: null } : {}), ...entry.runtime }
+        : { inherit: true }),
+    });
   }
 
   /** The user took the first message back. The thread becomes a new session again, with its model and machine. */
@@ -549,14 +566,21 @@ export function createAgentThreadTabs(options: AgentThreadTabsOptions) {
   }
 
   /** Sets the model of a thread that starts. A start on its way keeps its model, and the task gets the new one. */
-  function setStartRuntime(startId: string, runtime: AgentTaskRuntime): void {
+  function setStartRuntime(startId: string, runtime: AgentTaskRuntime | null): void {
     const entry = starts.get(startId);
-    if (entry) starts.update(startId, { runtime, runtimeChanged: entry.attempted });
+    if (!entry) return;
+    const movesHome = runtime?.providerAccountId !== undefined && !entry.attempted;
+    starts.update(startId, { runtime, runtimeChanged: entry.attempted, ...(movesHome ? { runOn: null } : {}) });
   }
 
   /** Sets the machine of a thread that starts, before its start leaves. */
   function setStartRunOn(startId: string, runOn: string | null): void {
-    if (starts.get(startId)?.attempted === false) starts.update(startId, { runOn });
+    const entry = starts.get(startId);
+    if (entry?.attempted !== false) return;
+    starts.update(startId, {
+      runOn,
+      ...(runOn && entry.runtime?.providerAccountId ? { runtime: withoutThreadAccount(entry.runtime) } : {}),
+    });
   }
 
   /** The threads of an agent that the host did not confirm yet. */

@@ -128,6 +128,7 @@ import {
   mergeAgentTasksSummary,
 } from "@pokebots/contracts/team-protocol/agent-tasks-summary-v1";
 import { AGENT_TASKS_CAPABILITY } from "@pokebots/contracts/team-protocol/agent-tasks-v1";
+import { AGENT_THREAD_ACCOUNT_CAPABILITY } from "@pokebots/contracts/team-protocol/agent-thread-account-v1";
 import {
   AGENT_THREAD_BRANCHES_CAPABILITY,
   withAgentThreadBranches,
@@ -923,6 +924,7 @@ export function createHostRequestActions({
   queryClient,
   queryScope,
   capabilities,
+  administers,
   attachmentDownloads,
   largeAttachmentDownloads,
   directRooms,
@@ -933,6 +935,8 @@ export function createHostRequestActions({
   /** The API URL, user ID and session scope that start each account query key. */
   queryScope: QueryScope;
   capabilities: ServerCapabilities;
+  /** Whether the user is an owner or admin of a server. The host checks the role again. */
+  administers: (serverId: string) => boolean;
   attachmentDownloads: { current: Promise<void> };
   /** The lane of the files above the attachment limit, one at a time. */
   largeAttachmentDownloads: { current: Promise<void> };
@@ -998,6 +1002,9 @@ export function createHostRequestActions({
   /** The model of one thread is an optional route set beside the tasks. */
   const threadRuntimeApi = (serverId: string) =>
     capabilityApi(serverId, AGENT_THREAD_RUNTIME_CAPABILITY, "mobile.chat.threads.unsupported");
+  /** The provider account of one thread is an optional admin route set. */
+  const threadAccountApi = (serverId: string) =>
+    capabilityApi(serverId, AGENT_THREAD_ACCOUNT_CAPABILITY, "mobile.chat.threads.unsupported");
   /** The machine that runs a session is an optional route set beside the tasks. */
   const threadPlacementApi = (serverId: string) =>
     capabilityApi(serverId, AGENT_THREAD_PLACEMENT_CAPABILITY, "mobile.chat.threads.unsupported");
@@ -1171,6 +1178,8 @@ export function createHostRequestActions({
       readsWithList: () => has(serverId, AGENT_TASKS_SUMMARY_CAPABILITY),
       page: async (body) => readAgentTasksSummaries(tasksApi(serverId), body),
       list: (agentId) => readTaskList(serverId, agentId),
+      accounts: () =>
+        has(serverId, AGENT_THREAD_ACCOUNT_CAPABILITY) && administers(serverId) ? threadAccountApi(serverId) : null,
       reads: async (agentId) => runTeamRequest(listAgentThreadReads(threadReadsApi(serverId), agentId)),
     });
     threadLists.set(serverId, lists);
@@ -1734,7 +1743,10 @@ export function createHostRequestActions({
         input.runOn
           ? startAgentTask(threadPlacementApi(serverId), input)
           : input.runtime
-            ? startAgentTask(threadRuntimeApi(serverId), input)
+            ? startAgentTask(
+                input.runtime.providerAccountId ? threadAccountApi(serverId) : threadRuntimeApi(serverId),
+                input,
+              )
             : startAgentTask(threadMessageApi(serverId, input.attachmentDraftIds), input),
       );
       if (input.runOn === AUTO_MACHINE_ID)
@@ -1746,7 +1758,7 @@ export function createHostRequestActions({
     updateAgentTaskRuntime: async (input, serverId) =>
       runTeamRequest(
         updateAgentThreadRuntime(
-          threadRuntimeApi(serverId),
+          input.providerAccountId === undefined ? threadRuntimeApi(serverId) : threadAccountApi(serverId),
           input,
           has(serverId, AGENT_THREAD_PENDING_RUNTIME_CAPABILITY),
         ),

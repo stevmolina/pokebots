@@ -5,6 +5,7 @@ import {
   type AgentTasksSnapshot,
   AUTO_MACHINE_ID,
   type ConversationSnapshot,
+  changedThreadAccount,
   isQueuedMessageReceipt,
   type UpdateAgentTaskRuntimeInput,
 } from "@pokebots/contracts/ipc";
@@ -65,7 +66,16 @@ function mergeRuntimeInput(
   after: UpdateAgentTaskRuntimeInput,
 ): UpdateAgentTaskRuntimeInput {
   if (after.inherit || before.inherit || after.cancelPending || before.cancelPending) return after;
-  return { ...before, ...after };
+  const merged = { ...before, ...after };
+  // An account belongs to its provider: a change to another provider drops the account chosen before it.
+  if (
+    before.providerAccountId &&
+    after.providerAccountId === undefined &&
+    after.provider !== undefined &&
+    after.provider !== before.provider
+  )
+    merged.providerAccountId = null;
+  return merged;
 }
 
 /** The runtime that a change gives: null returns the thread to its agent. Undefined when a part is not known. */
@@ -78,7 +88,9 @@ function chosenRuntime(
   const provider = input.provider ?? current?.provider;
   const model = input.model ?? current?.model;
   const reasoningEffort = input.reasoningEffort ?? current?.reasoningEffort;
-  return provider && model && reasoningEffort ? { provider, model, reasoningEffort } : undefined;
+  if (!provider || !model || !reasoningEffort) return undefined;
+  const providerAccountId = changedThreadAccount(input, current);
+  return { provider, model, reasoningEffort, ...(providerAccountId ? { providerAccountId } : {}) };
 }
 
 export type AgentTaskEvent = Extract<
@@ -263,6 +275,11 @@ export interface AgentTasksOptions {
    * `agent-thread-runtime-v1` routes. A server without it changes the model of the whole agent only.
    */
   runtimeSettable: () => boolean;
+  /**
+   * The user can give one side thread its own provider account: this computer, or an owner or admin of a
+   * server with `agent-thread-account-v1`.
+   */
+  accountSettable?: () => boolean;
   refreshPendingRuntime?: () => boolean;
   /**
    * The port reads the lists of many agents in one request (`agent-tasks-summaries-v1`), so all
@@ -1671,6 +1688,7 @@ export function createAgentTasks(options: AgentTasksOptions) {
     renameTask,
     promoteTask,
     runtimeSettable,
+    accountSettable: () => runtimeSettable() && options.accountSettable?.() === true,
     autoPlaceable,
     placements,
     taskRuntime,

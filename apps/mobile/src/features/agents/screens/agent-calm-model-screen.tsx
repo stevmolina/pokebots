@@ -4,6 +4,8 @@ import {
   type AgentReasoningEffort,
   type AgentTaskRuntime,
   AUTO_MACHINE_ID,
+  changedThreadAccount,
+  DEFAULT_PROVIDER_ACCOUNT_ID,
   HOME_MACHINE_ID,
   providerDisplayName,
   type UpdateAgentTaskRuntimeInput,
@@ -20,7 +22,11 @@ import { KeyboardStickyView } from "react-native-keyboard-controller";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useCSSVariable } from "uniwind";
 import { AgentSpeedField } from "@/features/agents/components/agent-host-fields";
-import { EFFORT_LABELS, useProviderAccounts } from "@/features/agents/components/agent-runtime-fields";
+import {
+  EFFORT_LABELS,
+  useProviderAccountName,
+  useProviderAccounts,
+} from "@/features/agents/components/agent-runtime-fields";
 import { localModelName, withAccountModels } from "@/features/agents/model/agent-model-picker";
 import { modelSheetProviders, modelSheetRows, shortModelName } from "@/features/agents/model/model-sheet";
 import { currentMachineId, isAutoPlacement, offeredMachines } from "@/features/agents/model/run-on";
@@ -32,6 +38,7 @@ import { setDraftThreadRuntime, useDraftThreadRuntime } from "@/features/chat/mo
 import { PreviewChips } from "@/features/design-preview/components/preview-page";
 import { PreviewGlass } from "@/features/design-preview/components/preview-parts";
 import { ProviderMark } from "@/features/servers/components/provider-mark";
+import { planLimitWindowLabel, usePlanLimits } from "@/features/servers/model/plan-limits";
 import {
   SettingsContent,
   SettingsNote,
@@ -100,6 +107,8 @@ function CalmModelList({ agent, taskId }: { agent: MobileAgent; taskId?: string 
   const agentRuntime = { provider: agent.provider, model: agent.model, reasoningEffort: agent.reasoningEffort };
   const currentRuntime = (threadScope && isDraft ? draftPick : task?.runtime) ?? agentRuntime;
   const run = task?.pendingRuntime === undefined ? currentRuntime : (task.pendingRuntime ?? agentRuntime);
+  /** The own choice of this thread for its next turn, or nothing while it follows its agent. */
+  const threadRuntime = isDraft ? draftPick : task?.pendingRuntime === undefined ? task?.runtime : task.pendingRuntime;
   const placementScope = available && workspace.canChooseSessionMachine(serverId);
   const supportsAuto = workspace.canAutoPlaceSession(serverId);
   const session = taskId || null;
@@ -146,6 +155,8 @@ function CalmModelList({ agent, taskId }: { agent: MobileAgent; taskId?: string 
   const [error, setError] = useState<string | null>(null);
   // The provider chip that is open. Null opens the agent's provider.
   const [chip, setChip] = useState<AgentProviderId | null>(null);
+  // The account for the next model tap on a provider that this thread does not use yet.
+  const [accountPick, setAccountPick] = useState<{ provider: AgentProviderId; id: string } | null>(null);
   const [search, setSearch] = useState("");
   const [showOlder, setShowOlder] = useState(false);
   const muted = String(useCSSVariable("--pokebots-text-grouped-secondary"));
@@ -157,14 +168,39 @@ function CalmModelList({ agent, taskId }: { agent: MobileAgent; taskId?: string 
   });
   // The models that only the agent's chosen account serves join its provider's list, as on the Runtime page.
   const { accounts } = useProviderAccounts(agent, available);
-  const accountId = accounts?.agents.find((entry) => entry.agentId === agent.id)?.accountId;
+  const accountName = useProviderAccountName();
+  const planLimits = usePlanLimits(serverId);
+  const agentAccountId = accounts?.agents.find((entry) => entry.agentId === agent.id)?.accountId;
+  // A thread with no account of its own uses the agent's on the agent's provider, else the own sign-in.
+  const accountOf = (provider: AgentProviderId): string => {
+    if (accountPick?.provider === provider && provider !== run.provider) return accountPick.id;
+    const own = threadScope && provider === run.provider ? threadRuntime?.providerAccountId : undefined;
+    return own ?? (provider === agent.provider ? agentAccountId : undefined) ?? DEFAULT_PROVIDER_ACCOUNT_ID;
+  };
+  const openProvider = chip ?? run.provider;
   const accountModels =
     accounts?.providers
-      .find((entry) => entry.provider === agent.provider)
-      ?.accounts.find((account) => account.id === accountId)?.models ?? [];
+      .find((entry) => entry.provider === openProvider)
+      ?.accounts.find((account) => openProvider && account.id === accountOf(openProvider))?.models ?? [];
+  /** The accounts that this thread can choose. An account is signed in on the server, so a runner has none. */
+  const accountsOf = (provider: AgentProviderId) => {
+    if (!threadScope || !workspace.canSetThreadAccount(serverId)) return [];
+    if (!isDraft && machineId !== HOME_MACHINE_ID) return [];
+    const list = accounts?.providers.find((entry) => entry.provider === provider)?.accounts ?? [];
+    return list.length > 1 ? list : [];
+  };
+  /** What is left of each plan window of an account. */
+  const accountUsage = (provider: AgentProviderId, id: string): string | undefined =>
+    planLimits.rows
+      .find((row) => row.provider === provider && (row.accountId ?? DEFAULT_PROVIDER_ACCOUNT_ID) === id)
+      ?.windows.map(
+        (window) =>
+          `${planLimitWindowLabel(window.durationMins, t)}: ${t("mobile.server.planLimits.left", { percent: window.remainingPercent })}`,
+      )
+      .join(" · ") || undefined;
   const allModels = [
-    ...(models.data ?? []).filter((option) => option.provider !== agent.provider),
-    ...withAccountModels(models.data?.filter((option) => option.provider === agent.provider) ?? [], accountModels),
+    ...(models.data ?? []).filter((option) => option.provider !== openProvider),
+    ...withAccountModels(models.data?.filter((option) => option.provider === openProvider) ?? [], accountModels),
   ].map((option) => localModelName(option, t("status.provider.latestOpus")));
   // An agent of a provider that the server names itself, such as a custom agent, keeps the Runtime page.
 
@@ -182,7 +218,15 @@ function CalmModelList({ agent, taskId }: { agent: MobileAgent; taskId?: string 
           ? run.reasoningEffort
           : option.defaultReasoningEffort;
       if (threadScope)
-        await saveThreadRuntime({ provider: option.provider, model: option.id, reasoningEffort: effort });
+        await saveThreadRuntime({
+          provider: option.provider,
+          model: option.id,
+          reasoningEffort: effort,
+          // Another provider starts on the account that its page shows. The same provider keeps the account.
+          ...(option.provider !== run.provider && accountsOf(option.provider).length > 0
+            ? { providerAccountId: accountOf(option.provider) }
+            : {}),
+        });
       else
         await workspace.updateAgent(
           { agentId: agent.id, provider: option.provider, model: option.id, reasoningEffort: effort },
@@ -201,7 +245,8 @@ function CalmModelList({ agent, taskId }: { agent: MobileAgent; taskId?: string 
   /** Saves the model of this thread; a new thread keeps it until its first message. */
   async function saveThreadRuntime(runtime: AgentTaskRuntime): Promise<void> {
     if (isDraft) {
-      setDraftThreadRuntime(serverId, agent.id, runtime);
+      const providerAccountId = changedThreadAccount(runtime, draftPick);
+      setDraftThreadRuntime(serverId, agent.id, { ...runtime, ...(providerAccountId ? { providerAccountId } : {}) });
       return;
     }
     await updateThread(runtime);
@@ -210,6 +255,35 @@ function CalmModelList({ agent, taskId }: { agent: MobileAgent; taskId?: string 
   async function updateThread(change: Omit<UpdateAgentTaskRuntimeInput, "agentId" | "taskId">): Promise<void> {
     await workspace.updateAgentTaskRuntime({ agentId: agent.id, taskId: taskId ?? "", ...change }, serverId);
     await queryClient.invalidateQueries({ queryKey: queryKeys.agentTasks(queryScope, serverId, agent.id) });
+  }
+
+  /** Moves this thread to an account of its provider, or keeps the account for the next model tap. */
+  async function chooseAccount(provider: AgentProviderId, id: string): Promise<void> {
+    if (saving || !available || pending.current) return;
+    if (provider !== run.provider) {
+      void haptics.selection();
+      setAccountPick({ provider, id });
+      return;
+    }
+    if (!run.model || !run.reasoningEffort || threadRuntime?.providerAccountId === id) return;
+    pending.current = true;
+    void haptics.selection();
+    setSaving(true);
+    setError(null);
+    try {
+      await saveThreadRuntime({
+        provider,
+        model: run.model,
+        reasoningEffort: run.reasoningEffort,
+        providerAccountId: id,
+      });
+    } catch (cause) {
+      setError(errorMessage(cause, t("mobile.agent.edit.failed")));
+      void haptics.notification("error");
+    } finally {
+      pending.current = false;
+      setSaving(false);
+    }
   }
 
   async function changeThreadDefault(change: { inherit: true } | { cancelPending: true }): Promise<void> {
@@ -323,6 +397,19 @@ function CalmModelList({ agent, taskId }: { agent: MobileAgent; taskId?: string 
             </SettingsRow>
           </SettingsSection>
         ) : null}
+        {isDraft && threadScope && draftPick ? (
+          <SettingsSection>
+            <SettingsRow
+              disclosure={false}
+              onPress={() => {
+                setAccountPick(null);
+                setDraftThreadRuntime(serverId, agent.id, null);
+              }}
+            >
+              <Typography.Paragraph>{t("mobile.agent.calmModel.useAgentModel")}</Typography.Paragraph>
+            </SettingsRow>
+          </SettingsSection>
+        ) : null}
         {error ? <SettingsNote>{error}</SettingsNote> : null}
         {!available ? (
           <SettingsNote>{t("mobile.agent.runtime.unavailable")}</SettingsNote>
@@ -348,6 +435,26 @@ function CalmModelList({ agent, taskId }: { agent: MobileAgent; taskId?: string 
                   setShowOlder(false);
                 }}
               />
+            ) : null}
+            {shownProvider && !searching && accountsOf(shownProvider).length > 0 ? (
+              <SettingsSection title={t("mobile.agent.runtime.account")}>
+                {accountsOf(shownProvider).map((account, index) => {
+                  const on = account.id === accountOf(shownProvider);
+                  return (
+                    <SettingsRow
+                      key={account.id}
+                      checked={on}
+                      disclosure={false}
+                      disabled={saving || account.state !== "connected"}
+                      supportingText={accountUsage(shownProvider, account.id)}
+                      trailing={on ? <Check size={18} color={accent} strokeWidth={2} /> : null}
+                      onPress={() => void chooseAccount(shownProvider, account.id)}
+                    >
+                      <Typography.Paragraph numberOfLines={1}>{accountName(account, index)}</Typography.Paragraph>
+                    </SettingsRow>
+                  );
+                })}
+              </SettingsSection>
             ) : null}
             {selectedRow ? (
               <SettingsSection>

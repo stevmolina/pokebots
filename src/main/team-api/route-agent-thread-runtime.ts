@@ -90,7 +90,7 @@ export async function routeAgentThreadRuntime(
       ...(isString(body.clientMessageId) ? { clientMessageId: body.clientMessageId } : {}),
       runtime: runtime satisfies AgentTaskRuntime,
     };
-    return json(200, await settle(() => runCauseEffect(tasks.startTask(input, memberSender(member)))));
+    return json(200, await settleThreadRuntime(() => runCauseEffect(tasks.startTask(input, memberSender(member)))));
   }
   const change: UpdateAgentTaskRuntimeInput = { agentId, taskId: stringField(body, "taskId") };
   if (queued && body.cancelPending === true) change.cancelPending = true;
@@ -111,7 +111,9 @@ export async function routeAgentThreadRuntime(
       change.reasoningEffort = body.reasoningEffort;
     }
   }
-  await settle(() => runCauseEffect(queued ? tasks.updateTaskRuntime(change, true) : tasks.updateTaskRuntime(change)));
+  await settleThreadRuntime(() =>
+    runCauseEffect(queued ? tasks.updateTaskRuntime(change, true) : tasks.updateTaskRuntime(change)),
+  );
   return json(200, {});
 }
 
@@ -125,7 +127,7 @@ export function pendingThreadRuntimes({ tasks }: Pick<AgentTasksSnapshot, "tasks
 }
 
 /** A refused choice or a running turn is a conflict. Another failure stays an internal error. */
-async function settle<T>(run: () => Promise<T>): Promise<T> {
+export async function settleThreadRuntime<T>(run: () => Promise<T>): Promise<T> {
   try {
     return await run();
   } catch (error) {

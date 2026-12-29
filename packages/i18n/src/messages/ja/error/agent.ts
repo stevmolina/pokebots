@@ -169,6 +169,8 @@ export const messages = {
   "error.agent.automationPayloadTooLong": "ペイロードが {limit} 文字を超えています。",
   "error.agent.automationRateLimited":
     "過去 1 時間に、ローカルスクリプトがこのエージェントのルーティンを {limit} 回実行しました。後でもう一度お試しください。",
+  "error.agent.threadAccountOnRunner":
+    "このチャットは、このサーバーにしかない専用のプロバイダーアカウントを使用しています。先に「エージェントのモデルを使う」を選ぶか、このサーバーで続けてください。",
   "error.agent.threadProviderNeedsMoreAccess":
     "「ワークスペースのみ」のアクセスのエージェントのスレッドは、別のプロバイダーを使えません。先にエージェント設定で「フルアクセス」を選んでください。",
   "error.agent.workspaceOnlyMacOnly":

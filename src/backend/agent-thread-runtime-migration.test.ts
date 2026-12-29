@@ -78,6 +78,7 @@ function expectRowsKept(before: Contents, after: Contents): void {
         purpose: null,
         parent_agent_id: null,
         parent_thread_id: null,
+        provider_account_id: null,
       })),
     );
   }
@@ -91,7 +92,7 @@ function threadColumns(db: DatabaseSync): string[] {
 }
 
 function expectHealthy(db: DatabaseSync): void {
-  expect(db.prepare("SELECT MAX(version) AS version FROM schema_migrations").get()).toEqual({ version: 70 });
+  expect(db.prepare("SELECT MAX(version) AS version FROM schema_migrations").get()).toEqual({ version: 71 });
   expect(db.prepare("PRAGMA foreign_keys").get()).toEqual({ foreign_keys: 1 });
   expect(db.prepare("PRAGMA foreign_key_check").all()).toEqual([]);
   expect(db.prepare("PRAGMA integrity_check").get()).toEqual({ integrity_check: "ok" });
@@ -167,9 +168,9 @@ describe("agent thread runtime migration", () => {
     seed(db);
     const before = contents(db);
     const columnsBefore = threadColumns(db);
-    db.exec("INSERT INTO schema_migrations VALUES(71, 'now')");
+    db.exec("INSERT INTO schema_migrations VALUES(72, 'now')");
     expect(() => migrateOpenBotDatabase(db)).toThrow("newer than this application supports");
-    db.exec("DELETE FROM schema_migrations WHERE version=71; DELETE FROM schema_migrations WHERE version=47");
+    db.exec("DELETE FROM schema_migrations WHERE version=72; DELETE FROM schema_migrations WHERE version=47");
     expect(() => migrateOpenBotDatabase(db)).toThrow("missing version 47");
     expect(contents(db)).toEqual(before);
     expect(threadColumns(db)).toEqual(columnsBefore);
@@ -181,7 +182,7 @@ describe("agent thread runtime migration", () => {
     migrateOpenBotDatabase(db);
     const after = contents(db);
     // An application one release older knows versions up to 65 at most: version 66 is newer than it supports.
-    db.exec("INSERT INTO schema_migrations VALUES(71, 'now')");
+    db.exec("INSERT INTO schema_migrations VALUES(72, 'now')");
     expect(() => migrateOpenBotDatabase(db)).toThrow("newer than this application supports");
     expect(contents(db)).toEqual(after);
   });
@@ -227,6 +228,7 @@ describe("pending thread runtime migration", () => {
         purpose: null,
         parent_agent_id: null,
         parent_thread_id: null,
+        provider_account_id: null,
       })),
     });
     db.prepare("UPDATE projection_agent_threads SET pending_runtime = ? WHERE thread_id = ?").run(
@@ -249,6 +251,7 @@ describe("agent thread purpose migration", () => {
       purpose: null,
       parent_agent_id: null,
       parent_thread_id: null,
+      provider_account_id: null,
     })),
   });
 
@@ -289,11 +292,70 @@ describe("agent thread purpose migration", () => {
     const db = databaseAt(69);
     seed(db);
     const before = contents(db);
-    db.exec("INSERT INTO schema_migrations VALUES(71, 'now')");
+    db.exec("INSERT INTO schema_migrations VALUES(72, 'now')");
     expect(() => migrateOpenBotDatabase(db)).toThrow("newer than this application supports");
-    db.exec("DELETE FROM schema_migrations WHERE version=71; DELETE FROM schema_migrations WHERE version=47");
+    db.exec("DELETE FROM schema_migrations WHERE version=72; DELETE FROM schema_migrations WHERE version=47");
     expect(() => migrateOpenBotDatabase(db)).toThrow("missing version 47");
     expect(contents(db)).toEqual(before);
     expect(threadColumns(db)).not.toContain("purpose");
+  });
+});
+
+describe("agent thread account migration", () => {
+  const withoutAccount = (rows: Contents): Contents => ({
+    ...rows,
+    projection_agent_threads: (rows.projection_agent_threads ?? []).map((row) => ({
+      ...row,
+      provider_account_id: null,
+    })),
+  });
+
+  it("keeps every row, pins no old thread, and rolls back the column and the marker on failure", () => {
+    const db = databaseAt(70);
+    seed(db);
+    // A thread with its own model and a waiting choice: both must read the same after the upgrade.
+    db.exec(`UPDATE projection_agent_threads
+      SET provider = 'claude', model = 'opus', reasoning_effort = 'high', pending_runtime = 'null'
+      WHERE thread_id = 'openbot-thread-open'`);
+    const before = contents(db);
+    const columnsBefore = threadColumns(db);
+    db.exec(`CREATE TEMP TRIGGER fail_marker BEFORE INSERT ON schema_migrations WHEN new.version = 71
+      BEGIN SELECT RAISE(ABORT, 'late failure'); END;`);
+    expect(() => migrateOpenBotDatabase(db)).toThrow("migration to version 71 failed");
+    expect(contents(db)).toEqual(before);
+    expect(threadColumns(db)).toEqual(columnsBefore);
+    expect(db.prepare("SELECT version FROM schema_migrations WHERE version = 71").get()).toBeUndefined();
+    expect(db.prepare("PRAGMA foreign_keys").get()).toEqual({ foreign_keys: 1 });
+
+    db.exec("DROP TRIGGER fail_marker");
+    migrateOpenBotDatabase(db);
+    expect(contents(db)).toEqual(withoutAccount(before));
+    expectHealthy(db);
+  });
+
+  it("keeps an account that was stored before the marker, and a later start changes nothing", () => {
+    const db = databaseAt(70);
+    seed(db);
+    db.exec("ALTER TABLE projection_agent_threads ADD COLUMN provider_account_id TEXT");
+    db.exec(`UPDATE projection_agent_threads SET provider_account_id = 'a0123456789abcdef'
+      WHERE thread_id = 'openbot-thread-open'`);
+    const before = contents(db);
+    migrateOpenBotDatabase(db);
+    expect(contents(db)).toEqual(before);
+    migrateOpenBotDatabase(db);
+    expect(contents(db)).toEqual(before);
+    expectHealthy(db);
+  });
+
+  it("rejects newer and incomplete histories before it adds the column", () => {
+    const db = databaseAt(70);
+    seed(db);
+    const before = contents(db);
+    db.exec("INSERT INTO schema_migrations VALUES(72, 'now')");
+    expect(() => migrateOpenBotDatabase(db)).toThrow("newer than this application supports");
+    db.exec("DELETE FROM schema_migrations WHERE version=72; DELETE FROM schema_migrations WHERE version=47");
+    expect(() => migrateOpenBotDatabase(db)).toThrow("missing version 47");
+    expect(contents(db)).toEqual(before);
+    expect(threadColumns(db)).not.toContain("provider_account_id");
   });
 });

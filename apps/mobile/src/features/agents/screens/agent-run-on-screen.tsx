@@ -19,7 +19,8 @@ import {
 import { useQueryScope } from "@/features/auth/context/mobile-session-context";
 import { DRAFT_THREAD_ID } from "@/features/chat/components/chat-thread-menu";
 import { useQueuedTaskRunOn } from "@/features/chat/context/outbox-context";
-import { draftMachineId, setDraftRunOn, useDraftRunOn } from "@/features/chat/model/draft-run-on";
+import { draftMachineId, useDraftRunOn } from "@/features/chat/model/draft-run-on";
+import { chooseDraftRunOn } from "@/features/chat/model/draft-thread-runtime";
 import {
   SettingsContent,
   SettingsNote,
@@ -156,7 +157,7 @@ export function AgentRunOnScreen() {
     }
     if (isDraft) {
       void haptics.selection();
-      setDraftRunOn(serverId, agentId, machine.id);
+      chooseDraftRunOn(serverId, agentId, machine.id);
       return;
     }
     pending.current = true;
@@ -228,7 +229,7 @@ export function AgentRunOnScreen() {
                     onPress={() => {
                       if (currentId === AUTO_MACHINE_ID) return;
                       void haptics.selection();
-                      setDraftRunOn(serverId, agentId, AUTO_MACHINE_ID);
+                      chooseDraftRunOn(serverId, agentId, AUTO_MACHINE_ID);
                     }}
                   >
                     <Typography.Paragraph>{t("mobile.agent.runOn.auto")}</Typography.Paragraph>

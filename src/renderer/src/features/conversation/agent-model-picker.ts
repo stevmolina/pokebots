@@ -5,6 +5,7 @@ import {
   agentNextProviderAccountId,
   agentPermissionLevel,
   DEFAULT_AGENT_ACCESS,
+  DEFAULT_PROVIDER_ACCOUNT_ID,
   workspaceAccessEnforced,
 } from "@pokebots/contracts/ipc";
 import type { AppTextKey } from "@pokebots/i18n";
@@ -78,14 +79,29 @@ export function useAgentModelPicker(
     if (thread?.current && !foreignProvider(thread.current.provider)) {
       const { control, current } = thread;
       const provider = isKnownAgentProvider(current.provider) ? current.provider : settingsProvider();
-      const choose = (model: string, selectedProvider: typeof provider, preferred?: AgentReasoningEffort) => {
+      // A thread with no account of its own uses the agent's on the agent's provider, else the own sign-in.
+      const agentAccount = (id: string) =>
+        (props.agent?.provider === id ? agentNextProviderAccountId(props.agent) : undefined) ??
+        DEFAULT_PROVIDER_ACCOUNT_ID;
+      const ownAccount = "providerAccountId" in current && current !== props.agent ? current.providerAccountId : null;
+      const choose = (
+        model: string,
+        selectedProvider: typeof provider,
+        providerAccountId?: string | null,
+        preferred?: AgentReasoningEffort,
+      ) => {
         const option = findModelOption(props.modelOptions, props.agentStatus.providers, selectedProvider, model);
         if (!option) return;
         const wanted = preferred ?? current.reasoningEffort;
         const reasoningEffort = option.supportedReasoningEfforts.includes(wanted)
           ? wanted
           : option.defaultReasoningEffort;
-        void control.onChange({ provider: selectedProvider, model, reasoningEffort });
+        void control.onChange({
+          provider: selectedProvider,
+          model,
+          reasoningEffort,
+          ...(providerAccountId === undefined ? {} : { providerAccountId }),
+        });
       };
       return {
         variant: surface,
@@ -103,9 +119,14 @@ export function useAgentModelPicker(
         canConnectProvider: props.canConnectProvider,
         onManageProviders: props.onManageProviders,
         disabledReason: t("conversation.header.modelsUnavailable"),
-        // Speed and accounts belong to the agent: a thread picks only provider, model and effort.
-        onChange: (model, provider, _accountId, effort) => choose(model, provider, effort),
-        onReasoningEffortChange: (effort) => choose(current.model, provider, effort),
+        accountChoice: control.accountChoice,
+        providerAccountId: ownAccount,
+        ...(control.accountChoice ? { threadAccount: agentAccount } : {}),
+        workspaceOnly: props.agent ? workspaceAccessEnforced(props.agent) : false,
+        accountUsage: props.accountUsage,
+        // Speed belongs to the agent: a thread picks only provider, account, model and effort.
+        onChange: choose,
+        onReasoningEffortChange: (effort) => choose(current.model, provider, undefined, effort),
         onUseAgentModel: control.onInherit,
         shortcutPlatform: keyboard(),
       };
