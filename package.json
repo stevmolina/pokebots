@@ -393,6 +393,7 @@
     "test:pokebots-runner": "bun scripts/pokebots-runner-e2e.ts",
     "test:runner-codex": "bun scripts/runner-codex-e2e.ts",
     "test:runner-restart": "bun scripts/runner-restart-e2e.ts",
+    "test:runner-front": "bun scripts/runner-front-e2e.ts",
     "test:session-runner": "bun scripts/session-runner-e2e.ts",
     "test:session-runner-auto": "bun scripts/session-runner-auto-e2e.ts && bun scripts/session-runner-auto-start-e2e.ts",
     "test:session-runner-switch": "bun scripts/session-runner-switch-e2e.ts",
