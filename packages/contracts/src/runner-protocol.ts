@@ -7,6 +7,12 @@
  * `stop` are frozen forever: any host must be able to stop any broker. Do not add, remove or change a
  * field of either message or of its reply. All other messages can change with `RUNNER_PROTOCOL`.
  */
+import {
+  decodeRunnerFrontHostMessage,
+  isRunnerFrontHostType,
+  type RunnerFrontBrokerMessage,
+  type RunnerFrontHostMessage,
+} from "./runner-front-protocol";
 import { type DynamicRecord, isDynamicRecord, isNumber, isString } from "./runtime-values";
 
 export const RUNNER_PROTOCOL = 2;
@@ -74,7 +80,8 @@ export type RunnerHostMessage =
   /** The host saved all events up to `seq`. The broker can drop the completed turns before it. */
   | { type: "ack"; session: string; seq: number }
   /** The app restarts. The broker keeps its sessions for the update lease and holds new callbacks. */
-  | { type: "prepare-restart" };
+  | { type: "prepare-restart" }
+  | RunnerFrontHostMessage;
 
 export interface RunnerTurnState {
   threadId: string;
@@ -167,7 +174,8 @@ export type RunnerBrokerMessage =
   /** `turnId` is null for the events of no turn. */
   | { type: "not-replayable"; session: string; threadId: string | null; turnId: string | null }
   | { type: "replayed"; session: string; lastSeq: number }
-  | { type: "exit"; session: string; error: RunnerProviderError };
+  | { type: "exit"; session: string; error: RunnerProviderError }
+  | RunnerFrontBrokerMessage;
 
 function isMember(value: unknown): value is RunnerMember {
   return RUNNER_MEMBERS.some((member) => member === value);
@@ -182,6 +190,7 @@ export function decodeRunnerHostMessage(value: unknown): RunnerHostMessage | nul
     const { protocol, build, token } = value;
     return isNumber(protocol) && isString(build) && isString(token) ? { type, protocol, build, token } : null;
   }
+  if (isRunnerFrontHostType(type)) return decodeRunnerFrontHostMessage(value);
   if (!isString(session)) return null;
   if (type === "replay") return { type, session };
   if (type === "ack") return isNumber(value.seq) ? { type, session, seq: value.seq } : null;

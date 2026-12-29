@@ -143,6 +143,10 @@ const broker = startRunnerBroker({
     turnBytes: numberFlag("turn-limit-bytes", 32 * MIB),
     totalBytes: numberFlag("total-limit-bytes", 256 * MIB),
   },
+  front: {
+    holdMs: numberFlag("front-hold-ms", 15_000),
+    claimMs: numberFlag("front-claim-ms", 60_000),
+  },
   resultLimit: numberFlag("result-limit", 10_000),
   resultLimitBytes: numberFlag("result-limit-bytes", 64 * MIB),
 });
