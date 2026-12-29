@@ -2,6 +2,7 @@ import {
   type AgentEvent,
   type AgentSummary,
   type AgentTurnCompletedEvent,
+  CHANNEL_CHATS_CAPABILITY,
   type ChannelSummary,
   type ConversationMessage,
   latestTurnAnswer,
@@ -16,7 +17,10 @@ import {
   WEB_NOTIFICATION_TTL_LIMIT,
   type WebNotificationRelayPush,
 } from "@pokebots/contracts/notification-relay";
-import { TEAM_CHANNEL_ATTENTION_CAPABILITY } from "@pokebots/contracts/team-protocol/current";
+import {
+  MOBILE_MESSAGE_ALERTS_CAPABILITY,
+  TEAM_CHANNEL_ATTENTION_CAPABILITY,
+} from "@pokebots/contracts/team-protocol/current";
 import { PUSH_NOTIFICATION_THREADS_CAPABILITY } from "@pokebots/contracts/team-protocol/push-notification-threads-v1";
 import type { PushNotificationSound } from "@pokebots/contracts/team-protocol/push-notifications-v1";
 import type { WebPushNotificationRegistration } from "@pokebots/contracts/team-protocol/push-notifications-web-v1";
@@ -55,13 +59,12 @@ import { decodeWebPushKeys, encryptWebPush } from "./web-push-encryption";
 
 /** The answer of a turn is among the last messages of the conversation. */
 const ANSWER_PAGE_SIZE = 20;
-/**
- * How recently use of a desktop app, or of the computer it runs on, still counts as the member
- * being there. The desktop uses this idle window. A phone is not kept quiet by it: each registered
- * phone is told, also while the member is at a computer. An unpackaged app can set another time
- * (`OPENBOT_DEV_AWAY_SECONDS`).
- */
+/** Recent desktop activity suppresses browser push only. */
 export const DESKTOP_USE_MS = 30 * 1000;
+/** Keep a bounded list while a browser tab appears visible. */
+const HELD_EVENT_MS = 5 * 60 * 1000;
+const HELD_EVENT_LIMIT = 20;
+const HELD_FLUSH_DELAY_MS = 3_000;
 /** A notification that the account service, Apple or Google did not take is sent again after these times. */
 const RESEND_DELAYS_MS = [10_000, 60_000] as const;
 
@@ -78,6 +81,8 @@ type PushNotificationAgents = Pick<
   Pick<AgentService, "readTask">;
 
 interface PushNotificationOptions {
+  /** Channels the member can read, with that member's unread counts. */
+  listChannels?(memberId: string): readonly ChannelSummary[];
   agents: PushNotificationAgents;
   store: Pick<PushNotificationStore, "list" | "replace">;
   /** Sends one notification through the account service. `gone` means the phone gets no more. */
@@ -86,15 +91,9 @@ interface PushNotificationOptions {
   hiddenAgentIds(protocol: number, capabilities: ReadonlySet<string>, memberId: string): ReadonlySet<string>;
   /** Whether the member is still a member and not disabled. A removed member gets no more notifications. */
   memberActive(memberId: string): boolean;
-  /**
-   * The last send, answer or typing of the member in a session other than this phone, or `null`.
-   * The host still reports it. A phone is not kept quiet by it.
-   */
+  /** The last send, answer or typing of the member in a session other than this phone, or `null`. */
   lastUseElsewhere(memberId: string, sessionId: string): number | null;
-  /**
-   * How long after the last use of the member elsewhere the desktop still counts that use.
-   * `DESKTOP_USE_MS` when not set. A phone is not kept quiet by it.
-   */
+  /** How long after the last use of the member elsewhere the browser notifies. `DESKTOP_USE_MS` when not set. */
   awayAfterMs?: number;
   /**
    * The levels that the member chose on this server for all of their devices
@@ -106,16 +105,11 @@ interface PushNotificationOptions {
     agents: ReadonlyMap<string, ServerNotificationLevel>;
   };
   /**
-   * Whether the member is at the computer of this host. The host still reports it. A phone is not
-   * kept quiet by it: the desktop and the phone can both tell the member about the same event.
+   * Whether the member is at the computer of this host, where the desktop app shows the event. For a
+   * side thread turn that is not a routine's, `event` is the `thread-turn-completed` event, as the
+   * desktop gets it.
    */
   atHostComputer(memberId: string, event: AgentEvent): boolean;
-  /**
-   * The channel list as `memberId` reads it. Unread counts are that member's. Absent when this host
-   * has no channels. The first list only sets a baseline, so a reply that is already settled then
-   * is not sent again.
-   */
-  listChannels?(memberId: string): readonly ChannelSummary[];
   /**
    * Whether the session's phone shows a Live Activity of this host that shows this event, in place of
    * a notification. With `alert`, the activity lights up the screen and plays the sound.
@@ -154,11 +148,21 @@ export interface PushNotificationSubject {
   sideThread?: boolean;
 }
 
+interface HeldEvent {
+  event: AgentEvent;
+  at: number;
+}
+
 interface Registration {
   stored: StoredPushRegistration;
   capabilities: ReadonlySet<string>;
   /** The sealing keys of a phone. A web client has none: its notification is encrypted for the subscription. */
   keys: PushNotificationKeys | null;
+  /** `false` after the connection of the session closed, as when iOS suspends the app. */
+  connected: boolean;
+  /** Events that came while the browser tab was visible, oldest first. */
+  held: HeldEvent[];
+  flushTimer: ReturnType<typeof setTimeout> | null;
 }
 
 /** One channel reply already decided, waiting to be sealed and sent. */
@@ -198,13 +202,16 @@ export class PushNotificationService {
   readonly #options: PushNotificationOptions;
   readonly #now: () => number;
   readonly #registrations = new Map<string, Registration>();
-  /** The last channel list of each member. The first list only sets this. */
+  /** The last input on the computer of each desktop session (`computer-activity-v1`). Older entries go. */
+  readonly #computerInput = new Map<string, { memberId: string; at: number }>();
+  readonly #awayAfterMs: number;
   readonly #channelBaselines = new Map<string, readonly ChannelSummary[]>();
   readonly #listener = (event: AgentEvent) => {
     if (event.type === "channels-changed") {
       Effect.runFork(this.#deliverChannelReplies().pipe(Effect.forkIn(this.#scope, { startImmediately: true })));
       return;
     }
+    this.#releaseAnswered(event);
     Effect.runFork(this.#deliver(event).pipe(Effect.forkIn(this.#scope, { startImmediately: true })));
   };
   #scope = Scope.makeUnsafe();
@@ -217,22 +224,38 @@ export class PushNotificationService {
   constructor(options: PushNotificationOptions) {
     this.#options = options;
     this.#now = options.now ?? Date.now;
+    this.#awayAfterMs = options.awayAfterMs ?? DESKTOP_USE_MS;
   }
 
   /**
-   * The desktop app of a session says that its computer had input. Answers whether a phone of the
-   * member gets notifications from this host, so the app knows whether to tell more. The input does
-   * not keep those phones quiet.
+   * The desktop app of a session says that its computer had input `idleSeconds` ago. Answers whether
+   * a phone of the member gets notifications from this host, so the app knows whether to tell more.
    */
-  computerInput(_sessionId: string, memberId: string, _idleSeconds: number): boolean {
+  computerInput(sessionId: string, memberId: string, idleSeconds: number): boolean {
+    const now = this.#now();
+    for (const [other, input] of this.#computerInput) {
+      if (now - input.at >= this.#awayAfterMs) this.#computerInput.delete(other);
+    }
+    const at = now - idleSeconds * 1_000;
+    if (now - at < this.#awayAfterMs) this.#computerInput.set(sessionId, { memberId, at });
+    else this.#computerInput.delete(sessionId);
     return [...this.#registrations.values()].some((registration) => registration.stored.memberId === memberId);
+  }
+
+  /** The last use of the member in a session other than `sessionId`: a send, an answer, typing or computer input. */
+  #lastUseElsewhere(memberId: string, sessionId: string): number | null {
+    let last = this.#options.lastUseElsewhere(memberId, sessionId);
+    for (const [other, input] of this.#computerInput) {
+      if (other !== sessionId && input.memberId === memberId && (last === null || input.at > last)) last = input.at;
+    }
+    return last;
   }
 
   /** Reads the saved phones when the host starts. They count as away until they connect again. */
   start(): void {
     this.#running = true;
     for (const stored of this.#options.store.list()) {
-      if (!this.#registrations.has(stored.sessionId)) this.#add(stored);
+      if (!this.#registrations.has(stored.sessionId)) this.#add(stored, false);
     }
     this.#listen();
   }
@@ -247,7 +270,11 @@ export class PushNotificationService {
     const threadReplies = previous?.stored.threadReplies;
     const threadChoice = threadReplies === undefined ? {} : { threadReplies };
     const stored = { sessionId, memberId, protocol, capabilities: [...capabilities], ...threadChoice, ...target };
-    if (!this.#add(stored)) throw new Error("The notification secret is not valid.");
+    if (!this.#add(stored, true, previous)) throw new Error("The notification secret is not valid.");
+    const registration = this.#registrations.get(sessionId);
+    // The app on screen showed the kept events. A phone that goes away gets those it did not see.
+    if (registration && target.value.away) this.#scheduleFlush(registration);
+    else if (registration) this.#dropHeld(registration);
     // A phone that signs in again gets a new session. The old one would notify it a second time. A web
     // client gets a new session after a sign-in too, and after it opens another server in the same tab.
     const device = deviceAddress(stored);
@@ -273,24 +300,37 @@ export class PushNotificationService {
     this.#save();
   }
 
-  /**
-   * The connection of the session closed. The phone already got each event, also while it looked
-   * on screen, so a lost path does not send those events again.
-   */
-  disconnected(_sessionId: string): void {
-    // Each event already went out. A closed path does not send it again.
+  /** The connection of the session closed. The phone can still come back on the same session. */
+  disconnected(sessionId: string): void {
+    const registration = this.#registrations.get(sessionId);
+    if (!registration) return;
+    registration.connected = false;
+    this.#scheduleFlush(registration);
   }
 
-  /** The path of the session came back, as when the phone app runs again. */
-  reconnected(_sessionId: string): void {
-    // The phone gets the next event on the open path. Nothing was held.
+  /** The path of the session came back, as when the phone app runs again. The app shows events itself. */
+  reconnected(sessionId: string): void {
+    const registration = this.#registrations.get(sessionId);
+    if (!registration) return;
+    registration.connected = true;
+    if (!registration.stored.value.away) this.#dropHeld(registration);
   }
 
   /** The phone turned notifications off, signed out, or the session ended. */
   remove(sessionId: string): void {
+    this.#computerInput.delete(sessionId);
     const registration = this.#registrations.get(sessionId);
     if (!this.#running || !registration) return;
+    this.#dropHeld(registration);
     this.#registrations.delete(sessionId);
+    const memberId = registration.stored.memberId;
+    if (
+      ![...this.#registrations.values()].some(
+        (item) => item.stored.memberId === memberId && item.stored.platform !== "web",
+      )
+    ) {
+      this.#channelBaselines.delete(memberId);
+    }
     this.#save();
   }
 
@@ -299,14 +339,16 @@ export class PushNotificationService {
     this.#running = false;
     if (this.#listening) this.#options.agents.off("event", this.#listener);
     this.#listening = false;
+    for (const registration of this.#registrations.values()) this.#dropHeld(registration);
     this.#registrations.clear();
     this.#channelBaselines.clear();
+    this.#computerInput.clear();
     yield* Fiber.awaitAll([...this.#saves]);
     yield* Scope.close(this.#scope, Exit.void);
     this.#scope = Scope.makeUnsafe();
   }, Effect.uninterruptible);
 
-  #add(stored: StoredPushRegistration): boolean {
+  #add(stored: StoredPushRegistration, connected: boolean, previous?: Registration): boolean {
     let keys: PushNotificationKeys | null = null;
     if (stored.platform === "web") {
       if (!decodeWebPushKeys(stored.value)) return false;
@@ -315,19 +357,38 @@ export class PushNotificationService {
       if (secret?.length !== LIVE_ACTIVITY_SECRET_BYTES) return false;
       keys = pushNotificationKeys(secret);
     }
+    if (
+      stored.platform !== "web" &&
+      stored.capabilities.includes(MOBILE_MESSAGE_ALERTS_CAPABILITY) &&
+      !this.#channelBaselines.has(stored.memberId) &&
+      this.#options.listChannels
+    ) {
+      try {
+        this.#channelBaselines.set(stored.memberId, this.#options.listChannels(stored.memberId).slice());
+      } catch {
+        // If the host is still starting, the first available list establishes the baseline.
+      }
+    }
+    if (previous) this.#clearFlush(previous);
     this.#registrations.set(stored.sessionId, {
       stored,
       capabilities: new Set(stored.capabilities),
       keys,
+      connected,
+      held: previous?.held ?? [],
+      flushTimer: null,
     });
     return true;
   }
 
   /**
-   * Sends `event` to each registered phone, also one that looks on screen and also while the member
-   * is at a computer.
+   * Send to every eligible phone. A held browser event targets only its original registration.
    */
-  #deliver = Effect.fn("PushNotifications.deliver")(function* (this: PushNotificationService, received: AgentEvent) {
+  #deliver = Effect.fn("PushNotifications.deliver")(function* (
+    this: PushNotificationService,
+    received: AgentEvent,
+    only?: Registration,
+  ) {
     // Work between agents stays in the chat and does not call the user, as on desktop.
     if (teammateTurnCompleted(received)) return;
     // A side thread's turn notifies as a turn of the chat does. Its answer is in that thread.
@@ -336,11 +397,15 @@ export class PushNotificationService {
     const subject = eventSubject(event, thread !== null);
     if (!subject) return;
     const now = this.#now();
-    const targets = [...this.#registrations.values()].filter((registration) => {
+    // The desktop notifies about a routine thread turn as about a turn of the chat. It does not notify
+    // about the turn of another side thread.
+    const desktopNotifies = !thread || thread.routine;
+    const targets = (only ? [only] : [...this.#registrations.values()]).filter((registration) => {
       const { value, memberId, protocol, sessionId } = registration.stored;
       // A routine run notified from the agent's chat before each routine had a thread, so each phone
       // still gets it. A phone gets the turns of the other side threads only when a tap can open the
-      // thread, and while the member did not turn them off on that phone.
+      // thread, and while the member did not turn them off on that phone. Such a turn is not kept
+      // either: it would take the place of an event that the phone can get.
       if (
         thread &&
         !thread.routine &&
@@ -348,6 +413,15 @@ export class PushNotificationService {
           registration.stored.threadReplies === false)
       )
         return false;
+      // While the app is on screen, it shows the event itself.
+      if (
+        (registration.stored.platform === "web" || !registration.capabilities.has(MOBILE_MESSAGE_ALERTS_CAPABILITY)) &&
+        !value.away &&
+        registration.connected
+      ) {
+        if (!only) this.#hold(registration, received, now);
+        return false;
+      }
       if (value.mutedUntil !== null && value.mutedUntil * 1_000 > now) return false;
       if (!this.#options.memberActive(memberId)) {
         this.remove(sessionId);
@@ -357,7 +431,18 @@ export class PushNotificationService {
         return false;
       const threadId = agentEventThread(received);
       if (threadId !== null && this.#options.hiddenThread?.(memberId, threadId)) return false;
-      return true;
+      if (registration.stored.platform !== "web") return true;
+      // A member at a desktop app sees the event there, and browser push would only repeat it. No desktop
+      // notifies about a side thread turn that is not a routine's. So for it, input on the computer in
+      // another app does not count: only the use of OpenBot does, and the host computer gets the
+      // event as its desktop gets it, which shows it only in a window with focus.
+      const used = desktopNotifies
+        ? this.#lastUseElsewhere(memberId, sessionId)
+        : this.#options.lastUseElsewhere(memberId, sessionId);
+      return !(
+        (used !== null && now - used < this.#awayAfterMs) ||
+        this.#options.atHostComputer(memberId, desktopNotifies ? event : received)
+      );
     });
     if (!targets.length) return;
     const agents = this.#options.agents.listAgents();
@@ -383,9 +468,7 @@ export class PushNotificationService {
       // The fixed text, as the desktop shows it without a preview.
       const fixed = notificationForAgentEvent(event, agents, translate, level, null, eventChannel);
       if (!fixed) continue;
-      // A reply the member already read in the agent's own chat is not news. A read that fails still
-      // sends: losing the alert is worse than repeating one. A side thread has no read state here.
-      if (this.#ownChatReplyRead(event, registration, agents)) continue;
+      if (stored.platform !== "web" && this.#ownChatReplyRead(event, registration, agents)) continue;
       // The Live Activity of an iPhone shows the event, and a notification would repeat it. With a
       // sound, the activity also lights up the screen and plays it; without one, it updates silently.
       // A message that did not start has no turn, so the activity does not show it.
@@ -499,6 +582,77 @@ export class PushNotificationService {
     }
   });
 
+  /** Keeps an event for a phone that looks on screen, in case iOS suspended it before it said so. */
+  #hold(registration: Registration, event: AgentEvent, now: number): void {
+    const held = registration.held.filter((item) => now - item.at < HELD_EVENT_MS);
+    held.push({ event, at: now });
+    registration.held = held.slice(-HELD_EVENT_LIMIT);
+  }
+
+  #dropHeld(registration: Registration): void {
+    this.#clearFlush(registration);
+    registration.held = [];
+  }
+
+  #clearFlush(registration: Registration): void {
+    if (registration.flushTimer) clearTimeout(registration.flushTimer);
+    registration.flushTimer = null;
+  }
+
+  /** An answer from any device ends the wait for a request, so a kept notification of it is old. */
+  #releaseAnswered(event: AgentEvent): void {
+    const answered =
+      event.type === "agent-input-resolved" || event.type === "browser-takeover-resolved"
+        ? { agentId: event.agentId, requestId: event.requestId }
+        : null;
+    if (!answered) return;
+    for (const registration of this.#registrations.values()) {
+      registration.held = registration.held.filter(({ event: held }) => {
+        const request = heldRequest(held);
+        return !request || request.agentId !== answered.agentId || request.requestId !== answered.requestId;
+      });
+    }
+  }
+
+  /** Sends the kept events of a phone that is away, after a short wait for the phone to say that it is back. */
+  #scheduleFlush(registration: Registration): void {
+    if (!registration.held.length || registration.flushTimer) return;
+    registration.flushTimer = setTimeout(() => {
+      registration.flushTimer = null;
+      if (this.#registrations.get(registration.stored.sessionId) !== registration) return;
+      Effect.runFork(this.#flush(registration).pipe(Effect.forkIn(this.#scope, { startImmediately: true })));
+    }, HELD_FLUSH_DELAY_MS);
+  }
+
+  #flush = Effect.fn("PushNotifications.flush")(function* (this: PushNotificationService, registration: Registration) {
+    const { value, memberId } = registration.stored;
+    if (
+      (registration.stored.platform === "web" || !registration.capabilities.has(MOBILE_MESSAGE_ALERTS_CAPABILITY)) &&
+      !value.away &&
+      registration.connected
+    )
+      return;
+    const now = this.#now();
+    const held = registration.held.filter((item) => now - item.at < HELD_EVENT_MS);
+    registration.held = [];
+    if (!held.length) return;
+    const snapshot = this.#options.agents.getRuntimeSnapshot();
+    const reads = this.#options.agents.listConversationReads(
+      memberId,
+      markerExclusionsForCapabilities(registration.capabilities),
+    );
+    const agents = this.#options.agents.listAgents();
+    // A phone that said that it goes away over an open connection was on screen until then, so it
+    // gets only the events that it surely did not see. After a lost connection, iOS can have
+    // suspended the app before it showed them, so the events that the host cannot judge go out too.
+    const sawScreen = registration.connected;
+    for (const { event } of held) {
+      const unseen = heldEventUnseen(event, snapshot, reads, agents);
+      if (unseen === false || (unseen === null && sawScreen)) continue;
+      yield* this.#deliver(event, registration);
+    }
+  });
+
   /**
    * Whether a completed reply in the agent's own chat is already read. False when the host cannot
    * know, or when the read fails, so the alert still goes out.
@@ -511,7 +665,7 @@ export class PushNotificationService {
         registration.stored.memberId,
         markerExclusionsForCapabilities(registration.capabilities),
       );
-      return (reads[event.agentId]?.unreadCount ?? 0) === 0;
+      return reads[event.agentId]?.unreadCount === 0;
     } catch {
       return false;
     }
@@ -536,6 +690,13 @@ export class PushNotificationService {
     const now = this.#now();
     const byMember = new Map<string, Registration[]>();
     for (const registration of this.#registrations.values()) {
+      if (
+        registration.stored.platform === "web" ||
+        !registration.capabilities.has(MOBILE_MESSAGE_ALERTS_CAPABILITY) ||
+        !registration.capabilities.has(CHANNEL_CHATS_CAPABILITY) ||
+        !registration.capabilities.has(TEAM_CHANNEL_ATTENTION_CAPABILITY)
+      )
+        continue;
       const group = byMember.get(registration.stored.memberId);
       if (group) group.push(registration);
       else byMember.set(registration.stored.memberId, [registration]);
@@ -554,6 +715,8 @@ export class PushNotificationService {
       this.#channelBaselines.set(memberId, next.slice());
       for (const { channel, reply } of newChannelReplies(previous, next)) {
         const threadId = channel.threads?.find((thread) => thread.agentId === reply.author.id)?.threadId ?? null;
+        // A missing execution thread cannot be checked for access or opened by a notification tap.
+        if (!threadId) continue;
         for (const registration of registrations) {
           const notice = this.#channelNotice(registration, previous, channel, reply, agents, threadId, now);
           if (notice) queued.push({ registration, ...notice });
@@ -573,7 +736,7 @@ export class PushNotificationService {
     channel: ChannelSummary,
     reply: { author: { id: string }; status?: string; text: string },
     agents: readonly AgentSummary[],
-    threadId: string | null,
+    threadId: string,
     now: number,
   ): Omit<QueuedChannelReply, "registration"> | null {
     const { stored } = registration;
@@ -584,7 +747,7 @@ export class PushNotificationService {
       return null;
     }
     if (this.#options.hiddenAgentIds(protocol, registration.capabilities, memberId).has(reply.author.id)) return null;
-    if (threadId !== null && this.#options.hiddenThread?.(memberId, threadId)) return null;
+    if (this.#options.hiddenThread?.(memberId, threadId)) return null;
     if (stored.platform === undefined && stored.value.token === null) return null;
     const translate = translateFor(resolveLocale("system", value.locale));
     const chosen = this.#options.memberLevels?.(memberId);
@@ -710,6 +873,43 @@ function webRelayRequest(
       timestamp,
     },
   };
+}
+
+/**
+ * Whether the member still has to see a kept event: the reply in the agent's own chat is unread, the
+ * turn still shows as failed, or the request still waits (an answered one left the list when its
+ * answer came). `null` when the host cannot know: a reply in another thread, or a message that did
+ * not start.
+ */
+function heldEventUnseen(
+  event: AgentEvent,
+  snapshot: ReturnType<PushNotificationAgents["getRuntimeSnapshot"]>,
+  reads: ReturnType<PushNotificationAgents["listConversationReads"]>,
+  agents: readonly AgentSummary[],
+): boolean | null {
+  // As for a reply in another thread of the chat below.
+  if (event.type === "error" || event.type === "thread-turn-completed") return null;
+  if (event.type !== "turn-completed") return true;
+  if (event.status !== "completed") {
+    return snapshot.failedTurns.some((failed) => failed.agentId === event.agentId && failed.turnId === event.turnId);
+  }
+  // The read state counts the agent's own chat only. A reply in another thread is not known as read.
+  if (agents.find((agent) => agent.id === event.agentId)?.threadId !== event.threadId) return null;
+  return (reads[event.agentId]?.unreadCount ?? 0) > 0;
+}
+
+/** The request that a kept event waits for, or `null` for an event that waits for nothing. */
+function heldRequest(event: AgentEvent): { agentId: string; requestId: string | number } | null {
+  switch (event.type) {
+    case "prompt":
+      return { agentId: event.agentId, requestId: event.requestId };
+    case "approval":
+      return { agentId: event.approval.agentId, requestId: event.approval.requestId };
+    case "browser-takeover-requested":
+      return { agentId: event.request.agentId, requestId: event.request.requestId };
+    default:
+      return null;
+  }
 }
 
 /**

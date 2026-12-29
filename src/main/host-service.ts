@@ -52,6 +52,7 @@ import {
   SIGNED_OUT_CHANNEL_MEMBER_ID,
 } from "@pokebots/contracts/ipc";
 import type { LiveActivityRelayPush } from "@pokebots/contracts/live-activity-relay";
+import { isSharedRoomChannel } from "@pokebots/contracts/shared-rooms-stored";
 import type { ServerAppearance } from "@pokebots/contracts/team-protocol/host-appearance-v1";
 import type { HostRestartState } from "@pokebots/contracts/team-protocol/host-update-v1";
 import { sourceText } from "@pokebots/i18n/source";
@@ -535,8 +536,12 @@ export class HostService extends EventEmitter<HostEvents> {
               this.#liveActivityPush?.showsEvent(sessionId, subject, alert, startedAt) ?? false,
             channelForThread: (threadId) => this.channelForThread(threadId),
             // Unread counts are the member's. Signed-out messages belong to the host user only.
-            listChannels: (memberId) =>
-              this.#options.channels?.store.list(memberId, memberId === this.channelActor().id) ?? [],
+            listChannels: (memberId) => {
+              const member = options.store.getMember(memberId);
+              if (!member || member.disabled || !options.channels) return [];
+              const channels = options.channels.store.list(memberId, memberId === this.channelActor().id);
+              return member.role === "owner" ? channels : channels.filter((channel) => !isSharedRoomChannel(channel));
+            },
             hiddenThread: (memberId, threadId) => this.#hiddenThread(memberId, threadId),
             logger,
           })

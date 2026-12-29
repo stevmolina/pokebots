@@ -34,9 +34,10 @@ import { TEAM_API_ROUTES } from "@pokebots/contracts/team-api-routes";
 import {
   TEAM_APP_VERSION_HEADER,
   TEAM_CAPABILITIES_HEADER,
-  TEAM_PROTOCOL_V9,
+  TEAM_PROTOCOL_V10,
   TEAM_PROTOCOL_VERSION_HEADER,
   teamCapabilitiesForProtocol,
+  teamCapabilityLists,
 } from "@pokebots/contracts/team-protocol";
 import {
   WEB_PUSH_NOTIFICATIONS_CAPABILITY,
@@ -257,16 +258,19 @@ async function until(condition: () => boolean): Promise<void> {
   while (!condition()) await new Promise((done) => setImmediate(done));
 }
 
-/** One HTTP request of a protocol 9 web client that advertises the current capabilities. */
+/** One HTTP request of a protocol 10 web client that advertises the current capabilities. */
 async function wire(
   port: number,
   input: { method: string; path: string; body?: unknown; token?: string },
 ): Promise<{ status: number; body: unknown }> {
   const headers = new Headers({
     Accept: "application/json",
-    [TEAM_PROTOCOL_VERSION_HEADER]: String(TEAM_PROTOCOL_V9),
+    [TEAM_PROTOCOL_VERSION_HEADER]: String(TEAM_PROTOCOL_V10),
     [TEAM_APP_VERSION_HEADER]: APP_VERSION,
-    [TEAM_CAPABILITIES_HEADER]: teamCapabilitiesForProtocol(TEAM_PROTOCOL_V9).join(","),
+    [TEAM_CAPABILITIES_HEADER]: teamCapabilityLists(
+      TEAM_PROTOCOL_V10,
+      teamCapabilitiesForProtocol(TEAM_PROTOCOL_V10),
+    ).capabilities.join(","),
   });
   if (input.body !== undefined) headers.set("Content-Type", "application/json");
   if (input.token) headers.set("Authorization", `Bearer ${input.token}`);
@@ -544,7 +548,7 @@ try {
   const service = agents;
   const notifier = phones;
 
-  await step("The host advertises push-notifications-web-v1 to a protocol 9 web client", async () => {
+  await step("The host advertises push-notifications-web-v1 to a protocol 10 web client", async () => {
     const compatibility = await wire(port, { method: "GET", path: TEAM_API_ROUTES.compatibility });
     assert.ok(isDynamicRecord(compatibility.body) && Array.isArray(compatibility.body.capabilities));
     assert.ok(compatibility.body.capabilities.includes(WEB_PUSH_NOTIFICATIONS_CAPABILITY));
@@ -608,7 +612,11 @@ try {
   const registerDirect = () =>
     notifier.register(
       SESSION_ID,
-      { memberId: ownerId, protocol: TEAM_PROTOCOL_V9, capabilities: new Set(teamCapabilitiesForProtocol(9)) },
+      {
+        memberId: ownerId,
+        protocol: TEAM_PROTOCOL_V10,
+        capabilities: new Set(teamCapabilitiesForProtocol(TEAM_PROTOCOL_V10)),
+      },
       {
         platform: "web",
         value: {

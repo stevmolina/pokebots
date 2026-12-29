@@ -12,8 +12,18 @@ import { randomBytes } from "node:crypto";
 import { EventEmitter } from "node:events";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
-import type { AgentEvent, AgentSummary, ChannelSummary, ConversationPage } from "@pokebots/contracts/ipc";
+import {
+  type AgentEvent,
+  type AgentSummary,
+  CHANNEL_CHATS_CAPABILITY,
+  type ChannelSummary,
+  type ConversationPage,
+} from "@pokebots/contracts/ipc";
 import type { NotificationRelayPush } from "@pokebots/contracts/notification-relay";
+import {
+  MOBILE_MESSAGE_ALERTS_CAPABILITY,
+  TEAM_CHANNEL_ATTENTION_CAPABILITY,
+} from "@pokebots/contracts/team-protocol/current";
 import { PUSH_NOTIFICATION_THREADS_CAPABILITY } from "@pokebots/contracts/team-protocol/push-notification-threads-v1";
 import { translateFor } from "@pokebots/i18n";
 import { createOpenBotLogger } from "@pokebots/logging";
@@ -106,6 +116,7 @@ const phones = new PushNotificationService({
       return "sent" as const;
     }),
   hiddenAgentIds: () => new Set(),
+  hiddenThread: (_memberId, threadId) => threadId === "owner-only",
   memberActive: () => true,
   lastUseElsewhere: () => Date.now(),
   atHostComputer: () => true,
@@ -138,7 +149,16 @@ function register(sessionId: string, level: "all" | "needs-me", preview: boolean
   assert.ok(secret);
   phones.register(
     sessionId,
-    { memberId: MEMBER, protocol: 9, capabilities: new Set([PUSH_NOTIFICATION_THREADS_CAPABILITY]) },
+    {
+      memberId: MEMBER,
+      protocol: 10,
+      capabilities: new Set([
+        MOBILE_MESSAGE_ALERTS_CAPABILITY,
+        PUSH_NOTIFICATION_THREADS_CAPABILITY,
+        CHANNEL_CHATS_CAPABILITY,
+        TEAM_CHANNEL_ATTENTION_CAPABILITY,
+      ]),
+    },
     {
       value: {
         serverId: "fixture-server",
@@ -372,8 +392,7 @@ try {
   });
 
   await step("preview off hides the words, and a channel reply reaches both phones once", async () => {
-    channels = channelList("streaming", 1, "2026-10-30T00:00:01.000Z");
-    events.emit("event", { type: "channels-changed", channelId: "channel-1", revision: 1 });
+    // The first event after registration may already be settled.
     const baseline = sent.length;
     channels = channelList("completed", 1, "2026-10-30T00:00:02.000Z");
     const first = await changed(2);
@@ -393,6 +412,13 @@ try {
     for (const request of first) assertRelay(request, iphone.title);
     const againFrom = sent.length;
     events.emit("event", { type: "channels-changed", channelId: "channel-1", revision: 2 });
+    channels = channelList("completed", 1, "2026-10-30T00:00:02.500Z").map((channel) => ({ ...channel, threads: [] }));
+    events.emit("event", { type: "channels-changed", channelId: "channel-1", revision: 3 });
+    channels = channelList("completed", 1, "2026-10-30T00:00:02.750Z").map((channel) => ({
+      ...channel,
+      threads: [{ agentId: AGENT, threadId: "owner-only" }],
+    }));
+    events.emit("event", { type: "channels-changed", channelId: "channel-1", revision: 4 });
     events.emit("event", startFailure());
     const again = await sendsUntil(againFrom, 2);
     assert.equal(again.length, 2, "The same channel reply was sent again.");
@@ -404,6 +430,11 @@ try {
     const from = sent.length;
     channels = channelList("completed", 0, "2026-10-30T00:00:03.000Z");
     events.emit("event", { type: "channels-changed", channelId: "channel-1", revision: 3 });
+    channels = channelList("completed", 1, "2026-10-30T00:00:02.750Z").map((channel) => ({
+      ...channel,
+      threads: [{ agentId: AGENT, threadId: "owner-only" }],
+    }));
+    events.emit("event", { type: "channels-changed", channelId: "channel-1", revision: 4 });
     channels = channelList("completed", 1, "2026-10-30T00:00:04.000Z", "member");
     events.emit("event", { type: "channels-changed", channelId: "channel-1", revision: 4 });
     notifications = false;

@@ -90,9 +90,11 @@ tells each host again after each connection and when a choice changes, and remov
 when nothing is left for that host or the user signs out. A level of
 "Nothing" and a mute with no end remove it too. `PushNotificationService` in `src/main` keeps the
 registrations in `openbot-push-notifications-v1.json` in the user data folder, readable only by the
-user, so a phone that does not connect after the host restarts still gets notifications. Each
-registered phone gets the event, also while that phone is on screen and also while the member uses
-a Mac or another device. A reply in the agent's own chat that is already read sends nothing. A
+user, so a phone that does not connect after the host restarts still gets notifications. A
+registered phone can get alerts while the member uses a Mac or another device. A phone that
+advertises `mobile-message-alerts-v1` also gets channel replies and filters foreground alerts by
+conversation. Older phones still receive held alerts when they go away. Browser push retains
+its desktop activity and visibility checks. A reply in the agent's own chat that is already read sends nothing. A
 send that the account service, Apple or Google does not take goes again after 10 and 60 seconds.
 The desktop still stays quiet while its window has focus. Use of a desktop app does not keep the
 phones quiet. `computer-activity-v1` still tells the desktop whether this member has a phone, so a

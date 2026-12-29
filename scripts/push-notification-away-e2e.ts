@@ -1,12 +1,12 @@
-// Checks that a phone gets each notification at once, also while it looks on screen and while the
-// member is at a computer, and that a Live Activity replaces a notification only when it shows that
-// event. A read reply in the agent's own chat sends nothing. A completed turn that a teammate's
-// message started sends nothing.
+// Checks that a phone gets the notifications of events that came while it only looked on screen, and
+// that a Live Activity replaces a notification only when it shows that event. A completed turn that a
+// teammate's message started sends nothing.
 //
-// The host used to keep an event while the phone looked on screen, and to stay quiet while a desktop
-// was in use. Both phones then missed the alert. A send now goes to every registered phone. A lost
-// path does not send the same event again. The Live Activity shows one item, so it replaces only the
-// notification of the event it shows.
+// iOS can suspend the app before its `away` registration goes out, and the host sees the lost path
+// about 30 s later. Events in that time were lost: the host counted the app as on screen. The host
+// now keeps them, and sends the ones that the member did not see when the phone turns out to be away.
+// The Live Activity showed one item, but it replaced the notification of each event, also of an event
+// it did not show, such as a reply while another agent worked.
 //
 // It runs the real phone notification service and the real Live Activity push service, wired as the
 // host wires them, with a synthetic runtime snapshot and read state, and a send that records the
@@ -156,9 +156,8 @@ const phones = new PushNotificationService({
     }),
   hiddenAgentIds: () => new Set(),
   memberActive: (memberId) => memberId === MEMBER,
-  // The member is at a computer now. The phone still gets the event.
-  lastUseElsewhere: () => Date.now(),
-  atHostComputer: () => true,
+  lastUseElsewhere: () => null,
+  atHostComputer: () => false,
   liveActivityShows: (sessionId, subject, alert, startedAt) =>
     liveActivity.showsEvent(sessionId, subject, alert, startedAt),
   randomBytes: (size) => new Uint8Array(randomBytes(size)),
@@ -283,64 +282,58 @@ let passed = false;
 try {
   phones.start();
 
+  await step("an unread reply that came while the phone looked on screen goes out when its path fails", async () => {
+    registerAndroid(false);
+    const from = sent.length;
+    state.unread.set(AGENT_A, 1);
+    events.emit("event", reply(AGENT_A, "turn-1"));
+    // iOS can have suspended the app before it showed a reply in another thread, so it goes out too.
+    events.emit("event", sideReply(AGENT_B, "turn-1b"));
+    // The phone looked on screen, so nothing went out. The path then fails, as when iOS suspended it.
+    assert.equal(sent.length, from);
+    phones.disconnected(ANDROID);
+    const said = await sendsUntil(ANDROID, from, `reply ${AGENT_B}`);
+    assert.deepEqual(said, [`reply ${AGENT_A}`, `reply ${AGENT_B}`]);
+    return { said };
+  });
+
   await step(
-    "an unread reply goes out while the phone looks on screen, and a lost path does not repeat it",
+    "a read reply, a reply in another thread and an answered question stay quiet, a failed turn goes out",
     async () => {
+      phones.reconnected(ANDROID);
       registerAndroid(false);
       const from = sent.length;
-      state.unread.set(AGENT_A, 1);
-      events.emit("event", reply(AGENT_A, "turn-1"));
-      events.emit("event", sideReply(AGENT_B, "turn-1b"));
-      const said = await sendsUntil(ANDROID, from, `reply ${AGENT_B}`);
-      assert.deepEqual(said, [`reply ${AGENT_A}`, `reply ${AGENT_B}`]);
-      phones.disconnected(ANDROID);
-      assert.deepEqual(
-        sent
-          .slice(from)
-          .filter((request) => request.push.sessionId === ANDROID)
-          .map(opened),
-        said,
-        "A lost path sent the same replies again.",
-      );
+      // The member read this reply in the app before it went away.
+      state.unread.set(AGENT_A, 0);
+      events.emit("event", reply(AGENT_A, "turn-2"));
+      // The app was on screen and can have shown a reply in another thread, so the host does not repeat it.
+      events.emit("event", sideReply(AGENT_A, "turn-2b"));
+      events.emit("event", prompt(7));
+      events.emit("event", { type: "agent-input-resolved", kind: "prompt", requestId: 7, agentId: AGENT_A });
+      state.failedTurns = [{ agentId: AGENT_B, turnId: "turn-3" }];
+      events.emit("event", failure(AGENT_B, "turn-3"));
+      // The phone says that it goes away, as when the `away` request goes out late.
+      registerAndroid(true);
+      // The failed turn is the last kept event, so the others were decided before it went out.
+      const said = await sendsUntil(ANDROID, from, `failed ${AGENT_B}`);
+      assert.deepEqual(said, [`failed ${AGENT_B}`]);
       return { said };
     },
   );
 
-  await step("a read reply stays quiet, and a side reply, a question and a failed turn go out", async () => {
-    phones.reconnected(ANDROID);
-    registerAndroid(false);
-    const from = sent.length;
-    state.unread.set(AGENT_A, 0);
-    events.emit("event", reply(AGENT_A, "turn-2"));
-    events.emit("event", sideReply(AGENT_A, "turn-2b"));
-    events.emit("event", prompt(7));
-    events.emit("event", { type: "agent-input-resolved", kind: "prompt", requestId: 7, agentId: AGENT_A });
-    state.failedTurns = [{ agentId: AGENT_B, turnId: "turn-3" }];
-    events.emit("event", failure(AGENT_B, "turn-3"));
-    const said = await sendsUntil(ANDROID, from, `failed ${AGENT_B}`);
-    assert.deepEqual(said, [`reply ${AGENT_A}`, `input ${AGENT_A}`, `failed ${AGENT_B}`]);
-    return { said };
-  });
-
-  await step("a phone that is on screen gets the reply and the question once", async () => {
+  await step("a phone that comes back at once does not get the kept events", async () => {
     registerAndroid(false);
     const from = sent.length;
     state.unread.set(AGENT_A, 1);
     events.emit("event", reply(AGENT_A, "turn-4"));
-    events.emit("event", prompt(8));
-    const said = await sendsUntil(ANDROID, from, `input ${AGENT_A}`);
-    assert.deepEqual(said, [`reply ${AGENT_A}`, `input ${AGENT_A}`]);
+    // iOS ran the app again: the late `away` and then the return arrive together.
     registerAndroid(true);
     registerAndroid(false);
+    // A later event that waits for the member is kept and goes out with the next failed path.
+    events.emit("event", prompt(8));
     phones.disconnected(ANDROID);
-    assert.deepEqual(
-      sent
-        .slice(from)
-        .filter((request) => request.push.sessionId === ANDROID)
-        .map(opened),
-      said,
-      "The phone got the same events again.",
-    );
+    const said = await sendsUntil(ANDROID, from, `input ${AGENT_A}`);
+    assert.deepEqual(said, [`input ${AGENT_A}`], "The reply that the app showed on screen went out.");
     return { said };
   });
 

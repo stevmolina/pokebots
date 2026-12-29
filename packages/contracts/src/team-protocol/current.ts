@@ -378,6 +378,9 @@ export const TEAM_QUEUE_WINDOW_CAPABILITY = "queue-window-v1";
  * conversation reads, and sidebar layout with folders in one response.
  */
 export const WORKSPACE_BOOTSTRAP_CAPABILITY = "workspace-bootstrap-v1";
+
+/** The phone filters foreground alerts by conversation and can open settled channel replies. */
+export const MOBILE_MESSAGE_ALERTS_CAPABILITY = "mobile-message-alerts-v1";
 export {
   ACP_REGISTRY_CAPABILITY,
   AGENT_ACCESS_CAPABILITY,
@@ -969,6 +972,7 @@ const TEAM_CAPABILITY_REGISTRY = [
   [CONVERSATION_PREVIEW_CAPABILITY, V10],
   [AGENT_THREAD_ACCOUNT_CAPABILITY, V10],
   [HOST_UPDATE_PROGRESS_CAPABILITY, V10],
+  [MOBILE_MESSAGE_ALERTS_CAPABILITY, V10],
 ] as const satisfies readonly (readonly [string, TeamCapabilityPlacement])[];
 
 export const TEAM_CURRENT_CAPABILITIES = TEAM_CAPABILITY_REGISTRY.map(([capability]) => capability);

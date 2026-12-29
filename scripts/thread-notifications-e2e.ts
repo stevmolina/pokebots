@@ -575,23 +575,22 @@ try {
     return {};
   });
 
-  await step("a side thread that the phone turned off does not replace the chat reply", async () => {
-    // The phone looks on screen. The chat reply still goes out once. Side threads stay off.
+  await step("a side thread turn that a phone does not take does not push out an event that it keeps", async () => {
+    // The phone looks on screen, so the host keeps its events, at most 20. It turned thread replies off.
     registerAndroid(NEW_PHONE, newCapabilities, "all", false);
     phones.setThreadReplies(NEW_PHONE, false);
     const from = sent.length;
     state.unread = 1;
     events.emit("event", turn(MAIN_THREAD, "main-turn-kept"));
     for (let index = 0; index < 25; index += 1) events.emit("event", sideTurn(`side-turn-kept-${index}`));
-    const kept = await waitFor("chat reply", () => {
+    assert.equal(sent.slice(from).filter((request) => request.push.sessionId === NEW_PHONE).length, 0);
+    // The path of the phone fails, as when iOS suspended the app: the kept reply goes out.
+    phones.disconnected(NEW_PHONE);
+    const kept = await waitFor("kept reply", () => {
       const request = sent.slice(from).find((candidate) => candidate.push.sessionId === NEW_PHONE);
       return request ? opened(request) : null;
     });
     assert.equal(kept.threadId, MAIN_THREAD);
-    const count = () => sent.slice(from).filter((request) => request.push.sessionId === NEW_PHONE).length;
-    assert.equal(count(), 1);
-    phones.disconnected(NEW_PHONE);
-    assert.equal(count(), 1, "A lost path sent the chat reply again.");
     state.unread = 0;
     phones.setThreadReplies(NEW_PHONE, true);
     return { kept: kept.threadId };
