@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Keeps "/Applications/Pokebots.app" on the newest commit of `origin/main`.
 #
-# A launchd job runs this script every 5 minutes (`scripts/custom-auto-update-setup.sh` installs the
+# A launchd job runs this script every 25 seconds (`scripts/custom-auto-update-setup.sh` installs the
 # job). The job does not belong to an agent session, so it cannot stop when a session ends.
 #
 # One run:
@@ -12,9 +12,8 @@
 #      of the installed app (or of the GitHub build with the same native parts), which downloads only
 #      the changed files. When the running app gets the change as a live UI update, offer nothing.
 #      Else take the newest app change's app from GitHub (`.github/workflows/pokebots-mac-build.yml`) and sign it
-#      here. This Mac builds the app itself only when GitHub has no build of the commit, no free machine
-#      for 45 minutes, or no download.
-#      When `main` moved during the build, build the newest commit again (3 builds at most).
+#      here. Start a local build if the app is unavailable after 30 seconds.
+#      Leave any later merge for the next run.
 #   3. Copy the build to `offer/` and stage it for approval. The app checks for work before the copy and
 #      before it quits. An offer stays installable while a newer commit builds: an approval during the
 #      build installs it at once, and the finished build takes its place.
@@ -108,6 +107,7 @@ main() {
     return 0
   fi
   refresh_own_copy_from_main
+  migrate_interval || say "Could not update the launch interval."
   if [[ "$retry_now" == 1 ]]; then rm -f "$state/retry-requested" "$state/retry"; fi
 
   # Keep the offered build while it is still the newest app change. An offer that main has passed is
@@ -151,41 +151,26 @@ main() {
   fi
 
   if [[ -z "$staged" ]]; then rm -f "$state/staged-commit" "$state/approved-commit" "$state/built-commit"; fi
-  local built="" ready
-  rm -f "$state/ready-commit"
-  # A finished build comes first. The loop then builds the newest commit while that one is offered.
-  ready="$(cloud_newest_ready "${staged:-$installed}" || true)"
-  # A commit that needs no Mac build has no app on GitHub, so an older finished build would win here.
-  [[ -z "$ready" || "$force" == 1 ]] || delta_usable "$newest" || newest="$ready"
-  for _ in 1 2 3 4 5 6; do
-    write_status building "$newest" "Building $(describe "$newest")."
-    local code=0
-    build_and_serve_offer "$newest" || code=$?
-    if ((code == 3)); then
-      record_live "$newest"
-    elif ((code != 0)); then
-      if [[ -f "$state/ready-commit" ]]; then
-        newest="$(cat "$state/ready-commit")"
-        rm -f "$state/ready-commit"
-        say "GitHub finished $(short "$newest") first. Taking it."
-        continue
-      fi
-      record_build_failure "$newest"
-      return 1
-    fi
-    if ((code != 3)) && { ! built_app_ok || ! publish_offer "$newest"; }; then
-      say "The build of $(short "$newest") made no complete, signed app, or it could not be copied to the offer."
-      echo "bundle check failed" >>"$state/last-build.log"
-      record_build_failure "$newest"
-      return 1
-    fi
-    built="$newest"
-    fetch_main || break
-    newest="$(newest_app_commit "$(git -C "$source_repo" rev-parse origin/main)")"
-    [[ "$newest" == "$built" ]] && break
-    app_changed "$built" "$newest" || break
-    say "main moved to $(short "$newest") during the build. Building the newest commit."
-  done
+  local code=0 started
+  started="$(date +%s)"
+  phase preparing
+  write_status building "$newest" "Building $(describe "$newest")."
+  build_and_serve_offer "$newest" || code=$?
+  if ((code == 3)); then
+    record_live "$newest"
+  elif ((code != 0)); then
+    record_build_failure "$newest"
+    return 1
+  elif ! built_app_ok || ! publish_offer "$newest"; then
+    say "The build of $(short "$newest") made no complete, signed app, or it could not be copied to the offer."
+    echo "bundle check failed" >>"$state/last-build.log"
+    record_build_failure "$newest"
+    return 1
+  fi
+  local finished committed
+  finished="$(date +%s)"
+  committed="$(git -C "$source_repo" show -s --format=%ct "$newest")"
+  say "Finished $(short "$newest") in $((finished - started)) seconds, $((finished - committed)) seconds after commit."
 
   refresh_own_copy
   # An approval that waited for work, or that came at the end of the build, holds for the new build.
@@ -254,6 +239,7 @@ build_and_serve_offer() {
 # approval of the offer before it moves to this one: the user asked for the update.
 publish_offer() {
   local commit="$1" source previous
+  if [[ -n "${started:-}" ]]; then phase staging; fi
   source="$(built_app)"
   rm -rf "$state/offer.new"
   mkdir -p "$state/offer.new"
@@ -444,6 +430,16 @@ recover_stale_status() {
   write_status interrupted "$commit" "The last run stopped while $previous. The next check starts again."
 }
 
+# Only change the old default on disk. launchd reads it at next login. Never stop a job.
+migrate_interval() {
+  local plist="$HOME/Library/LaunchAgents/app.pokebots.autoupdate.plist"
+  [[ "$state" == "$HOME/.local/state/pokebots-autoupdate" && -f "$plist" && ! -L "$plist" ]] || return 0
+  [[ "$(plutil -extract StartInterval raw "$plist")" == 300 ]] || return 0
+  [[ "$(plutil -extract ProgramArguments.1 raw "$plist")" == "$state/bin/custom-auto-update.sh" ]] || return 0
+  plutil -replace StartInterval -integer 25 -o "$plist.new.$$" "$plist" &&
+    plutil -lint "$plist.new.$$" && mv "$plist.new.$$" "$plist"
+}
+
 # HTTPS with the GitHub CLI token, so the job does not need an SSH agent.
 fetch_main() {
   git -C "$source_repo" -c credential.helper= -c 'credential.helper=!gh auth git-credential' \
@@ -486,12 +482,17 @@ build() {
   build_cloud "$commit" || cloud=$?
   # 3: the running app takes this commit as a UI update.
   [[ "$cloud" == 2 ]] || return "$cloud"
+  phase local-build
   build_local
 }
 
 build_local() {
   echo "Building on this Mac."
-  (cd "$worktree" && GH_TOKEN="$(gh auth token)" bash scripts/custom-build-install.sh --no-install)
+  (cd "$worktree" && GH_TOKEN="$(command gh auth token)" bash scripts/custom-build-install.sh --unsigned) || return 1
+  phase signing
+  local app
+  app="$(built_app)"
+  [[ -n "$app" ]] && (cd "$worktree" && bash scripts/custom-build-install.sh --sign "$app")
 }
 
 # The newest run of the Mac build for commit $1: "id status conclusion", or nothing. Only a push to main
@@ -507,110 +508,89 @@ cloud_app_ready() {
     --jq '[.artifacts[] | select(.expired | not)] | length')" == 1 ]]
 }
 
-# The newest commit of main after commit $1 that changes the app and has a finished build on GitHub.
-# Merges come faster than builds when GitHub is short of machines, so this is often not the newest one.
-cloud_newest_ready() {
-  local base="$1" runs id sha
-  [[ -n "$base" ]] || return 0
-  runs="$(gh api "repos/stevmolina/pokebots/actions/workflows/pokebots-mac-build.yml/runs?branch=main&event=push&per_page=15" \
-    --jq '.workflow_runs[] | select(.status == "in_progress" or .status == "completed") | "\(.id) \(.head_sha)"')" || return 1
-  while read -r id sha; do
-    [[ -n "$sha" ]] || continue
-    [[ "$sha" != "$base" ]] || return 0
-    # A commit that main got after the last fetch.
-    if ! git -C "$source_repo" merge-base --is-ancestor "$sha" origin/main 2>/dev/null; then
-      fetch_main || return 1
-      git -C "$source_repo" merge-base --is-ancestor "$sha" origin/main 2>/dev/null || continue
-    fi
-    git -C "$source_repo" merge-base --is-ancestor "$base" "$sha" 2>/dev/null || continue
-    app_changed "$base" "$sha" || continue
-    if cloud_app_ready "$id"; then
-      echo "$sha"
-      return 0
-    fi
-  done <<<"$runs"
+# Separate from status.json so progress cannot overwrite an approval or a busy reply.
+phase() {
+  printf '%s %s %s\n' "${started:-$(date +%s)}" "$1" "${newest:-}" >"$state/phase.new"
+  mv "$state/phase.new" "$state/phase"
+  say "Phase: $1"
 }
 
-# True when a machine ran the build of run $1 and a step failed. GitHub also reports "failure" for a run
-# that got no machine; such a job has no steps.
-cloud_build_broke() {
-  [[ "$(gh api "repos/stevmolina/pokebots/actions/runs/$1/jobs" \
-    --jq '[.jobs[] | select(.conclusion == "failure" and (.steps | length) > 0)] | length')" != 0 ]]
+# gh can wait indefinitely after a reset. Bound even a single API request by the remaining wait.
+gh() {
+  local limit=$((deadline - SECONDS))
+  ((limit > 0)) || return 1
+  node -e '
+    const fs = require("node:fs");
+    const args = process.argv.slice(2);
+    const child = require("node:child_process").spawn("gh", args, {
+      stdio: "inherit", timeout: Number(process.argv[1]) * 1000, killSignal: "SIGKILL"
+    });
+    child.on("error", () => process.exit(1));
+    child.on("exit", code => process.exit(code ?? 1));
+    if (args[0] === "run" && args[1] === "download") {
+      // gh writes the archive in TMPDIR before extracting it into --dir.
+      const folder = args.at(-1);
+      let high = 0;
+      const idle = setTimeout(() => child.kill("SIGKILL"), 30000);
+      setInterval(() => {
+        let size = 0;
+        for (const dir of [process.env.TMPDIR, folder]) {
+          for (const name of fs.readdirSync(dir)) {
+            const file = fs.lstatSync(dir + "/" + name, { throwIfNoEntry: false });
+            if (file?.isFile()) size += file.size;
+          }
+        }
+        if (size > high) idle.refresh();
+        high = Math.max(size, high);
+      }, 1000);
+    }
+  ' "$limit" "$@"
 }
 
-# Waits for GitHub's build of commit $1, then downloads and signs it. Returns 0 when the app is in
-# `dist-custom`, 1 when the build failed, and 2 when this Mac must build. A run that got no
-# machine starts again until the 45 minutes end. A broken build starts again once for each call, so
-# Retry in the app also starts it again. When GitHub finishes a newer commit first, it writes that commit
-# to `ready-commit` and returns 1.
+download_app() {
+  local run="$1" name="$2" folder="$3" attempt deadline
+  for attempt in 1 2; do
+    deadline=$download_end
+    ((deadline > SECONDS)) || break
+    phase "download-$attempt"
+    rm -rf "$folder"
+    mkdir -p "$folder/tmp" || return 1
+    TMPDIR="$folder/tmp" gh run download "$run" --repo stevmolina/pokebots --name "$name" --dir "$folder" && return 0
+  done
+  return 1
+}
+
 build_cloud() {
-  local commit="$1" poll="${POKEBOTS_CLOUD_POLL:-20}" run id status conclusion
-  local started=$SECONDS answered=$SECONDS waited=0 rerun=0 polls=0 ready delta=4
-  while true; do
-    # The small update first. 4: the manifest is not published yet, so ask again at the next turn.
+  local commit="$1" poll="${POKEBOTS_CLOUD_POLL:-8}" run id status conclusion remaining delta=4
+  local deadline=$((SECONDS + ${POKEBOTS_CLOUD_QUEUE:-30})) download_end=$((SECONDS + 60))
+  while ((SECONDS < deadline)); do
     if [[ "$delta" == 4 ]]; then
+      phase manifest
       delta=0
       build_delta "$commit" || delta=$?
       [[ "$delta" != 0 ]] || return 0
       [[ "$delta" != 3 ]] || return 3
     fi
-    if run="$(cloud_run "$commit")"; then
-      answered=$SECONDS
-    elif ((SECONDS - answered >= ${POKEBOTS_CLOUD_OFFLINE:-600})); then
-      echo "Failed to connect to GitHub."
-      return 1
-    else
-      sleep "$poll"
-      continue
+    phase github
+    if run="$(cloud_run "$commit")" && [[ -n "$run" ]]; then
+      read -r id status conclusion <<<"$run"
+      if cloud_app_ready "$id"; then break; fi
+      [[ "$status" != completed ]] || return 2
     fi
-    waited=$((SECONDS - started))
-    if [[ -z "$run" ]]; then
-      if ((waited >= ${POKEBOTS_CLOUD_MISSING:-180})); then
-        echo "GitHub has no build of this commit."
-        return 2
-      fi
-      sleep "$poll"
-      continue
-    fi
-    read -r id status conclusion <<<"$run"
-    if cloud_app_ready "$id"; then break; fi
-    if ((++polls % 3 == 0)); then
-      ready="$(cloud_newest_ready "$commit" 2>/dev/null || true)"
-      if [[ -n "$ready" ]]; then
-        echo "$ready" >"$state/ready-commit"
-        return 1
-      fi
-    fi
-    if [[ "$status" != in_progress ]] && ((waited >= ${POKEBOTS_CLOUD_QUEUE:-2700})); then
-      echo "GitHub had no free Mac."
-      return 2
-    fi
-    if [[ "$status" == completed ]]; then
-      if [[ "$conclusion" == success ]]; then
-        echo "GitHub no longer has the app of this build."
-        return 2
-      fi
-      if [[ "$conclusion" != cancelled ]] && cloud_build_broke "$id"; then
-        if [[ "$rerun" == 1 ]]; then
-          echo "The build on GitHub failed: https://github.com/stevmolina/pokebots/actions/runs/$id"
-          return 1
-        fi
-        rerun=1
-      fi
-      if gh run rerun "$id" --repo stevmolina/pokebots; then
-        echo "The build on GitHub ended with \"$conclusion\". Started it again."
-      fi
-    fi
-    sleep "$poll"
+    remaining=$((deadline - SECONDS))
+    ((remaining > 0)) || return 2
+    sleep "$(awk -v p="$poll" -v r="$remaining" 'BEGIN {print (p < r ? p : r)}')"
   done
+  ((SECONDS < deadline)) || return 2
 
   local download="$state/download"
   rm -rf "$download" "$worktree/dist-custom"
   mkdir -p "$download" "$worktree/dist-custom/mac-arm64"
-  if gh run download "$id" --repo stevmolina/pokebots --name pokebots-everyday-mac --dir "$download" &&
+  if download_app "$id" pokebots-everyday-mac "$download" &&
     tar -xzf "$download/Pokebots.app.tar.gz" -C "$worktree/dist-custom/mac-arm64"; then
     rm -rf "$download"
     echo "Downloaded the app that GitHub built."
+    phase signing
     (cd "$worktree" && bash scripts/custom-build-install.sh --sign "$worktree/dist-custom/mac-arm64/Pokebots.app")
     return
   fi
@@ -623,7 +603,9 @@ build_cloud() {
 delta_helper() {
   local command="$1" commit="$2"
   shift 2
-  node "$state/bin/custom-app-delta.mjs" "$command" --commit "$commit" --keys "$state/bin/update-signing-keys.ts" "$@"
+  local until="$deadline"
+  [[ "$command" != apply ]] || until="$download_end"
+  POKEBOTS_DOWNLOAD_UNTIL="$((($(date +%s) + until - SECONDS) * 1000))" node "$state/bin/custom-app-delta.mjs" "$command" --commit "$commit" --keys "$state/bin/update-signing-keys.ts" "$@"
 }
 
 # Where the small update of commit $1 comes from, as `custom-app-delta.mjs plan` prints it. Returns 4
@@ -639,12 +621,6 @@ delta_plan() {
     ${live[@]+"${live[@]}"} 2>"$state/delta/error"
 }
 
-delta_usable() {
-  local plan
-  plan="$(delta_plan "$1")" || return 1
-  [[ "$plan" != "base shell "* ]]
-}
-
 # The app of a push to main with the native parts $1, from GitHub, into `delta/shell`. A pull request
 # or a fork can upload an artifact with this name, so only a run of main of this repository counts.
 delta_shell() {
@@ -653,7 +629,7 @@ delta_shell() {
     --jq '[.artifacts[] | select((.expired | not) and .workflow_run.head_branch == "main" and .workflow_run.head_repository_id == .workflow_run.repository_id)][0].workflow_run.id // empty')" || return 1
   [[ -n "$run" ]] || return 1
   mkdir -p "$state/delta/shell"
-  gh run download "$run" --repo stevmolina/pokebots --name "$name" --dir "$state/delta/shell" &&
+  download_app "$run" "$name" "$state/delta/shell" &&
     tar -xzf "$state/delta/shell/Pokebots.app.tar.gz" -C "$state/delta/shell"
 }
 
@@ -688,9 +664,10 @@ build_delta() {
       ;;
   esac
   rm -rf "$worktree/dist-custom"
+  phase delta
   if counts="$(delta_helper apply "$commit" --manifest "$state/delta/manifest.json" --base "$base" \
     --out "$out" 2>"$state/delta/error")" &&
-    (cd "$worktree" && bash scripts/custom-build-install.sh --sign "$out"); then
+    phase signing && (cd "$worktree" && bash scripts/custom-build-install.sh --sign "$out"); then
     echo "Made the app from $(basename "$base") on this Mac: $counts"
     rm -rf "$state/delta"
     return 0

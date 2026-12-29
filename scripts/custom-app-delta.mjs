@@ -96,27 +96,45 @@ export function verifyMacManifest(text, keys, commit) {
   return payload;
 }
 
-/** One GET with no user data. A missing file or no network reads as "not published yet". */
+// The job shares one deadline across all files. Never retry a size or signature failure.
+const downloadDeadline = Number(process.env.POKEBOTS_DOWNLOAD_UNTIL ?? Infinity);
+
 async function get(url, limit) {
-  let response;
-  try {
-    response = await fetch(url, {
-      headers: { "User-Agent": "pokebots-update" },
-      credentials: "omit",
-      signal: AbortSignal.timeout(120_000),
-    });
-  } catch {
-    throw new NotPublished(`${new URL(url).pathname}: no answer`);
+  const pathname = new URL(url).pathname;
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const remaining = downloadDeadline - Date.now();
+    if (remaining <= 0) break;
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 30_000);
+    const deadline = Number.isFinite(remaining) ? setTimeout(() => controller.abort(), remaining) : undefined;
+    try {
+      const response = await fetch(url, {
+        headers: { "User-Agent": "pokebots-update" },
+        credentials: "omit",
+        signal: controller.signal,
+      });
+      if (!response.ok) {
+        controller.abort();
+        if (response.status >= 500 && attempt === 0) continue;
+        throw new NotPublished(`${pathname}: HTTP ${response.status}`);
+      }
+      const chunks = [];
+      let size = 0;
+      for await (const chunk of response.body) {
+        timer.refresh();
+        size += chunk.byteLength;
+        if (size > limit) throw new RangeError(`${pathname} is too large.`);
+        chunks.push(chunk);
+      }
+      return Buffer.concat(chunks);
+    } catch (error) {
+      if (error instanceof NotPublished || error instanceof RangeError) throw error;
+    } finally {
+      clearTimeout(timer);
+      clearTimeout(deadline);
+    }
   }
-  if (!response.ok) throw new NotPublished(`${new URL(url).pathname}: HTTP ${response.status}`);
-  const chunks = [];
-  let size = 0;
-  for await (const chunk of response.body) {
-    size += chunk.byteLength;
-    if (size > limit) throw new Error(`${new URL(url).pathname} is too large.`);
-    chunks.push(chunk);
-  }
-  return Buffer.concat(chunks);
+  throw new NotPublished(`${pathname}: no answer`);
 }
 
 const resourcesOf = (app) => path.join(app, "Contents", "Resources");
