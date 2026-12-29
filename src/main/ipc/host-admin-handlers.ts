@@ -3,6 +3,10 @@ import {
   memberUpdateRoute,
 } from "@pokebots/contracts/team-protocol/host-member-update-v1";
 import { HOST_RELEASE_CAPABILITY, HOST_RELEASE_ROUTES } from "@pokebots/contracts/team-protocol/host-release-v1";
+import {
+  HOST_UPDATE_PROGRESS_CAPABILITY,
+  HOST_UPDATE_PROGRESS_ROUTES,
+} from "@pokebots/contracts/team-protocol/host-update-progress-v1";
 import { Effect, Result } from "effect";
 import type { RemoteWorkflowError } from "../remote-service-effects";
 // The server name, logo, timezone, agent memory limit, memory review, prompt cache time, model list
@@ -24,6 +28,7 @@ import {
   decodeHostSkillLearning,
   decodeHostTimezoneSettings,
   decodeHostTurnLimits,
+  decodeHostUpdateProgress,
   decodeHostUpdateStatus,
   decodeMachineAlertSettings,
   decodePromptCacheTtlSetting,
@@ -585,6 +590,19 @@ export function hostAdminIpcHandlers({
       cancelUpdate: scopedQueryHandler({
         local: localUpdate,
         remote: (serverId) => remoteUpdate(serverId, HOST_UPDATE_ROUTES.cancel, {}),
+      }),
+      // A host without the capability shows its phase only. This computer's own update has its status.
+      getUpdateProgress: scopedQueryHandler({
+        local: async () => null,
+        remote: (serverId) =>
+          remoteServers.supportsCapability(serverId, HOST_UPDATE_PROGRESS_CAPABILITY)
+            ? runCauseEffect(
+                remoteServers.request(serverId, HOST_UPDATE_PROGRESS_ROUTES.progress, decodeHostUpdateProgress, {
+                  method: "POST",
+                  body: {},
+                }),
+              )
+            : Promise.resolve(null),
       }),
       setUpdateSettings: scopedHandler(parseHostUpdateSettings, {
         local: localUpdate,

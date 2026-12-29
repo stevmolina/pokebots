@@ -335,10 +335,12 @@ export class HostedUpdateAdapter implements UpdateAdapter {
   async installProgress(): Promise<HostUpdateProgress> {
     const [state, estimate] = await Promise.all(
       [this.#paths.state, this.#paths.estimate].map((path) =>
-        path ? readFile(path, "utf8").then(
+        path
+          ? readFile(path, "utf8").then(
               (text) => text.trim(),
               () => "",
-            ) : "",
+            )
+          : "",
       ),
     );
     const [word, value] = (state ?? "").split(" ");

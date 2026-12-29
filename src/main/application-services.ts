@@ -4799,6 +4799,7 @@ export async function createApplicationServices({
       release: hostRelease,
       update: {
         snapshot: () => scheduledUpdate().snapshot(),
+        progress: () => scheduledUpdate().progress(),
         check: () => scheduledUpdate().check(),
         start: (member, mode) => scheduledUpdate().start(member, mode),
         requestWhenIdle: (member) => scheduledUpdate().requestWhenIdle(member),
@@ -5779,13 +5780,15 @@ export async function createApplicationServices({
   // and offers them by build, and Server Settings > Updates shows the commit ("0.73.0+5dfb288b7").
   const imageBuild = containerInstaller ? currentServerImageBuild(currentVersion, process.env) : null;
   const updaterVersion = imageBuild ? serverBuildVersion(imageBuild) : currentVersion;
+  let hostedUpdates: HostedUpdateAdapter | undefined;
   if (updatesEnabled && hostedInstaller) {
-    updateAdapter = new HostedUpdateAdapter({
+    hostedUpdates = new HostedUpdateAdapter({
       currentVersion,
       arch: process.arch,
       ...(containerInstaller ? { paths: CONTAINER_UPDATE_PATHS } : {}),
       ...(imageBuild ? { imageBuild } : {}),
     });
+    updateAdapter = hostedUpdates;
   } else if (updatesEnabled) {
     const realAdapter = await loadElectronUpdater();
     if (realAdapter) {
@@ -5926,6 +5929,7 @@ export async function createApplicationServices({
     clientInUse() || (host.connectedClientCount() > 0 && Date.now() - startedAt < CLIENT_USE_WINDOW_MS);
   requestedUpdate = new RequestedUpdate({
     updater,
+    readProgress: hostedUpdates ? () => hostedUpdates.installProgress() : undefined,
     describeReadiness: describeUpdateReadiness,
     resumeAgentsAfterRestart,
     preference: updatePreference,

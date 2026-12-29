@@ -43,6 +43,7 @@ import { HOST_PERSONALITY_ROUTES } from "@pokebots/contracts/team-protocol/host-
 import { HOST_RELEASE_ROUTES } from "@pokebots/contracts/team-protocol/host-release-v1";
 import { HOST_TIMEZONE_ROUTES } from "@pokebots/contracts/team-protocol/host-timezone-v1";
 import { HOST_TURN_LIMITS_ROUTES } from "@pokebots/contracts/team-protocol/host-turn-limits-v1";
+import { HOST_UPDATE_PROGRESS_ROUTES } from "@pokebots/contracts/team-protocol/host-update-progress-v1";
 import { HOST_UPDATE_ROUTES } from "@pokebots/contracts/team-protocol/host-update-v1";
 import { HOSTED_SITES_ROUTES } from "@pokebots/contracts/team-protocol/hosted-sites-v1";
 import { LIBRARY_FOLDERS_ROUTES } from "@pokebots/contracts/team-protocol/library-folders-v1";
@@ -124,6 +125,7 @@ const PASSIVE_ROUTES: ReadonlySet<string> = new Set([
   AGENT_THREAD_ACCOUNT_ROUTES.list,
   ROUTINES_ONCE_ROUTES.list,
   HOST_UPDATE_ROUTES.status,
+  HOST_UPDATE_PROGRESS_ROUTES.progress,
   HOST_RELEASE_ROUTES.status,
   HOST_MEMBER_UPDATE_ROUTES.status,
   HOST_TIMEZONE_ROUTES.settings,

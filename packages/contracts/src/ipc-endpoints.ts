@@ -235,6 +235,7 @@ import type {
   ExportResult,
   ExternalDestination,
   HostDefaultProvider,
+  HostUpdateProgress,
   HostUpdateSettingsChange,
   HostUpdateStatus,
   IdleRestartTarget,
@@ -1635,6 +1636,7 @@ export const IPC_ENDPOINTS = {
     checkForUpdate: scopedQuery<HostUpdateStatus, "required">()("host-admin:check-for-update"),
     startUpdate: scopedRequest<UpdateRestartRequest, HostUpdateStatus, "required">()("host-admin:start-update"),
     cancelUpdate: scopedQuery<HostUpdateStatus, "required">()("host-admin:cancel-update"),
+    getUpdateProgress: scopedQuery<HostUpdateProgress | null, "required">()("host-admin:get-update-progress"),
     setUpdateSettings: scopedRequest<HostUpdateSettingsChange, HostUpdateStatus, "required">()(
       "host-admin:set-update-settings",
     ),

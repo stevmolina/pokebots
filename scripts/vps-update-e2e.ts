@@ -520,7 +520,7 @@ async function overlaps(): Promise<void> {
  * The Engine API of a download with two layers of 100 and 300 bytes. It writes down what the state file
  * holds after each line, as the app can read it then.
  */
-const FAKE_PULL = String.raw`#!/bin/bash
+const FAKE_PULL = `#!/bin/bash
 case "$*" in *--unix-socket*) ;; *) exit 1 ;; esac
 line() { echo "$1"; sleep 0.4; cat /work/update/status/state >>/work/fake/pull-states; }
 for id in aaaaaaaaaaaa bbbbbbbbbbbb; do line '{"status":"Pulling fs layer","progressDetail":{},"id":"'$id'"}'; done
@@ -567,10 +567,16 @@ rm -f /work/progress-bin/rsync $F/manifest $F/socket
 `;
 
 async function progress(): Promise<void> {
-  await writeFile(join(fake, "images", STEPS.id), `${STEPS.labels}
-`);
-  await writeFile(join(fake, "schemas", STEPS.id), `${STEPS.schema}
-`);
+  await writeFile(
+    join(fake, "images", STEPS.id),
+    `${STEPS.labels}
+`,
+  );
+  await writeFile(
+    join(fake, "schemas", STEPS.id),
+    `${STEPS.schema}
+`,
+  );
   await mkdir(join(work, "progress-bin"), { recursive: true });
   await writeFile(join(work, "progress-bin", "curl"), FAKE_PULL);
   await chmod(join(work, "progress-bin", "curl"), 0o755);
@@ -586,7 +592,11 @@ async function progress(): Promise<void> {
   // The app side, on the files that the script wrote and on the ones that an older script writes.
   const state = join(work, "update/status/state");
   const estimate = join(work, "update/status/estimate");
-  const paths = { requests: join(work, "update/requests"), state, stagedReady: join(work, "update/status/staged.ready") };
+  const paths = {
+    requests: join(work, "update/requests"),
+    state,
+    stagedReady: join(work, "update/status/staged.ready"),
+  };
   const adapter = new HostedUpdateAdapter({ currentVersion: "0.73.0", arch: "x64", paths: { ...paths, estimate } });
   const read = async (text: string) => {
     shell(`echo ${JSON.stringify(text)} >/work/update/status/state && chmod 0644 /work/update/status/state`);
