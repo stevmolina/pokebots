@@ -42,6 +42,7 @@ export const messages = {
   "sidebar.updates.status.installing": "インストール中",
   "sidebar.updates.status.failed": "更新に失敗しました",
   "sidebar.updates.status.retrying": "更新に失敗。まもなく再試行します",
+  "sidebar.updates.status.scheduled": "インストール待ち",
   "sidebar.updates.status.updating": "更新中",
   "sidebar.updates.status.restarting": "アップデートのため再起動中（約1分）",
   "sidebar.updates.status.restartingLeft": "再起動中、残り約 {seconds} 秒",

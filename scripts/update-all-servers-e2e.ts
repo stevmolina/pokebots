@@ -172,7 +172,8 @@ function callHost(call: "status" | "check" | "start", id: string, mode?: UpdateR
       ...entry.status,
       phase: "ready",
       progress: 100,
-      restart: { requestedBy: "Ada", mode: "when-idle", waitingFor: ["agent-turn"] },
+      // As `RequestedUpdate`: a timed restart also reads `when-idle`, and only one that is held has a reason.
+      restart: { requestedBy: "Ada", mode: "when-idle", waitingFor: mode === "when-idle" ? ["other"] : [] },
     };
   return structuredClone(entry.status);
 }
@@ -528,6 +529,7 @@ try {
   assert(hosts.missed);
   hosts.missed.calls = [];
   hosts.missed.released = "0.82.0";
+  hosts.missed.progress = step(null);
   appStatus.phase = "ready";
   appStatus.availableVersion = "0.82.0";
   order.length = 0;
@@ -538,6 +540,25 @@ try {
   check("the restart of this app asks a server to update when its agents are idle", () => {
     assert.deepEqual(hosts.missed?.calls, ["check", "start:when-idle"]);
     return hosts.missed?.calls;
+  });
+  // The host holds that update for a quiet time. Nothing runs, so the list must not say "Updating".
+  await page.locator('.sidebar-updates-row[data-state="scheduled"]').filter({ hasText: "Personal" }).waitFor();
+  const held = await statusOf("Personal");
+  const spinning = await row("Personal")
+    .locator(".sidebar-updates-row-end svg, .sidebar-updates-row-end [aria-hidden]")
+    .count();
+  await shot("7-scheduled");
+  await views(page, "desktop-scheduled", [960, 1440]);
+  await row("Personal")
+    .getByRole("button", { name: /update/iu })
+    .click();
+  await page.locator('.sidebar-updates-row[data-state="updating"]').filter({ hasText: "Personal" }).waitFor();
+  await shot("8-started-now");
+  check("a server that only waits says so, with no spinner, and its button starts the update now", () => {
+    assert.equal(held, "Waiting to install");
+    assert.equal(spinning, 0);
+    assert.deepEqual(hosts.missed?.calls, ["check", "start:when-idle", "start:timed"]);
+    return { held, calls: hosts.missed?.calls };
   });
   await webClientChecks();
   check("the page has no error", () => {
@@ -631,6 +652,29 @@ async function webClientChecks(): Promise<void> {
     await state("Personal", "updated");
     await views(web, "web-updated", [390, 960]);
     check("web: each server shows that it updated", () => ({ Personal: "updated", Office: "updated" }));
+
+    // Another client asked Office for the next version, and its host holds it for a quiet time.
+    assert(hosts.known);
+    hosts.known.calls = [];
+    hosts.known.status = {
+      ...hosts.known.status,
+      phase: "ready",
+      availableVersion: "0.82.0",
+      restart: { requestedBy: "Ada", mode: "when-idle", waitingFor: ["other"] },
+    };
+    await web.reload();
+    await web.locator(".sidebar-footer-update").filter({ visible: true }).click();
+    await showList(web);
+    await state("Office", "scheduled");
+    const held = await text("Office");
+    await views(web, "web-scheduled", [390, 960]);
+    await line("Office").getByRole("button").click();
+    await state("Office", "updating");
+    check("web: a server that only waits says so, and its button starts the update now", () => {
+      assert.equal(held, "Waiting to install");
+      assert.deepEqual(hosts.known?.calls, ["start:timed"]);
+      return { held, calls: hosts.known?.calls };
+    });
   } catch (error) {
     await web.screenshot({ path: join(out, "web-failure.png") }).catch(() => undefined);
     throw error;

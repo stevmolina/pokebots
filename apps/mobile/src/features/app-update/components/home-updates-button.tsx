@@ -29,8 +29,7 @@ export function HomeUpdatesButton({ appUpdate }: { appUpdate: AppUpdate | null }
 
   const pending = rows.filter((row) => row.state !== "current" && row.state !== "updated");
   const count = pending.length + (appUpdate ? 1 : 0);
-  const actionableCount =
-    pending.filter((row) => row.state === "available" || row.state === "failed").length + (appUpdate ? 1 : 0);
+  const actionableCount = pending.filter((row) => row.startable).length + (appUpdate ? 1 : 0);
   const allRunning =
     !appUpdate && count > 0 && pending.every((row) => row.state === "updating" || row.state === "restarting");
 

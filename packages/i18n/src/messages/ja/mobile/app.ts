@@ -55,6 +55,7 @@ export const messages = {
   "mobile.app.update.status.available": "更新があります",
   "mobile.app.update.status.downloading": "ダウンロード中 {percent}%",
   "mobile.app.update.status.failed": "更新に失敗しました",
+  "mobile.app.update.status.scheduled": "インストール待ち",
   "mobile.app.update.status.updating": "更新中",
   "mobile.app.update.status.restarting": "アップデートのため再起動中（約1分）",
   "mobile.app.update.status.restartingLeft": "再起動中、残り約 {seconds} 秒",

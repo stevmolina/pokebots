@@ -56,6 +56,7 @@ export const messages = {
   "mobile.app.update.status.available": "יש עדכון זמין",
   "mobile.app.update.status.downloading": "בהורדה {percent}%",
   "mobile.app.update.status.failed": "העדכון נכשל",
+  "mobile.app.update.status.scheduled": "בהמתנה להתקנה",
   "mobile.app.update.status.updating": "בעדכון",
   "mobile.app.update.status.restarting": "מופעל מחדש לצורך עדכון, כדקה",
   "mobile.app.update.status.restartingLeft": "מופעל מחדש, נותרו כ־{seconds} שנ׳",

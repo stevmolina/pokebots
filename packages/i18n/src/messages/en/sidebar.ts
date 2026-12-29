@@ -51,6 +51,7 @@ export const messages = defineMessages("sidebar", {
   "sidebar.updates.status.installing": "Installing",
   "sidebar.updates.status.failed": "Update failed",
   "sidebar.updates.status.retrying": "Update failed. Retrying soon",
+  "sidebar.updates.status.scheduled": "Waiting to install",
   "sidebar.updates.status.updating": "Updating",
   "sidebar.updates.status.restarting": "Restarting to update, about a minute",
   "sidebar.updates.status.restartingLeft": "Restarting, about {seconds} s left",

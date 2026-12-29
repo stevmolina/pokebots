@@ -54,6 +54,7 @@ export const messages = {
   "sidebar.updates.status.installing": "בהתקנה",
   "sidebar.updates.status.failed": "העדכון נכשל",
   "sidebar.updates.status.retrying": "העדכון נכשל. ננסה שוב בקרוב",
+  "sidebar.updates.status.scheduled": "בהמתנה להתקנה",
   "sidebar.updates.status.updating": "בעדכון",
   "sidebar.updates.status.restarting": "מופעל מחדש לצורך עדכון, כדקה",
   "sidebar.updates.status.restartingLeft": "מופעל מחדש, נותרו כ־{seconds} שנ׳",

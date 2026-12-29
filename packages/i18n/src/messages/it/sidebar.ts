@@ -45,6 +45,7 @@ export const messages = {
   "sidebar.updates.status.installing": "Installazione in corso",
   "sidebar.updates.status.failed": "Aggiornamento non riuscito",
   "sidebar.updates.status.retrying": "Errore. Nuovo tentativo a breve",
+  "sidebar.updates.status.scheduled": "In attesa di installazione",
   "sidebar.updates.status.updating": "Aggiornamento in corso",
   "sidebar.updates.status.restarting": "Riavvio per l'aggiornamento, circa un minuto",
   "sidebar.updates.status.restartingLeft": "Riavvio, circa {seconds} s rimanenti",

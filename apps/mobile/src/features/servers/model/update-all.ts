@@ -45,7 +45,19 @@ export interface PhoneUpdateCalls {
 export interface PhoneUpdateRow {
   id: string;
   name: string;
-  state: "available" | "updating" | "restarting" | "updated" | "failed" | "refused" | "denied" | "offline" | "current";
+  state:
+    | "available"
+    | "scheduled"
+    | "updating"
+    | "restarting"
+    | "updated"
+    | "failed"
+    | "refused"
+    | "denied"
+    | "offline"
+    | "current";
+  /** The button of the row and "Update all" start something here. */
+  startable: boolean;
   step: HostUpdateStep | null;
   percent: number | null;
   /** The seconds until a restarting server is back, or null when the server never said. */
@@ -113,6 +125,15 @@ export function createPhoneUpdates({
   const running = (value: Entry) => value.target !== null || (value.asking && value.status !== null);
 
   function rowOf(server: PhoneUpdateServer): PhoneUpdateRow | null {
+    const row = stateOf(server);
+    if (!row) return null;
+    // Only an owner or admin can skip the wait for a quiet time.
+    const startable =
+      row.state === "available" || row.state === "failed" || (row.state === "scheduled" && server.canManage);
+    return { ...row, startable };
+  }
+
+  function stateOf(server: PhoneUpdateServer): Omit<PhoneUpdateRow, "startable"> | null {
     const value = entries.get(server.id);
     const row = { id: server.id, name: server.name, step: null, percent: null, secondsLeft: null };
     if (value && running(value)) {

@@ -63,6 +63,7 @@ export const messages = {
   "sidebar.updates.status.installing": "جارٍ التثبيت",
   "sidebar.updates.status.failed": "فشل التحديث",
   "sidebar.updates.status.retrying": "فشل التحديث. ستُعاد المحاولة قريبًا",
+  "sidebar.updates.status.scheduled": "بانتظار التثبيت",
   "sidebar.updates.status.updating": "جارٍ التحديث",
   "sidebar.updates.status.restarting": "تتم إعادة التشغيل للتحديث، نحو دقيقة",
   "sidebar.updates.status.restartingLeft": "إعادة التشغيل، بقي حوالي {seconds} ثانية",

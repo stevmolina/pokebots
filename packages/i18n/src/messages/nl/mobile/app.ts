@@ -55,6 +55,7 @@ export const messages = {
   "mobile.app.update.status.available": "Update beschikbaar",
   "mobile.app.update.status.downloading": "Downloaden {percent}%",
   "mobile.app.update.status.failed": "Update mislukt",
+  "mobile.app.update.status.scheduled": "Wacht op installatie",
   "mobile.app.update.status.updating": "Bezig met bijwerken",
   "mobile.app.update.status.restarting": "Start opnieuw om bij te werken, ongeveer een minuut",
   "mobile.app.update.status.restartingLeft": "Opnieuw starten, nog ongeveer {seconds} s",
