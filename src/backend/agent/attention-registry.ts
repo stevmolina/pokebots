@@ -1175,6 +1175,38 @@ export class AttentionRegistry {
     );
   }
 
+  // The router verifies the originating chat and launch. A handle belongs to one pending object,
+  // even when a provider reuses a request id or another card opens on the same tab.
+  readonly #workerHandles = new WeakMap<PendingBrowserTakeover, string>();
+
+  workerTakeover(agentId: string, threadId: string, turnId: string | null, withdraw?: string) {
+    const requests: { handle: string; signInBlocked: boolean }[] = [];
+    for (const [id, pending] of this.#takeovers) {
+      const request = pending.request;
+      // Use only the reason already shown on the card. Other secure forms stay private.
+      const blockedFill = pending.params.tool === "submit_secret" && request.vaultSkip === "agent-script";
+      if (
+        !turnId ||
+        request.agentId !== agentId ||
+        request.threadId !== threadId ||
+        request.turnId !== turnId ||
+        (!blockedFill && (pending.params.tool !== "request_takeover" || pending.secret)) ||
+        !pending.shown ||
+        pending.submitting ||
+        pending.subagent
+      )
+        continue;
+      const handle = this.#workerHandles.get(pending) ?? randomUUID();
+      this.#workerHandles.set(pending, handle);
+      if (withdraw === handle) {
+        this.#resolveBrowserTakeover(id, pending, "cancel");
+        return { withdrawn: true };
+      }
+      requests.push({ handle, signInBlocked: blockedFill || request.reason === "sign-in-blocked" });
+    }
+    return withdraw === undefined ? { requests } : null;
+  }
+
   readonly respondToBrowserTakeover = Effect.fn("AttentionRegistry.respondToBrowserTakeover")(
     (input: RespondToBrowserTakeoverInput, fromMember = false) =>
       attentionStep(() => {

@@ -59,7 +59,7 @@ export const routineScheduleZodSchema = z
       .strict(),
   ])
   .describe(
-    "Fields by kind: hourly minute; daily/weekdays time; weekly weekday and time; monthly day and time; interval amount, unit and anchorAt; advanced months, days and time; custom expression; once date and time. A once schedule pauses after one run. Weekday numbers run from 0 (Sunday) to 6 (Saturday). Interval, advanced-every and custom schedules run at most every 3 minutes.",
+    "Fields by kind: hourly minute, daily/weekdays time, weekly weekday+time, monthly day+time, interval amount+unit+anchorAt, advanced months+days+time, custom expression, once date+time then pause. Sun=0 to Sat=6. Interval, advanced every and custom minimum 3 minutes.",
   );
 
 /**
