@@ -1,6 +1,8 @@
-# Builds, signs and notarizes Pokebots for Mac on request. Uploads the iPhone and iPad app to
-# TestFlight when mobile build inputs change on main, or on request. The Apple keys are secrets of the `apple-release`
-# environment, which only the `main` branch can use. It publishes no GitHub release.
+# Builds, signs and notarizes Pokebots for Mac on request. When mobile build inputs change on main,
+# it sends the phone app over the air (`mobile-ota.yml`) if the newest TestFlight build has the same
+# runtime version, and else uploads a new build to TestFlight. It also builds for TestFlight on
+# request. The Apple keys are secrets of the `apple-release` environment, which only the `main` branch
+# can use. It publishes no GitHub release.
 name: Pokebots Apple release
 
 on:
@@ -44,6 +46,12 @@ on:
 
 permissions:
   contents: read
+
+# One push at a time, so a push sees the build that the push before it recorded. GitHub keeps only
+# the newest push that waits, and its commit has the changes of the others.
+concurrency:
+  group: pokebots-mobile-${{ github.event_name == 'push' && 'push' || github.run_id }}
+  cancel-in-progress: false
 
 # On 2026-12-22 the `xcode-27` runners had no free machine for 15 minutes, twice. These two did.
 jobs:
@@ -105,9 +113,59 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
+  plan:
+    name: Over the air or native build
+    if: github.repository == 'stevmolina/pokebots' && github.ref == 'refs/heads/main' && github.event_name == 'push'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    environment: release-mobile-ota
+    outputs:
+      ios: ${{ steps.plan.outputs.ios }}
+      ota: ${{ steps.plan.outputs.ota }}
+      message: ${{ steps.message.outputs.message }}
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Bun and Node
+        uses: ./.github/actions/setup-bun
+        with:
+          install: ignore-scripts
+
+      - name: Read the commit subject
+        id: message
+        run: echo "message=$(git log -1 --format=%s)" >> "$GITHUB_OUTPUT"
+
+      # The plan needs only to know that each secret has a value, so it does not get the values.
+      - name: Choose the lane
+        id: plan
+        env:
+          MOBILE_OTA_PRIVATE_KEY: ${{ secrets.MOBILE_OTA_PRIVATE_KEY != '' && 'set' || '' }}
+          MOBILE_OTA_R2_ACCESS_KEY_ID: ${{ secrets.MOBILE_OTA_R2_ACCESS_KEY_ID != '' && 'set' || '' }}
+          MOBILE_OTA_R2_SECRET_ACCESS_KEY: ${{ secrets.MOBILE_OTA_R2_SECRET_ACCESS_KEY != '' && 'set' || '' }}
+        run: bun scripts/mobile-ota.ts plan
+
+  ota:
+    name: Over-the-air update
+    needs: plan
+    if: needs.plan.outputs.ota != 'none'
+    uses: ./.github/workflows/mobile-ota.yml
+    with:
+      action: publish
+      platform: ${{ needs.plan.outputs.ota }}
+      message: ${{ needs.plan.outputs.message }}
+    secrets: inherit
+
   ios:
     name: iPhone and iPad app
-    if: github.repository == 'stevmolina/pokebots' && github.ref == 'refs/heads/main' && (github.event_name == 'push' || inputs.ios)
+    needs: plan
+    # A push builds unless the plan says `ota`, so a plan that failed still gives a build.
+    if: >-
+      !cancelled() && github.repository == 'stevmolina/pokebots' && github.ref == 'refs/heads/main' &&
+      ((github.event_name == 'push' && needs.plan.outputs.ios != 'ota') ||
+      (github.event_name == 'workflow_dispatch' && inputs.ios))
     concurrency:
       group: pokebots-apple-release
       cancel-in-progress: false
@@ -121,6 +179,10 @@ jobs:
       CI: "1"
       EXPO_NO_TELEMETRY: "1"
       POKEBOTS_IOS_UNSIGNED: "1"
+    outputs:
+      runtime: ${{ steps.binary.outputs.runtime }}
+      build: ${{ steps.binary.outputs.build }}
+      version: ${{ steps.binary.outputs.version }}
     steps:
       - name: Check for an existing TestFlight upload
         id: upload
@@ -158,6 +220,15 @@ jobs:
         if: steps.upload.outputs.needed == 'true'
         run: echo "POKEBOTS_BUILD_NUMBER=$((GITHUB_RUN_NUMBER * 100 + GITHUB_RUN_ATTEMPT))" >> "$GITHUB_ENV"
 
+      # Before the native build, which can change the result (see `mobile-ota.ts verify-build`). An
+      # error here or in the check of the binary does not stop TestFlight: the build is then not
+      # recorded, and the next push builds again.
+      - name: Read the runtime version
+        if: steps.upload.outputs.needed == 'true'
+        id: runtime
+        continue-on-error: true
+        run: bun scripts/mobile-ota.ts runtime-version --platform ios
+
       - name: Create the Xcode project
         if: steps.upload.outputs.needed == 'true'
         run: bash scripts/apple-release.sh ios-project
@@ -187,6 +258,16 @@ jobs:
           security list-keychains -d user -s "$POKEBOTS_KEYCHAIN" "$HOME/Library/Keychains/login.keychain-db"
           bash scripts/apple-release.sh ios-sign
 
+      - name: Check that the app can get over-the-air updates
+        if: steps.upload.outputs.needed == 'true' && steps.runtime.outputs.runtime != ''
+        id: binary
+        continue-on-error: true
+        env:
+          RUNTIME: ${{ steps.runtime.outputs.runtime }}
+        run: >-
+          bun scripts/mobile-ota.ts verify-build --platform ios
+          --artifact apps/mobile/ios/export/Pokebots.ipa --runtime "$RUNTIME"
+
       - name: Check with Apple and upload to TestFlight
         if: steps.upload.outputs.needed == 'true'
         env:
@@ -201,3 +282,43 @@ jobs:
           printf '%s\n' "$APPLE_API_KEY_P8" > "$APPLE_API_KEY_PATH"
           bash scripts/apple-release.sh ios-upload
           echo "iPhone and iPad build $POKEBOTS_BUILD_NUMBER uploaded. Apple shows it in TestFlight after processing." >> "$GITHUB_STEP_SUMMARY"
+
+  # The record that the plan and each update read: a `mobile-build/` tag. A job of its own, so the
+  # build scripts never run with a token that can write to the repository.
+  record-ios:
+    name: Record the iPhone build
+    needs: ios
+    if: "!cancelled() && needs.ios.result == 'success' && needs.ios.outputs.runtime != ''"
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    env:
+      RUNTIME: ${{ needs.ios.outputs.runtime }}
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Bun and Node
+        uses: ./.github/actions/setup-bun
+        with:
+          install: ignore-scripts
+
+      - name: Record the store build
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BUILD: ${{ needs.ios.outputs.build }}
+          VERSION: ${{ needs.ios.outputs.version }}
+        run: >-
+          bun scripts/mobile-ota.ts record-build --platform ios --build "$BUILD"
+          --version "$VERSION" --runtime "$RUNTIME"
+
+      # The plan and the update run on Linux, and this build ran on macOS.
+      - name: Compare with the runtime version on Linux
+        run: |
+          linux=$(bun scripts/mobile-ota.ts runtime-version --platform ios)
+          if [[ "$linux" != "$RUNTIME" ]]; then
+            echo "::warning title=No over-the-air updates for iPhone::Linux gives runtime version $linux, the build has $RUNTIME. Each push will build again."
+          fi
