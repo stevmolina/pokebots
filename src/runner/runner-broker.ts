@@ -10,6 +10,7 @@
  */
 import { randomUUID } from "node:crypto";
 import { createServer, type Socket } from "node:net";
+import { RUNNER_FRONT_SESSION } from "@pokebots/contracts/runner-front-protocol";
 import {
   decodeRunnerHostMessage,
   RUNNER_COMMAND_ID,
@@ -28,6 +29,7 @@ import { Cause, Effect } from "effect";
 import { encodeRunnerError } from "../backend/runner-client/runner-errors";
 import { readRunnerLines } from "../backend/runner-client/runner-lines";
 import { openRunnerFiles, type RunnerFiles, sameSecret } from "./runner-files";
+import { RunnerFrontHost, type RunnerFrontLimits } from "./runner-front";
 import { runnerLog } from "./runner-log";
 import { type RunnerClient, type RunnerRingLimits, type RunnerRingUsage, RunnerSession } from "./runner-session";
 
@@ -44,6 +46,7 @@ export interface RunnerBrokerOptions {
   readonly disconnectLeaseMs: number;
   readonly idleExitMs: number;
   readonly limits: RunnerRingLimits;
+  readonly front: RunnerFrontLimits;
   /** How many command results, and how many bytes of them, a repeat can still get. */
   readonly resultLimit: number;
   readonly resultLimitBytes: number;
@@ -103,6 +106,7 @@ class Broker implements RunnerBroker {
   readonly #connections = new Set<Connection>();
   readonly #stopRequests: Connection[] = [];
   readonly #server = createServer((socket) => this.#accept(socket));
+  readonly #fronts: RunnerFrontHost;
   #generation = 0;
   #host: Connection | null = null;
   #lease: ReturnType<typeof setTimeout> | null = null;
@@ -114,6 +118,9 @@ class Broker implements RunnerBroker {
     private readonly options: RunnerBrokerOptions,
     private readonly files: RunnerFiles,
   ) {
+    this.#fronts = new RunnerFrontHost(options.front, (message) => {
+      if (this.#host) send(this.#host, message);
+    });
     const closed = Promise.withResolvers<void>();
     this.closed = closed.promise;
     this.#resolveClosed = closed.resolve;
@@ -143,6 +150,8 @@ class Broker implements RunnerBroker {
     for (const result of await Promise.allSettled(sessions.map((session) => session.stop()))) {
       if (result.status === "rejected") runnerLog(`A provider did not stop: ${String(result.reason)}`);
     }
+    // Before `stopped`, so the app can listen on the ports again.
+    await this.#fronts.close();
     this.files.remove();
     for (const connection of this.#stopRequests) send(connection, { type: "stopped" });
     // The process exits next, so each host gets its last lines first. A host that does not read
@@ -173,6 +182,7 @@ class Broker implements RunnerBroker {
     this.#host = null;
     this.#dropContexts();
     if (this.#stopping) return;
+    this.#fronts.detach();
     for (const session of this.#sessions.values()) session.detach();
     // The lease of `prepare-restart` stays as it is.
     this.#lease ??= this.#startLease(this.options.disconnectLeaseMs);
@@ -190,7 +200,10 @@ class Broker implements RunnerBroker {
       this.#lease = null;
       if (!this.#host) this.stop();
       // A host that is still connected did not restart.
-      else for (const session of this.#sessions.values()) session.resumeCallbacks();
+      else {
+        for (const session of this.#sessions.values()) session.resumeCallbacks();
+        this.#fronts.resume();
+      }
     }, ms);
   }
 
@@ -259,6 +272,8 @@ class Broker implements RunnerBroker {
     this.#dropContexts();
     if (this.#lease) clearTimeout(this.#lease);
     this.#lease = null;
+    // The new host opens each front again.
+    this.#fronts.detach();
     // The new host gets the events of a session when it asks for the replay.
     for (const session of this.#sessions.values()) session.detach();
     this.#reviewIdle();
@@ -278,6 +293,13 @@ class Broker implements RunnerBroker {
         if (this.#lease) clearTimeout(this.#lease);
         this.#lease = this.#startLease(this.options.updateLeaseMs);
         for (const session of this.#sessions.values()) session.holdCallbacks();
+        this.#fronts.hold();
+        return;
+      case "front/head":
+      case "front/chunk":
+      case "front/end":
+      case "front/fail":
+        this.#fronts.receive(message);
         return;
       case "context": {
         const waiting = this.#contexts.get(message.session);
@@ -377,6 +399,8 @@ class Broker implements RunnerBroker {
     message: Extract<RunnerHostMessage, { commandId: string }>,
   ): Effect.Effect<unknown, unknown> {
     if (this.#stopping) return Effect.fail(new CommandError("stopping"));
+    if (message.type === "request" && message.session === RUNNER_FRONT_SESSION)
+      return Effect.tryPromise(() => this.#fronts.command(message.method, message.params));
     if (message.type === "client/create") return Effect.promise(() => this.#create(connection, message));
     const current = this.#sessions.get(message.session);
     if (message.type === "client/stop") {

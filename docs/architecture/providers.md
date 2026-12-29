@@ -1969,6 +1969,25 @@ shared client of each provider go on (`src/backend/agent/runner-handoff.ts`):
 A routine run, a compaction or a quiet-turn timer in progress, and a turn of another account, use the
 normal resume. The adopted turn keeps the CLI and the environment of the earlier app.
 
+### The proxy front
+
+An adopted CLI has the loopback addresses of the earlier app: the sign-in proxy of MCP servers
+(`mcp-oauth-proxy.ts`) and the GitHub MCP server (`github-mcp-proxy.ts`). So while the runner lives,
+it listens on these two ports (`src/runner/runner-front.ts`) and passes each request to the app over
+the socket. The app sends it to a server of the proxy on another loopback port
+(`src/backend/runner-client/runner-front.ts`), so the proxy checks and answers it as before. Tokens,
+authorization and network requests stay in the app. The runner has only the local secret, and checks
+the bearer (and the `Host` of the sign-in proxy) with the same code as the proxy
+(`loopback-bearer.ts`) before it keeps or passes a request. It logs no header and no body. A request
+body is 4 MiB at most, 64 requests can wait with 32 MiB of bodies, and 256 can be open.
+
+During a restart a request waits up to 15 s for the next app. A request that the old app got and did
+not answer is not sent again, because its tool can have run: it gets a JSON-RPC error that says that
+the result is unknown. A stream that is open (SSE) is cut, as a broken connection, and the MCP client
+opens it again. When the runner ends, the app listens on the ports itself. An earlier runner with no
+front answers `unknown-session`, and the app listens itself. The HTTP bridge of Pokebots tools is in
+its client, so it needs no front.
+
 ## Protocol compatibility
 
 Team API v7 adds Pi and Muse provider values. Released v1–v6 adapters remain unchanged. Older

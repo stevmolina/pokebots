@@ -21,6 +21,7 @@ import { createOpenBotLogger, redactText, registerSecretValue, toLogValue } from
 import { Deferred, Effect, Exit, type Layer, Result, Scope, Semaphore } from "effect";
 import { z } from "zod";
 import { writeFileAtomically } from "../backend/atomic-json-file";
+import type { RunnerFronts } from "../backend/runner-client/runner-front";
 import { GitHubBotTokens } from "./github-bot-tokens";
 import { type GitHubAppConfig, LEGACY_GITHUB_APP_CLIENT_ID } from "./github-connector-config";
 import type { GitHubConnectorRecord, GitHubConnectorStore } from "./github-connector-store";
@@ -85,6 +86,8 @@ export interface GitHubConnectorServiceOptions {
   /** The OpenBot API, which gives the installation tokens that make GitHub show the app as the author. */
   apiUrl: string;
   openExternal: (url: string) => Promise<void>;
+  /** With a runner, it holds the port of the MCP server here. */
+  fronts?: RunnerFronts | undefined;
   fetch?: GitHubFetch;
   now?: () => number;
 }
@@ -111,6 +114,7 @@ interface PendingSignIn {
  */
 export class GitHubConnectorService {
   readonly #app: GitHubAppConfig | null;
+  readonly #fronts: RunnerFronts | undefined;
   readonly #store: GitHubConnectorStore;
   readonly #toolDirectory: string;
   readonly #platform: Layer.Layer<GitHubPlatform>;
@@ -150,6 +154,7 @@ export class GitHubConnectorService {
 
   constructor(options: GitHubConnectorServiceOptions) {
     this.#app = options.app;
+    this.#fronts = options.fronts;
     this.#store = options.store;
     this.#toolDirectory = options.toolDirectory;
     this.#fetch = options.fetch ?? ((url, init) => fetch(url, init));
@@ -1035,6 +1040,7 @@ export class GitHubConnectorService {
       botToken: (owner, name) => this.#botTokens.forRepository(owner, name),
       canRead: (owner, name, signal) => this.#canRead(owner, name, signal),
       refused: (token) => this.#refused(token),
+      fronts: this.#fronts,
     });
     const attempt5 = yield* Effect.gen({ self: this }, function* () {
       return yield* proxy.start(record?.mcpProxy?.port ?? null);
@@ -1051,6 +1057,7 @@ export class GitHubConnectorService {
       // Resumed sessions send the old secret to the old port, where another program now listens.
       this.#mcpProxySecret = randomBytes(32).toString("base64url");
       registerSecretValue(this.#mcpProxySecret);
+      yield* proxy.secretChanged();
     }
     yield* this.#store.write({ ...record, mcpProxy: this.#mcpProxySettings() }).pipe(
       Effect.catch((error) =>

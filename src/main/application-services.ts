@@ -2349,12 +2349,40 @@ export async function createApplicationServices({
   mcpOAuthAuthority = mcpOAuth;
   const rooms = new RoomsService(mcpOAuth);
   teardown.push(TEARDOWN_ORDER.mcpOAuth, "MCP token refresh", () => Effect.runPromise(mcpOAuth.close()));
+  // Before the GitHub connection, whose MCP server takes over a port that the runner holds.
+  // "Keep agents running during updates", off by default: the clients of Codex and Claude then live
+  // in `pokebots-runner`. `POKEBOTS_RUNNER` wins over it. The runner stops at each end of the app, but
+  // stays over a restart into an update, so the running turns go on. The switch is local to this
+  // computer: a server in a container or under a service manager stops the runner with its update, so
+  // it offers no switch (`provider-runner.ts`).
+  const runner = agentRunnerSupport({
+    platform: process.platform,
+    server: hostedServer !== null || serverModeEnvironment !== null || localServerChild !== null,
+    script: join(app.getAppPath(), "out", "main", RUNNER_SCRIPT),
+    providerRuntimes,
+  });
+  const providerRunner = await Effect.runPromise(
+    openProviderRunner({
+      dir: join(app.getPath("userData"), "runner"),
+      build: app.getVersion(),
+      enabled: updatePreference.keepAgentsRunning === true,
+      server: runner.server,
+      command: runner.command(),
+    }),
+  );
+  if (updatePreference.keepAgentsRunning) runner.prepare();
+  if (providerRunner) {
+    teardown.push(TEARDOWN_ORDER.providerRunner, "the provider runner", () =>
+      Effect.runPromise(providerRunner.close()),
+    );
+  }
   /*
    * The built-in GitHub connection. Loaded before the agent service, because the first spawn reads
    * its MCP server and its `gh` and `git` files. An unreadable file is logged by the service and
    * treated as no sign-in.
    */
   const githubConnector = new GitHubConnectorService({
+    fronts: providerRunner?.fronts,
     app: githubAppConfig(),
     store: new GitHubConnectorStore(join(app.getPath("userData"), GITHUB_CONNECTOR_FILE), secretCipher),
     toolDirectory: join(app.getPath("userData"), "provider-state", "github"),
@@ -2860,32 +2888,6 @@ export async function createApplicationServices({
     shrinkFrame: scaleDeviceFrame,
   });
   teardown.push(TEARDOWN_ORDER.shiply, "the Shiply links", () => Effect.runPromise(shiply.stop()));
-  // "Keep agents running during updates", off by default: the clients of Codex and Claude then live
-  // in `pokebots-runner`. `POKEBOTS_RUNNER` wins over it. The runner stops at each end of the app, but
-  // stays over a restart into an update, so the running turns go on. The switch is local to this
-  // computer: a server in a container or under a service manager stops the runner with its update, so
-  // it offers no switch (`provider-runner.ts`).
-  const runner = agentRunnerSupport({
-    platform: process.platform,
-    server: hostedServer !== null || serverModeEnvironment !== null || localServerChild !== null,
-    script: join(app.getAppPath(), "out", "main", RUNNER_SCRIPT),
-    providerRuntimes,
-  });
-  const providerRunner = await Effect.runPromise(
-    openProviderRunner({
-      dir: join(app.getPath("userData"), "runner"),
-      build: app.getVersion(),
-      enabled: updatePreference.keepAgentsRunning === true,
-      server: runner.server,
-      command: runner.command(),
-    }),
-  );
-  if (updatePreference.keepAgentsRunning) runner.prepare();
-  if (providerRunner) {
-    teardown.push(TEARDOWN_ORDER.providerRunner, "the provider runner", () =>
-      Effect.runPromise(providerRunner.close()),
-    );
-  }
   const service: AgentService = new AgentService({
     store,
     mailbox,

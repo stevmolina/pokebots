@@ -6421,6 +6421,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       );
     // Before the recovery, which must leave the adopted turns open.
     const adopted = yield* this.#handoff.adopt();
+    if (adopted.length > 0) yield* this.#mcp.startProxy();
     yield* lifecycleStep("recover agent state", () => {
       // Before the recovery loads a chat, so no loaded copy has the old senders.
       this.#repairThreadOwnership();

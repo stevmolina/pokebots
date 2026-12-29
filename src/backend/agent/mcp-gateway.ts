@@ -195,6 +195,7 @@ export class McpGateway {
     const agents = options.agents;
     this.#proxy = new McpOAuthProxy({
       settings: credentials.mcpOAuthProxySettings ?? null,
+      fronts: credentials.providerRunner?.fronts,
       target: (route, agentKey) => this.#proxyTarget(route, agentKey),
       refresh: (url, rejected) => {
         const integration = nativeIntegrationOfUrl(url);
@@ -301,6 +302,22 @@ export class McpGateway {
       .map((config) => config.id)
       .sort();
   }
+
+  /**
+   * After the app took over the turns of the runner: their CLIs hold addresses of the proxy that the
+   * earlier app had, so it listens now and not at the next hand-off.
+   */
+  readonly startProxy = Effect.fnUntraced(function* (this: McpGateway) {
+    yield* this.#proxy
+      .identity()
+      .pipe(
+        Effect.catch((error) =>
+          Effect.sync(() =>
+            this.#logger.warn("The MCP sign-in proxy did not start.", { cause: toLogValue(error.cause) }),
+          ),
+        ),
+      );
+  });
 
   /** Stops the OAuth proxy. Called once, after every provider process has stopped. */
   readonly close = Effect.fnUntraced(function* (this: McpGateway) {

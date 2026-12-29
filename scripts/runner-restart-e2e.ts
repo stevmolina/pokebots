@@ -41,6 +41,7 @@ const PARALLEL = 6;
 /** Marks the lines of the protocol between the test and a host; the host also logs on stdout. */
 const MARK = "@@host ";
 const TOKENS_PER_TURN = 1200;
+const PROXY_STARTS = "The sign-in proxy starts.";
 
 type Provider = "codex" | "claude";
 
@@ -263,7 +264,18 @@ async function hostProcess(folder: string, script: string, provider: Provider): 
     offProviders: AGENT_PROVIDERS.filter((other) => other !== provider),
     busyMessageMode: () => "queue",
     vaultItems,
-    credentials: { ...NO_PROVIDER_CREDENTIALS, providerRunner: runner },
+    credentials: {
+      ...NO_PROVIDER_CREDENTIALS,
+      providerRunner: runner,
+      // Read when the sign-in proxy starts to listen.
+      mcpOAuthProxySettings: {
+        read: () => {
+          process.stderr.write(`${PROXY_STARTS}\n`);
+          return null;
+        },
+        write: () => Effect.void,
+      },
+    },
   });
   const events: AgentEvent[] = [];
   agents.on("event", (event: AgentEvent) => events.push(event));
@@ -701,6 +713,8 @@ async function stream(test: Case, restarts: number): Promise<Result> {
   const state = await test.finished(host, agent);
   assert.equal(state.text.at(-1), expected);
   assert.equal(test.turns().length, 2, "No second turn/start.");
+  // A host that takes a turn over listens for its CLI at once. Without a restart, nothing asks.
+  assert.equal(test.output.filter((line) => line === PROXY_STARTS).length, restarts);
   const usage = await tokens(test, host, agent);
   await host.quit();
   assert.ok(usage > 0, "The usage is counted.");

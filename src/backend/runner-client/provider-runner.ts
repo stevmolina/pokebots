@@ -14,6 +14,7 @@ import { Effect } from "effect";
 import type { AgentClient } from "../agent-client";
 import { BrokerAgentClient, type RunnerSpawn } from "./broker-agent-client";
 import { RUNNER_PROVIDERS, type RunnerConnection, type RunnerHello, type RunnerProvider } from "./runner-connection";
+import { RunnerFronts } from "./runner-front";
 import {
   findLeftoverRunner,
   type RunnerCommand,
@@ -39,6 +40,8 @@ export interface RunnerAdoption {
 }
 
 export interface ProviderRunner {
+  /** Where the loopback MCP proxies of the app keep their ports while the runner lives. */
+  readonly fronts: RunnerFronts;
   /** True when the switch puts the clients of the provider in the runner. */
   runs(provider: RunnerProvider): boolean;
   client(spawn: RunnerSpawn, inHost: () => AgentClient): AgentClient;
@@ -132,10 +135,12 @@ function providerRunner(
   let closed = false;
   let kept = false;
   let found = left;
+  const fronts = new RunnerFronts();
   const adoptions = new Map<RunnerProvider, RunnerAdoption>();
   if (left) {
     current = Promise.resolve(left);
     const opened = current;
+    fronts.connected(left);
     void left.closed.then(() => {
       if (current === opened) current = null;
     });
@@ -157,7 +162,10 @@ function providerRunner(
       if (current === next) current = null;
     };
     // A runner that ends is started again by the next client.
-    next.then((opened) => opened.closed.then(forget), forget);
+    next.then((opened) => {
+      fronts.connected(opened);
+      return opened.closed.then(forget);
+    }, forget);
     return next;
   };
 
@@ -187,6 +195,7 @@ function providerRunner(
   };
   const source = { connection, fail, takeAdoption };
   return {
+    fronts,
     runs: (provider: RunnerProvider) => providers.has(provider),
     client: (spawn: RunnerSpawn, inHost: () => AgentClient): AgentClient =>
       failed ? inHost() : new BrokerAgentClient(source, spawn, inHost),
@@ -217,6 +226,7 @@ function providerRunner(
       }),
     keepForRestart: () => {
       kept = true;
+      fronts.keep();
     },
     close: () =>
       Effect.promise(async () => {

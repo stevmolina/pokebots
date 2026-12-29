@@ -72,6 +72,7 @@ export class RunnerConnection {
   #greeted: (() => void) | null = null;
   #hello: RunnerHello | null = null;
   #stopped = false;
+  #front: ((message: DynamicRecord) => void) | null = null;
 
   private constructor(private readonly socket: Socket) {
     this.closed = new Promise((done) => socket.once("close", () => done()));
@@ -150,6 +151,11 @@ export class RunnerConnection {
     }
   }
 
+  /** Takes the messages of the proxy front, which belong to no session. */
+  onFront(handler: (message: DynamicRecord) => void): void {
+    this.#front = handler;
+  }
+
   attach(session: string, handler: RunnerSessionHandler): void {
     this.#sessions.set(session, handler);
   }
@@ -202,6 +208,10 @@ export class RunnerConnection {
         const error = isDynamicRecord(message.error) ? message.error : {};
         waiting.reject(error.cause === undefined ? new Error(String(error.message)) : decodeRunnerError(error.cause));
       }
+      return;
+    }
+    if (message.type === "front/request" || message.type === "front/abort") {
+      this.#front?.(message);
       return;
     }
     if (isString(message.session)) this.#sessions.get(message.session)?.receive(message);
