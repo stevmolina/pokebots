@@ -5,9 +5,9 @@ import type { CodingBlocker, CodingBlockerCode, CodingWork } from "./types";
 
 const SHIP_SKILL_LIMIT = 24 * 1024;
 
-/** The option of a needs_user question that lets a merge from before the request end the work. */
-export const ALREADY_DONE_OPTION = "Yes, it is already done";
-export const ASK_ALREADY_DONE = `If the work was already merged before the request and nothing is left to do, ask with needs_user: give the URL of that one pull request in the question, and the options \`${ALREADY_DONE_OPTION}\` and \`No, there is more to do\`. After a yes, the host accepts that merge.`;
+/** The agent settles this alone: the person must not answer a question about the bookkeeping of the host. */
+export const ALREADY_MERGED =
+  "If the work was already merged before the request, compare the merged change with everything that the person asked for. If nothing is left to do, call `add_pull_request` with its URL and `already_merged: true`, then report it. If something is left, do it in a new pull request. Do not ask the person.";
 
 const BUILT_IN_SHIP_SKILL = `# Ship
 
@@ -58,7 +58,8 @@ function criteriaLines(work: CodingWork): string[] {
 }
 
 const MISSING: Record<CodingBlockerCode, string> = {
-  "no-pull-request": "There is no pull request for this work.",
+  "no-pull-request":
+    "There is no pull request for this work. If one exists, also a merged one, add it with `openbot.coding_work` and do not ask the person.",
   "not-merged": "It is open and not merged. Merge it, or turn on auto-merge.",
   draft: "It is a draft. Finish it and mark it as ready.",
   "checks-failed": "Its checks fail. Read the log, fix the cause and push.",
@@ -95,11 +96,11 @@ function pullRequestLines(work: CodingWork): string[] {
 }
 
 const TOOL_USE = `Use the tool \`openbot.coding_work\`:
-- \`add_pull_request\`: a pull request of this work that is not in the list. The host finds the ones that you open with \`gh pr create\`. The repository must be a part of this work.
+- \`add_pull_request\`: a pull request of this work that is not in the list. The host finds most of the ones that you open with \`gh pr create\`. ${ALREADY_MERGED}
 - \`replace_pull_request\`: a closed pull request that another one of this work replaces. When the person named it, ask the person first.
 - \`deployment\`: the URL of the GitHub Actions run that deployed the merged commit.
 - \`rescope\`: when the person changed where the work ends (merge or only a pull request, target branch, deployment). Quote the exact words of the person that say it. If no message says it clearly, use \`needs_user\`.
-- \`needs_user\`: only when a person must decide or act, for example a missing permission or a product decision. Give one precise question. ${ASK_ALREADY_DONE}
+- \`needs_user\`: only when a person must decide or act, for example a missing permission or a product decision. Give one precise question. Never ask the person to link, count or confirm a pull request, or whether a merged one completes the request: check it and use \`add_pull_request\`.
 - \`release\`: only when the request needs no code change and there is no pull request.`;
 
 /** The block for each turn of the owner of open work. Returns agent-facing English. */

@@ -83,7 +83,8 @@ async function run(threadId, turnId, params) {
       write({ method, params: { threadId, turnId, item: { type: "contextCompaction", id } } });
     else if (step.edits) write({method:"item/completed",params:{threadId,turnId,item:{type:"fileChange",id,status:"completed",changes:[{path:step.edits,kind:{type:"update"},diff:""}]}}});
     else if (step.opens) write({ method: "item/completed", params: { threadId, turnId, item: { type: "commandExecution", id,
-      command: "gh pr create --fill", status: "completed", exitCode: 0, aggregatedOutput: step.opens + "\\n" } } });
+      command: "git push -q; ssh vps 'cd app && gh pr create --fill'; date", status: "completed", exitCode: 0,
+      aggregatedOutput: "remote: pushed\\n" + step.opens + "\\nTue Dec 29\\n" } } });
     else if (step.tool) {
       const result = await new Promise((done) => {
         replies.set(id, done);

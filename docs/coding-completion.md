@@ -12,7 +12,7 @@ It is on by default, on a computer and on a server. It needs a GitHub connection
 - "Implement ..." is a coding request for any object, except for things of people such as a hiring process or a budget. A request to build and to merge needs no other word about code.
 - "Do not merge that unrelated PR" sets no limit on this work. "Do not merge #12" limits only the work that has #12. Text that describes a feature ("support cancel and deploy", "workers must not merge ...") sets no limit either.
 - A link to a pull request is a part of the work only when the person asks to merge, ship or finish it. A link that shows an example or a cause is not. A merge from before the request does not answer a request for new code.
-- When the work was already merged before the request, the agent asks with `needs_user`. The question names that one pull request and has the option `Yes, it is already done`. After a "yes" that asks for no new code, the pull request belongs to the work and GitHub still has to confirm the merge.
+- When the work was already merged before the request, the agent settles it alone. It compares the merge with the request, then calls `add_pull_request` with `already_merged: true`. GitHub still has to confirm the merge, and the person still gets the report. A later request for new code needs its own pull request. The person never gets a question about whether a merged pull request belongs to the request or completes it.
 - A chat that a person started and that opens a pull request gets the same criteria, also when the message did not read as a coding request.
 - The chat of the request owns the work. Pull requests of its workers belong to it, also of workers of other agents. A worker cannot change or release the request.
 - Only GitHub proves a merge. The text of an agent never does.
@@ -47,7 +47,7 @@ The first turn of the owner in each provider session gets the criteria and the `
 
 `openbot.coding_work` is for the agent: `status`, `add_pull_request`, `replace_pull_request`, `release` (the request needs no code), `needs_user`, `deployment` (the URL of the workflow run) and `rescope`. `rescope` needs a quote that a person wrote in this chat after the request, with at least 8 characters. The full message around the quote must ask for exactly this change, and no later message for another one. The host keeps these messages in memory only, so after a restart the agent uses `needs_user`.
 
-`add_pull_request` takes only repositories that are in the work, that the person named, or in which this chat or its workers opened a pull request. `replace_pull_request` drops a pull request that the person named only after a "yes" of the person to a `needs_user` question with its URL.
+`add_pull_request` takes a pull request of any repository that GitHub can read. The host finds most pull requests alone: it reads the output of `gh pr create`, also inside a longer script or a remote shell. `replace_pull_request` drops a pull request that the person named only after a "yes" of the person to a `needs_user` question with its URL.
 
 ## Switch and files
 

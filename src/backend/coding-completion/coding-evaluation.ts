@@ -95,11 +95,12 @@ function pullRequestBlockers(work: CodingWork, pull: TrackedPullRequest): Coding
 
 /**
  * Whether this pull request can be the answer to the newest request, not a merge from before it. A request
- * for new code is not answered by an old merge, also when the person named it.
+ * for new code is not answered by an old merge, also when the person named it, until the owner says that it checked it.
  */
 function answersRequest(work: CodingWork, pull: TrackedPullRequest): boolean {
   return (
     pull.status?.state !== "merged" ||
+    (pull.confirmed === true && pull.addedAt >= work.requestedAt) ||
     (pull.addedAt >= work.requestedAt && (pull.source !== "person" || work.landsOnly === true)) ||
     (pull.status.mergedAt ?? 0) >= work.requestedAt
   );
