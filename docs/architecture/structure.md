@@ -30,7 +30,7 @@ src/
   backend/           Agent runtime, provider adapters, event storage, queues, and browser host
   main/              Electron lifecycle, trusted IPC, host server, and operating-system adapters
   preload/           Narrow typed bridge from Electron main to the renderer
-  runner/            The `pokebots-runner` process that owns provider children across an app restart (started only with `POKEBOTS_RUNNER=codex`; the host side is `src/backend/runner-client/`)
+  runner/            The `pokebots-runner` process that owns provider children across an app restart (started only with `POKEBOTS_RUNNER`; the host side is `src/backend/runner-client/`)
   renderer/          SolidJS user interface
 scripts/             Development, smoke, release, and package verification entry points
 tools/               Biome GritQL rules, the UI foundation check, the vitest sequencer and setup, and the type baseline

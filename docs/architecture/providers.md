@@ -1918,30 +1918,40 @@ without confinement support.
 
 ## The runner process
 
-`POKEBOTS_RUNNER=codex` puts each Codex client in `pokebots-runner` (`src/runner/`), a process of its
-own. The switch is off by default and always off on Windows. The app has no packaged runner yet, so a
-packaged app runs Codex itself. A development app runs `scripts/pokebots-runner.ts` with Bun.
+`POKEBOTS_RUNNER` is a list of `codex` and `claude`. It puts each client of a listed provider in
+`pokebots-runner` (`src/runner/`), a process of its own. The switch is off by default and always off on
+Windows. The app has no packaged runner yet, so a packaged app runs the providers itself. A development
+app runs `scripts/pokebots-runner.ts` with Bun.
 
-The host side is `src/backend/runner-client/`. `BrokerAgentClient` stands in for the Codex client, and
-a lost socket is the same exit as a CLI that ended. The host sends the environment of each CLI when the
-runner asks (`context/resolve`); it stays in memory. The app stops the runner at each end.
+The host side is `src/backend/runner-client/`. `BrokerAgentClient` stands in for the provider client,
+and a lost socket is the same exit as a CLI that ended. The host sends the context of each client when
+the runner asks (`context/resolve`), and for Claude again before each request; it stays in memory. The
+app stops the runner at each end.
 
-A restart into an update leaves the runner alive, so the running turns of the shared Codex client go
-on (`src/backend/agent/runner-handoff.ts`):
+For Claude, the runner has the SDK query, the in-process MCP servers of the app's tools, `canUseTool`,
+elicitation, the hooks, the turn context and the sandbox settings. What needs `openbot.db`, a card or a
+secret store stays in the app: tool calls, questions and approvals are callbacks, and
+`runner/claude-thread-setup` asks for the user's MCP servers, the agent screen and the login `PATH` of
+each new query. The app reads session history from its files itself. The values that `AgentClient`
+reads at once, such as the background work, come with the `state` message.
+
+A restart into an update leaves the runner alive, so the running turns and background work of the
+shared client of each provider go on (`src/backend/agent/runner-handoff.ts`):
 
 1. `AgentService.stop` writes the resume mark as before, then `RunnerHandoff.handOff` sends
    `prepare-restart`, waits at most 5 s for open tool calls, stops reading events and writes, in one
-   transaction, the messages of the running turns and one record: epoch, session, last event, chats and
-   the turn maps of `TurnLifecycle`. This is the cursor: an orderly old host hands over its state, so
+   transaction, the messages of the running turns and one record: the epoch, and for each provider its
+   session, last event, chats and the turn maps of `TurnLifecycle`. This is the cursor: an orderly old host hands over its state, so
    the next host replays no saved event.
 2. `AgentService.initialize` reads and deletes the record before recovery. The record comes from an
    older app, so `runner-turns.ts` defines its shape: a value that does not fit exactly is refused, and
    a new field of an entry of a turn map does not compile without the schema. When the record, the runner, the
    epoch, the session and the active turns of the database match, the chats stay open and the client of
-   the app's own sign-in takes the session: it restores the maps, then asks for the later events. In
-   all other cases the runner stops first, and the normal resume runs.
+   the app's own sign-in takes the session: it restores the maps, then asks for the later events. A
+   session that does not match stops first, and its turns use the normal resume.
 3. A tool call that comes again gets its kept answer. With none, only a tool that reads, or one that
-   waited for a person, runs again. The others answer that the result is unknown.
+   waited for a person, runs again. The others answer that the result is unknown. A browser takeover
+   counts as waiting for a person once its card shows. A card in the chat keeps its block id.
 
 A routine run, a compaction or a quiet-turn timer in progress, and a turn of another account, use the
 normal resume. The adopted turn keeps the CLI and the environment of the earlier app.
