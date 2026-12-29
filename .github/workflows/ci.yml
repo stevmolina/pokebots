@@ -177,12 +177,15 @@ jobs:
             if: needs.detect.result != 'success' || needs.detect.outputs.schema == 'true'
             run: bun scripts/released-schema-fixtures.ts --check
 
-      # The sizes of the build above against `scripts/update-budgets.json`.
+      # The sizes of the build above against `scripts/update-budgets.json`. On `main` they only warn: two
+      # pull requests that each fit can be too large together, and that must not revert the later one.
       - name: Check the update size budgets
         if: env.CODE == 'true'
+        env:
+          FLAGS: ${{ github.event_name == 'push' && '--warn' || '' }}
         run: |
           bun scripts/update-size-report.ts
-          bun scripts/update-budget.ts build
+          bun scripts/update-budget.ts build $FLAGS
 
   catalogs:
     # Split from `Check` for time: these checks read only the working tree, not the git history.

@@ -36,7 +36,12 @@ const NORMAL = { size: { bytes: 1_000 }, lost: 0, owners: [1, 1], startMs: 90 };
 
 type Json = number | string | null | Json[] | { [key: string]: Json | undefined };
 
-async function run(name: string, report: Json, budgets: Json = { budgets: FIXTURE.map((entry) => ({ ...entry })) }) {
+async function run(
+  name: string,
+  report: Json,
+  budgets: Json = { budgets: FIXTURE.map((entry) => ({ ...entry })) },
+  flags: string[] = [],
+) {
   const folder = join(work, name);
   await mkdir(folder);
   await writeFile(join(folder, "budgets.json"), JSON.stringify(budgets));
@@ -45,7 +50,13 @@ async function run(name: string, report: Json, budgets: Json = { budgets: FIXTUR
   return new Promise<{ status: number; output: string; summary: string }>((done) => {
     execFile(
       process.execPath,
-      [join(import.meta.dirname, "update-budget.ts"), "test", `--root=${folder}`, `--budgets=${folder}/budgets.json`],
+      [
+        join(import.meta.dirname, "update-budget.ts"),
+        "test",
+        `--root=${folder}`,
+        `--budgets=${folder}/budgets.json`,
+        ...flags,
+      ],
       { env: { ...process.env, GITHUB_STEP_SUMMARY: summary }, timeout: 30_000 },
       async (error, stdout, stderr) =>
         done({
@@ -57,12 +68,18 @@ async function run(name: string, report: Json, budgets: Json = { budgets: FIXTUR
   });
 }
 
-const cases: Record<string, { report: Json; status: number; expected: RegExp[]; budgets?: Json }> = {
+const cases: Record<string, { report: Json; status: number; expected: RegExp[]; budgets?: Json; flags?: string[] }> = {
   "normal passes": { report: NORMAL, status: 0, expected: [/\| size\.bytes .*\| pass \|/u, /\| owners .*\| pass \|/u] },
   "over a block limit fails": {
     report: { ...NORMAL, size: { bytes: 1_001 } },
     status: 1,
     expected: [/FAIL: over the limit/u, /::error::Update budget "size\.bytes"/u],
+  },
+  "over a block limit on main warns": {
+    report: { ...NORMAL, size: { bytes: 1_001 } },
+    status: 0,
+    expected: [/FAIL: over the limit/u, /::warning::Update budget "size\.bytes"/u],
+    flags: ["--warn"],
   },
   "a lost turn fails": { report: { ...NORMAL, lost: 1 }, status: 1, expected: [/\| lost .*FAIL: over/u] },
   "two database owners fail": {
@@ -100,7 +117,7 @@ const report: { cases: Record<string, string>; groups?: string[]; passed: boolea
 try {
   await Promise.all(
     Object.entries(cases).map(async ([name, test]) => {
-      const result = await run(name.replaceAll(" ", "-"), test.report, test.budgets);
+      const result = await run(name.replaceAll(" ", "-"), test.report, test.budgets, test.flags);
       try {
         assert.equal(result.status, test.status, result.output);
         for (const pattern of test.expected) assert.match(result.output, pattern);
@@ -122,7 +139,7 @@ try {
   report.groups = [...new Set(real.budgets.map((entry) => entry.group))];
   for (const group of report.groups)
     assert.ok(
-      texts.some((text) => text.includes(`scripts/update-budget.ts ${group}\n`)),
+      texts.some((text) => new RegExp(`scripts/update-budget\\.ts ${group}\\b`, "u").test(text)),
       `No workflow checks the group "${group}".`,
     );
   for (const entry of real.budgets)

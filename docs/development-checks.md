@@ -217,7 +217,7 @@ cancels, because `deploy-production` needs every job.
 unit and `block` or `warn`. `scripts/update-budget.ts <group>` compares them with the JSON reports
 that a CI job already makes, and writes one table to the job summary. Sizes and counts block. Times
 warn, and fail only above ten times the last value (a hang). A `block` budget with no measurement
-fails.
+fails. On `main` the `build` group only warns: two pull requests that each fit can be too large together.
 
 | Group | Runs in | Measures |
 | --- | --- | --- |

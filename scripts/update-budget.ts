@@ -1,12 +1,13 @@
 #!/usr/bin/env bun
 // Compares measured values with the budgets of an update (`scripts/update-budgets.json`).
 //
-//   bun scripts/update-budget.ts <group>... [--budgets=<file>] [--root=<folder>]
+//   bun scripts/update-budget.ts <group>... [--warn] [--budgets=<file>] [--root=<folder>]
 //
 // A group is the set of budgets whose reports one CI job makes. Each budget names a JSON report and a
 // path in it. The table goes to stdout and to the job summary. Exit 1 for a broken `block` budget, for
 // a `block` budget with no measurement, and for a time above ten times its last value (a hang). Each
-// other problem is a warning. See docs/development-checks.md (Update budgets).
+// other problem is a warning. With `--warn` nothing fails: a size on `main` can come from two pull
+// requests that each fit. See docs/development-checks.md (Update budgets).
 import { appendFile, readFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { isDynamicRecord } from "@pokebots/contracts/runtime-values";
@@ -91,8 +92,8 @@ async function checkBudgets(budgets: readonly Budget[], root: string) {
 
 if (import.meta.main) {
   const parsed = readScriptArguments({
-    usage: "bun scripts/update-budget.ts <group>... [--budgets=<file>] [--root=<folder>]",
-    options: { budgets: { type: "string" }, root: { type: "string" } },
+    usage: "bun scripts/update-budget.ts <group>... [--warn] [--budgets=<file>] [--root=<folder>]",
+    options: { budgets: { type: "string" }, root: { type: "string" }, warn: { type: "boolean" } },
     maxPositionals: 8,
   });
   if (parsed !== null) {
@@ -112,11 +113,11 @@ if (import.meta.main) {
     if (summary) await appendFile(summary, `${title}\n\n${table}\n\n`);
     for (const { budget, result, reason } of rows) {
       if (result === "pass") continue;
-      const level = result === "FAIL" ? "error" : "warning";
+      const level = result === "FAIL" && !parsed.values.warn ? "error" : "warning";
       process.stdout.write(
         `::${level}::Update budget "${budget.label}": ${reason}. See scripts/update-budgets.json.\n`,
       );
     }
-    if (rows.some((row) => row.result === "FAIL")) process.exitCode = 1;
+    if (!parsed.values.warn && rows.some((row) => row.result === "FAIL")) process.exitCode = 1;
   }
 }
