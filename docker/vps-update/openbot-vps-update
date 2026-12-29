@@ -74,6 +74,15 @@
 # killed run left. Never two servers on one data folder: the script starts the old container only when
 # the standby is proven stopped.
 #
+# Keeper (KEEPER=1 in the settings file, then `setup`; off by default). Agents keep running through an
+# install. A second container, the keeper (compose.keeper.yaml), owns the network and PID namespaces
+# and has `pokebots-runner` with the CLIs of the agents. An install replaces only the app container.
+# Before it stops the app, the script writes status/keep-agents, so the app hands its running turns
+# to the runner and does not end them. A `docker stop` or `docker compose down` by a person writes no
+# marker, so it ends the agents. The keeper runs on its own tag, openbot-vps:keeper. An install moves
+# that tag, so the keeper is made again, only when no runner is left in it. A copy that is restored
+# restarts the keeper first: its runner saw data that goes away. With a keeper there is no standby.
+#
 # The container never gets the Docker socket. Root only tests a request file and removes it; it never
 # reads or follows it. Root reports in the status folder, which the container mounts read-only.
 #
@@ -162,6 +171,13 @@ IMAGE_LABEL=${IMAGE_LABEL:-org.opencontainers.image.title=OpenBot}
 DOCKER_SOCKET=${DOCKER_SOCKET:-/var/run/docker.sock}
 # The label with the versions of the databases that an image writes, such as 69-1.
 SCHEMA_LABEL=run.pokebots.state-schema
+
+# Keeper, see above.
+KEEPER=${KEEPER:-0}
+KEEPER_TAG=${KEEPER_TAG:-openbot-vps:keeper}
+KEEPER_SERVICE=keeper
+# An image with this label has the entrypoint of the keeper (docker/Dockerfile).
+KEEPER_LABEL=run.pokebots.keeper
 
 # Standby, see above. The limits are logged when they refuse a standby.
 STANDBY=${STANDBY:-0}
@@ -545,11 +561,61 @@ repair_standby() {
   esac
 }
 
+keeper_on() {
+  [ "$KEEPER" = 1 ]
+}
+
+keeper_id() {
+  compose ps --all --quiet "$KEEPER_SERVICE" 2>/dev/null | head -n 1
+}
+
+# True when a runner is in the keeper, so agents still work there. An app that ends its agents stops
+# its runner, so after the stop of the app a runner has work. A Docker that does not answer counts
+# as a runner, so nothing is made again then.
+runner_alive() {
+  local id found=0
+  id=$(keeper_id)
+  [ -n "$id" ] && [ "$("$DOCKER" inspect --format '{{.State.Running}}' "$id" 2>/dev/null || true)" = true ] || return 1
+  "$DOCKER" exec "$id" pgrep -f '[p]okebots-runner\.js' >/dev/null 2>&1 8>&- 9>&- || found=$?
+  [ "$found" != 1 ]
+}
+
+# The stop of the app for an update. With a keeper, the marker tells the app to leave its turns in
+# the runner.
+stop_app() {
+  local result=0
+  if keeper_on && container_running; then set_state "$STATUS/keep-agents" "$(date +%s)"; fi
+  "$DOCKER" stop --time 60 "$CONTAINER_NAME" >/dev/null 8>&- 9>&- || result=$?
+  rm -f "$STATUS/keep-agents"
+  return "$result"
+}
+
+# Moves the keeper to image $1, so the next `up` makes it again. Only when no agent works in it.
+refresh_keeper() {
+  keeper_on && [ "$(image_label "$1" "$KEEPER_LABEL")" = 1 ] || return 0
+  if runner_alive; then
+    log "The keeper stays as it is: agents work in it."
+    return 0
+  fi
+  "$DOCKER" tag "$1" "$KEEPER_TAG"
+}
+
+# After a restart of the host, Docker can start the app before the keeper, and then does not try
+# again. A container that a person stopped has no error.
+start_after_keeper() {
+  keeper_on && [ ! -e "$HOST/open-install" ] && ! container_running || return 0
+  [ -n "$("$DOCKER" inspect --format '{{.State.Error}}' "$CONTAINER_NAME" 2>/dev/null || true)" ] || return 0
+  "$DOCKER" start "$CONTAINER_NAME" >/dev/null || return 1
+  log "Started $CONTAINER_NAME, which did not start before its keeper."
+}
+
 # A run that was killed can leave the container paused or stopped. Call it with the install lock only.
 repair() {
+  rm -f "$STATUS/keep-agents"
   keep_name || true
   resume || true
   recover || true
+  start_after_keeper || true
 }
 
 compose() {
@@ -667,7 +733,12 @@ read_status() {
 # A timer or shell invokes install while the app still accepts work. Only an explicit
 # answer from the running server permits a stop. Never infer idle from a failed probe.
 require_idle() {
-  if [ "$(status_value "$(read_status)" restart_ready)" != true ]; then
+  local status ready
+  status=$(read_status)
+  ready=$(status_value "$status" restart_ready)
+  # With a keeper, the turns that the runner keeps do not stop an install.
+  if keeper_on && [ -n "$(status_value "$status" update_ready)" ]; then ready=$(status_value "$status" update_ready); fi
+  if [ "$ready" != true ]; then
     log "Install deferred: the server is busy or readiness is unknown. Retry later."
     return 75
   fi
@@ -941,6 +1012,10 @@ note_change() {
 restore_state() {
   local data=$1 from=$STATE_DIR/$2
   [ -d "$data" ] && [ -s "$from/$DATABASE" ] || { log "The data folder or the copy $from is not there."; return 1; }
+  # The runner saw data that goes away now, so its turns go the usual way at the next start.
+  if keeper_on && [ -n "$(keeper_id)" ]; then
+    "$DOCKER" restart --time 30 "$(keeper_id)" >/dev/null 8>&- 9>&- || { log "The keeper did not restart."; return 1; }
+  fi
   copy_state "$from" "$data"
 }
 
@@ -1076,7 +1151,7 @@ check_compose() {
 install_staged() {
   local source=$1
   local staged_id running_id data online=0 old_previous from to stamp='' result phases copy=0
-  local t_stop t_stopped t_synced t_started t_online standby=0 boot_since policy extra=''
+  local t_stop t_stopped t_synced t_started t_online standby=0 boot_since policy extra='' old_keeper
   staged_id=$(cat "$HOST/staged-image" 2>/dev/null || true)
   running_id=$(container_image)
   [ -n "$staged_id" ] && [ -n "$running_id" ] || fail "There is no staged image or no container."
@@ -1092,6 +1167,7 @@ install_staged() {
   to="$BUILD_VERSION ${BUILD_REVISION:-?}"
   log "Installing $to over $from."
   old_previous=$(image_id "$PREVIOUS_TAG")
+  old_keeper=$(image_id "$KEEPER_TAG")
   # A shell install has no prepare, so it warms here, while the server still serves.
   if [ "$source" = shell ]; then make_standby || true; fi
   if standby_ready "$staged_id"; then standby=1; else remove_standby || return 1; fi
@@ -1104,7 +1180,7 @@ install_staged() {
   open_install "$running_id" "$staged_id" - "$data"
   "$DOCKER" tag "$running_id" "$PREVIOUS_TAG"
   t_stop=$(now_ms)
-  "$DOCKER" stop --time 60 "$CONTAINER_NAME" >/dev/null 8>&- 9>&-
+  stop_app
   t_stopped=$(now_ms)
   log "Stopped $CONTAINER_NAME in $(seconds $((t_stopped - t_stop))) s."
   # The grant needs a proof that the old server is gone. Without it, `recover` starts it again.
@@ -1147,7 +1223,7 @@ install_staged() {
         fi
       fi
     fi
-  elif compose_up --pull never; then
+  elif refresh_keeper "$staged_id" && compose_up --pull never; then
     t_started=$(now_ms)
     log "Started in $(seconds $((t_started - t_synced))) s. Waiting until it is $([ "$online" = 1 ] && echo online || echo answering)."
     set_step check
@@ -1174,8 +1250,10 @@ install_staged() {
       # Never two servers on the data: the old one starts only after the standby is proven stopped.
       remove_standby || fail "The standby did not stop, so $from did not start."
     else
-      "$DOCKER" stop --time 60 "$CONTAINER_NAME" >/dev/null 2>&1 8>&- 9>&- || true
+      stop_app || true
     fi
+    # The earlier keeper image comes back, unless agents work in the new one.
+    if keeper_on && [ -n "$old_keeper" ] && ! runner_alive; then "$DOCKER" tag "$old_keeper" "$KEEPER_TAG" || true; fi
     if [ "$copy" -eq 0 ]; then
       log "The databases have the same format, so $from opens the data as it is."
     elif restore_state "$data" "$stamp"; then
@@ -1280,7 +1358,7 @@ recover() {
     clear_staged
   elif [ "$new" != - ] && { [ "$current" = "$new" ] || [ -z "$current" ]; }; then
     log "The install ended early and the new build did not come up. Going back to $old."
-    "$DOCKER" stop --time 60 "$CONTAINER_NAME" >/dev/null 2>&1 8>&- 9>&- || true
+    stop_app 2>/dev/null || true
     # The copy is from after the stop, so it loses nothing that the old build wrote.
     if [ "$stamp" != - ]; then
       restore_state "$data" "$stamp" || { log "CRITICAL: the restore of $STATE_DIR/$stamp failed."; return 1; }
@@ -1289,7 +1367,8 @@ recover() {
   else
     log "The install ended early. Starting $CONTAINER_NAME again."
     if [ "$old" != - ]; then "$DOCKER" tag "$old" "$CURRENT_TAG" || true; fi
-    "$DOCKER" restart --time 60 "$CONTAINER_NAME" >/dev/null 8>&- 9>&- ||
+    stop_app 2>/dev/null || true
+    "$DOCKER" start "$CONTAINER_NAME" >/dev/null 8>&- 9>&- ||
       compose_up --pull never || true
   fi
   # A container that still does not run is tried again by the next run.
@@ -1454,6 +1533,7 @@ setup() {
     [ -f "$here/$unit" ] || fail "$here/$unit is missing. Run setup from the docker/vps-update folder."
   done
   [ -f "$STACK_DIR/compose.yaml" ] || fail "There is no $STACK_DIR/compose.yaml."
+  [ -f "$here/compose.keeper.yaml" ] || fail "$here/compose.keeper.yaml is missing. Run setup from the docker/vps-update folder."
 
   if [ ! -f "$CONFIG" ]; then
     printf '%s\n' "# openbot-vps-update settings. See docs/docker.md#updates-from-the-app-on-a-vps-pokebots." \
@@ -1516,6 +1596,21 @@ setup() {
   running_id=$(container_image)
   if [ -n "$running_id" ] && [ -z "$(image_id "$CURRENT_TAG")" ]; then "$DOCKER" tag "$running_id" "$CURRENT_TAG"; fi
   [ -n "$(image_id "$CURRENT_TAG")" ] || "$DOCKER" tag "$IMAGE_REF" "$CURRENT_TAG"
+  # The keeper starts only from an image that has its entrypoint, or the app could not start at all.
+  local old_keeper_id=""
+  if keeper_on; then
+    [ -n "$(image_id "$KEEPER_TAG")" ] || {
+      [ "$(image_label "$CURRENT_TAG" "$KEEPER_LABEL")" = 1 ] ||
+        fail "The running image has no keeper. Install a newer build first, then run setup again."
+      "$DOCKER" tag "$(image_id "$CURRENT_TAG")" "$KEEPER_TAG"
+    }
+    install -m 0644 "$here/compose.keeper.yaml" "$STACK_DIR/compose.keeper.yaml"
+    chown --reference="$STACK_DIR/compose.yaml" "$STACK_DIR/compose.keeper.yaml"
+    set_env_line "$STACK_DIR/.env" COMPOSE_FILE "$files:compose.update.yaml:compose.keeper.yaml"
+  else
+    old_keeper_id=$("$DOCKER" ps --all --quiet --filter label=com.docker.compose.service=keeper \
+      --filter "label=com.docker.compose.project.working_dir=$STACK_DIR")
+  fi
   check_compose
 
   systemctl daemon-reload
@@ -1531,6 +1626,8 @@ setup() {
     if [ "$(status_value "$(read_status)" server)" = online ]; then online=1; fi
     remove_standby || fail "The standby did not stop."
     compose_up
+    # The app left the namespaces of a keeper that is off now.
+    if [ -n "$old_keeper_id" ]; then "$DOCKER" rm --force "$old_keeper_id" >/dev/null || true; fi
     wait_healthy "$(image_id "$CURRENT_TAG")" "$online" || fail "$CONTAINER_NAME did not come back."
     log "$CONTAINER_NAME is back after $((SECONDS - stopped_at)) s."
   else

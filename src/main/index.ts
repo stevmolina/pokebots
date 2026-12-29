@@ -139,6 +139,7 @@ import { vaultIpcHandlers } from "./ipc/vault-handlers";
 import { voiceIpcHandlers } from "./ipc/voice-handlers";
 import { workflowIpcHandlers } from "./ipc/workflow-handlers";
 import { KeepAwake } from "./keep-awake";
+import { updateKeepsAgents } from "./keeper-mode";
 import { stopAppImageCrashpadHandlerAtExit } from "./linux-appimage-crashpad";
 import { relaunchApp } from "./linux-appimage-relaunch";
 import { installLinuxDesktopEntry } from "./linux-desktop-entry";
@@ -652,6 +653,8 @@ const WM_ENDSESSION = 0x0016;
   const quitAfterSignal = () => {
     // Before `app.quit()`: the same signal can stop the Computer Use driver first.
     quitStarted = true;
+    // Only the first stop: after the teardown, a new checkpoint would have no work in it.
+    if (!shutdownStarted && updateKeepsAgents()) services?.resumeAgentsAfterRestart(true);
     quitFor("signal");
   };
   process.once("SIGINT", quitAfterSignal);

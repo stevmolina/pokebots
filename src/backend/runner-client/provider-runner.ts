@@ -2,7 +2,7 @@
  * The switch "Keep agents running during updates", or `POKEBOTS_RUNNER`, a list of `codex` and
  * `claude` that wins over it: owns the `pokebots-runner` processes of this profile and gives the
  * clients of those providers that live in them. Off by default, and always off on Windows and on a
- * server.
+ * server with no keeper. A Docker server with a keeper (`runner-keeper.ts`) opts in with it.
  *
  * A restart into an update leaves the runner alive (`keepForRestart`). The next app finds it at its
  * start (`found`) and takes its sessions over (`adopt`) or stops it (`discard`), before it starts a
@@ -21,6 +21,7 @@ import type { AgentClient } from "../agent-client";
 import { BrokerAgentClient, type RunnerSpawn } from "./broker-agent-client";
 import { RUNNER_PROVIDERS, type RunnerConnection, type RunnerHello, type RunnerProvider } from "./runner-connection";
 import { RunnerFronts } from "./runner-front";
+import type { RunnerKeeper } from "./runner-keeper";
 import {
   findLeftoverRunner,
   type RunnerCommand,
@@ -91,10 +92,12 @@ export interface ProviderRunnerOptions {
   readonly enabled?: boolean;
   /**
    * A server in a container or under a service manager. Its update stops all processes of the
-   * container or the unit, and the runner with them, so the runner gives nothing there yet. It stays
-   * off, also with the switch on.
+   * container or the unit, and the runner with them, so without a `keeper` the runner gives nothing
+   * there. It then stays off, also with the switch on.
    */
   readonly server?: boolean;
+  /** The keeper of a Docker server, which starts the runner outside the container of the app. */
+  readonly keeper?: RunnerKeeper | undefined;
   /** Null when this computer has no Bun for the runner yet, or the build has no script. */
   readonly command: RunnerCommand | null;
   /** More arguments of the runner, such as shorter leases for a test. */
@@ -117,8 +120,13 @@ export const openProviderRunner = Effect.fn("ProviderRunner.open")(function* (op
   const log = options.log ?? ((message: string) => logger.warn(message));
   if ((options.platform ?? process.platform) === "win32") return null;
   const variable = environment.POKEBOTS_RUNNER;
-  const listed = variable === undefined ? (options.enabled ? RUNNER_PROVIDERS : []) : variable.split(",");
-  const providers = new Set(options.server ? [] : RUNNER_PROVIDERS.filter((provider) => listed.includes(provider)));
+  const asked = options.keeper;
+  const keeper = asked && (yield* Effect.promise(() => asked.answers())) ? asked : undefined;
+  if (asked && !keeper) log("The keeper does not answer. The providers run in the app.");
+  const listed = variable === undefined ? (options.enabled || keeper ? RUNNER_PROVIDERS : []) : variable.split(",");
+  const providers = new Set(
+    options.server && !keeper ? [] : RUNNER_PROVIDERS.filter((provider) => listed.includes(provider)),
+  );
   const enabled = providers.size > 0;
   const { command } = options;
   const installRoot = options.installRoot ?? join(homedir(), ".openbot", "runner");
@@ -146,7 +154,7 @@ export const openProviderRunner = Effect.fn("ProviderRunner.open")(function* (op
   const build = command
     ? yield* Effect.tryPromise(() => runnerBuild(command)).pipe(Effect.orElseSucceed(() => null))
     : null;
-  return providerRunner({ ...options, installRoot }, providers, build ? command : null, build, log, left);
+  return providerRunner({ ...options, installRoot, keeper }, providers, build ? command : null, build, log, left);
 });
 
 /** How long a runner can drain before the log names it. It is not stopped: its work still runs. */
@@ -228,6 +236,7 @@ function providerRunner(
       build: options.build,
       command,
       flags: options.flags,
+      keeper: options.keeper,
     });
     const slot = fill(index, starting, null);
     return slot.opening.catch((error: unknown) => {
