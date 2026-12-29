@@ -80,5 +80,5 @@ const sendFresh: typeof fetch = (input, init) => {
  */
 export function freshDirectoryFetch(): typeof fetch | undefined {
   if (!native || typeof native.request !== "function" || typeof native.cancel !== "function") return undefined;
-  return withRequestLog(sendFresh);
+  return withRequestLog<RequestInfo | URL, RequestInit, Response>(sendFresh);
 }
