@@ -1399,11 +1399,8 @@ export class OpenBotToolRouter {
     }
     // A trusted runner session finds its MCP tools in the home catalog (`#withHomeMcpTools`), so
     // its own search, which runs with the servers stripped, must not be its next step.
-    if (client.provider === "claude" || client.provider === "codex") {
-      const agentId = this.#conversation.agentForThread(threadId);
-      if (agentId && homeMcpAgentId(client, agentId) !== null)
-        return (this.#mcpServers?.forAgent(agentId).length ?? 0) > 0 ? HOME_MCP_NOTE : null;
-    }
+    const homeAgent = this.#homeMcpAgent(client, threadId);
+    if (homeAgent !== null) return (this.#mcpServers?.forAgent(homeAgent).length ?? 0) > 0 ? HOME_MCP_NOTE : null;
     if (client.provider !== "codex") return null;
     return codexDeferredMcpServers(this.#mcpServers?.list() ?? []).length > 0 ? CODEX_DEFERRED_MCP_NOTE : null;
   }
@@ -1412,7 +1409,7 @@ export class OpenBotToolRouter {
    * A `tool_call` that names a tool of one of the agent's saved MCP servers or of the GitHub connection
    * (`forAgent`, #12035). Antigravity 1.5 leaves the tools over its schema budget out of the tool list,
    * with no `call_mcp_tool` for them (#7427), so OpenBot runs the tool itself, with the sign-in of the
-   * server's address or the GitHub connection's bearer. A Claude or Codex session on a runner the
+   * server's address or the GitHub connection's bearer. A supported session on a runner the
    * home trusts reaches the same tools through the home, whose runner runs with them stripped. The
    * user approves it as a direct MCP call: an agent with Full access is answered for. `null` when
    * the name is no such tool, or when this session may not reach the home's tools.
