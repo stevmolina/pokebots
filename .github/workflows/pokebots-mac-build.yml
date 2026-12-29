@@ -28,6 +28,10 @@ on:
       - scripts/native-shell-hash.ts
       - scripts/custom-app-delta.mjs
       - scripts/custom-app-delta-mac-proof.ts
+      - scripts/runner-packaged-mac-proof.ts
+      - scripts/pokebots-runner.ts
+      - src/runner/**
+      - src/backend/runner-client/runner-process.ts
       - electron-builder.custom.yml
   workflow_dispatch:
 
@@ -247,12 +251,20 @@ jobs:
         timeout-minutes: 10
         run: bun scripts/custom-app-delta-mac-proof.ts "$RUNNER_TEMP/linux-out/linux-out.json"
 
+      # On the app that the small update made: the runner script came with that update.
+      - name: Start the agent runner from the packaged app
+        if: github.event_name == 'pull_request'
+        timeout-minutes: 5
+        run: bun scripts/runner-packaged-mac-proof.ts
+
       - name: Save the proof of the small update
         if: github.event_name == 'pull_request' && !cancelled()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: delta-proof
-          path: .openbot-build/custom-app-delta-mac-proof
+          path: |
+            .openbot-build/custom-app-delta-mac-proof
+            .openbot-build/runner-packaged-mac-proof
           include-hidden-files: true
           if-no-files-found: warn
           overwrite: true
