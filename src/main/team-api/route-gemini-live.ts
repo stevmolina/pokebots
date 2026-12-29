@@ -7,6 +7,7 @@ import {
   GEMINI_LIVE_SETUP,
   GEMINI_LIVE_TASK_SETUP,
   geminiLiveField,
+  MANAGED_LIVE_TASK_CAPABILITY,
 } from "@pokebots/contracts/team-protocol/gemini-live-v1";
 import { sourceText } from "@pokebots/i18n/source";
 import { runCauseEffect } from "../../backend/effect-boundary";
@@ -53,17 +54,13 @@ export class GeminiLiveRoute {
     const path = url.pathname;
     if (method !== "POST" || !Object.values(GEMINI_LIVE_ROUTES).some((route) => route === path)) return "unmatched";
     const key = process.env.GEMINI_API_KEY?.trim();
-    if (
-      member.role !== "owner" ||
-      !liveVoice?.gemini ||
-      !key ||
-      !geminiLiveEnabled() ||
-      !capabilities.has(GEMINI_LIVE_CAPABILITY)
-    ) {
+    const legacy = member.role === "owner" && !!key && geminiLiveEnabled() && capabilities.has(GEMINI_LIVE_CAPABILITY);
+    if (!liveVoice?.gemini || (!legacy && !capabilities.has(MANAGED_LIVE_TASK_CAPABILITY))) {
       throw new HttpError(403, sourceText("error.team.liveVoiceUnsupported"));
     }
 
     if (path === GEMINI_LIVE_ROUTES.token) {
+      if (!legacy || !key) throw new HttpError(403, sourceText("error.team.liveVoiceUnsupported"));
       const body = await readJson(request);
       const taskSetup = isDynamicRecord(body) && body.taskSetup === true;
       if (Date.now() < this.#nextTokenAt) throw new HttpError(429, sourceText("error.voice.live.disconnected"));

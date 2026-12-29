@@ -25,3 +25,62 @@ Turn on **Show call timings** under Live voice. Under the voice pill, a panel sh
 `scripts/gemini-live-voice-e2e.ts` plays Voice Lab's clips through the real web client and a dev host, and writes `.openbot-build/gemini-live-voice/<label>/report.json`. Start the stack with `GEMINI_API_KEY` and `POKEBOTS_GEMINI_LIVE=1`, then run `bun scripts/gemini-live-voice-e2e.ts --agent=<agent name>`. The header of the script lists its options.
 
 To stop using Gemini, turn off its switch. To disable it for the host, remove `POKEBOTS_GEMINI_LIVE` from the process environment and restart the host.
+
+## Managed voice
+
+Managed voice gives signed-in users cloud dictation and live conversation without a personal provider
+key. On first use, the app shows which data leaves the device and offers on-device voice before
+recording starts. A changed disclosure requires new cloud consent. An on-device choice still applies.
+Saved recognizers and existing Live switches keep their choices. Managed Live uses the account
+service for admission and the current chat's host for agent tasks. Joined hosts need the
+`managed-live-task-v1` capability to connect agent tasks to a managed call.
+
+The account service does the following.
+
+1. Confirms the signed-in account and the notice version.
+2. Checks that a dedicated provider key has a current free-plan verification.
+3. Reserves capped usage in the account database before contacting the provider. The same write
+   checks account limits, shared limits and active reservations.
+4. Sends at most a minute of mono WAV, the current chat's agent name and learned spelling hints to
+   Groq Whisper Large V3 when its free verification is current. Otherwise, dictation uses Gemini
+   3.1 Flash-Lite if its free verification is current and the client supports the new notice.
+   Live voice requests a one-use Gemini 4 Live token with a two-minute message deadline.
+5. Applies spelling corrections to dictation. It preserves all other words, punctuation and
+   numbers. The device sends a small spelling pair only when it detects a correction to dictated
+   text. It sends no draft or chat history to learn corrections.
+
+Dictation uses running 24-hour limits of 300 seconds per account and 3,600 seconds shared.
+Groq and Gemini dictation also share a running hourly limit of 1,800 seconds.
+Each request reserves at least 10 seconds. Live uses 360 seconds per account and 2,400 seconds
+shared. Each call reserves all 120 seconds. Both providers also have per-minute and active
+reservation limits. Failed requests consume their reservation. Dictation can retry with the same
+recording on device where a local recognizer is available. If live voice cannot start or ends,
+the app shows the error. A local conversation uses a separate start.
+
+### Provision the account service
+
+Apply the account database migration before switching on the managed providers. Use a single
+account database writer for all instances sharing the same provider keys. Place these values in
+the account service's secret environment, never in the app, client, or chat host:
+
+- `MANAGED_VOICE_GROQ_KEY` and `MANAGED_VOICE_GROQ_FREE_VERIFIED`
+- `MANAGED_VOICE_GEMINI_KEY` and `MANAGED_VOICE_GEMINI_FREE_VERIFIED`
+
+To exempt one account from the app's quotas and request throttling, set
+`MANAGED_VOICE_UNCAPPED_ACCOUNT_ID` in the account service environment to that account's exact
+signed-in user ID. Use Steven's verified account ID for the Pokebots deployment. Unset the value
+to apply quotas to every account. Exempt requests skip the shared app counters. The same provider
+free-only checks, provider limits, recording size and single-use Live token deadlines still apply.
+
+For each provider, confirm that the key belongs to a dedicated free-only project or organization
+with billing disabled and that it can use the exact voice model. Keep billing disabled for that
+project. Set the verification to `<expiry Unix milliseconds> <lowercase SHA-256 of the trimmed key>`.
+The account service accepts verifications for up to seven days. It does not read a billing
+dashboard or accept a provider key as proof of the plan. Unset the verification before changing a
+provider plan. Rotate the key and its verification together. A missing, changed or expired
+verification disables that managed provider. Each dictation request uses one provider. If it fails,
+dictation uses the on-device recognizer where available.
+
+The app limits do not control provider subscriptions. Dedicated credentials and disabled billing
+are required for the free-only deployment. See [Groq free plan limits](https://console.groq.com/docs/rate-limits)
+and [Google's Live token deadlines](https://ai.google.dev/gemini-api/docs/ephemeral-tokens).

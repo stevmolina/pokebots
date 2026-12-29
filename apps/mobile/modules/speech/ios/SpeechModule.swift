@@ -1,6 +1,7 @@
 import AVFoundation
 import ExpoModulesCore
 import SherpaOnnxC
+import Speech
 import UIKit
 
 /// The files of the Supertonic 3 export, as `@pokebots/contracts/speech-models` downloads them.
@@ -652,6 +653,10 @@ public class SpeechModule: Module {
     }
 
     /// Opens the microphone: `transcribe` recognizes speech with the loaded recognizer, `stream` sends the audio.
+    Function("supportsOfflineRecognition") { (locale: String) in
+      SFSpeechRecognizer(locale: Locale(identifier: locale))?.supportsOnDeviceRecognition ?? false
+    }
+
     AsyncFunction("startCapture") { (mode: String, promise: Promise) in
       let capture = self.capture
       capture.queue.async {

@@ -38,6 +38,7 @@ import {
   type VoiceStreamAudio,
   type VoiceTranscriptionInput,
 } from "@pokebots/contracts/ipc";
+import { managedVoiceTerms } from "@pokebots/contracts/managed-voice";
 import { isString } from "@pokebots/contracts/runtime-values";
 import { sourceText } from "@pokebots/i18n/source";
 import { parseBaseUrl } from "./custom-provider-inputs";
@@ -66,7 +67,15 @@ export function parseVoiceTranscription(input: unknown): VoiceTranscriptionInput
   ) {
     throw new Error("Voice audio must be a 16 kHz mono PCM WAV file.");
   }
-  return { audio, ...(input.preview === true ? { preview: true } : {}) };
+  const managed = input.managed;
+  return {
+    audio,
+    ...(input.preview === true ? { preview: true } : {}),
+    ...(input.onDevice === true ? { onDevice: true } : {}),
+    ...(isObject(managed) && typeof managed.accountId === "string" && managed.accountId.length <= 128
+      ? { managed: { accountId: managed.accountId, terms: managedVoiceTerms(managed.terms) } }
+      : {}),
+  };
 }
 
 /** The first bytes of an EBML file, such as WebM. */
@@ -258,7 +267,13 @@ export function parseVoiceDictionaryLearn(input: unknown): VoiceDictionaryLearnI
   if (!isObject(input) || !isString(input.raw) || !isString(input.edited)) {
     throw new Error("Both raw and edited text are required.");
   }
-  return { raw: input.raw.slice(0, 100_000), edited: input.edited.slice(0, 100_000) };
+  return {
+    raw: input.raw.slice(0, 100_000),
+    edited: input.edited.slice(0, 100_000),
+    ...(isString(input.managedAccountId) && input.managedAccountId.length <= 128
+      ? { managedAccountId: input.managedAccountId }
+      : {}),
+  };
 }
 
 export function parseVoiceDictionaryCleanup(input: unknown): VoiceDictionaryCleanupInput {

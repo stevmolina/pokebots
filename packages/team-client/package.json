@@ -67,6 +67,7 @@
     "./workflow-decoding": "./src/workflow-decoding.ts",
     "./crm-decoding": "./src/crm-decoding.ts",
     "./rooms-client": "./src/rooms-client.ts",
+    "./managed-voice": "./src/managed-voice.ts",
     "./gemini-live-call": "./src/gemini-live-call.ts",
     "./gemini-live-metrics": "./src/gemini-live-metrics.ts"
   },

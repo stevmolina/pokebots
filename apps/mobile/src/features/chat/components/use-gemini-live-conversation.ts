@@ -50,7 +50,7 @@ interface GeminiLiveConversationInput {
   agentId: string;
   /** The server of the chat: its host mints the token and runs the agent tasks. */
   serverId: string;
-  requests: () => Pick<GeminiLivePort, "token" | "ask" | "reply">;
+  requests: () => Pick<GeminiLivePort, "token" | "ask" | "reply" | "vocabulary">;
   /** The call shows the time of each step and its cost. */
   showTimings: boolean;
 }

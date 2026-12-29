@@ -1375,6 +1375,15 @@ Network traffic can also occur when:
   text, as for a typed message, and no recording is kept. Recordings show in the Storage tab of
   **Server Settings**, where the user can delete them, and are part of a data export. A recording is
   deleted with the agent's or channel's data;
+- a signed-in user accepts the Cloud voice notice and starts managed dictation or Gemini Live.
+  Dictation sends the recording, the current chat's agent name and learned spelling hints to Groq
+  or Google through the account service.
+  Live voice sends microphone audio, a short vocabulary and requested agent results to Google,
+  directly from the device. Provider policies govern their handling of that data. Google can use
+  free-tier data to improve its services. The account service keeps usage reservations for quota
+  enforcement and a limited vocabulary of spelling corrections per account. It does not keep the
+  recordings, transcripts or chat history. Use on-device voice in Voice preferences to stop managed
+  cloud voice on that device;
 - the user turns on Codex live voice in **Settings → Voice** and starts a voice conversation with an agent on
   this computer, with any provider. OpenBot starts a separate Codex App Server process for the
   session. The app window sends a WebRTC offer to it, and it opens a realtime voice session with

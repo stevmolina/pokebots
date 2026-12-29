@@ -7,6 +7,7 @@ import {
   AUTOMATIC_VOICE_LANGUAGE,
   type CloudVoiceModelId,
   type CloudVoiceModelInfo,
+  DEFAULT_VOICE_SETTINGS,
   type DictationKeyProvider,
   ELEVENLABS_VOICE_MODEL_ID,
   type GroqVoiceModelId,
@@ -260,6 +261,10 @@ export class VoiceTranscriptionService extends EventEmitter<VoiceTranscriptionEv
     );
   }).bind(this);
 
+  hasSavedChoice(): boolean {
+    return this.#preferences.hasSavedChoice();
+  }
+
   getSettings(): VoiceSettings {
     return this.#preferences.get();
   }
@@ -292,7 +297,7 @@ export class VoiceTranscriptionService extends EventEmitter<VoiceTranscriptionEv
   readonly transcribe = Effect.fn("VoiceTranscription.transcribe")(
     (
       audio: Uint8Array,
-      options?: { preview?: boolean; final?: boolean },
+      options?: { preview?: boolean; final?: boolean; localFallback?: boolean },
     ): Effect.Effect<VoiceTranscriptionResult, VoiceOperationError> =>
       Effect.gen({ self: this }, function* () {
         return yield* this.#queue.withPermit(
@@ -302,7 +307,9 @@ export class VoiceTranscriptionService extends EventEmitter<VoiceTranscriptionEv
             }),
             () =>
               Effect.gen({ self: this }, function* () {
-                const settings = this.#preferences.get();
+                const selected = this.#preferences.get();
+                const settings =
+                  options?.localFallback && !isLocalVoiceModelId(selected.modelId) ? DEFAULT_VOICE_SETTINGS : selected;
                 const { modelId } = settings;
                 if (isGroqVoiceModelId(modelId)) {
                   const groq = yield* this.#transcribeAtGroq(audio, modelId, settings.language);
@@ -325,7 +332,9 @@ export class VoiceTranscriptionService extends EventEmitter<VoiceTranscriptionEv
                 const audioSeconds = (pcm.byteLength / BYTES_PER_SECOND).toFixed(1);
                 return yield* Effect.gen({ self: this }, function* () {
                   const rawText = yield* this.#request(pcm, modelId, settings.language);
-                  const text = yield* Effect.promise(() => this.#finalCleanup(rawText, options?.preview ?? false));
+                  const text = yield* Effect.promise(() =>
+                    this.#finalCleanup(rawText, options?.localFallback === true || options?.preview === true),
+                  );
                   if (text.length > INPUT_LIMITS.messageText)
                     return yield* new VoiceOperationError({ cause: new Error("The voice transcript is too long.") });
                   logger.info(`Voice transcription of ${audioSeconds}s completed in ${Date.now() - startedAt}ms.`);

@@ -6,6 +6,7 @@ export interface AuthRetentionResult {
   challenges: number;
   sessions: number;
   rateLimits: number;
+  managedVoice?: number;
   teamTickets: number;
   remoteSessions: number;
   remoteInvites: number;
@@ -22,6 +23,11 @@ interface AuthRetentionOperation {
 
 function authRetentionOperations(now: number): AuthRetentionOperation[] {
   return [
+    {
+      name: "managedVoice",
+      sql: "DELETE FROM managed_voice_reservations WHERE started_at <= ?",
+      cutoff: now - 86_400_000,
+    },
     {
       name: "challenges",
       sql: "DELETE FROM email_login_challenges WHERE expires_at <= ?",
@@ -128,7 +134,8 @@ const prune = Effect.fn("AuthRetention.prune")(function* (now: number) {
     companySignIn: 0,
   };
   for (const [index, operation] of operations.entries()) {
-    deleted[operation.name] += results[index]?.meta.changes ?? 0;
+    const count = results[index]?.meta.changes ?? 0;
+    if (count || operation.name !== "managedVoice") deleted[operation.name] = (deleted[operation.name] ?? 0) + count;
   }
   return deleted;
 });

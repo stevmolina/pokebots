@@ -212,7 +212,7 @@ import {
   TEAM_ZIP_ATTACHMENTS_CAPABILITY,
 } from "@pokebots/contracts/team-protocol/current";
 import { EVENTS_CAPABILITY } from "@pokebots/contracts/team-protocol/events-v1";
-import { GEMINI_LIVE_CAPABILITY } from "@pokebots/contracts/team-protocol/gemini-live-v1";
+import { GEMINI_LIVE_CAPABILITY, MANAGED_LIVE_TASK_CAPABILITY } from "@pokebots/contracts/team-protocol/gemini-live-v1";
 import { HOME_AGENT_RULES_CAPABILITY } from "@pokebots/contracts/team-protocol/home-agent-rules-v1";
 import { HOME_AGENT_RULES_V2_CAPABILITY } from "@pokebots/contracts/team-protocol/home-agent-rules-v2";
 import { HOST_MEMBER_UPDATE_CAPABILITY } from "@pokebots/contracts/team-protocol/host-member-update-v1";
@@ -905,7 +905,8 @@ export function createHostRequestChecks(
     canDeleteMessages: (serverId) => has(serverId, MESSAGE_DELETE_CAPABILITY),
     canMarkUnreadFrom: (serverId) => has(serverId, CONVERSATION_UNREAD_FROM_CAPABILITY),
     canUseLiveVoice: (serverId) => has(serverId, LIVE_VOICE_CAPABILITY),
-    canUseGeminiLive: (serverId) => has(serverId, GEMINI_LIVE_CAPABILITY),
+    canUseGeminiLive: (serverId, managed) =>
+      has(serverId, managed ? MANAGED_LIVE_TASK_CAPABILITY : GEMINI_LIVE_CAPABILITY),
     attachmentSupport: (serverId) => {
       const advertised = capabilities.get(serverId) ?? [];
       return {
@@ -2081,9 +2082,13 @@ export function createHostRequestActions({
       runTeamRequest(
         startLiveVoice(capabilityApi(serverId, LIVE_VOICE_CAPABILITY, "mobile.chat.liveVoice.gptUnsupported"), input),
       ),
-    geminiLiveRequests: (serverId) =>
+    geminiLiveRequests: (serverId, managed) =>
       geminiLiveHostRequests(
-        capabilityApi(serverId, GEMINI_LIVE_CAPABILITY, "mobile.chat.liveVoice.geminiUnsupported"),
+        capabilityApi(
+          serverId,
+          managed ? MANAGED_LIVE_TASK_CAPABILITY : GEMINI_LIVE_CAPABILITY,
+          "mobile.chat.liveVoice.geminiUnsupported",
+        ),
       ),
     stopLiveVoice: async (sessionId, serverId) =>
       runTeamRequest(

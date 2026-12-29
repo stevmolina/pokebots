@@ -37,6 +37,7 @@ import {
   retriesWithSystemService,
   spokenText,
 } from "../model/voice-dictation";
+import type { MobileManagedVoice } from "./use-managed-voice";
 import { type ModelRecognition, modelCaptureAvailable, useModelDictation } from "./use-model-dictation";
 
 type Recognizer = NonNullable<typeof speechRecognition>;
@@ -453,9 +454,11 @@ export function useVoiceDictation({
   enabled,
   onDraft,
   endsOnPause = false,
+  managedVoice,
 }: {
   /** False stops listening and keeps the text, for example when the chat goes offline. */
   enabled: boolean;
+  managedVoice?: MobileManagedVoice | undefined;
   onDraft: (text: string) => void;
   /**
    * A voice conversation: a recognizer that gives its text only at the end, the voice server, ends
@@ -463,13 +466,19 @@ export function useVoiceDictation({
    */
   endsOnPause?: boolean;
 }): VoiceDictation {
-  const engine = useActiveRecognition();
+  const saved = useVoiceSettings((state) => state.recognitionChosen || !state.ready);
+  const selected = useActiveRecognition();
+  const engine =
+    (!saved || managedVoice?.choice === "local") && managedVoice?.calls && modelCaptureAvailable()
+      ? "managed"
+      : selected;
   const system = useSystemDictation({ enabled: enabled && engine === "system", onDraft });
   const model = useModelDictation({
     engine: engine === "system" ? null : engine,
     enabled: enabled && engine !== "system",
     onDraft,
     endsOnPause,
+    managedVoice,
   });
   return engine === "system" ? system : model;
 }

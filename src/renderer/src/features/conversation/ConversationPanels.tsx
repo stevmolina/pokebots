@@ -42,7 +42,6 @@ import { codexLiveAccess } from "../speech/codex-live-access";
 import { speechPort } from "../speech/speech-port";
 import { cycleSpeechSpeed, speechSpeed } from "../speech/speech-speed";
 import { activityCompaction } from "./activity-compaction";
-
 import { useAgentModelPicker } from "./agent-model-picker";
 import BrowserPreviewSidebar from "./BrowserPreviewSidebar";
 import { useChatCloudComputer } from "./ComputerLiveViewChatCard";
@@ -53,6 +52,7 @@ import { useConversationController } from "./conversation-controller-context";
 import { type AgentNotificationLevelCalls, conversationRuntime } from "./conversation-runtime";
 import { useConversationViewScope } from "./conversation-scope";
 import { agentSkillsMode } from "./installed-skills-source";
+import { managedVoiceChoice } from "./managed-voice-notice";
 import { createPhoneWeb } from "./phone-web";
 import { summarizeRoutineRunMessages } from "./routine-run-timeline";
 import { desktopChatEventRoutinesApi } from "./routine-webhooks-api";
@@ -123,6 +123,7 @@ function VoiceConversationPane(pill: VoicePillPresence) {
   // Without a ChatGPT sign-in of that server's Codex, the voice transcribes.
   const codex = untrack(
     () =>
+      managedVoiceChoice("desktop") !== "local" &&
       (props.server?.kind !== "remote" ||
         (serverSupportsCapability(props.server, "live-voice-v1") &&
           (!target.taskId || serverSupportsCapability(props.server, "live-voice-thread-v1")))) &&
@@ -133,8 +134,11 @@ function VoiceConversationPane(pill: VoicePillPresence) {
   // every request to the agent, so it stays the choice for a host without Gemini.
   const serverId = untrack(() => props.server?.id ?? LOCAL_SERVER_ID);
   const desktopGemini =
-    !props.runtime && untrack(useGeminiLive) && (running === null || running === "gemini-live")
-      ? desktopGeminiLivePort(serverId)
+    !props.runtime &&
+    untrack(useGeminiLive) &&
+    managedVoiceChoice("desktop") === "cloud" &&
+    (running === null || running === "gemini-live")
+      ? desktopGeminiLivePort(serverId, props.agent?.name)
       : undefined;
   const [kind, setKind] = createSignal<VoiceConversationKind | null>(
     running ?? (codex || desktopGemini ? null : "transcribed"),

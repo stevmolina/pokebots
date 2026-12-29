@@ -10,6 +10,7 @@ import { Alert, View } from "react-native";
 import { useCSSVariable, useUniwind } from "uniwind";
 import { UsageSegments } from "@/features/agents/components/usage-segments";
 import { geminiLiveAudioAvailable } from "@/features/chat/components/use-gemini-live-conversation";
+import { useManagedVoice } from "@/features/chat/components/use-managed-voice";
 import { modelCaptureAvailable } from "@/features/chat/components/use-model-dictation";
 import {
   SettingsContent,
@@ -163,6 +164,8 @@ function RecognitionSection({ onError }: { onError: (message: string) => void })
     (engine) => localRecognitionInBinary(engine) || layoutPreview,
   );
   const server = useVoiceServer((state) => state.server);
+  const managedVoice = useManagedVoice("voice-settings", "");
+  const managedDefault = !settings.recognitionChosen && managedVoice.status?.dictation === true;
   const choose = (recognition: RecognitionEngine) => {
     // ElevenLabs needs a key first; the key page makes it the recognizer when the key is saved.
     if (recognition === "elevenlabs" && !settings.hasElevenLabsKey) {
@@ -174,7 +177,8 @@ function RecognitionSection({ onError }: { onError: (message: string) => void })
       router.push("/settings/voice-server");
       return;
     }
-    if (recognition === settings.recognition) return;
+    if (settings.recognitionChosen && recognition === settings.recognition) return;
+    managedVoice.setChoice(null);
     void haptics.selection();
     void saveVoiceSettings({ recognition }).catch(() => onError(t("mobile.settings.saveFailed")));
   };
@@ -183,12 +187,25 @@ function RecognitionSection({ onError }: { onError: (message: string) => void })
       title={t("mobile.settings.voice.recognition.title")}
       footer={t("mobile.settings.voice.recognition.footer")}
     >
+      {managedVoice.status?.dictation ? (
+        <SettingsRow
+          checked={managedDefault}
+          disclosure={false}
+          trailing={mark(managedDefault)}
+          onPress={() => {
+            managedVoice.setChoice(null);
+            void saveVoiceSettings({ recognitionChosen: false }).catch(() => onError(t("mobile.settings.saveFailed")));
+          }}
+        >
+          <Typography.Paragraph>{t("error.voice.managedNoticeTitle")}</Typography.Paragraph>
+        </SettingsRow>
+      ) : null}
       <SettingsRow
-        checked={settings.recognition === "system"}
+        checked={!managedDefault && settings.recognition === "system"}
         disclosure={false}
         disabled={!settings.ready}
         supportingText={t("mobile.settings.voice.recognition.systemHint")}
-        trailing={mark(settings.recognition === "system")}
+        trailing={mark(!managedDefault && settings.recognition === "system")}
         onPress={() => choose("system")}
       >
         <Typography.Paragraph>{t("mobile.settings.voice.recognition.system")}</Typography.Paragraph>

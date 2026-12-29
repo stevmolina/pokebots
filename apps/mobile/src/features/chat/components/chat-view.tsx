@@ -125,6 +125,7 @@ import { useComposerDictation, useComposerDictationWithSettings } from "./use-co
 import { useGeminiLiveConversation } from "./use-gemini-live-conversation";
 import { useGptLiveConversation } from "./use-gpt-live-conversation";
 import { type LiveChannel, useLiveConversation } from "./use-live-conversation";
+import { useManagedVoice } from "./use-managed-voice";
 
 export interface ChatViewProps {
   target: ChatTarget;
@@ -778,7 +779,9 @@ export function ChatView({
   const liveConnection = server?.state === "online";
   // The mic beside the main control dictates into the draft, and only Send makes it a message.
   // Leaving the chat or losing the server stops listening and keeps the words.
+  const managedVoice = useManagedVoice(`${target.serverId}/${target.id}`, target.name);
   const dictation = useComposerDictation({
+    managedVoice,
     enabled: isFocused && liveConnection && canSend && !readOnly && !notice,
     focused: isFocused,
     draft,
@@ -826,15 +829,30 @@ export function ChatView({
   const geminiLiveChosen = useVoiceSettings((state) => state.geminiLive);
   const geminiLiveTimings = useVoiceSettings((state) => state.geminiLiveTimings);
   const serverGeminiLive = useMobileWorkspaceSelector((current) => current.canUseGeminiLive(target.serverId));
+  const managedTasks = useMobileWorkspaceSelector((current) => current.canUseGeminiLive(target.serverId, true));
+  const managedLive = managedVoice.status?.live === true && managedTasks;
   const geminiLive = useGeminiLiveConversation({
-    active: target.kind === "agent" && geminiLiveChosen && serverGeminiLive && server?.role === "owner",
+    active:
+      target.kind === "agent" &&
+      geminiLiveChosen &&
+      managedVoice.choice !== "local" &&
+      (managedLive || (serverGeminiLive && server?.role === "owner")),
     enabled: isFocused && writable,
     online: liveConnection,
     focused: isFocused,
     foreground: foregroundVisit,
     agentId: target.id,
     serverId: target.serverId,
-    requests: () => workspace().geminiLiveRequests(target.serverId),
+    requests: () => {
+      const host = workspace().geminiLiveRequests(target.serverId, managedLive);
+      const calls = managedVoice.calls;
+      if (!managedLive || !calls) return host;
+      return {
+        ...host,
+        token: calls.token,
+        vocabulary: async () => [...managedVoice.terms, ...((await host.vocabulary?.()) ?? [])],
+      };
+    },
     showTimings: geminiLiveTimings,
   });
   const gptLiveChosen = useVoiceSettings((state) => state.gptLive);
@@ -867,7 +885,8 @@ export function ChatView({
   // A phone conversation that runs keeps the call bar until it ends, also when the server starts to
   // serve GPT live voice during it, such as at its first connection or after a host update.
   const usesGeminiLive = geminiLive.open || (geminiLive.available && !gptLive.open && !phoneLive.open);
-  const usesGptLive = !usesGeminiLive && (gptLive.open || (gptLive.available && !phoneLive.open));
+  const usesGptLive =
+    managedVoice.choice !== "local" && !usesGeminiLive && (gptLive.open || (gptLive.available && !phoneLive.open));
   // Gemini and GPT live voice speak themselves, so they need no reply voice of the phone.
   const usesCloudLive = usesGeminiLive || usesGptLive;
   const live = usesGeminiLive ? geminiLive : usesGptLive ? gptLive : phoneLive;
@@ -929,7 +948,16 @@ export function ChatView({
       return { ...liveVoice(source, voiceName, t), available: true, start: openSettings };
     return {
       ...liveVoice(source, voiceName, t),
-      start: () => (usesCloudLive || replyVoiceReady() ? liveStart() : openSettings()),
+      start: () => {
+        if (usesGeminiLive) {
+          void managedVoice.ask().then((choice) => {
+            if (choice === "cloud") liveStart();
+          });
+          return;
+        }
+        if (usesCloudLive || replyVoiceReady()) liveStart();
+        else openSettings();
+      },
     };
   }, [
     liveAvailable,
@@ -948,6 +976,8 @@ export function ChatView({
     liveCaption,
     voiceName,
     usesCloudLive,
+    usesGeminiLive,
+    managedVoice,
     liveVoiceMissing,
     t,
   ]);
@@ -1191,6 +1221,7 @@ export function ChatView({
     } else {
       deliver(body, submittedReply ? hostMessageId(submittedReply.id) : null, files, replaces, createArtifact, busy);
     }
+    managedVoice.learn(body);
     setArtifactDraft(null);
     attachments.clear();
   }

@@ -1171,9 +1171,12 @@ export interface MobileWorkspaceContextValue {
   /** True when the host advertises `live-voice-v1`: a member can talk with an agent by GPT live voice. */
   canUseLiveVoice: (serverId: string) => boolean;
   /** The server serves Gemini 4 Live (`gemini-live-v1`): its host has a Gemini key and the switch on. */
-  canUseGeminiLive: (serverId: string) => boolean;
+  canUseGeminiLive: (serverId: string, managed?: boolean) => boolean;
   /** The token, task and reply requests of a Gemini 4 Live call to one server with `canUseGeminiLive`. */
-  geminiLiveRequests: (serverId: string) => Pick<GeminiLivePort, "token" | "ask" | "reply">;
+  geminiLiveRequests: (
+    serverId: string,
+    managed?: boolean,
+  ) => Pick<GeminiLivePort, "token" | "ask" | "reply" | "vocabulary">;
   /** Starts GPT live voice with the WebRTC offer of the phone's peer. Only a host with `canUseLiveVoice` takes it. */
   startLiveVoice: (input: LiveVoiceStartRequest, serverId: string) => Promise<LiveVoiceSessionResponse>;
   stopLiveVoice: (sessionId: string, serverId: string) => Promise<void>;
