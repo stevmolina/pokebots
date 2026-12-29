@@ -148,7 +148,7 @@ export const messages = {
   "conversation.threads.state.failed": "Не удалась",
   "conversation.threads.hold.agentRestarting": "Ожидание перезапуска агента.",
   "conversation.threads.hold.usageLimit": "Ожидание сброса лимита использования у провайдера.",
-  "conversation.threads.hold.serverBusy": "Ожидание. Этот компьютер занят. Запуск, когда освободятся ресурсы.",
+  "conversation.threads.hold.serverBusy": "Ожидание, пока этот компьютер освободится.",
   "conversation.threads.hold.agentBusy": "Ожидание завершения другой работы этого агента.",
   "conversation.threads.hold.oneTurn": "Ожидание. Провайдер этого агента выполняет один ход за раз.",
   "conversation.sidePanel.closePanel": "Закрыть панель",

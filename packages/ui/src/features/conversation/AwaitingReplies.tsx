@@ -7,7 +7,7 @@ import { AgentAvatar } from "../agents/AgentAvatar";
 import type { SidebarAgentWait } from "../sidebar/sidebar-agent-states";
 import { SIDEBAR_WAIT_ACTION, SIDEBAR_WAIT_TITLE, sidebarUsageResetTime } from "../sidebar/sidebar-filtering";
 import { type BackgroundWorker, type BackgroundWorkerState, BackgroundWorkers } from "./BackgroundWorkers";
-import { createTaskListPlayState, TaskListHeader, TaskMark, type TaskMarkState } from "./TaskList";
+import { createTaskListPlayState, TaskListHeader, type TaskMarkState } from "./TaskList";
 
 export type AwaitingReplyState = "asked" | "working" | "replied" | "failed";
 
@@ -221,6 +221,10 @@ function AwaitingReplyList(props: AwaitingReplyListProps) {
   /** The question or the command of a wait, else the line the row has. */
   const preview = (item: AwaitingReplyItem): string | undefined =>
     (item.wait?.kind === "waiting" ? item.wait.detail : null) ?? item.preview ?? item.taskTitle;
+  /** A reply that is in needs no text here: the agent reads it next, and the chat then shows it. */
+  const rowText = (item: AwaitingReplyItem) => (item.state === "replied" ? undefined : preview(item));
+  /** A second request to the same agent leaves the name out only when its own text tells the two apart. */
+  const namesAgent = (item: AwaitingReplyItem) => !item.continuation || !rowText(item);
   const openAction = (item: AwaitingReplyItem) => {
     const wait = item.wait;
     const agentId = item.agent?.id;
@@ -339,8 +343,9 @@ function AwaitingReplyList(props: AwaitingReplyListProps) {
                       data-state={markState(item())}
                       data-wait={item().wait ? "" : undefined}
                       style={{ "--task-list-index": index() }}
+                      title={item().state === "replied" ? preview(item()) : undefined}
                     >
-                      <Show when={!item().continuation}>
+                      <Show when={namesAgent(item())}>
                         <AgentAvatar
                           agent={item().agent}
                           seed={item().agent ? undefined : item().name}
@@ -348,21 +353,15 @@ function AwaitingReplyList(props: AwaitingReplyListProps) {
                         />
                       </Show>
                       <span class="awaiting-replies-text">
-                        <span id={`${rowId}-name`} class={item().continuation ? "sr-only" : "awaiting-replies-name"}>
+                        <span id={`${rowId}-name`} class={namesAgent(item()) ? "awaiting-replies-name" : "sr-only"}>
                           {item().name}
                         </span>
-                        <Show when={preview(item())}>
+                        <Show when={rowText(item())}>
                           {(text) => <span class="awaiting-replies-preview">{text()}</span>}
                         </Show>
                       </span>
                       <span class="awaiting-replies-state">
-                        <Show when={item().detail}>
-                          {(detail) => <span class="awaiting-replies-detail">{detail()}</span>}
-                        </Show>
                         <span class="awaiting-replies-state-label">{stateLabel(item())}</span>
-                        <span class="task-list-item-mark" aria-hidden="true">
-                          <TaskMark state={markState(item())} />
-                        </span>
                       </span>
                       {renderActions(item, rowId)}
                       <Show when={item().workers}>{(workers) => <BackgroundWorkers items={workers()} embedded />}</Show>
@@ -370,24 +369,20 @@ function AwaitingReplyList(props: AwaitingReplyListProps) {
                   }
                 >
                   {(() => {
-                    const step = () => worker()?.step ?? 0;
-                    const stepTotal = () => worker()?.total ?? 0;
-                    const hasStep = () => worker()?.state === "running" && step() > 0 && step() <= stepTotal();
                     const topTitle = () => worker()?.title ?? preview(item()) ?? item().name;
                     const showAgentInMeta = () => Boolean(worker() || preview(item()));
                     const statusText = () => {
                       if (item().wait) return stateLabel(item());
                       const activeWorker = worker();
                       if (activeWorker) return workerDetail(activeWorker);
+                      // With no list header, the row itself says that the chat waits for an answer.
+                      if (singleStrip() && item().state === "asked") return t("chat.awaiting.state.askedAlone");
                       return stateLabel(item());
                     };
                     const stripBody = () => (
                       <span class="awaiting-replies-strip-body">
                         <span class="awaiting-replies-strip-title">{topTitle()}</span>
                         <span class="awaiting-replies-strip-meta">
-                          <span class="awaiting-replies-strip-mark" aria-hidden="true">
-                            <TaskMark state={markState(item())} />
-                          </span>
                           <Show when={showAgentInMeta()}>
                             <span id={`${rowId}-name`} class="awaiting-replies-strip-agent">
                               {item().name}
@@ -410,12 +405,6 @@ function AwaitingReplyList(props: AwaitingReplyListProps) {
                           >
                             {statusText()}
                           </span>
-                          <Show when={hasStep()}>
-                            <span class="awaiting-replies-strip-dot" aria-hidden="true">
-                              ·
-                            </span>
-                            <span class="awaiting-replies-strip-step">{`${step()}/${stepTotal()}`}</span>
-                          </Show>
                           <Show when={item().detail}>
                             {(detail) => (
                               <>
@@ -455,19 +444,6 @@ function AwaitingReplyList(props: AwaitingReplyListProps) {
                           )}
                         </Show>
                         <span class="awaiting-replies-strip-right">
-                          <Show when={hasStep()}>
-                            <span class="awaiting-replies-meter" aria-hidden="true">
-                              <For each={Array.from({ length: Math.min(stepTotal(), 16) }, (_, i) => i)}>
-                                {(i) => (
-                                  <span
-                                    data-filled={
-                                      i < Math.ceil((step() * Math.min(stepTotal(), 16)) / stepTotal()) ? "" : undefined
-                                    }
-                                  />
-                                )}
-                              </For>
-                            </span>
-                          </Show>
                           <Show
                             when={(() => {
                               const activeWorker = worker();

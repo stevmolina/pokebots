@@ -143,7 +143,9 @@ try {
   const waitingBlock = page.locator("section").filter({ has: waiting });
   const research = waitingBlock.getByRole("listitem").filter({ hasText: "Research" });
   assert.match((await research.textContent()) ?? "", new RegExp(t("chat.awaiting.state.replied")));
-  assert.match((await research.textContent()) ?? "", /All four sources check out/u);
+  // The reply is one hover away: the row only says that it is in.
+  assert.doesNotMatch((await research.textContent()) ?? "", /All four sources check out/u);
+  assert.match((await research.getAttribute("title")) ?? "", /All four sources check out/u);
   // Chief reads the answers only when Sales Outbound is done too.
   assert.doesNotMatch(
     (await research.textContent()) ?? "",

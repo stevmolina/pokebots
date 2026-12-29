@@ -9,6 +9,8 @@ export const messages = {
   "queue.hold.unnamed": "ממתין - הסוכן הזה עובד ב-{channel}",
   "queue.item.label": "הודעה בתור {position}: {preview}",
   "queue.item.labelEditing": "הודעה בתור {position}, בעריכה: {preview}",
+  "queue.item.botReplied": "תשובה מ-{name}",
+  "queue.item.botMessage": "הודעה מ-{name}",
   "queue.item.editing": "בעריכה",
   "queue.item.steerLabel": "הכוונת הודעה בתור {position}",
   "queue.item.steerTooltip": "הכוונת ההודעה",

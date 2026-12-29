@@ -184,6 +184,7 @@ export const messages = {
   "chat.awaiting.titlePartial": "فشل {failed}",
   "chat.awaiting.summaryFailed": "فشل {failed} من {total} ردود",
   "chat.awaiting.state.asked": "طُلب",
+  "chat.awaiting.state.askedAlone": "في انتظار الرد",
   "chat.awaiting.state.working": "يعمل",
   "chat.awaiting.state.replied": "ردّ",
   "chat.awaiting.state.failed": "فشل",

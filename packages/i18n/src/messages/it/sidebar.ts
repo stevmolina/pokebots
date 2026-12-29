@@ -154,6 +154,7 @@ export const messages = {
   "sidebar.waiting.hint.takeover": "Seleziona per intervenire",
   "sidebar.thread.reconnecting": "Riconnessione",
   "sidebar.thread.settle": "Chiudi",
+  "sidebar.thread.settleAll": "Chiudi tutto",
   "sidebar.thread.settledAll": { one: "{count} chat chiusa", other: "{count} chat chiuse" },
   "sidebar.thread.unsettle": "Riapri",
   "sidebar.snooze.menu": "Posticipa",

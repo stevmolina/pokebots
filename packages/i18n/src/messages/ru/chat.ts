@@ -152,6 +152,7 @@ export const messages = {
   "chat.awaiting.titlePartial": "Ошибок: {failed}",
   "chat.awaiting.summaryFailed": "Ошибок в ответах: {failed} из {total}",
   "chat.awaiting.state.asked": "Спросили",
+  "chat.awaiting.state.askedAlone": "Ожидание ответа",
   "chat.awaiting.state.working": "Работает",
   "chat.awaiting.state.replied": "Ответил",
   "chat.awaiting.state.failed": "Ошибка",

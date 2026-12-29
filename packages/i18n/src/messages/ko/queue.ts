@@ -9,6 +9,8 @@ export const messages = {
   "queue.hold.unnamed": "대기 중 - 이 에이전트가 {channel}에서 작업 중이에요",
   "queue.item.label": "대기 중인 메시지 {position}: {preview}",
   "queue.item.labelEditing": "대기 중인 메시지 {position}, 편집 중: {preview}",
+  "queue.item.botReplied": "{name}의 답변",
+  "queue.item.botMessage": "{name}의 메시지",
   "queue.item.editing": "편집 중",
   "queue.item.steerLabel": "대기 중인 메시지 {position}에 방향 지시",
   "queue.item.steerTooltip": "메시지로 방향 지시",

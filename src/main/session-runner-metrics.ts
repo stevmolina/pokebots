@@ -27,8 +27,8 @@ const RECOVER_BYTES = 256 * 1_048_576;
 const COMMAND_TIMEOUT_MS = 15_000;
 const GITHUB_PROBE_URL = "https://github.com/stevmolina/pokebots.git";
 
-/** Honor the same machine restriction in the app and the standalone runner, even after a rename. */
-export async function machineExcludedFromAuto(): Promise<boolean> {
+/** Keep the desktop runner client off OVH, where the standalone runner handles sessions. */
+export async function isOvhMachine(): Promise<boolean> {
   if (process.env.AGENTS_MACHINE?.trim().toLowerCase() === "ovh") return true;
   const marker = await readFile(join(homedir(), ".agents-machine"), "utf8").catch(() => "");
   return marker.trim().toLowerCase() === "ovh";

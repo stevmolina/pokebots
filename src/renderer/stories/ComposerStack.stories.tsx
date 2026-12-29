@@ -1,5 +1,6 @@
 import type { QueueDelivery } from "@pokebots/contracts/ipc";
 import { Button } from "@pokebots/ui";
+import { AwaitingReplies, type AwaitingReplyItem } from "@pokebots/ui/features/conversation/AwaitingReplies";
 import { ComposerErrorBanner } from "@pokebots/ui/features/conversation/ComposerErrorBanner";
 import {
   ComposerNotice,
@@ -14,7 +15,7 @@ import { useText } from "@pokebots/ui/text";
 import { type JSX, Portal } from "@solidjs/web";
 import { createSignal, createStore, For, onSettled, Show } from "solid-js";
 import type { Meta, StoryObj } from "storybook-solidjs-vite";
-import { STORY_AGENT_SUMMARIES } from "../src/preview/fixtures";
+import { requireFixture, STORY_AGENT_SUMMARIES, STORY_AGENTS } from "../src/preview/fixtures";
 import type { MockOpenBotControls } from "../src/preview/mock-openbot";
 import { openChat, PrototypeApp } from "./prototype-support";
 
@@ -73,6 +74,44 @@ const WAITS: OpenWaitItem[] = [
   },
 ];
 
+const research = requireFixture(STORY_AGENTS[1], "Research agent");
+const sales = requireFixture(STORY_AGENTS[2], "Sales agent");
+const ASKED: AwaitingReplyItem = { id: "asked-sales", agent: sales, name: sales.name, state: "asked" };
+const WORKING: AwaitingReplyItem = {
+  id: "working-research",
+  agent: research,
+  name: research.name,
+  state: "working",
+  workers: [
+    {
+      id: "worker-research",
+      agent: research,
+      title: "Check the sources in the launch notes",
+      activity: "Reviewing the web page...",
+      step: 2,
+      total: 3,
+      since: new Date(Date.now() - 10 * 60_000).toISOString(),
+      state: "running",
+      onOpen: () => undefined,
+    },
+  ],
+};
+const REPLIED: AwaitingReplyItem = { id: "replied-support", name: "Support", state: "replied" };
+
+/** Messages of other bots wait in the queue with the report format that bots use between them. */
+const BOT_QUEUE: QueueDelivery[] = [
+  {
+    ...queued("bot-sales", 1, "Status: done Result: Spanish drafts for X and LinkedIn, ready for review."),
+    sender: { kind: "agent", agentId: sales.id },
+    replyToMessageId: "message-ask-sales",
+  },
+  {
+    ...queued("bot-research", 2, "Status: done Result: https://github.com/example/launch/pull/23 MERGED"),
+    sender: { kind: "agent", agentId: research.id },
+  },
+  queued("own", 3, "Then send the plan to Sales Outbound."),
+];
+
 /** The cards that the mock app cannot open by itself. Each one is the product component. */
 const CASES = [
   "Error with a title and an action",
@@ -87,6 +126,10 @@ const CASES = [
   "Usage limit",
   "Compaction",
   "Open waits",
+  "One bot asked",
+  "One bot working",
+  "Three bots",
+  "Computer busy",
 ] as const;
 type Case = (typeof CASES)[number];
 
@@ -154,6 +197,14 @@ function CaseCard(props: { name: Case; onClose: () => void }): JSX.Element {
       return <ComposerCompactionNotice startedAt={Date.now()} expectedMs={600_000} />;
     case "Open waits":
       return <OpenWaits items={WAITS} onCancel={props.onClose} />;
+    case "One bot asked":
+      return <AwaitingReplies items={[ASKED]} />;
+    case "One bot working":
+      return <AwaitingReplies items={[WORKING]} />;
+    case "Three bots":
+      return <AwaitingReplies items={[WORKING, ASKED, REPLIED]} />;
+    case "Computer busy":
+      return <ComposerNotice body={t("conversation.threads.hold.serverBusy")} />;
   }
 }
 
@@ -244,6 +295,14 @@ function ComposerStackPlayground(props: { artifacts?: boolean } = {}) {
             }}
           >
             Queue
+          </Button>
+          <Button
+            variant="secondary"
+            size="sm"
+            type="button"
+            onClick={() => mock?.setQueueSnapshot("chief", BOT_QUEUE)}
+          >
+            Bot messages
           </Button>
           <Button
             variant="secondary"

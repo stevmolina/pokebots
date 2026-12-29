@@ -139,6 +139,7 @@ export const messages = defineMessages("chat", {
   "chat.awaiting.titlePartial": "{failed} failed",
   "chat.awaiting.summaryFailed": "{failed} of {total} replies failed",
   "chat.awaiting.state.asked": "Asked",
+  "chat.awaiting.state.askedAlone": "Waiting for a reply",
   "chat.awaiting.state.working": "Working",
   "chat.awaiting.state.replied": "Replied",
   "chat.awaiting.state.failed": "Failed",

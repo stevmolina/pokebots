@@ -151,6 +151,7 @@ export const messages = {
   "sidebar.waiting.hint.takeover": "Selecione para assumir o controle",
   "sidebar.thread.reconnecting": "Reconectando",
   "sidebar.thread.settle": "Resolver",
+  "sidebar.thread.settleAll": "Resolver tudo",
   "sidebar.thread.settledAll": { one: "{count} conversa resolvida", other: "{count} conversas resolvidas" },
   "sidebar.thread.unsettle": "Reabrir",
   "sidebar.snooze.menu": "Adiar",

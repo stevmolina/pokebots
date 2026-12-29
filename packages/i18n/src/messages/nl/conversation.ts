@@ -146,7 +146,7 @@ export const messages = {
   "conversation.threads.state.failed": "Mislukt",
   "conversation.threads.hold.agentRestarting": "Wachten tot de agent herstart.",
   "conversation.threads.hold.usageLimit": "Wachten tot de gebruikslimiet van de aanbieder wordt gereset.",
-  "conversation.threads.hold.serverBusy": "Wachten. Deze computer is druk. Dit start zodra er ruimte is.",
+  "conversation.threads.hold.serverBusy": "Wacht tot deze computer vrij is.",
   "conversation.threads.hold.agentBusy": "Wachten tot ander werk van deze agent klaar is.",
   "conversation.threads.hold.oneTurn": "Wachten. De aanbieder van deze agent voert één beurt tegelijk uit.",
   "conversation.sidePanel.closePanel": "Paneel sluiten",

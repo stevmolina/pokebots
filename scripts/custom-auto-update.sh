@@ -7,15 +7,15 @@
 # One run:
 #   1. Fetch `origin/main`. Stop when the installed commit is already the newest, or when the new
 #      commits change only files that are not in the app (docs, mobile, account service, CI).
-#   2. Take the newest commit's app from GitHub (`.github/workflows/pokebots-mac-build.yml`) and sign it
+#   2. Take the newest app change's app from GitHub (`.github/workflows/pokebots-mac-build.yml`) and sign it
 #      here. This Mac builds the app itself only when GitHub has no build of the commit, no free machine
 #      for 45 minutes, or no download.
 #      When `main` moved during the build, build the newest commit again (3 builds at most).
 #   3. Copy the build to `offer/` and stage it for approval. The app checks for work before the copy and
 #      before it quits. An offer stays installable while a newer commit builds: an approval during the
 #      build installs it at once, and the finished build takes its place.
-#   4. After the app exits, back it up, install the approved build, and open it. Restore the backup if
-#      the new app does not stay up.
+#   4. After the app exits, back it up, install the approved build, and open it. The app writes
+#      `started` when it is up. Restore the backup if the new app does not stay up.
 #   5. Record the result in `status.json` and the log.
 #
 # Every start touches `last-check`, also when another run holds the lock. The app reads it, with the
@@ -29,6 +29,7 @@
 # waits until `main` moves. The app's Retry writes `retry-requested`, which builds the failed commit
 # again at once. A build is offered only when its app bundle is complete and signed (`built-commit`
 # names it); an offer without one is dropped and built again, so a Restart never installs nothing.
+# The signature is verified when a build is offered and again on the copy that goes in place.
 # Each run first takes the newest copy of this script from `origin/main`, so a fix reaches a job
 # that is stuck. `--force` rebuilds the latest commit. `--apply` installs an already staged commit
 # when bootstrapping the sidebar button.
@@ -113,7 +114,7 @@ main() {
   fi
 
   local newest installed failed
-  newest="$(git -C "$source_repo" rev-parse origin/main)"
+  newest="$(newest_app_commit "$(git -C "$source_repo" rev-parse origin/main)")"
   installed="$(cat "$state/installed-commit" 2>/dev/null || true)"
   failed="$(cat "$state/failed-commit" 2>/dev/null || true)"
 
@@ -158,20 +159,15 @@ main() {
       record_build_failure "$newest"
       return 1
     fi
-    if ! built_app_ok; then
-      say "The build of $(short "$newest") made no complete, signed app."
+    if ! built_app_ok || ! publish_offer "$newest"; then
+      say "The build of $(short "$newest") made no complete, signed app, or it could not be copied to the offer."
       echo "bundle check failed" >>"$state/last-build.log"
-      record_build_failure "$newest"
-      return 1
-    fi
-    if ! publish_offer "$newest"; then
-      say "The build of $(short "$newest") could not be copied to the offer."
       record_build_failure "$newest"
       return 1
     fi
     built="$newest"
     fetch_main || break
-    newest="$(git -C "$source_repo" rev-parse origin/main)"
+    newest="$(newest_app_commit "$(git -C "$source_repo" rev-parse origin/main)")"
     [[ "$newest" == "$built" ]] && break
     app_changed "$built" "$newest" || break
     say "main moved to $(short "$newest") during the build. Building the newest commit."
@@ -222,7 +218,7 @@ build_and_serve_offer() {
 # Makes the finished build the offer. It is a copy, because the next build empties `dist-custom`. An
 # approval of the offer before it moves to this one: the user asked for the update.
 publish_offer() {
-  local commit="$1" source carry=0
+  local commit="$1" source previous
   source="$(built_app)"
   rm -rf "$state/offer.new"
   mkdir -p "$state/offer.new"
@@ -231,17 +227,29 @@ publish_offer() {
     rm -rf "$state/offer.new/Pokebots.app"
     cp -Rp "$source" "$state/offer.new/Pokebots.app"
   } || return 1
-  bundle_ok "$state/offer.new/Pokebots.app" || return 1
-  if offer_approved; then carry=1; fi
-  rm -f "$state/staged-commit" "$state/approved-commit"
+  bundle_signed "$state/offer.new/Pokebots.app" || return 1
+  previous="$(cat "$state/staged-commit" 2>/dev/null || true)"
+  # The app approves only what `staged-commit` names. The approval file stays: the app can write it at
+  # any moment of the swap, and a delete would lose that click.
+  rm -f "$state/staged-commit"
+  [[ -n "$previous" ]] || rm -f "$state/approved-commit"
   rm -rf "$state/offer"
   mv "$state/offer.new" "$state/offer"
   clear_failure
   printf '%s\n' "$commit" >"$state/built-commit"
   write_status ready "$commit" "Ready to install $(describe "$commit")."
-  if [[ "$carry" == 1 ]]; then printf '%s\n' "$commit" >"$state/approved-commit"; fi
+  carry_approval "$previous" "$commit"
   printf '%s\n' "$commit" >"$state/staged-commit.new"
   mv "$state/staged-commit.new" "$state/staged-commit"
+  # Again, for an approval that arrived between the first look and the new offer.
+  carry_approval "$previous" "$commit"
+}
+
+carry_approval() {
+  local previous="$1" commit="$2"
+  [[ -n "$previous" && "$(cat "$state/approved-commit" 2>/dev/null || true)" == "$previous" ]] || return 0
+  printf '%s\n' "$commit" >"$state/approved-commit.job"
+  mv "$state/approved-commit.job" "$state/approved-commit"
 }
 
 # Waits, in seconds, before each automatic build of a commit that failed on the network. After the
@@ -299,17 +307,23 @@ record_build_failure() {
 
 clear_failure() { rm -f "$state/failed-commit" "$state/retry"; }
 
+# The value as written, so with its JSON escapes.
 status_field() {
-  sed -n "s/.*\"$1\":\"\([^\"]*\)\".*/\1/p" "$state/status.json" 2>/dev/null || true
+  sed -nE "s/.*\"$1\":\"(([^\"\\\\]|\\\\.)*)\".*/\1/p" "$state/status.json" 2>/dev/null || true
 }
 
-# A complete macOS app: an Info.plist, an executable, and a valid signature where codesign exists.
+# A complete macOS app: an Info.plist and an executable. Cheap, so each run can check it.
 bundle_ok() {
   local app="$1"
   [[ -n "$app" && -f "$app/Contents/Info.plist" ]] || return 1
   [[ -f "$app/Contents/MacOS/Pokebots" && -x "$app/Contents/MacOS/Pokebots" ]] || return 1
+}
+
+# A complete app with a valid signature where codesign exists. It reads the whole bundle.
+bundle_signed() {
+  bundle_ok "$1" || return 1
   if command -v codesign >/dev/null 2>&1; then
-    codesign --verify --strict "$app" >/dev/null 2>&1 || return 1
+    codesign --verify --strict "$1" >/dev/null 2>&1 || return 1
   fi
 }
 
@@ -399,6 +413,21 @@ recover_stale_status() {
 fetch_main() {
   git -C "$source_repo" -c credential.helper= -c 'credential.helper=!gh auth git-credential' \
     fetch -q https://github.com/stevmolina/pokebots.git '+refs/heads/main:refs/remotes/origin/main'
+}
+
+# The newest commit at or before $1 on main that changes the app. GitHub builds no app for a commit of
+# only docs, mobile or a service, and this Mac would then build it. The walk stops at the installed
+# commit, and after 200 commits.
+newest_app_commit() {
+  local commit="$1" installed parent i
+  installed="$(cat "$state/installed-commit" 2>/dev/null || true)"
+  for ((i = 0; i < 200; i++)); do
+    [[ "$commit" != "$installed" ]] || break
+    parent="$(git -C "$source_repo" rev-parse -q --verify "$commit^1")" || break
+    app_changed "$parent" "$commit" && break
+    commit="$parent"
+  done
+  echo "$commit"
 }
 
 # True when a file in the range can change the desktop app.
@@ -610,8 +639,13 @@ defer_install() {
 stage_bundle() {
   local src="$1" dst="$2"
   rm -rf "$dst"
-  ditto "$src" "$dst" || return 1
+  # -c clones the files on APFS, which takes no time and no space. A failed copy leaves no part behind.
+  cp -cRp "$src" "$dst" 2>/dev/null || {
+    rm -rf "$dst"
+    ditto "$src" "$dst"
+  } || return 1
   [[ -f "$dst/Contents/Info.plist" ]] || return 1
+  # The last check of the copy that runs.
   codesign --verify --strict "$dst" >/dev/null 2>&1
 }
 
@@ -714,10 +748,10 @@ install_app() {
   fi
   staging_dir=""
 
+  rm -f "$state/started"
   open -a "$target" || true
-  sleep 20
 
-  if [[ -n "$(app_pids)" ]]; then
+  if wait_for_start; then
     if [[ -n "$previous" && -d "$previous" ]]; then
       if [[ -f "$previous/Contents/Info.plist" ]]; then
         if ! mv "$previous" "$backup" 2>/dev/null; then
@@ -750,6 +784,34 @@ install_app() {
     notify "$(describe "$commit") did not start. The previous app is back."
     return 1
   fi
+}
+
+# True when the new app is up. It writes `started` with its pid when its window loaded, so the wait ends
+# then. An older build writes none: after the limit, a running app counts. An app that was seen and is
+# then gone for 2 seconds did not start.
+wait_for_start() {
+  local limit="${POKEBOTS_START_LIMIT:-20}" i pids pid commit seen=0 gone=0
+  for ((i = 0; i < limit * 5; i++)); do
+    sleep 0.2
+    pids="$(app_pids)"
+    if [[ -z "$pids" ]]; then
+      if ((seen == 1 && ++gone >= 10)); then return 1; fi
+      continue
+    fi
+    seen=1
+    gone=0
+    pid=""
+    commit=""
+    if [[ -f "$state/started" ]]; then read -r pid commit <"$state/started" || true; fi
+    [[ -n "$pid" ]] && grep -qx "$pid" <<<"$pids" || continue
+    sleep 1
+    if grep -qx "$pid" <<<"$(app_pids)"; then
+      say "The new app reported its start (pid $pid, commit $commit)."
+      return 0
+    fi
+  done
+  [[ -n "$(app_pids)" ]] || return 1
+  say "The new app wrote no start marker in $limit seconds. It runs, so it counts as installed."
 }
 
 prune_backups() {
@@ -786,12 +848,29 @@ refresh_own_copy_from_main() {
   say "Updated the job script from main. The next check uses it."
 }
 
+# The text of a JSON string. A PR title can hold a backslash, a quote or a control character.
+json_escape() {
+  printf '%s' "$1" | LC_ALL=C awk '
+    BEGIN { for (i = 1; i < 32; i++) control[sprintf("%c", i)] = sprintf("\\u%04x", i) }
+    {
+      if (NR > 1) printf "\\n"
+      for (i = 1; i <= length($0); i++) {
+        c = substr($0, i, 1)
+        if (c == "\\" || c == "\"") printf "\\%s", c
+        else if (c in control) printf "%s", control[c]
+        else printf "%s", c
+      }
+    }'
+}
+
+# Written whole or not at all: the app reads it at any moment.
 write_status() {
   local status="$1" commit="$2" message="$3" busy=false
   # Older jobs also wrote "waiting" after silence. Only a confirmed busy reply allows a fast retry.
   if [[ "$status" == waiting ]]; then busy=true; fi
   printf '{"status":"%s","commit":"%s","message":"%s","at":"%s","busy":%s}\n' \
-    "$status" "$commit" "${message//\"/\'}" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$busy" >"$state/status.json"
+    "$status" "$commit" "$(json_escape "$message")" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$busy" >"$state/status.json.new"
+  mv "$state/status.json.new" "$state/status.json"
 }
 
 # Steven asked for no update alerts, so a result goes only to the log and the status file.

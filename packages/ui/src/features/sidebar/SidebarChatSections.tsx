@@ -593,6 +593,11 @@ export function useSidebarChatSections(input: {
     now: clock,
     /** Settle for one card, or undefined when the card cannot be settled now. */
     settle: (row: SectionRow) => (canSettle(row) ? () => void settle([row]) : undefined),
+    /** Settle for each chat of Done in one change, or undefined when fewer than two can be settled. */
+    settleAll: () => {
+      const targets = groups().done.filter(canSettle);
+      return targets.length > 1 ? () => void settle(targets) : undefined;
+    },
     /** Snooze for one card, or undefined when the chat is archived/closed. */
     snooze: (row: SectionRow) => (!row.closed ? (preset: ThreadSnoozePreset) => void snooze(row, preset) : undefined),
     restore: (row: SectionRow, snoozed: boolean) =>
@@ -652,17 +657,26 @@ function SidebarChatGroupSection(props: {
         data-group={props.group}
         data-section-id={movableId()}
       >
-        <h2 class="sidebar-work-head">
-          <SidebarBuiltInHead
-            sectionId={props.sectionId}
-            bodyId={bodyId}
-            name={t(groupLabels[props.group])}
-            count={count()}
-            open={open()}
-            unread={unread()}
-            onToggle={() => props.sections.toggle(props.group)}
-          />
-        </h2>
+        <div class="sidebar-work-head">
+          <h2>
+            <SidebarBuiltInHead
+              sectionId={props.sectionId}
+              bodyId={bodyId}
+              name={t(groupLabels[props.group])}
+              count={count()}
+              open={open()}
+              unread={unread()}
+              onToggle={() => props.sections.toggle(props.group)}
+            />
+          </h2>
+          <Show when={props.group === "done" && props.sections.settleAll()}>
+            {(settleAll) => (
+              <Button type="button" variant="ghost" class="sidebar-work-settle-all" onClick={() => settleAll()()}>
+                {t("sidebar.thread.settleAll")}
+              </Button>
+            )}
+          </Show>
+        </div>
         <div
           class="sidebar-section-collapse"
           data-collapsed={open() ? undefined : ""}

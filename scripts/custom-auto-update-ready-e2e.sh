@@ -76,6 +76,11 @@ case_ "a finished older build is offered while the newest waits" "$docs" "take 3
 3 $docs completed
 2 $two completed
 1 $one completed"
+# GitHub builds no app for a commit of only docs: the app change under it is the one to take.
+git -C "$root/remote" reset -q --hard "$docs"
+case_ "a docs commit on top: the app change under it is taken" "$two" "take 2" <<<"2 $two completed
+1 $one completed"
+old="$two" case_ "a docs commit on top of the installed app: nothing to build" "" "" <<<"2 $two completed"
 git -C "$root/remote" reset -q --hard "$one" && git -C "$root/source" update-ref refs/remotes/origin/main "$one"
 # Main moves to commit two while the job waits for commit one.
 sed -i.bak 's|^fetch_main() .*|fetch_main() { [[ -s "$root/polls" ]] \&\& git -C "$root/remote" reset -q --hard "$two"; git -C "$source_repo" fetch -q "$root/remote" "+refs/heads/main:refs/remotes/origin/main"; }|' "$root/driver.sh"

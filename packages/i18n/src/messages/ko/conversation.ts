@@ -145,7 +145,7 @@ export const messages = {
   "conversation.threads.state.failed": "실패",
   "conversation.threads.hold.agentRestarting": "에이전트가 다시 시작되기를 기다리는 중이에요.",
   "conversation.threads.hold.usageLimit": "제공자의 사용 한도가 초기화되기를 기다리는 중이에요.",
-  "conversation.threads.hold.serverBusy": "대기 중이에요. 이 컴퓨터가 바빠요. 여유가 생기면 시작돼요.",
+  "conversation.threads.hold.serverBusy": "이 컴퓨터에 여유가 생기기를 기다리는 중이에요.",
   "conversation.threads.hold.agentBusy": "이 에이전트의 다른 작업이 끝나기를 기다리는 중이에요.",
   "conversation.threads.hold.oneTurn": "대기 중이에요. 이 에이전트의 제공자는 한 번에 한 턴씩 실행해요.",
   "conversation.sidePanel.closePanel": "패널 닫기",

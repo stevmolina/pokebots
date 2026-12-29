@@ -89,9 +89,24 @@ try {
       await context.close();
       return;
     }
-    const settleAll = page.locator('section[aria-label="Done"] button[aria-label^="Settle "]');
+    // Settle all takes the whole section in one click, and its Undo brings each chat back.
+    const doneCards = (count: number) =>
+      page.waitForFunction(
+        (left) => document.querySelectorAll('section[aria-label="Done"] .sidebar-work-card').length === left,
+        count,
+      );
+    await page.getByRole("button", { name: "Settle all", exact: true }).click();
+    await doneCards(0);
+    await page.screenshot({
+      path: resolve(out, `${width}-${open}-settled-all.png`),
+      clip: { x: 0, y: 0, width: 375, height: 1900 },
+    });
+    await page.getByRole("button", { name: "Undo", exact: true }).click();
+    await doneCards(all.length);
+    assert.deepEqual(await rows(page, "Done"), all, "Undo brings back each chat that Settle all settled.");
+    const settleOne = page.locator('section[aria-label="Done"] button[aria-label^="Settle "]');
     for (let left = all.length; left > 0; left -= 1) {
-      await settleAll.first().dispatchEvent("click");
+      await settleOne.first().dispatchEvent("click");
       await page.waitForFunction(
         (count) => document.querySelectorAll('section[aria-label="Done"] .sidebar-work-card').length === count,
         left - 1,

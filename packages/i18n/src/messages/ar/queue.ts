@@ -9,6 +9,8 @@ export const messages = {
   "queue.hold.unnamed": "في الانتظار - هذا الوكيل يعمل في {channel}",
   "queue.item.label": "الرسالة المنتظرة {position}: {preview}",
   "queue.item.labelEditing": "الرسالة المنتظرة {position}، قيد التعديل: {preview}",
+  "queue.item.botReplied": "رد من {name}",
+  "queue.item.botMessage": "رسالة من {name}",
   "queue.item.editing": "قيد التعديل",
   "queue.item.steerLabel": "توجيه الرسالة المنتظرة {position}",
   "queue.item.steerTooltip": "توجيه الرسالة",

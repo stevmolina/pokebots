@@ -154,6 +154,7 @@ export const messages = {
   "sidebar.waiting.hint.takeover": "Sélectionnez pour prendre la main",
   "sidebar.thread.reconnecting": "Reconnexion",
   "sidebar.thread.settle": "Clore",
+  "sidebar.thread.settleAll": "Tout clore",
   "sidebar.thread.settledAll": { one: "{count} discussion close", other: "{count} discussions closes" },
   "sidebar.thread.unsettle": "Rouvrir",
   "sidebar.snooze.menu": "Mettre en veille",

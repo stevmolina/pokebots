@@ -9,6 +9,8 @@ export const messages = {
   "queue.hold.unnamed": "Wartet – dieser Agent arbeitet in {channel}",
   "queue.item.label": "Nachricht {position} in der Warteschlange: {preview}",
   "queue.item.labelEditing": "Nachricht {position} in der Warteschlange, in Bearbeitung: {preview}",
+  "queue.item.botReplied": "Antwort von {name}",
+  "queue.item.botMessage": "Nachricht von {name}",
   "queue.item.editing": "In Bearbeitung",
   "queue.item.steerLabel": "Nachricht {position} aus der Warteschlange steuern",
   "queue.item.steerTooltip": "Nachricht steuern",

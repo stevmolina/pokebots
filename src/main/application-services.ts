@@ -468,7 +468,11 @@ import { ProtonPassDriver, protonPassRecordSchema } from "./password-managers/pr
 import { PointerForwardingGate } from "./pointer-forwarding-gate";
 import { PromptCacheTtlPreferenceStore } from "./prompt-cache-ttl-preference-store";
 import { ProviderAccountsHost } from "./provider-accounts-host";
-import { createProviderCliAppVersionStore, providerCliAppBuild } from "./provider-cli-app-version-store";
+import {
+  createProviderCliAppVersionStore,
+  providerCliAppBuild,
+  providerCliAppUpgraded,
+} from "./provider-cli-app-version-store";
 import { ProviderCredentialStore } from "./provider-credential-store";
 import { createProviderDetection, type ProviderDetection } from "./provider-detection";
 import { PROVIDER_DETECTION_SETTINGS_FILE, ProviderDetectionSettingsStore } from "./provider-detection-settings-store";
@@ -542,7 +546,7 @@ import {
 } from "./session-configuration";
 import { readOrCreateRunnerId, SessionRunnerClient } from "./session-runner-client";
 import { SessionRunnerHost } from "./session-runner-host";
-import { machineExcludedFromAuto } from "./session-runner-metrics";
+import { isOvhMachine } from "./session-runner-metrics";
 import { readSetupState, writeSetupState } from "./setup-store";
 import { createShiplyHost, SHIPLY_LOCAL_MEMBER, type ShiplyHost } from "./shiply-host";
 import { OWNER_PIN_KEY, SidebarPinStore } from "./sidebar-pin-store";
@@ -2554,9 +2558,8 @@ export async function createApplicationServices({
   });
   teardown.push(TEARDOWN_ORDER.remoteComputers, "members' computers", () => runCauseEffect(remoteComputers.stop()));
   // The host end of `session-runner-v1`: members' own computers that run sessions of their agents.
-  const isPersonalVps = await machineExcludedFromAuto();
+  const isPersonalVps = await isOvhMachine();
   const sessionRunners = new SessionRunnerHost({
-    autoHomeExcluded: isPersonalVps,
     storePath: join(app.getPath("userData"), "session-runners-v1.json"),
     autoHomeServer: hostedServer !== null || serverModeEnvironment !== null,
     autoHomeName: (): string => devServerName ?? host.getStatus().serverName ?? "",
@@ -3716,7 +3719,7 @@ export async function createApplicationServices({
     process.env.POKEBOTS_BUILD_COMMIT,
     process.env.OPENBOT_IMAGE_REVISION,
   ]);
-  const appUpgraded = providerCliAppVersion.get().appVersion !== appBuild;
+  const appUpgraded = providerCliAppUpgraded(providerCliAppVersion.get(), appBuild, Date.now());
   // A hosted server checks after its disk restore: the check reads and removes CLI versions, and the
   // start of the server waits for its own files first.
   if (diskRestoring()) {
@@ -3729,7 +3732,7 @@ export async function createApplicationServices({
     providerRuntimes.startUpdateChecks({ updateInstalled: appUpgraded });
   }
   if (appUpgraded)
-    void runCauseEffect(providerCliAppVersion.set({ appVersion: appBuild })).catch((error) =>
+    void runCauseEffect(providerCliAppVersion.set({ appVersion: appBuild, upgradedAt: Date.now() })).catch((error) =>
       logger.warn("The provider CLI app version did not save.", toLogValue(error)),
     );
   // A tool runtime that becomes ready changes what the MCP servers resolve to, for every

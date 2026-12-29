@@ -148,6 +148,7 @@ export const messages = {
   "sidebar.waiting.hint.takeover": "選択して操作します",
   "sidebar.thread.reconnecting": "再接続中",
   "sidebar.thread.settle": "片付ける",
+  "sidebar.thread.settleAll": "すべて片付ける",
   "sidebar.thread.settledAll": { one: "チャット{count}件を片付けました", other: "チャット{count}件を片付けました" },
   "sidebar.thread.unsettle": "元に戻す",
   "sidebar.snooze.menu": "スヌーズ",

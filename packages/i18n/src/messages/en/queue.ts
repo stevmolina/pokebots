@@ -8,6 +8,8 @@ export const messages = defineMessages("queue", {
   "queue.hold.unnamed": "Waiting - this agent is working in {channel}",
   "queue.item.label": "Queued message {position}: {preview}",
   "queue.item.labelEditing": "Queued message {position}, editing: {preview}",
+  "queue.item.botReplied": "{name} replied",
+  "queue.item.botMessage": "Message from {name}",
   "queue.item.editing": "Editing",
   "queue.item.steerLabel": "Steer queued message {position}",
   "queue.item.steerTooltip": "Steer message",

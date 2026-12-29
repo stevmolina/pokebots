@@ -145,7 +145,7 @@ export const messages = {
   "conversation.threads.state.failed": "失敗",
   "conversation.threads.hold.agentRestarting": "エージェントの再起動を待っています。",
   "conversation.threads.hold.usageLimit": "プロバイダーの使用上限のリセットを待っています。",
-  "conversation.threads.hold.serverBusy": "待機中です。このコンピューターは混んでいます。空きができ次第開始します。",
+  "conversation.threads.hold.serverBusy": "このコンピューターが空くのを待っています。",
   "conversation.threads.hold.agentBusy": "このエージェントの他の作業が終わるのを待っています。",
   "conversation.threads.hold.oneTurn": "待機中です。このエージェントのプロバイダーは一度に1ターンずつ実行します。",
   "conversation.sidePanel.closePanel": "パネルを閉じる",
