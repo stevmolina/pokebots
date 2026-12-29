@@ -509,6 +509,7 @@ import {
   requireCapability,
   type ServerCapabilities,
 } from "@/features/workspace/model/server-capabilities";
+import { readTaskPage, readTaskList as refreshTaskList } from "@/features/workspace/model/session-requests";
 import { withKnownPurposes } from "@/features/workspace/model/task-cache";
 import { runTeamRequest } from "@/features/workspace/model/team-request";
 import { decodeAgentSummaries, ignoreResponse } from "@/features/workspace/model/workspace-records";
@@ -1733,17 +1734,21 @@ export function createHostRequestActions({
         serverId,
       );
     },
-    loadAgentTasks: async (agentId, serverId) => {
-      tasksApi(serverId);
-      const snapshot = await threadListsOf(serverId).listTasks(agentId);
-      return has(serverId, AGENT_THREAD_PURPOSE_CAPABILITY)
-        ? withKnownPurposes(
-            snapshot,
-            queryClient.getQueryData<AgentTasksSnapshot>(queryKeys.agentTasks(queryScope, serverId, agentId)),
-          )
-        : snapshot;
-    },
-    loadAgentTaskConversation: async (input, serverId) => runTeamRequest(readAgentTask(tasksApi(serverId), input)),
+    loadAgentTasks: (agentId, serverId) =>
+      refreshTaskList(queryClient, queryScope, serverId, agentId, async () => {
+        tasksApi(serverId);
+        const snapshot = await threadListsOf(serverId).listTasks(agentId);
+        return has(serverId, AGENT_THREAD_PURPOSE_CAPABILITY)
+          ? withKnownPurposes(
+              snapshot,
+              queryClient.getQueryData<AgentTasksSnapshot>(queryKeys.agentTasks(queryScope, serverId, agentId)),
+            )
+          : snapshot;
+      }),
+    loadAgentTaskConversation: (input, serverId) =>
+      readTaskPage(queryClient, queryScope, serverId, input.taskId, () =>
+        runTeamRequest(readAgentTask(tasksApi(serverId), input)),
+      ),
     startAgentTask: async (input, serverId) => {
       const task = await runTeamRequest(
         input.runOn
