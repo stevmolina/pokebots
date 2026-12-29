@@ -220,6 +220,24 @@ function decodeCachedHosts(value: unknown): RemoteTeamHost[] {
   return value.hosts.map(decodeCachedHost);
 }
 
+// All handles of a signed-in account share a lifetime. Sign-out invalidates them
+// synchronously, then drains native I/O before deleting the folder and key.
+const accountJobs = new Map<string, Set<Promise<void>>>();
+let cleanup = Promise.resolve();
+
+function purge(scope: string | null, remove: () => Promise<void>): Promise<void> {
+  const pending = [cleanup];
+  for (const [id, jobs] of accountJobs) {
+    if (scope !== null && scope !== id) continue;
+    accountJobs.delete(id);
+    pending.push(...jobs);
+  }
+  cleanup = Promise.all(pending)
+    .then(remove)
+    .catch(() => undefined);
+  return cleanup;
+}
+
 /**
  * The server list, and the agents, sections, recent chats and channels of each server of one account, so the
  * app shows them at once after a start, before the account service and the connection answer. Also the
@@ -231,6 +249,8 @@ function decodeCachedHosts(value: unknown): RemoteTeamHost[] {
 export function createWorkspaceCache(scope: string): WorkspaceCache | null {
   const root = rootDirectory();
   if (!root) return null;
+  const jobs = accountJobs.get(scope) ?? new Set<Promise<void>>();
+  accountJobs.set(scope, jobs);
   const account = Crypto.digestStringAsync(Crypto.CryptoDigestAlgorithm.SHA256, scope);
   /** `serverId` null is the server list. `hints` is the hints file of the server. */
   const paths = async (serverId: string | null, hints = false) => {
@@ -244,11 +264,20 @@ export function createWorkspaceCache(scope: string): WorkspaceCache | null {
   // A remove that follows a write of the same server runs after it, so the file does not come back.
   const ordered = () => {
     const queues = new Map<string | null, Promise<unknown>>();
-    return <T>(serverId: string | null, operation: () => Promise<T>): Promise<T> => {
-      const result = (queues.get(serverId) ?? Promise.resolve()).then(operation, operation);
-      const tail = result.catch(() => undefined);
+    return <T>(serverId: string | null, expired: T, operation: () => Promise<T>): Promise<T> => {
+      const result = (queues.get(serverId) ?? cleanup).then(async () => {
+        if (accountJobs.get(scope) !== jobs) return expired;
+        const value = await operation();
+        return accountJobs.get(scope) === jobs ? value : expired;
+      });
+      const tail = result.then(
+        () => undefined,
+        () => undefined,
+      );
+      jobs.add(tail);
       queues.set(serverId, tail);
       void tail.then(() => {
+        jobs.delete(tail);
         if (queues.get(serverId) === tail) queues.delete(serverId);
       });
       return result;
@@ -264,7 +293,7 @@ export function createWorkspaceCache(scope: string): WorkspaceCache | null {
   const inOrder = ordered();
   const hintsInOrder = ordered();
   const open = <T>(serverId: string | null, decode: (value: unknown) => T, hints = false) =>
-    (hints ? hintsInOrder : inOrder)(serverId, async () => {
+    (hints ? hintsInOrder : inOrder)(serverId, null, async () => {
       const key = await cacheKey();
       if (!key) return null;
       const { file } = await paths(serverId, hints);
@@ -295,7 +324,7 @@ export function createWorkspaceCache(scope: string): WorkspaceCache | null {
 
   return {
     readUpdateRequests: () =>
-      updatesInOrder(null, async () => {
+      updatesInOrder(null, null, async () => {
         const key = await cacheKey();
         if (!key) return null;
         const { file } = await updatesPaths();
@@ -313,7 +342,7 @@ export function createWorkspaceCache(scope: string): WorkspaceCache | null {
         }
       }),
     writeUpdateRequests: (requests) =>
-      updatesInOrder(null, async () => {
+      updatesInOrder(null, undefined, async () => {
         const key = await cacheKey();
         if (!key) return;
         const sealed = await Crypto.aesEncryptAsync(asciiBytes(asciiJson(requests)), key, {
@@ -337,17 +366,17 @@ export function createWorkspaceCache(scope: string): WorkspaceCache | null {
         true,
       ),
     writeHints: (serverId, hints) =>
-      hintsInOrder(serverId, async () => {
+      hintsInOrder(serverId, undefined, async () => {
         const key = await cacheKey();
         if (key) await seal(serverId, key, asciiJson({ format: FORMAT, hints }), true);
       }),
     writeHosts: (hosts) =>
-      inOrder(null, async () => {
+      inOrder(null, undefined, async () => {
         const key = await cacheKey();
         if (key) await seal(null, key, asciiJson({ format: FORMAT, hosts }));
       }),
     write: (serverId, value) =>
-      inOrder(serverId, async () => {
+      inOrder(serverId, false, async () => {
         const key = await cacheKey();
         if (!key) return false;
         // A provider that this build does not know goes back to `provider`, where the decoder reads it.
@@ -395,50 +424,55 @@ export function createWorkspaceCache(scope: string): WorkspaceCache | null {
       }),
     remove: (serverId) =>
       Promise.all([
-        inOrder(serverId, async () => {
+        inOrder(serverId, undefined, async () => {
           const { file, next } = await paths(serverId);
           await FileSystem.deleteAsync(file, { idempotent: true });
           await FileSystem.deleteAsync(next, { idempotent: true });
         }),
-        hintsInOrder(serverId, async () => {
+        hintsInOrder(serverId, undefined, async () => {
           const { file, next } = await paths(serverId, true);
           await FileSystem.deleteAsync(file, { idempotent: true });
           await FileSystem.deleteAsync(next, { idempotent: true });
         }),
       ]).then(() => undefined),
-    retain: async (serverIds) => {
-      const folder = `${root}${await account}/`;
-      if (!(await FileSystem.getInfoAsync(folder)).exists) return;
-      const kept = new Set(
-        [
-          HOSTS_NAME,
-          UPDATES_NAME,
-          ...serverIds.map(segment),
-          ...serverIds.map((id) => `${HINTS_PREFIX}${segment(id)}`),
-        ].flatMap((name) => [`${name}.bin`, `${name}.next.bin`]),
-      );
-      for (const name of await FileSystem.readDirectoryAsync(folder))
-        if (!kept.has(name)) await FileSystem.deleteAsync(`${folder}${name}`, { idempotent: true });
-    },
+    retain: (serverIds) =>
+      inOrder(null, undefined, async () => {
+        const folder = `${root}${await account}/`;
+        if (!(await FileSystem.getInfoAsync(folder)).exists) return;
+        const kept = new Set(
+          [
+            HOSTS_NAME,
+            UPDATES_NAME,
+            ...serverIds.map(segment),
+            ...serverIds.map((id) => `${HINTS_PREFIX}${segment(id)}`),
+          ].flatMap((name) => [`${name}.bin`, `${name}.next.bin`]),
+        );
+        for (const name of await FileSystem.readDirectoryAsync(folder))
+          if (!kept.has(name)) await FileSystem.deleteAsync(`${folder}${name}`, { idempotent: true });
+      }),
   };
 }
 
 /** Other signed-in accounts still use the key and their own folders. */
 export async function deleteWorkspaceCache(scope: string): Promise<void> {
-  const root = rootDirectory();
-  if (!root) return;
-  try {
-    const account = await Crypto.digestStringAsync(Crypto.CryptoDigestAlgorithm.SHA256, scope);
-    await FileSystem.deleteAsync(`${root}${account}/`, { idempotent: true });
-  } catch {
-    // The full cleanup removes any remaining encrypted files on the last sign-out.
-  }
+  return purge(scope, async () => {
+    const root = rootDirectory();
+    if (!root) return;
+    try {
+      const account = await Crypto.digestStringAsync(Crypto.CryptoDigestAlgorithm.SHA256, scope);
+      await FileSystem.deleteAsync(`${root}${account}/`, { idempotent: true });
+    } catch {
+      // The full cleanup removes any remaining encrypted files on the last sign-out.
+    }
+  });
 }
 
 /** Deletes the cache of every account and its key, such as on sign-out. A file left behind cannot be read. */
 export async function deleteWorkspaceCaches(): Promise<void> {
-  keyLoad = null;
-  await LockedKeychain.deleteItemAsync(KEY_NAME).catch(() => undefined);
-  const root = rootDirectory();
-  if (root) await FileSystem.deleteAsync(root, { idempotent: true }).catch(() => undefined);
+  return purge(null, async () => {
+    keyLoad = null;
+    await LockedKeychain.deleteItemAsync(KEY_NAME).catch(() => undefined);
+    const root = rootDirectory();
+    if (root) await FileSystem.deleteAsync(root, { idempotent: true }).catch(() => undefined);
+  });
 }
