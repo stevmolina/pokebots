@@ -87,7 +87,7 @@ export function matchesFile(bytes: Uint8Array, file: { sha256: string; size: num
 export function refusalReason(
   payload: ManifestPayload,
   app: { ipcContractVersion: string; sequence: number; highestSequence: number },
-): string | null {
+) {
   if (payload.ipcContractVersion !== app.ipcContractVersion) return "it needs another IPC contract version";
   if (payload.sequence <= app.sequence) return "it is not newer than this build";
   if (payload.sequence < app.highestSequence) return "it is older than an update that was active before";
