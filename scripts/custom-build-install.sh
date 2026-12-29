@@ -121,6 +121,9 @@ if [[ "$(git rev-parse --is-shallow-repository)" == true ]]; then
   git fetch --quiet --unshallow --filter=tree:0 origin "$POKEBOTS_BUILD_COMMIT" ||
     echo "No full history: this build takes no signed UI updates."
 fi
+# The app reads its commit from `build-identity.json` and not from `out/main`, so a later commit with no
+# native change needs no build (`scripts/custom-app-delta.mjs`).
+export POKEBOTS_BUILD_IDENTITY_FILE=1
 bun install --frozen-lockfile
 bun run voice:prepare-runtime
 if ! bun run prepare:remote-desktop-runtime; then
@@ -138,6 +141,7 @@ bun run prepare:cua-driver
 # This app is Apple silicon only, and the second slice doubles the compile time.
 bun run prepare:macos-photo-picker --arch arm64
 bun run build
+node scripts/native-shell-hash.ts --identity .openbot-build/build-identity.json
 rm -rf dist-custom
 bunx electron-builder --dir --mac --arm64 --config electron-builder.custom.yml
 

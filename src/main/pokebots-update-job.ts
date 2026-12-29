@@ -6,6 +6,7 @@ import { promisify } from "node:util";
 import type { UpdateStatus } from "@pokebots/contracts/ipc";
 import { decodeRecord } from "@pokebots/contracts/ipc-decoding";
 import { sourceText } from "@pokebots/i18n/source";
+import { buildIdentity } from "./build-identity";
 import { manualRestartBlockers, type RestartReadiness } from "./update-readiness";
 
 const run = promisify(execFile);
@@ -274,9 +275,24 @@ export function createPokebotsUpdateJob(options: PokebotsUpdateJobOptions) {
    * Tells the job that this app started: its window loaded and its services are up. The job then keeps
    * the build at once and does not wait for its time limit.
    */
-  function reportStarted(commit = process.env.POKEBOTS_BUILD_COMMIT): void {
+  function reportStarted(commit = buildIdentity().commit): void {
     const marker = join(stateDirectory, "started");
     writeFileSync(`${marker}.new`, `${process.pid} ${commit || "-"}\n`, { mode: 0o600 });
+    renameSync(`${marker}.new`, marker);
+  }
+
+  /**
+   * Tells the job that this app takes a change of the UI without an install, and which commits did not
+   * start as a UI update. Null commit: live UI updates are off, so the job offers each change.
+   */
+  function reportLiveUiUpdates(commit: string | null, failed: readonly string[] = []): void {
+    const marker = join(stateDirectory, "live-ui-updates");
+    if (!commit) {
+      rmSync(marker, { force: true });
+      return;
+    }
+    if (!enabled()) return;
+    writeFileSync(`${marker}.new`, [`${process.pid} ${commit}`, ...failed, ""].join("\n"), { mode: 0o600 });
     renameSync(`${marker}.new`, marker);
   }
 
@@ -371,7 +387,16 @@ export function createPokebotsUpdateJob(options: PokebotsUpdateJobOptions) {
     return false;
   }
 
-  return { status, check, approve, shouldQuitForInstall, installPending, reportStarted, retryWhenIdle };
+  return {
+    status,
+    check,
+    approve,
+    shouldQuitForInstall,
+    installPending,
+    reportStarted,
+    reportLiveUiUpdates,
+    retryWhenIdle,
+  };
 }
 
 const pokebotsUpdateJob = createPokebotsUpdateJob({
@@ -391,4 +416,5 @@ export const approvePokebotsUpdate = pokebotsUpdateJob.approve;
 export const shouldQuitForPokebotsUpdate = pokebotsUpdateJob.shouldQuitForInstall;
 export const pokebotsInstallPending = pokebotsUpdateJob.installPending;
 export const reportPokebotsStarted = pokebotsUpdateJob.reportStarted;
+export const reportPokebotsLiveUiUpdates = pokebotsUpdateJob.reportLiveUiUpdates;
 export const retryPokebotsUpdateWhenIdle = pokebotsUpdateJob.retryWhenIdle;

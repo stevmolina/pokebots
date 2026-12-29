@@ -63,6 +63,7 @@ import {
   browserProxyConnection,
   createBrowserProfileService,
 } from "./browser-profile-service";
+import { buildIdentity } from "./build-identity";
 import { ChannelBridgeService } from "./channel-bridge-service";
 import { createCrmPreferenceStore, crmSettingsStore } from "./crm-preference-store";
 import { feedbackFacts, feedbackSender } from "./feedback";
@@ -467,6 +468,7 @@ import { PasswordManagersService } from "./password-managers/password-managers-s
 import { managedProtonPassCli } from "./password-managers/proton-pass-cli-installer";
 import { ProtonPassDriver, protonPassRecordSchema } from "./password-managers/proton-pass-driver";
 import { PointerForwardingGate } from "./pointer-forwarding-gate";
+import { reportPokebotsLiveUiUpdates, usesPokebotsUpdateJob } from "./pokebots-update-job";
 import { PromptCacheTtlPreferenceStore } from "./prompt-cache-ttl-preference-store";
 import { ProviderAccountsHost } from "./provider-accounts-host";
 import {
@@ -1723,21 +1725,33 @@ export async function createApplicationServices({
   await runCauseEffect(libraryFolders.initialize());
   const mailbox = new MailboxStore(app.getPath("userData"), store.sharedRoot, store.database);
   await runCauseEffect(mailbox.initialize());
+  // A server has no app window to update.
+  const uiUpdateSettings =
+    serverModeEnvironment || hostedServer || localServerChild
+      ? null
+      : rendererUpdateSettings({
+          isPackaged: app.isPackaged,
+          env: process.env,
+          publicKeys: UPDATE_SIGNING_PUBLIC_KEYS,
+          commit: buildIdentity().commit,
+          sequence: buildIdentity().sequence,
+          ipcContractVersion: process.env.POKEBOTS_IPC_CONTRACT_VERSION,
+        });
+  // The Mac update job installs no change of the UI that a running app takes by itself.
+  const reportLiveUi = (failed: readonly string[]) => {
+    if (!usesPokebotsUpdateJob(app.getPath("exe"))) return;
+    try {
+      reportPokebotsLiveUiUpdates(uiUpdateSettings ? (buildIdentity().commit ?? null) : null, failed);
+    } catch (error) {
+      // The job then offers each change.
+      logger.warn("Live UI updates were not reported to the update job:", toLogValue(error));
+    }
+  };
   const rendererBundles = createRendererBundles({
     directory: join(app.getPath("userData"), "renderer-bundles"),
     embeddedRoot: join(__dirname, "../renderer"),
-    // A server has no app window to update.
-    settings:
-      serverModeEnvironment || hostedServer || localServerChild
-        ? null
-        : rendererUpdateSettings({
-            isPackaged: app.isPackaged,
-            env: process.env,
-            publicKeys: UPDATE_SIGNING_PUBLIC_KEYS,
-            commit: process.env.POKEBOTS_BUILD_COMMIT,
-            sequence: process.env.POKEBOTS_BUILD_SEQUENCE,
-            ipcContractVersion: process.env.POKEBOTS_IPC_CONTRACT_VERSION,
-          }),
+    settings: uiUpdateSettings,
+    onFailedCommits: reportLiveUi,
     appPages: () =>
       BrowserWindow.getAllWindows()
         .map((window) => window.webContents)
@@ -1746,7 +1760,11 @@ export async function createApplicationServices({
   });
   teardown.push(0, "UI updates", () => rendererBundles.stop());
   // A broken update folder must not stop the app: it then shows its own UI.
-  await rendererBundles.start().catch((error) => logger.warn("UI updates did not start:", toLogValue(error)));
+  if (!uiUpdateSettings) reportLiveUi([]);
+  await rendererBundles.start().catch((error) => {
+    logger.warn("UI updates did not start:", toLogValue(error));
+    if (usesPokebotsUpdateJob(app.getPath("exe"))) reportPokebotsLiveUiUpdates(null);
+  });
   configureApplicationProtocol(rendererBundles.read);
   const developmentUrl = process.env.ELECTRON_RENDERER_URL;
   const teamWebRtcBridge = new TeamWebRtcBridge({
@@ -3759,10 +3777,7 @@ export async function createApplicationServices({
   });
   providerRuntimes.on("status", forwardProviderRuntimeStatus);
   // After the status forward, so the offer a check finds reaches the renderer.
-  const appBuild = providerCliAppBuild(app.getVersion(), [
-    process.env.POKEBOTS_BUILD_COMMIT,
-    process.env.OPENBOT_IMAGE_REVISION,
-  ]);
+  const appBuild = providerCliAppBuild(app.getVersion(), [buildIdentity().commit, process.env.OPENBOT_IMAGE_REVISION]);
   const appUpgraded = providerCliAppUpgraded(providerCliAppVersion.get(), appBuild, Date.now());
   // A hosted server checks after its disk restore: the check reads and removes CLI versions, and the
   // start of the server waits for its own files first.

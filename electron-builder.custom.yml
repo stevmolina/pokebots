@@ -136,6 +136,9 @@ mac:
       to: cua-driver/darwin/${arch}
     - from: .openbot-build/macos-photo-picker
       to: macos-photo-picker
+    # The commit and the native parts of this build (scripts/native-shell-hash.ts).
+    - from: .openbot-build/build-identity.json
+      to: build-identity.json
   signIgnore:
     - Contents/Resources/cua-driver/
   entitlements: build/custom/entitlements.custom.plist

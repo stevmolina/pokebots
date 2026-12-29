@@ -177,6 +177,25 @@ Threat model: agents can write to the data folder. The app verifies the signatur
 hash of each file at each read, and serves the file from the app when a check fails. An agent can change
 `state.json`: it can then stop updates, or select an older signed UI that is still newer than the app.
 
+## Small Mac app updates
+
+The update job of Steven's Mac (`scripts/custom-auto-update.sh`) needs a Mac build only when a commit
+changes a native part: everything in the bundle outside `out/**` and `resources/**`.
+`scripts/native-shell-hash.ts` hashes those inputs. Each build has
+`Contents/Resources/build-identity.json` with its commit, its commit count and that hash, and the main
+process reads its commit from there, so equal sources give equal `out/main` files.
+
+1. `update-manifest.yml` adds a `mac` part to the signed manifest: the hash, and each `out/**` and
+   `resources/**` file.
+2. `pokebots-mac-build.yml` builds on a Mac only when it has no artifact `pokebots-mac-shell-<hash>`,
+   or the manifest does not arrive.
+3. `scripts/custom-app-delta.mjs` checks the signature, takes a base app with the same hash (the
+   installed one, else that artifact), writes `app.asar` and `resources` again, sets the asar integrity
+   hash in `Info.plist` and checks each file. The job signs the result and offers it as before.
+4. When only the UI changed and the running app takes live UI updates, the job offers nothing. The app
+   writes `live-ui-updates` in the state folder of the job for this.
+5. On any failure the job takes the full app.
+
 ## Shared UI package
 
 `@pokebots/ui` owns the existing SolidJS primitives and their primitive stylesheet. Desktop,

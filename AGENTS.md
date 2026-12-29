@@ -383,9 +383,13 @@ This repository is Steven's fork: `stevmolina/pokebots` on GitHub, checked out a
 app (`/Applications/Pokebots.app`), which `electron-builder.custom.yml` builds. It was
 `OpenBot Custom` before. A launchd job on his Mac updates that app; agents do not.
 
-- The job (`scripts/custom-auto-update.sh`) checks `origin/main` every 5 minutes. GitHub builds the
-  app (`.github/workflows/pokebots-mac-build.yml`, no key, on
-  the first free machine of two types). The job takes the newest finished build, signs it with the
+- The job (`scripts/custom-auto-update.sh`) checks `origin/main` every 5 minutes. A commit that changes
+  no native part (`scripts/native-shell-hash.ts`) needs no Mac build: the job makes the app from the
+  installed one and the signed manifest of the commit (`scripts/custom-app-delta.mjs`, see
+  [Small Mac app updates](docs/architecture/structure.md#small-mac-app-updates)), and downloads only the
+  changed files. A change of only the UI that the running app takes as a live UI update gives no offer
+  (`--status` then says that it is live). Else GitHub builds the
+  app (`.github/workflows/pokebots-mac-build.yml`, no key). The job takes the newest finished build, signs it with the
   certificate of the Mac and stages it for approval. The Mac builds the app itself only when GitHub has
   no build, no free machine for 45 minutes, or no download. After approval, the app checks for local work and sessions that run
   here for joined servers before the copy and before it quits. A busy or silent app keeps the

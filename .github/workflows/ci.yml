@@ -325,6 +325,9 @@ jobs:
       - name: Run the UI update E2E
         run: bash .github/scripts/ci-retry.sh "UI update E2E" xvfb-run -a bun scripts/renderer-bundle-e2e.ts
 
+      - name: Run the small Mac update E2E
+        run: bun scripts/custom-app-delta-e2e.ts
+
       - name: Upload the UI update E2E report
         if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
