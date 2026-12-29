@@ -930,24 +930,20 @@ function PullMetadata(props: DetailProps & FormProps) {
   };
   const people = () => {
     const rows: { label: string; names: readonly string[]; open?: () => void }[] = [];
+    const row = (label: string, names: readonly string[], open: (() => void) | false) => {
+      if (open) rows.push({ label, names, open });
+      else rows.push({ label, names });
+    };
     if (props.pull.reviewers)
-      rows.push({
-        label: t("pulls.reviewers"),
-        names: props.pull.reviewers.map((reviewer) => `${reviewer.name} · ${t(pullLabels.reviewers[reviewer.state])}`),
-        open: pullEditable(props) ? () => props.onForm("request") : undefined,
-      });
+      row(
+        t("pulls.reviewers"),
+        props.pull.reviewers.map((reviewer) => `${reviewer.name} · ${t(pullLabels.reviewers[reviewer.state])}`),
+        pullEditable(props) && (() => props.onForm("request")),
+      );
     if (props.pull.labels.length || pullEditable(props))
-      rows.push({
-        label: t("pulls.labels"),
-        names: props.pull.labels,
-        open: pullEditable(props) ? () => props.onForm("label") : undefined,
-      });
+      row(t("pulls.labels"), props.pull.labels, pullEditable(props) && (() => props.onForm("label")));
     if (props.pull.assignees)
-      rows.push({
-        label: t("pulls.assignees"),
-        names: props.pull.assignees,
-        open: assignable() ? () => props.onForm("assign") : undefined,
-      });
+      row(t("pulls.assignees"), props.pull.assignees, assignable() && (() => props.onForm("assign")));
     return rows;
   };
   return (

@@ -155,17 +155,19 @@ export function pullRequestEvents(pull: PullRequest): PullRequestEvent[] {
     ...pull.comments.map(
       (comment): PullRequestEvent => ({ at: comment.at, kind: "comment", who: comment.author, body: comment.body }),
     ),
-    ...(pull.threads ?? []).map(
-      (thread): PullRequestEvent => ({
-        at: thread.comments[0]?.at ?? pull.updatedAt,
+    ...(pull.threads ?? []).map((thread): PullRequestEvent => {
+      const first = thread.comments[0];
+      const event: PullRequestEvent = {
+        at: first?.at ?? pull.updatedAt,
         kind: "thread",
-        who: thread.comments[0]?.author ?? "",
-        body: thread.comments[0]?.body,
+        who: first?.author ?? "",
         path: thread.path,
         line: thread.line,
         id: thread.id,
-      }),
-    ),
+      };
+      if (first) event.body = first.body;
+      return event;
+    }),
   ];
   if (pull.mergedAt) events.push({ at: pull.mergedAt, kind: "merged", who: pull.mergedBy ?? "GitHub" });
   return events.sort((a, b) => Date.parse(a.at) - Date.parse(b.at));

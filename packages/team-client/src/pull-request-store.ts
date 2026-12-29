@@ -45,6 +45,17 @@ export interface PullRequestStore {
 
 type Read = "summary" | "list" | "detail" | "files";
 
+/** Keep review fields when a later read omits them, and keep the diff when only the detail is new. */
+function keptPull(pull: PullRequest, old: PullRequest | undefined, mode: Read): PullRequest {
+  if (mode === "detail" && old && old.sha === pull.sha) return { ...pull, files: old.files };
+  if (!(mode === "files" && pull.threads === undefined && old && old.sha === pull.sha)) return pull;
+  const next: PullRequest = { ...pull };
+  if (old.threads) next.threads = old.threads;
+  if (pull.assignees === undefined && old.assignees) next.assignees = old.assignees;
+  if (pull.behind === undefined && old.behind !== undefined) next.behind = old.behind;
+  return next;
+}
+
 /**
  * The pull requests of one host. Desktop and mobile show the same state with the same rules: one read
  * at a time for each question, one change at a time, and a new read after each change, also when the
@@ -78,11 +89,7 @@ export function createPullRequestStore(
       if (key && id !== key) continue;
       const old = next.get(id);
       if ((mode === "list" || mode === "summary") && old && details.has(id)) continue;
-      const kept =
-        mode === "files" && pull.threads === undefined && old?.sha === pull.sha
-          ? { threads: old.threads, assignees: pull.assignees ?? old.assignees, behind: pull.behind ?? old.behind }
-          : {};
-      next.set(id, mode === "detail" && old?.sha === pull.sha ? { ...pull, files: old.files } : { ...pull, ...kept });
+      next.set(id, keptPull(pull, old, mode));
     }
     if (!key && !result.error)
       for (const id of next.keys())
