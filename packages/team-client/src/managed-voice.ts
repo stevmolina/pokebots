@@ -53,10 +53,15 @@ export function createManagedVoiceClient(
 
   return {
     status: () => request(managedVoiceRequest(), decodeManagedVoiceStatus),
-    transcribe: (audio: Uint8Array, terms: readonly string[], signal?: AbortSignal) =>
+    transcribe: (audio: Uint8Array, terms: readonly string[], signal?: AbortSignal, language?: string) =>
       request(
         managedVoiceRequest(
-          { action: "dictation", audio: bytesToBase64(audio), terms: managedVoiceTerms(terms) },
+          {
+            action: "dictation",
+            audio: bytesToBase64(audio),
+            terms: managedVoiceTerms(terms),
+            ...(language ? { language } : {}),
+          },
           signal,
         ),
         decodeManagedVoiceText,

@@ -1597,8 +1597,6 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
   );
   const [managedVoiceStatus, setManagedVoiceStatus] = createSignal<ManagedVoiceStatus>();
   void managedVoice.status().then(setManagedVoiceStatus, () => undefined);
-  const [webLocalVoice, setWebLocalVoice] = createSignal(false);
-  void webLocalDictationAvailable().then(setWebLocalVoice);
   const runtime = createWebConversationRuntime(
     workspace.runtime,
     () => workspace.state.host?.hostId ?? "",
@@ -1632,7 +1630,7 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
       calls: managedVoice,
       status: managedVoiceStatus,
       dictation: () => managedVoiceStatus()?.dictation === true,
-      localDictation: webLocalVoice,
+      localDictation: webLocalDictationAvailable,
       vocabulary: async () => geminiLiveHostRequests(hostRequest()).vocabulary?.() ?? [],
       terms: () => [conversationAgent()?.name ?? ""],
     },

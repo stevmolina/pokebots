@@ -315,22 +315,23 @@ export function useModelDictation({
           const wav = managed
             ? encodeVoiceServerWav(pcm.subarray(0, 32_000 * MANAGED_VOICE_MAX_SECONDS), 16_000)
             : null;
-          const local = () =>
-            transcribeMobileLocally(wav ?? new Uint8Array(), phoneLanguages()[0] ?? "en-US", signal).then(
-              ({ text }) => text,
-            );
+          const chosen = useDictationLanguage.getState().value;
+          const locale = chosen === AUTOMATIC_DICTATION_LANGUAGE ? (phoneLanguages()[0] ?? "en-US") : chosen;
+          const local = () => transcribeMobileLocally(wav ?? new Uint8Array(), locale, signal).then(({ text }) => text);
           const request =
             !managed || !wav
               ? transcribeWithVoiceServer(pcm, voiceServerLanguage(), signal)
               : managed.cloud && managed.voice.calls
-                ? managed.voice.calls.transcribe(wav, managed.voice.terms, signal).then(
-                    ({ text }) => {
-                      if (text.trim() && session.current === current && !signal.aborted)
-                        managed.voice.noteDraft(dictationDraft(current.base, text));
-                      return text;
-                    },
-                    () => local(),
-                  )
+                ? managed.voice.calls
+                    .transcribe(wav, managed.voice.terms, signal, voiceServerLanguage() ?? undefined)
+                    .then(
+                      ({ text }) => {
+                        if (text.trim() && session.current === current && !signal.aborted)
+                          managed.voice.noteDraft(dictationDraft(current.base, text));
+                        return text;
+                      },
+                      () => local(),
+                    )
                 : local();
           void request.then(
             (text) => {

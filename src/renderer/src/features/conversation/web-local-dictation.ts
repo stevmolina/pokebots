@@ -36,8 +36,9 @@ async function availableRecognizer(): Promise<LocalRecognitionClass | null> {
   return availability === "available" ? recognition : null;
 }
 
-export async function webLocalDictationAvailable(): Promise<boolean> {
-  return !!(await availableRecognizer().catch(() => null));
+/** An optional browser capability. Check installed languages only when the user needs it. */
+export function webLocalDictationAvailable(): boolean {
+  return typeof window !== "undefined" && typeof window.SpeechRecognition?.available === "function";
 }
 
 async function recognize(audio: Uint8Array): Promise<{ text: string }> {
