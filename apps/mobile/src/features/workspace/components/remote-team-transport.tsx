@@ -47,7 +47,7 @@ import type {
   RemoteDesktopRelayEvent,
 } from "@/features/remote-desktop/model/remote-desktop-relay";
 import { supportLog } from "@/features/support/model/support-log";
-import { ConnectionAttempt } from "@/features/workspace/model/connection-attempt";
+import type { ConnectionAttempt } from "@/features/workspace/model/connection-attempt";
 import { KEPT_PATH_PROBE_MS } from "@/features/workspace/model/connection-waits";
 import type { PeerHintCache, PeerHints } from "@/features/workspace/model/peer-hints";
 import { InactiveRequestError } from "@/features/workspace/model/pending-approvals";
@@ -486,21 +486,20 @@ export const RemoteTeamTransport = memo(
     const earlySession = useRef<{
       hostId: string;
       directory: RemoteTeamDirectoryClient;
-      timing: ConnectionAttempt;
+      startedAt: number;
       sessionId: Promise<string | null>;
     } | null>(null);
     const earlySessionAsked = useRef(false);
     useEffect(() => {
       if (!props.active || earlySessionAsked.current) return;
       earlySessionAsked.current = true;
-      const timing = new ConnectionAttempt();
-      timing.accountStartedAt = Date.now();
+      const startedAt = Date.now();
       const hostId = props.hostId;
       earlySession.current = {
         hostId,
         directory: props.directory,
-        timing,
-        sessionId: runTeamEffect(props.directory.startSession(hostId, timing.retry)).catch(() => null),
+        startedAt,
+        sessionId: runTeamEffect(props.directory.startSession(hostId)).catch(() => null),
       };
     }, [props.active, props.hostId, props.directory]);
     const uploadFile = (ref: string) => {
@@ -533,10 +532,9 @@ export const RemoteTeamTransport = memo(
         earlySession.current = null;
         const usesEarly = existingSessionId === null && early?.hostId === hostId && early.directory === directory;
         const attempt = currentAttempt.current;
-        const startedAt = (usesEarly && early.timing.accountStartedAt) || Date.now();
+        const startedAt = usesEarly ? early.startedAt : Date.now();
         if (attempt) attempt.accountStartedAt = startedAt;
         const earlySessionId = usesEarly ? await early.sessionId : null;
-        if (usesEarly && early.timing.freshRetry) attempt?.retry(early.timing.rescued);
         try {
           return await runTeamEffect(
             directory.createBootstrap(hostId, clientPublicKey, earlySessionId ?? existingSessionId, attempt?.retry),

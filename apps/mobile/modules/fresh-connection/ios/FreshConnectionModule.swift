@@ -5,14 +5,14 @@ private let bodyLimit = 1_048_576
 
 private let requestQueue: OperationQueue = {
   let queue = OperationQueue()
-  queue.name = "openbot.fresh-connection"
+  queue.name = "pokebots.fresh-connection"
   queue.maxConcurrentOperationCount = 1
   return queue
 }()
 
 /// One account request on a new ephemeral session. The session is invalidated when the request ends,
 /// so it never joins the shared pool that `expo/fetch` keeps for the app.
-final class FreshCall: NSObject, URLSessionDataDelegate {
+private final class FreshCall: NSObject, URLSessionDataDelegate, @unchecked Sendable {
   private let promise: Promise
   private let done: () -> Void
   private var session: URLSession?
@@ -29,8 +29,12 @@ final class FreshCall: NSObject, URLSessionDataDelegate {
   }
 
   func start(session: URLSession, request: URLRequest) {
+    lock.lock()
     self.session = session
-    session.dataTask(with: request).resume()
+    let task = session.dataTask(with: request)
+    task.resume()
+    if canceled { session.invalidateAndCancel() }
+    lock.unlock()
   }
 
   func cancel() {
@@ -40,8 +44,9 @@ final class FreshCall: NSObject, URLSessionDataDelegate {
       return
     }
     canceled = true
+    let active = session
     lock.unlock()
-    session?.invalidateAndCancel()
+    active?.invalidateAndCancel()
   }
 
   func urlSession(
@@ -60,8 +65,12 @@ final class FreshCall: NSObject, URLSessionDataDelegate {
 
   func urlSession(_ session: URLSession, dataTask: URLSessionDataTask, didReceive data: Data) {
     lock.lock()
-    let room = bodyLimit - buffer.count
-    if room > 0 { buffer.append(data.prefix(room)) }
+    if data.count > bodyLimit - buffer.count {
+      lock.unlock()
+      dataTask.cancel()
+      return
+    }
+    buffer.append(data)
     lock.unlock()
   }
 
@@ -90,9 +99,9 @@ final class FreshCall: NSObject, URLSessionDataDelegate {
     let redirect = redirectStatus
     let httpStatus = status
     let payload = buffer
-    lock.unlock()
-    if !wasCanceled { self.session?.finishTasksAndInvalidate() }
     self.session = nil
+    lock.unlock()
+    if !wasCanceled { session.finishTasksAndInvalidate() }
     done()
     DispatchQueue.main.async {
       if wasCanceled {
@@ -127,7 +136,7 @@ private func freshSentence(_ error: Error?) -> String {
   }
 }
 
-final class FreshCalls {
+private final class FreshCalls {
   private var calls: [String: FreshCall] = [:]
   private let lock = NSLock()
 
@@ -135,17 +144,13 @@ final class FreshCalls {
     guard
       let target = URL(string: url),
       let scheme = target.scheme?.lowercased(),
-      scheme == "https" || scheme == "http",
+      scheme == "https",
+      method == "POST",
+      target.path.hasPrefix("/v2/remote/sessions"),
       target.user == nil,
       target.password == nil
     else {
       promise.reject("ERR_FRESH_CONNECTION", "The account address is not usable.")
-      return
-    }
-    let verb = method.uppercased()
-    let letters = CharacterSet.uppercaseLetters
-    guard verb.count <= 10, verb.unicodeScalars.allSatisfy({ letters.contains($0) }) else {
-      promise.reject("ERR_FRESH_CONNECTION", "The account request could not be sent.")
       return
     }
     let config = URLSessionConfiguration.ephemeral
@@ -159,7 +164,7 @@ final class FreshCalls {
     config.timeoutIntervalForResource = 20
     config.httpMaximumConnectionsPerHost = 1
     var request = URLRequest(url: target)
-    request.httpMethod = verb
+    request.httpMethod = method
     request.httpShouldHandleCookies = false
     request.cachePolicy = .reloadIgnoringLocalCacheData
     for (key, value) in headers { request.setValue(value, forHTTPHeaderField: key) }
@@ -197,16 +202,20 @@ public class FreshConnectionModule: Module {
   private let calls = FreshCalls()
 
   public func definition() -> ModuleDefinition {
-    Name("OpenBotFreshConnection")
+    Name("PokebotsFreshConnection")
 
     AsyncFunction("request") {
       (id: String, url: String, method: String, headers: [String: String], body: String?, promise: Promise) in
       self.calls.start(id: id, url: url, method: method, headers: headers, body: body, promise: promise)
     }
 
-    Function("cancel") { (id: String) in
+    .runOnQueue(.main)
+
+    AsyncFunction("cancel") { (id: String) in
       self.calls.cancel(id)
     }
+
+    .runOnQueue(.main)
 
     OnDestroy {
       self.calls.cancelAll()

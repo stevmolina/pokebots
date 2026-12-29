@@ -220,7 +220,8 @@ import { useChatListView } from "@/features/settings/model/chat-list-view";
 import { setSyncedNotificationLevels } from "@/features/settings/model/notification-levels";
 import { ShareExtensionSync } from "@/features/share/share-extension-sync";
 import { ShortcutsSync } from "@/features/shortcuts/shortcuts-sync";
-import { fetch, freshDirectoryFetch } from "@/features/support/model/logged-fetch";
+import { freshDirectoryFetch } from "@/features/support/model/fresh-directory-fetch";
+import { fetch } from "@/features/support/model/logged-fetch";
 import { supportLog } from "@/features/support/model/support-log";
 import { forgetPhoneFeedback, shownPhoneFeedback } from "@/features/support/model/support-log-capture";
 import type { RemoteTeamTransportRef } from "@/features/workspace/components/remote-team-transport";
@@ -458,7 +459,7 @@ export function MobileWorkspaceProvider({ children }: PropsWithChildren) {
   );
 
   const directory = useMemo(() => {
-    const freshFetch = freshDirectoryFetch();
+    const freshFetch = session.apiUrl.startsWith("https://") ? freshDirectoryFetch() : undefined;
     return new RemoteTeamDirectoryClient({
       apiUrl: session.apiUrl,
       token: session.sessionToken,

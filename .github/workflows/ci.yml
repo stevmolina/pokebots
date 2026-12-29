@@ -1748,6 +1748,9 @@ jobs:
           bun scripts/connection-log-e2e.ts
           bun scripts/device-peer-log-e2e.ts
 
+      - name: Check a stalled account socket and slow ticket requests
+        run: bun scripts/fresh-connection-retry-e2e.ts
+
       - name: Check mobile recovery on a slow or unresponsive connection
         run: bun scripts/mobile-foreground-budget-e2e.ts
 

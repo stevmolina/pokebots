@@ -9,11 +9,11 @@ interface FreshNative {
     headers: Record<string, string>,
     body: string | null,
   ): Promise<unknown>;
-  cancel(id: string): void;
+  cancel(id: string): Promise<void>;
 }
 
 /** `modules/fresh-connection`. Absent in Expo Go, on Android, and in a binary built before this module. */
-const native = requireOptionalNativeModule<FreshNative>("OpenBotFreshConnection");
+const native = requireOptionalNativeModule<FreshNative>("PokebotsFreshConnection");
 
 let nextId = 0;
 
@@ -52,15 +52,15 @@ const sendFresh: typeof fetch = (input, init) => {
   if (signal?.aborted) return Promise.reject(canceled());
   const onAbort = () => {
     try {
-      native.cancel(id);
+      void native.cancel(id).catch(() => undefined);
     } catch {
       // The native module is already gone.
     }
   };
-  signal?.addEventListener("abort", onAbort, { once: true });
   const rawBody = init?.body;
   const body = typeof rawBody === "string" ? rawBody : rawBody == null ? null : undefined;
   if (body === undefined) return Promise.reject(new Error("The account request could not be sent."));
+  signal?.addEventListener("abort", onAbort, { once: true });
   return native
     .request(id, target, (init?.method ?? "GET").toUpperCase(), headerRecord(init?.headers), body)
     .then((result) => {
