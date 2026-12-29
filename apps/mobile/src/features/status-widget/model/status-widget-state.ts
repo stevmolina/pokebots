@@ -26,13 +26,13 @@ export interface StatusWidgetServer {
   name: string;
 }
 
-export interface StatusWidgetActivity {
+interface StatusWidgetActivity {
   phase: "working" | "responding" | "waiting";
 
   threadId?: string | undefined;
 }
 
-export interface StatusWidgetApproval {
+interface StatusWidgetApproval {
   agentId: string;
   threadId?: string | null;
 }
