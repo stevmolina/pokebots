@@ -46,6 +46,7 @@ import {
   type PendingChatMessage,
   presentChatMessages,
 } from "@/features/chat/model/chat-messages";
+import type { RoomMentionAgent } from "@/features/chat/model/room-mention-agents";
 import {
   answerlessTurnSummaries,
   finishedTurnSummaries,
@@ -132,6 +133,8 @@ export interface ChatViewProps {
   queue?: ChatQueueController;
   agents: MobileAgent[];
   mentionAgents: MobileAgent[];
+  /** History rows for message chips. The picker shows roomMentions only. */
+  mentionRoster?: readonly RoomMentionAgent[];
   /** The skills of the chat's agent, for `@` and for Use skill in the plus menu. */
   mentionSkills?: readonly MentionSkill[];
   /** The agent's browser tabs and open threads, for `@`. */
@@ -313,6 +316,7 @@ export function ChatView({
   queue,
   agents: serverAgents,
   mentionAgents,
+  mentionRoster,
   mentionSkills,
   mentionReferences,
   projectedMessages,
@@ -1532,6 +1536,7 @@ export function ChatView({
                     pullGesture={endPull.gesture}
                     pullShift={endPull.shift}
                     agents={serverAgents}
+                    markdownAgents={mentionRoster ?? serverAgents}
                     rowsShown={rowsShown}
                     target={target}
                     motion={motion}

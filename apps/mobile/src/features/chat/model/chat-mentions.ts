@@ -97,31 +97,86 @@ interface MentionMatcher {
   expression: RegExp;
   /** The place in the agent list of each lower-case name. */
   indexByName: ReadonlyMap<string, number>;
+  /** Every name in the list, including one shared by two agents. */
+  names: readonly string[];
+}
+
+interface MentionSource {
+  name: string;
+  id?: string;
+  identity?: string;
 }
 
 /** One matcher for each agent list: the text of every message token reads the same list. */
-const mentionMatchers = new WeakMap<readonly { name: string }[], MentionMatcher | null>();
+const mentionMatchers = new WeakMap<readonly MentionSource[], MentionMatcher | null>();
 
-function mentionMatcher(agents: readonly { name: string }[]): MentionMatcher | null {
+function mentionIdentity(agent: MentionSource, index: number): string {
+  if (typeof agent.identity === "string" && agent.identity.length > 0) return agent.identity;
+  if (typeof agent.id === "string" && agent.id.length > 0) return agent.id;
+  return `#${index}`;
+}
+
+function mentionMatcher(agents: readonly MentionSource[]): MentionMatcher | null {
   const cached = mentionMatchers.get(agents);
   if (cached !== undefined) return cached;
-  // The longest name first, so a name that starts another name does not take its match.
-  const ordered = agents
-    .map((agent, index) => ({ name: agent.name, index }))
-    .filter((agent) => agent.name.length > 0)
-    .sort((a, b) => b.name.length - a.name.length);
+  const byName = new Map<string, { name: string; index: number; identity: string }[]>();
+  const knownNames: string[] = [];
+  agents.forEach((agent, index) => {
+    if (!agent.name) return;
+    knownNames.push(agent.name);
+    const key = agent.name.toLocaleLowerCase();
+    const row = { name: agent.name, index, identity: mentionIdentity(agent, index) };
+    const group = byName.get(key);
+    if (group) group.push(row);
+    else byName.set(key, [row]);
+  });
+  // A name is drawn only when every row with it is the same agent. Two agents
+  // with one name match neither, so the last one in the list does not win.
+  // Rows that share `identity` are one agent seen under an older id.
+  const chosen: { name: string; index: number }[] = [];
+  for (const group of byName.values()) {
+    const first = group[0];
+    if (!first || !group.every((row) => row.identity === first.identity)) continue;
+    const earliest = group.reduce((best, row) => (row.index < best.index ? row : best), first);
+    chosen.push({ name: earliest.name, index: earliest.index });
+  }
   let matcher: MentionMatcher | null = null;
-  if (ordered.length) {
+  if (chosen.length) {
+    const ordered = [...chosen].sort((left, right) => right.name.length - left.name.length || left.index - right.index);
     const indexByName = new Map(ordered.map((agent) => [agent.name.toLocaleLowerCase(), agent.index]));
-    const names = ordered.map((agent) => agent.name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|");
-    matcher = { expression: new RegExp(`@(${names})(?=$|[\\s.,!?;:()\\[\\]{}])`, "giu"), indexByName };
+    const pattern = ordered.map((agent) => agent.name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|");
+    matcher = {
+      expression: new RegExp(`@(${pattern})(?=$|[\\s.,!?;:()\\[\\]{}])`, "giu"),
+      indexByName,
+      names: knownNames,
+    };
   }
   mentionMatchers.set(agents, matcher);
   return matcher;
 }
 
-/** Display-only matching for prose from providers and older messages. Never changes stored text. */
-export function plainMentionParts<T extends { id: string; name: string }>(body: string, agents: readonly T[]) {
+const MENTION_BOUNDARY = /[\s.,!?;:()[\]{}]/u;
+
+/** A shorter name must not take the start of a longer one, even when that longer name is shared. */
+function longerNameFollows(body: string, nameAt: number, matched: string, names: readonly string[]): boolean {
+  const rest = body.slice(nameAt);
+  const matchedKey = matched.toLocaleLowerCase();
+  for (const name of names) {
+    if (name.length <= matched.length) continue;
+    const key = name.toLocaleLowerCase();
+    if (!key.startsWith(matchedKey) || rest.length < name.length) continue;
+    if (rest.slice(0, name.length).toLocaleLowerCase() !== key) continue;
+    const next = rest.charAt(name.length);
+    if (next.length === 0 || MENTION_BOUNDARY.test(next)) return true;
+  }
+  return false;
+}
+
+/** Display-only matching for prose from providers and older messages. Never changes stored text.
+ *  A name shared by two agents matches neither. Rows with one `identity` are a single agent.
+ *  `@Sam Lee` stays plain when `Sam Lee` is shared, even if a shorter `Sam` is one agent.
+ */
+export function plainMentionParts<T extends MentionSource & { id: string }>(body: string, agents: readonly T[]) {
   const matcher = mentionMatcher(agents);
   const parts: Array<{ text: string; agent: T | undefined }> = [];
   if (!matcher) return [{ text: body, agent: undefined }];
@@ -129,6 +184,8 @@ export function plainMentionParts<T extends { id: string; name: string }>(body: 
   // `matchAll` reads a copy of the expression, so the shared expression keeps no state.
   for (const match of body.matchAll(matcher.expression)) {
     if (match.index > 0 && /[\p{L}\p{N}_@]/u.test(body.charAt(match.index - 1))) continue;
+    const written = match[1] ?? "";
+    if (longerNameFollows(body, match.index + 1, written, matcher.names)) continue;
     if (match.index > cursor) parts.push({ text: body.slice(cursor, match.index), agent: undefined });
     const index = matcher.indexByName.get((match[1] ?? "").toLocaleLowerCase());
     parts.push({ text: match[0], agent: index === undefined ? undefined : agents[index] });

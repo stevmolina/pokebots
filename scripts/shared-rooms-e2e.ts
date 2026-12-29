@@ -36,7 +36,9 @@ import { type SharedRoomsRequest, sharedRoomFace, sharedRoomRecipients } from "@
 import { isSharedRoomChannel, sharedRoomStopped, storedSharedRoom } from "@pokebots/contracts/shared-rooms-stored";
 import { sourceText } from "@pokebots/i18n/source";
 import { Effect } from "effect";
-import { insertMention } from "../apps/mobile/src/features/chat/model/chat-mentions";
+import { localAuthorFace, remoteAuthorFace } from "../apps/mobile/src/features/chat/components/mention-roster";
+import { insertMention, plainMentionParts } from "../apps/mobile/src/features/chat/model/chat-mentions";
+import { roomMentionAgents } from "../apps/mobile/src/features/chat/model/room-mention-agents";
 import { roomMentions } from "../apps/mobile/src/features/rooms-shared/model/shared-room";
 import { NO_APPROVAL_AUTOMATION } from "../src/backend/agent/approval-automation";
 import { AttentionRegistry } from "../src/backend/agent/attention-registry";
@@ -777,6 +779,103 @@ async function fullService(service: RoomsUnderTest) {
         ben.asked.map((item) => item.agentId).join() === "ben-designer" && ana.tasks(a).length === 0,
       );
     }
+    const locals = ana.summaries.map((agent) => ({
+      id: agent.id,
+      name: agent.name,
+      avatarSeed: agent.avatarSeed ?? agent.id,
+      avatarHue: agent.avatarHue ?? null,
+      avatarColor: null,
+    }));
+    const mentionRows = roomMentionAgents(locals, null, roster);
+    const benPerson = roster.people.find((person) => person.name === "Ben");
+    const designerRows = mentionRows.filter((row) => row.name === "Designer");
+    check(
+      "The phone roster keeps each Designer by its own ID, and the picker ID is one of them",
+      new Set(designerRows.map((row) => row.identity)).size >= 2 && mentionRows.some((row) => row.id === mobile.id),
+      designerRows.map((row) => row.identity),
+    );
+    check(
+      "An ambiguous name stays plain text, a unique one still marks its agent",
+      plainMentionParts("@Designer please", mentionRows).every((part) => part.agent === undefined) &&
+        plainMentionParts("Ask @Analyst now", mentionRows).some((part) => part.agent?.name === "Analyst"),
+    );
+    check(
+      "The remote face in history is the room skin",
+      JSON.stringify(
+        remoteAuthorFace(
+          roster.people,
+          "Ben",
+          "Designer",
+          benPerson?.agents.find((agent) => agent.name === "Designer")?.look,
+        ),
+      ) === JSON.stringify(sharedRoomFace(roster.people, "Ben", "Designer")),
+    );
+    const analystFace = mentionRows.find((row) => row.name === "Analyst")?.face;
+    check(
+      "A remote bot wears the room look, not a newer local hue",
+      JSON.stringify(analystFace) === JSON.stringify(sharedRoomFace(roster.people, "Ben", "Analyst")),
+      analystFace,
+    );
+    const closedPeople = roster.people.map((person) =>
+      person.name === "Ben"
+        ? {
+            ...person,
+            agents: person.agents.map((agent) => (agent.name === "Analyst" ? { ...agent, open: false } : agent)),
+          }
+        : person,
+    );
+    const closedRows = roomMentionAgents(locals, null, { ...roster, people: closedPeople });
+    check(
+      "A closed bot leaves the picker, history still draws it",
+      !sharedRoomRecipients(closedPeople).some((entry) => entry.name === "Analyst") &&
+        closedRows.some((row) => row.name === "Analyst") &&
+        plainMentionParts("hello @Analyst", closedRows).some((part) => part.agent?.name === "Analyst"),
+    );
+    const anaPerson = roster.people.find((person) => person.you);
+    const writerId = anaPerson?.agents.find((agent) => agent.name === "Writer")?.id ?? "";
+    check(
+      "My author face is the room skin",
+      writerId !== "" &&
+        JSON.stringify(localAuthorFace(roster.people, writerId)) ===
+          JSON.stringify(sharedRoomFace(roster.people, "Ana", "Writer")),
+      localAuthorFace(roster.people, writerId),
+    );
+    const clashPeople =
+      anaPerson && benPerson
+        ? [
+            { ...benPerson, agents: [{ id: "clash-1", name: "Clash", open: true, look: "remote-seed;150;#111111" }] },
+            { ...anaPerson, agents: [{ id: "clash-1", name: "Clash", open: true, look: "clash-seed;150;#abcdef" }] },
+          ]
+        : [];
+    check(
+      "The same ID under another owner never wins, in either order",
+      clashPeople.length === 2 &&
+        localAuthorFace(clashPeople, "clash-1")?.seed === "clash-seed" &&
+        localAuthorFace([...clashPeople].reverse(), "clash-1")?.seed === "clash-seed",
+    );
+    const photoAgents = [{ id: "clash-1", name: "Clash", serverId: "local-server" }];
+    const thumbnail = "data:image/png;base64,AAAA";
+    const photoRows = roomMentionAgents(photoAgents, null, {
+      ...roster,
+      people: clashPeople.map((person) => ({
+        ...person,
+        agents: person.agents.map((bot) => ({ ...bot, avatarUrl: thumbnail })),
+      })),
+    });
+    const mine = photoRows.filter((row) => row.serverId === "local-server");
+    const theirs = photoRows.filter((row) => row.imageUrl === thumbnail);
+    check(
+      "Channel mentions keep the local photo server",
+      roomMentionAgents(photoAgents, { members: [{ agentId: "clash-1" }] }, null)[0]?.serverId === "local-server",
+    );
+    check(
+      "Local room aliases load photos by local id",
+      mine.length >= 2 && mine.every((row) => row.photoAgentId === "clash-1" && row.imageUrl === undefined),
+    );
+    check(
+      "Remote aliases use only the room thumbnail despite matching ids",
+      theirs.length >= 2 && theirs.every((row) => !row.serverId && !row.photoAgentId),
+    );
     ben.asked.length = 0;
     await ana.send(a, "@Designer draw a banner");
     await until("Ana is asked to select the intended bot", () =>

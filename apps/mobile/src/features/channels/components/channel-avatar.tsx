@@ -11,6 +11,7 @@ import { memo, type ReactNode, useState } from "react";
 import { View } from "react-native";
 import { BloubAvatarThumbnail } from "@/features/agents/components/bloub-avatar";
 import { useQueryScope } from "@/features/auth/context/mobile-session-context";
+import { matchRoomBotLocal, roomBotSkin } from "@/features/rooms-shared/model/room-bot-face";
 import { DISCONNECTED_APPEARANCE } from "@/features/workspace/components/use-connection-appearance";
 import {
   useMobileWorkspaceActions,
@@ -247,22 +248,26 @@ function RoomFaces({
   return (
     <View style={{ width: size, height: size }}>
       {portraits.map(({ person, photo, bot, face }, index) => {
+        // One local row for the room bot: by stable id, or by name only when it names one.
         const local =
           person.you && bot
-            ? channel.members
-                .map((member) => agents.get(member.agentId))
-                .find((agent) => (bot.id ? agent?.id === bot.id : agent?.name === bot.name))
+            ? matchRoomBotLocal(
+                channel.members.map((member) => agents.get(member.agentId)),
+                bot,
+              )
             : undefined;
+        // The stored look wins over the local skin, so the face keeps the skin of the room.
+        const skin = face && bot ? roomBotSkin(bot.look, face, local) : face;
         return (
           <View key={person.id} style={{ position: "absolute", left: index * (size - width), top: (size - width) / 2 }}>
-            {face ? (
+            {skin ? (
               <BloubAvatarThumbnail
                 agentId={local?.id}
                 serverId={local?.serverId}
                 {...(local ? {} : { imageUrl: roomPicture(bot?.avatarUrl) })}
-                seed={local?.avatarSeed ?? face.seed}
-                hue={local?.avatarHue ?? face.hue}
-                color={local?.avatarColor ?? face.color}
+                seed={skin.seed}
+                hue={skin.hue}
+                color={skin.color}
                 size={width}
                 disconnected={disconnected}
               />

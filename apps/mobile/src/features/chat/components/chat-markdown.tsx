@@ -43,7 +43,6 @@ import {
   StreamRevealProvider,
 } from "@/features/chat/components/streaming-tail-text";
 import { PLAIN_BUBBLE_SHARE } from "@/features/settings/model/message-color";
-import type { MobileAgent } from "@/features/workspace/model/workspace-types";
 import { useFontScale } from "@/shared/lib/font-scale";
 import { graphemes } from "@/shared/lib/graphemes";
 import { haptics } from "@/shared/lib/haptics";
@@ -74,6 +73,7 @@ import { useOpenMessageFile } from "./chat-file-actions";
 import { ChatMath } from "./chat-math";
 import { useOpenTaggedTab } from "./chat-tag-actions";
 import { CHAT_CODE_STYLES, CHAT_HEADING_RAMP, CHAT_TEXT_STYLES, type ChatTextType } from "./chat-text-styles";
+import { type MentionSubject, mentionLook } from "./mention-roster";
 import { type ReplyPlayback, useReplyPlayback } from "./use-reply-playback";
 
 interface MarkdownTokenByType {
@@ -119,7 +119,7 @@ interface TextPresentation {
   streaming: boolean;
   /** The text will not change, so a code block can keep its highlight for the app run. */
   finished: boolean;
-  agents: readonly MobileAgent[];
+  agents: readonly MentionSubject[];
   mentionOffset: number;
   fontScale: number;
   t: MobileTranslate;
@@ -479,16 +479,18 @@ function mentionChip(presentation: TextPresentation) {
   };
 }
 
-function AgentMention({ agent, presentation }: { agent: MobileAgent; presentation: TextPresentation }) {
+function AgentMention({ agent, presentation }: { agent: MentionSubject; presentation: TextPresentation }) {
   const chip = mentionChip(presentation);
+  const look = mentionLook(agent);
   return (
     <View collapsable={false} className={chip.className} style={chip.style}>
       <BloubAvatarThumbnail
-        agentId={agent.id}
+        agentId={agent.photoAgentId ?? agent.id}
         serverId={agent.serverId}
-        hue={agent.avatarHue}
-        color={agent.avatarColor}
-        seed={agent.avatarSeed}
+        {...(agent.imageUrl !== undefined ? { imageUrl: agent.imageUrl } : {})}
+        hue={look.hue}
+        color={look.color}
+        seed={look.seed}
         size={chip.mark}
       />
       <Text style={chip.label}>{agent.name}</Text>
@@ -1179,7 +1181,7 @@ const MarkdownBlock = memo(function MarkdownBlock({
   );
 });
 
-const NO_AGENTS: readonly MobileAgent[] = [];
+const NO_AGENTS: readonly MentionSubject[] = [];
 
 /** True when a message body has a table at its top level, which `ChatMarkdown` can draw out of the bubble. */
 export function chatMarkdownHasTable(body: string, finished: boolean): boolean {
@@ -1257,7 +1259,7 @@ export const ChatMarkdown = memo(function ChatMarkdown({
   animationEnabled?: boolean;
   playback?: ReplyPlayback;
   selectable?: boolean;
-  agents?: readonly MobileAgent[];
+  agents?: readonly MentionSubject[];
   /**
    * False shows only the link symbol, so that no linked site is asked for its favicon. Use it for
    * text that another person wrote, such as the instructions of a marketplace skill.
