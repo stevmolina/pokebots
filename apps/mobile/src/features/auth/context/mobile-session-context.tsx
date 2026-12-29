@@ -34,6 +34,7 @@ import { selectDraftAccount } from "@/features/chat/model/composer-drafts";
 import { deleteComposerFiles, useComposerRequest } from "@/features/chat/model/composer-requests";
 import { deleteSideQuestions } from "@/features/chat/model/side-questions";
 import { deleteAgentBackdrops } from "@/features/settings/model/chat-backdrop";
+import { clearStatusWidget } from "@/features/status-widget/status-widget";
 import { deleteAgentAvatars } from "@/features/workspace/model/agent-avatar-cache";
 import { type QueryScope, queryKeys } from "@/features/workspace/model/query-keys";
 import { deleteWorkspaceCache, deleteWorkspaceCaches } from "@/features/workspace/model/workspace-cache";
@@ -67,11 +68,12 @@ interface MobileSessionContextValue {
 
 const MobileSessionContext = createContext<MobileSessionContextValue | null>(null);
 
-/** Deletes the account data that this phone keeps between launches. */
+/** Deletes the account data that this phone keeps between launches, including the widget. */
 function deletePhoneCopy() {
   void deleteWorkspaceCaches();
   deleteAgentBackdrops();
   deleteAgentAvatars();
+  clearStatusWidget();
 }
 
 export function MobileSessionProvider({ children }: PropsWithChildren) {

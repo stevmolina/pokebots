@@ -2310,6 +2310,15 @@ releases the host hold merely because the editor closes or disconnects. The host
 attachment drafts released by edit cancellation or message deletion until they are sent or
 discarded. This lets a disconnected desktop recover its saved composer backup after host restart.
 
+## iPhone and iPad widgets
+
+The app saves a widget summary on the device in the App Group it shares with its extensions.
+The summary includes unread counts, running agents and pending approvals. The Lock Screen
+shows counts. Home Screen widgets can also show server, channel and agent names and links
+when notification previews are on and app lock is off. The summary contains no message text
+or commands. The app updates the summary when its workspace changes. Removing a server
+removes its entries. Signing out or losing the session clears the summary.
+
 ## iPhone Live Activity
 
 The iPhone app can show the state of the agents on the Lock Screen and in the Dynamic Island. While

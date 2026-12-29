@@ -6,6 +6,7 @@ import { isLiveActivityLink, liveActivityRoute } from "@/features/live-activity/
 import { isMessagingInstallReturn } from "@/features/servers/model/connectors";
 import { isIncomingShareLink } from "@/features/share/model/share-link";
 import { holdShareSheet } from "@/features/share/model/share-sheet-opener";
+import { isStatusWidgetLink, statusWidgetRoute } from "@/features/status-widget/model/status-widget-link";
 
 export function redirectSystemPath({ path, initial }: { path: string; initial: boolean }) {
   // `bun run dev:mobile` pairs a simulator without a tap. DevelopmentConnectLinkHandler redeems it.
@@ -23,6 +24,7 @@ export function redirectSystemPath({ path, initial }: { path: string; initial: b
   if (preview) return preview;
   try {
     if (isLiveActivityLink(path)) return liveActivityRoute(path, initial);
+    if (isStatusWidgetLink(path)) return statusWidgetRoute(path, initial);
     if (isIncomingShareLink(path)) {
       // Android: the share sheet waits until this route goes (`share-sheet-opener.ts`).
       holdShareSheet();
