@@ -22,6 +22,7 @@ interface ManagedVoiceBindings {
 }
 
 const DAY_MS = 86_400_000;
+const HOUR_MS = 3_600_000;
 const MINUTE_MS = 60_000;
 const GEMINI_DICTATION_URL =
   "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.1-flash-lite:generateContent";
@@ -35,6 +36,7 @@ const GEMINI_DICTATION_INSTRUCTION =
 const LIMITS = {
   dictation: {
     sharedSeconds: 3_600,
+    sharedHourlySeconds: 1_800,
     accountSeconds: 300,
     sharedMinute: 8,
     accountMinute: 3,
@@ -44,6 +46,7 @@ const LIMITS = {
   },
   live: {
     sharedSeconds: 2_400,
+    sharedHourlySeconds: null,
     accountSeconds: 360,
     sharedMinute: 4,
     accountMinute: 1,
@@ -123,6 +126,7 @@ async function reserve(db: D1Database, account: string, kind: Kind, now: number,
     SELECT ?1, ?2, ?3, ?4, ?5
     FROM (
       SELECT COALESCE(SUM(seconds), 0) AS shared_seconds,
+             COALESCE(SUM(seconds) FILTER (WHERE started_at > ?15), 0) AS shared_hourly_seconds,
              COALESCE(SUM(seconds) FILTER (WHERE account_id = ?1), 0) AS account_seconds,
              COUNT(*) FILTER (WHERE started_at > ?9) AS shared_minute,
              COUNT(*) FILTER (WHERE started_at > ?9 AND account_id = ?1) AS account_minute,
@@ -134,6 +138,7 @@ async function reserve(db: D1Database, account: string, kind: Kind, now: number,
       WHERE kind = ?2 AND started_at > ?6
     )
     WHERE shared_seconds + ?5 <= ?7 AND account_seconds + ?5 <= ?8
+      AND (?16 IS NULL OR shared_hourly_seconds + ?5 <= ?16)
       AND shared_minute < ?10 AND account_minute < ?11
       AND shared_active < ?12 AND account_active = 0
       AND shared_day < ?13 AND account_day < ?14
@@ -153,6 +158,8 @@ async function reserve(db: D1Database, account: string, kind: Kind, now: number,
       limits.active,
       limits.sharedDay,
       limits.accountDay,
+      now - HOUR_MS,
+      limits.sharedHourlySeconds,
     )
     .run();
   if (!result.success) throw new Error("Voice reservation failed.");

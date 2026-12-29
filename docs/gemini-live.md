@@ -50,6 +50,7 @@ The account service does the following.
    text. It sends no draft or chat history to learn corrections.
 
 Dictation uses running 24-hour limits of 300 seconds per account and 3,600 seconds shared.
+Groq and Gemini dictation also share a running hourly limit of 1,800 seconds.
 Each request reserves at least 10 seconds. Live uses 360 seconds per account and 2,400 seconds
 shared. Each call reserves all 120 seconds. Both providers also have per-minute and active
 reservation limits. Failed requests consume their reservation. Dictation can retry with the same

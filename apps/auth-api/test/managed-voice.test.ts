@@ -159,6 +159,33 @@ describe("managed voice with the self-hosted account database", () => {
     expect(fetcher).toHaveBeenCalledTimes(2);
   });
 
+  it("reserves the last hourly slot across accounts and keeps the pool when providers change", async () => {
+    const seed = database.database.prepare(`
+      INSERT INTO managed_voice_reservations (account_id, kind, started_at, ends_at, seconds)
+      VALUES (?, 'dictation', ?, ?, ?)
+    `);
+    for (let index = 0; index < 30; index += 1) {
+      const start = date - 3_300_000 + index * 75_000;
+      seed.run(`earlier-account-${index}`, start, start + 15_000, index === 29 ? 50 : 60);
+    }
+
+    const request = { action: "dictation", audio };
+    const results = await Promise.all([call(request, "one"), call(request, "two")]);
+    expect(results.map((result) => result.status).sort()).toEqual([200, 429]);
+    expect(fetcher).toHaveBeenCalledTimes(1);
+
+    groqAttestation = undefined;
+    expect((await call(request, "two")).status).toBe(429);
+    expect(fetcher).toHaveBeenCalledTimes(1);
+
+    now += 300_000;
+    fetcher.mockResolvedValueOnce(
+      Response.json({ candidates: [{ finishReason: "STOP", content: { parts: [{ text: "No changes." }] } }] }),
+    );
+    expect(await (await call(request, "two")).json()).toEqual({ text: "No changes." });
+    expect(fetcher).toHaveBeenCalledTimes(2);
+  });
+
   it("returns empty text for silence and rejects incomplete or tool responses", async () => {
     groqAttestation = undefined;
     fetcher.mockResolvedValueOnce(
