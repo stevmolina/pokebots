@@ -306,6 +306,7 @@ const scheduler = new ThreadAutoArchiveScheduler({
 interface Report {
   passed: boolean;
   checks: {
+    workerReplyOwnership?: boolean;
     settingRoute?: { default: string; memberRefused: number; invalid: number; saved: boolean };
     mergedPullRequestArchives?: { archived: string; githubCalls: number; cachedSecondSweep: boolean };
     idleArchives?: { archived: number; busyStaysOpen: boolean };
@@ -774,6 +775,32 @@ try {
   assert.equal(threads.task(scheduled.taskId)?.closedAt, null);
   report.checks.routineDeletionKeepsUnread = true;
   report.checks.routineFallBackAtCapacity = true;
+  // A worker can finish its turn while a teammate still owes it a reply.
+  const requestOwner = await create("Owner");
+  const helper = seedThread(requestOwner.id, "Delegate");
+  const parent = { agentId: requestOwner.id, threadId: null };
+  const working = () =>
+    agents
+      .getRuntimeSnapshot()
+      .backgroundWork?.some((entry) => entry.agentId === requestOwner.id && entry.taskId === null);
+  const pending = await runCauseEffect(
+    mailbox.enqueue({
+      sender: { kind: "agent", agentId: requestOwner.id },
+      senderTaskId: helper.taskId,
+      recipientAgentIds: [agent.id],
+      text: "Report back",
+      expectsReply: true,
+    }),
+  );
+  const outgoing = pending.deliveries[0];
+  assert.ok(outgoing);
+  threads.settleOwnership(helper.threadId, { purpose: "independent", parent });
+  assert.equal(working(), false);
+  threads.settleOwnership(helper.threadId, { purpose: "internal", parent });
+  assert.equal(working(), true, "internal worker awaits teammate");
+  await runCauseEffect(mailbox.cancel(agent.id, outgoing.id));
+  assert.equal(working(), false);
+  report.checks.workerReplyOwnership = true;
   report.passed = true;
 } catch (error) {
   report.error = error instanceof Error ? (error.stack ?? error.message) : String(error);

@@ -916,7 +916,7 @@ export class AgentTasks implements TaskLanes {
   #archiveCheck(): (task: AgentThreadRecord) => boolean {
     const backgroundWork = this.#hooks.backgroundWorkCheck?.();
     const awaited = this.#awaitedTaskIds();
-    const delegating = new Set(this.#delegatingChats(backgroundWork).flatMap(({ taskId }) => taskId ?? []));
+    const delegating = new Set(this.#delegatingChats(backgroundWork, awaited).flatMap(({ taskId }) => taskId ?? []));
     return (task) =>
       task.closedAt === null &&
       this.#finished(task) &&
@@ -1040,13 +1040,17 @@ export class AgentTasks implements TaskLanes {
 
   #delegatingChats(
     backgroundWork: BackgroundWorkCheck | undefined,
+    pendingReplies?: ReadonlySet<string>,
   ): Array<{ agentId: string; taskId: string | null; since: number }> {
     const chats = new Map<string, { agentId: string; taskId: string | null; since: number }>();
     const workers = this.#store.openInternal();
     if (workers.length === 0) return [];
     const busy = this.#mailbox.busyTaskIds();
+    // A worker can end its own turn before a teammate replies. Only internal workers hold their parent.
+    const awaited = pendingReplies ?? this.#awaitedTaskIds();
     for (const worker of workers) {
-      if (!this.#works(worker, busy, backgroundWork)) continue;
+      if (!awaited.has(worker.taskId) && !awaited.has(worker.threadId) && !this.#works(worker, busy, backgroundWork))
+        continue;
       const since = Date.parse(worker.createdAt) || 0;
       const seen = new Set<string>();
       for (let task: AgentThreadRecord | null = worker; task && this.isInternal(task); ) {
