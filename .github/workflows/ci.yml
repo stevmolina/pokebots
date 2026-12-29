@@ -702,6 +702,10 @@ jobs:
         if: ${{ !cancelled() && matrix.shard == 2 }}
         run: bash .github/scripts/ci-retry.sh "Team API and reverse actions E2E" bun run test:runner-front
 
+      - name: Run the change to a new runner E2E test
+        if: ${{ !cancelled() && matrix.shard == 2 }}
+        run: bash .github/scripts/ci-retry.sh "Team API and reverse actions E2E" bun run test:runner-drain
+
       # One provider on each shard: the two halves run at the same time.
       - name: Run the restart during a turn E2E test
         if: ${{ !cancelled() }}
@@ -1084,6 +1088,7 @@ jobs:
             .openbot-build/runner-codex-e2e/
             .openbot-build/runner-restart-e2e/
             .openbot-build/runner-front-e2e/
+            .openbot-build/runner-drain-e2e/
             .openbot-build/acp-subagents-e2e/
             .openbot-build/memory-changes-e2e/
             .openbot-build/codex-subagent-steps-e2e/

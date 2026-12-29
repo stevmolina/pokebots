@@ -58,6 +58,10 @@ const PROVIDERS = {
 export interface RunnerSource {
   /** The connection of the running runner; it starts one when there is none. */
   connection(): Promise<RunnerConnection>;
+  /** The runner of an earlier app that holds an adopted session. */
+  connectionFor(epoch: string): Promise<RunnerConnection>;
+  /** True when new work does not go to this runner, so its sessions can leave it. */
+  stale(connection: RunnerConnection): boolean;
   /** The runner cannot be used: stops it and its CLIs, and waits for their end. */
   fail(cause: unknown): Promise<void>;
   /** The session of the provider that this client takes over from an earlier app, one time. */
@@ -102,6 +106,10 @@ interface Life {
   adoption: RunnerAdoption | null;
   /** The newest event that this client gave to the app, or that the app had saved. */
   seq: number;
+  /** The chats with a turn that has not completed. */
+  readonly open: Set<string>;
+  /** True until the replay of an adopted session ended: its turns are not all known. */
+  replaying: boolean;
   /** Set from `prepareRestart`: the app restarts. */
   keep: KeepRunnerAnswer | null;
   /** True from `cut`: the next app gets each later event and callback. */
@@ -151,7 +159,10 @@ export class BrokerAgentClient extends EventEmitter<ClientEvents> {
   readonly wakesAfterBackgroundWork?: NonNullable<AgentClient["wakesAfterBackgroundWork"]>;
   readonly releaseIdleThreads?: NonNullable<AgentClient["releaseIdleThreads"]>;
   readonly releaseQuietBackgroundThreads?: NonNullable<AgentClient["releaseQuietBackgroundThreads"]>;
-  readonly #callbacks = new Map<RequestId, { controller: AbortController | null; tool: boolean }>();
+  readonly #callbacks = new Map<
+    RequestId,
+    { controller: AbortController | null; tool: boolean; threadId: string | null }
+  >();
   #life: Life | null = null;
   #host: AgentClient | null = null;
   /** Reads the files of a session in this process, which does not start a CLI. */
@@ -209,6 +220,32 @@ export class BrokerAgentClient extends EventEmitter<ClientEvents> {
     return background ? [...new Set([...background.holding, ...background.work.keys()])] : [];
   }
 
+  /** True when each chat has a process of its own, so two runners can hold chats of one provider. */
+  get perChat(): boolean {
+    return this.provider === "claude";
+  }
+
+  /** True while the client lives in a runner that new work does not go to. */
+  get stale(): boolean {
+    const life = this.#life;
+    if (this.#host || !life || life.ended || !life.connection) return false;
+    return this.#runner.stale(life.connection);
+  }
+
+  /** The chats that this client still works for: a turn, background work or an open callback. */
+  busyThreads(): string[] {
+    const open = [...(this.#life?.open ?? [])];
+    const asking = [...this.#callbacks.values()].flatMap(({ threadId }) => threadId ?? []);
+    return [...new Set([...open, ...asking, ...this.backgroundThreads()])];
+  }
+
+  /** True when no chat needs this client. */
+  quiet(): boolean {
+    const life = this.#life;
+    if (!life) return true;
+    return !life.replaying && life.commands === 0 && this.#callbacks.size === 0 && this.busyThreads().length === 0;
+  }
+
   get running(): boolean {
     if (this.#host) return this.#host.running;
     return this.#life !== null && !this.#life.ended && this.#life.running;
@@ -229,6 +266,8 @@ export class BrokerAgentClient extends EventEmitter<ClientEvents> {
       keep: null,
       cut: false,
       commands: 0,
+      open: new Set(adoption?.openThreads),
+      replaying: adoption !== null,
       connection: null,
       ready: Promise.resolve(),
       placed: false,
@@ -248,7 +287,9 @@ export class BrokerAgentClient extends EventEmitter<ClientEvents> {
 
   async #open(life: Life): Promise<void> {
     try {
-      const connection = await this.#runner.connection();
+      const connection = await (life.adoption
+        ? this.#runner.connectionFor(life.adoption.epoch)
+        : this.#runner.connection());
       if (life.ended) return;
       life.connection = connection;
       connection.attach(life.session, {
@@ -548,7 +589,8 @@ export class BrokerAgentClient extends EventEmitter<ClientEvents> {
     else if (message.type === "callback/abort") {
       const id = message.callback;
       if (isString(id) || isNumber(id)) this.#callbacks.get(id)?.controller?.abort();
-    } else if (message.type === "diagnostic" && isString(message.message)) {
+    } else if (message.type === "replayed") life.replaying = false;
+    else if (message.type === "diagnostic" && isString(message.message)) {
       this.emit("diagnostic", message.message);
     } else if (message.type === "exit" || (message.type === "not-replayable" && life.adoption && message.threadId)) {
       // A turn that passed the size limit cannot be adopted: it ends as with a CLI that exited.
@@ -571,6 +613,10 @@ export class BrokerAgentClient extends EventEmitter<ClientEvents> {
   #event(life: Life, message: DynamicRecord): void {
     const { body, seq } = message;
     if (!isDynamicRecord(body) || !isString(body.method) || !isNumber(seq)) return;
+    const threadId = isDynamicRecord(body.params) ? body.params.threadId : undefined;
+    // Also for an event that the earlier app saved: it can be the start of a turn that still runs.
+    if (isString(threadId) && body.method === "turn/started") life.open.add(threadId);
+    else if (isString(threadId) && body.method === "turn/completed") life.open.delete(threadId);
     // The earlier app saved it.
     if (seq <= life.seq) return;
     life.seq = seq;
@@ -582,7 +628,8 @@ export class BrokerAgentClient extends EventEmitter<ClientEvents> {
     if ((!isString(callback) && !isNumber(callback)) || !isString(method)) return;
     const controller = message.cancellable === true ? new AbortController() : null;
     if (message.aborted === true) controller?.abort();
-    this.#callbacks.set(callback, { controller, tool: method === "item/tool/call" });
+    const threadId = isDynamicRecord(params) && isString(params.threadId) ? params.threadId : null;
+    this.#callbacks.set(callback, { controller, tool: method === "item/tool/call", threadId });
     const answer = this.#spawn.answer?.(method, params);
     if (answer) {
       Effect.runFork(

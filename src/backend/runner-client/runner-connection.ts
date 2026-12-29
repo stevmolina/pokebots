@@ -7,6 +7,7 @@ import { createConnection, type Socket } from "node:net";
 import {
   RUNNER_LINE_LIMIT_BYTES,
   RUNNER_PROTOCOL,
+  RUNNER_PROTOCOL_OLDEST_PEER,
   type RunnerBrokerMessage,
   type RunnerHostMessage,
 } from "@pokebots/contracts/runner-protocol";
@@ -19,6 +20,8 @@ export interface RunnerEndpoint {
   socket: string;
   token: string;
   pid: number;
+  /** When the broker started. 0 for a broker that does not say it. */
+  startedAt: number;
 }
 
 export type RunnerHello = Extract<RunnerBrokerMessage, { type: "hello" }>;
@@ -73,6 +76,8 @@ export class RunnerConnection {
   #hello: RunnerHello | null = null;
   #stopped = false;
   #front: ((message: DynamicRecord) => void) | null = null;
+  #protocol: number | null = null;
+  startedAt = 0;
 
   private constructor(private readonly socket: Socket) {
     this.closed = new Promise((done) => socket.once("close", () => done()));
@@ -89,6 +94,7 @@ export class RunnerConnection {
   /** Rejects when the broker does not answer `hello` in `timeoutMs`. */
   static open(endpoint: RunnerEndpoint, build: string, timeoutMs: number): Promise<RunnerConnection> {
     const connection = new RunnerConnection(createConnection(endpoint.socket));
+    connection.startedAt = endpoint.startedAt;
     const { socket } = connection;
     return new Promise((done, reject) => {
       const fail = () => {
@@ -98,20 +104,44 @@ export class RunnerConnection {
       };
       const timer = setTimeout(fail, timeoutMs);
       socket.once("close", fail);
+      let protocol = RUNNER_PROTOCOL;
+      const greet = () => connection.send({ type: "hello", protocol, build, token: endpoint.token });
       connection.#greeted = () => {
+        const [oldest, newest] = connection.hello?.protocolRange ?? [0, -1];
+        // A broker of an earlier build: the host says `hello` again with the newest number of both.
+        const shared = Math.min(RUNNER_PROTOCOL, newest);
+        if (protocol !== shared && shared >= Math.max(RUNNER_PROTOCOL_OLDEST_PEER, oldest)) {
+          protocol = shared;
+          greet();
+          return;
+        }
+        connection.#protocol = protocol >= oldest && protocol <= newest ? protocol : null;
         clearTimeout(timer);
         socket.off("close", fail);
         done(connection);
       };
-      socket.once("connect", () =>
-        connection.send({ type: "hello", protocol: RUNNER_PROTOCOL, build, token: endpoint.token }),
-      );
+      socket.once("connect", greet);
     });
   }
 
   /** What the broker said at the `hello`: its epoch and the sessions that it holds. */
   get hello(): RunnerHello | null {
     return this.#hello;
+  }
+
+  /** The protocol that both speak, or null when this app cannot use the broker. */
+  get protocol(): number | null {
+    return this.#protocol;
+  }
+
+  /** The build of the runner script that the broker runs. */
+  get build(): string {
+    return this.#hello?.build ?? "";
+  }
+
+  /** How many clients of this host have a session in the broker. */
+  get sessionCount(): number {
+    return this.#sessions.size;
   }
 
   send(message: RunnerHostMessage): void {

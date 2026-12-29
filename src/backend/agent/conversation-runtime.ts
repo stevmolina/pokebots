@@ -1036,9 +1036,11 @@ export class ConversationRuntime {
     this.#deletedMessageIds.delete(threadId);
   }
 
-  clearLoadedThreads(): void {
-    this.#loadedThreads.clear();
-    this.#unloadedThreads.clear();
+  /** Forgets each session that a client holds, apart from those of the clients in `keep`. */
+  clearLoadedThreads(keep: readonly AgentClient[] = []): void {
+    for (const threads of [this.#loadedThreads, this.#unloadedThreads]) {
+      for (const [externalThreadId, owner] of threads) if (!keep.includes(owner)) threads.delete(externalThreadId);
+    }
   }
 
   forgetAgent(agentId: string): void {

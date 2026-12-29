@@ -130,7 +130,8 @@ class Broker implements RunnerBroker {
     });
     this.#server.listen(files.socketPath, () => {
       files.protectSocket();
-      files.publish({ pid: process.pid, build: options.build, protocol: RUNNER_PROTOCOL });
+      // `startedAt` orders the runners of a profile: during a change of build there are two.
+      files.publish({ pid: process.pid, build: options.build, protocol: RUNNER_PROTOCOL, startedAt: Date.now() });
       this.#reviewIdle();
     });
   }
