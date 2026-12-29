@@ -1,1 +1,3 @@
-Added managed cloud dictation and live voice for signed-in accounts. The first use explains what goes to Groq and Google and offers on-device voice. The free quota applies across devices. Managed Live needs an updated chat host.
+### Added
+
+- Signed-in users can dictate with Groq or talk with Gemini without entering a key. The first use explains what is shared and offers on-device voice. The free quota applies across devices. An updated chat server is required for managed live voice.
