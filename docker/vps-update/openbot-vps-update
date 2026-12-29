@@ -25,6 +25,13 @@
 # request file. An app reads it to know that this script prepares. An app without prepare writes only
 # `update-install`.
 #
+# Progress (host-update-progress-v1). status/state is the word of the step that runs: `waiting`,
+# `preparing` or `installing`. A download writes `downloading <percent>`, from the bytes of the layers,
+# and an install writes `installing backup`, `installing restart` or `installing check`. An app reads
+# the second word only after a first word that it knows, so an older app reads these as before.
+# status/estimate has the seconds that the server is away in an install: the median of the last
+# installs of installs.log. Fewer than three installs: no file.
+#
 # Locks. The stage lock covers the slow work that a server can run beside: a pull, and the copy of a
 # live backup. The install lock covers each change of the tags, the container, staged.ready and
 # status/state, and each pause. A run takes the stage lock first and never while it holds the install
@@ -137,6 +144,8 @@ PULL_MIN_FREE_BYTES=${PULL_MIN_FREE_BYTES:-6442450944}
 PULL_SPACE_DIR=${PULL_SPACE_DIR:-/var/lib}
 # The label that each OpenBot image has. prune_images deletes only images with it.
 IMAGE_LABEL=${IMAGE_LABEL:-org.opencontainers.image.title=OpenBot}
+# The Engine API reports the bytes of a download. The command line does not without a terminal.
+DOCKER_SOCKET=${DOCKER_SOCKET:-/var/run/docker.sock}
 # The label with the versions of the databases that an image writes, such as 69-1.
 SCHEMA_LABEL=run.pokebots.state-schema
 
@@ -190,6 +199,99 @@ set_state() {
   printf '%s\n' "$2" >"$1.new"
   chmod 0644 "$1.new"
   mv -f "$1.new" "$1"
+}
+
+# Names the step of the install that runs, when a request shows its state.
+set_step() {
+  [ ! -e "$STATUS/state" ] || set_state "$STATUS/state" "installing $1"
+}
+
+# The step of a request that runs while the server serves. It never takes the place of an install's
+# step, and it never makes a state file that the request removed.
+set_serving_state() {
+  (
+    flock --nonblock 9 || exit 0
+    case $(cat "$STATUS/state" 2>/dev/null || true) in
+      waiting | preparing | downloading*) set_state "$STATUS/state" "$1" ;;
+    esac
+  ) 9>"$LOCK_FILE"
+}
+
+# "<short layer id> <compressed bytes>" of each layer of IMAGE_REF, for every platform.
+layer_sizes() {
+  "$DOCKER" manifest inspect --verbose "$IMAGE_REF" 2>/dev/null </dev/null | tr -d ' \t\n' | tr '{}' '\n\n' |
+    while IFS= read -r record; do
+      [[ $record =~ \"digest\":\"sha256:([0-9a-f]{12}) ]] || continue
+      local id=${BASH_REMATCH[1]}
+      if [[ $record =~ \"size\":([0-9]+) ]]; then echo "$id ${BASH_REMATCH[1]}"; fi
+    done
+}
+
+# Reads the progress lines of a pull and writes the percent of the bytes that arrived. Without the
+# size of every layer that downloads, it writes nothing: a percent of a part would be wrong.
+report_pull() {
+  local -A size=() want=() have=()
+  local id bytes line total got percent last=-1
+  while read -r id bytes; do size[$id]=$bytes; done <<<"$1"
+  while IFS= read -r line; do
+    [[ $line =~ \"id\":\"([0-9a-f]{12}) ]] || continue
+    id=${BASH_REMATCH[1]}
+    case $line in
+      *'"status":"Pulling fs layer"'*)
+        [ -n "${size[$id]:-}" ] || return 0
+        want[$id]=${size[$id]}
+        continue
+        ;;
+      *'"status":"Downloading"'*)
+        [[ $line =~ \"current\":([0-9]+) ]] || continue
+        have[$id]=${BASH_REMATCH[1]}
+        ;;
+      *'"status":"Download complete"'* | *'"status":"Pull complete"'*) have[$id]=${want[$id]:-0} ;;
+      *) continue ;;
+    esac
+    total=0
+    got=0
+    for id in "${!want[@]}"; do
+      total=$((total + want[$id]))
+      got=$((got + ${have[$id]:-0}))
+    done
+    [ "$total" -gt 0 ] || continue
+    percent=$((got * 100 / total))
+    [ "$percent" -le 99 ] || percent=99
+    if [ "$percent" -gt "$last" ]; then
+      last=$percent
+      set_serving_state "downloading $percent"
+    fi
+  done
+}
+
+# While a person waits for a request, downloads IMAGE_REF through the Engine API, which reports the
+# bytes. The `docker pull` after it checks the image and does the download when this one could not.
+pull_with_progress() {
+  local repository=$IMAGE_REF tag=latest sizes before
+  [ -e "$STATUS/state" ] && [ -e "$DOCKER_SOCKET" ] && command -v curl >/dev/null || return 0
+  before=$(cat "$STATUS/state")
+  sizes=$(layer_sizes) && [ -n "$sizes" ] || return 0
+  if [[ ${IMAGE_REF##*/} == *:* && $IMAGE_REF != *@* ]]; then
+    repository=${IMAGE_REF%:*}
+    tag=${IMAGE_REF##*:}
+  fi
+  curl --silent --fail --no-buffer --max-time 1800 --unix-socket "$DOCKER_SOCKET" -X POST \
+    "http://localhost/images/create?fromImage=$repository&tag=$tag" 8>&- 9>&- | report_pull "$sizes" || true
+  set_serving_state "$before"
+}
+
+# The median of the seconds that the last installs kept the server away, for the time left that the
+# app shows. Fewer than three installs say too little.
+write_estimate() {
+  local -a times
+  mapfile -t times < <(sed -n 's/.*"result":"installed","downtimeSeconds":\([0-9]*\)\.\([0-9]\).*/\1\2/p' \
+    "$HOST/installs.log" 2>/dev/null | tail -n 9 | sort -n)
+  if [ "${#times[@]}" -lt 3 ]; then
+    rm -f "$STATUS/estimate"
+    return 0
+  fi
+  set_state "$STATUS/estimate" $(((times[${#times[@]} / 2] + 9) / 10))
 }
 
 lock_stage() {
@@ -343,10 +445,12 @@ stage() {
   if [[ $available =~ ^[0-9]+$ ]] && [ "$available" -lt "$PULL_MIN_FREE_BYTES" ]; then
     fail "Not downloading $IMAGE_REF: $PULL_SPACE_DIR has $((available / 1048576)) MiB free, a pull needs $((PULL_MIN_FREE_BYTES / 1048576)) MiB."
   fi
+  pull_with_progress
   "$DOCKER" pull --quiet "$IMAGE_REF" >/dev/null 8>&- 9>&- || fail "The image $IMAGE_REF did not download."
   prune_images
   # An install can have run during the pull, so read the state again with its lock.
   lock_install
+  write_estimate
   publish_staged
   unlock_install
 }
@@ -747,6 +851,7 @@ install_staged() {
   log "Stopped $CONTAINER_NAME in $(seconds $((t_stopped - t_stop))) s."
   if [ "$copy" -eq 1 ]; then
     stamp=$(new_stamp)
+    set_step backup
     if ! backup_state "$data" "$stamp" stopped; then
       if "$DOCKER" start "$CONTAINER_NAME" >/dev/null; then close_install; fi
       fail "The copy failed, so nothing changed. $CONTAINER_NAME runs $from again."
@@ -757,11 +862,13 @@ install_staged() {
     log "No copy: $to has the same database format as $from."
   fi
   t_synced=$(now_ms)
+  set_step restart
   "$DOCKER" tag "$staged_id" "$CURRENT_TAG"
   result=rolled-back
   if compose up -d --pull never "$COMPOSE_SERVICE"; then
     t_started=$(now_ms)
     log "Started in $(seconds $((t_started - t_synced))) s. Waiting until it is $([ "$online" = 1 ] && echo online || echo answering)."
+    set_step check
     if wait_healthy "$staged_id" "$online"; then result=installed; fi
   fi
   t_online=$(now_ms)
@@ -803,6 +910,7 @@ install_staged() {
   printf '{"at":"%s","from":"%s","to":"%s","result":"%s","downtimeSeconds":%s,"fromRequestSeconds":%s,"unavailableSeconds":%s,"phases":%s,"backup":"%s",%s}\n' \
     "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$from" "$to" "$result" "$(seconds $((t_online - t_stop)))" \
     "$(seconds $((t_online - REQUEST_MS)))" "$(seconds $((t_online - INSTALL_REQUEST_MS)))" "$phases" "$stamp" "$(boot_fields "$t_synced")" >>"$HOST/installs.log"
+  write_estimate
   prune_backups
   [ "$result" = installed ]
 }
@@ -946,7 +1054,7 @@ check_request() {
   lock_install
   # An install that started meanwhile owns the state now.
   case $(cat "$STATUS/state" 2>/dev/null || true) in
-    waiting | preparing) rm -f "$STATUS/state" ;;
+    waiting | preparing | downloading*) rm -f "$STATUS/state" ;;
   esac
   unlock_install
   return "$result"
@@ -987,6 +1095,7 @@ install_request() {
     log "Nothing newer to install. Restarting $CONTAINER_NAME on its image."
     rm -f "$HOST/prepared"
     note_change
+    set_step restart
     if "$DOCKER" restart --time 60 "$CONTAINER_NAME" >/dev/null 8>&- 9>&-; then close_install; else result=1; fi
   fi
   # Nothing to do after a good end.
