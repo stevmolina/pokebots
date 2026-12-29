@@ -1,0 +1,189 @@
+/**
+ * Owns one socket to `pokebots-runner`: the `hello`, the commands that wait for a result and the
+ * handler of each session. A socket that closes fails all of them the same way.
+ */
+import { randomUUID } from "node:crypto";
+import { createConnection, type Socket } from "node:net";
+import { RUNNER_LINE_LIMIT_BYTES, RUNNER_PROTOCOL, type RunnerHostMessage } from "@pokebots/contracts/runner-protocol";
+import { type DynamicRecord, isDynamicRecord, isString } from "@pokebots/contracts/runtime-values";
+import { AgentProcessExitError } from "../agent-client";
+import { decodeRunnerError } from "./runner-errors";
+import { readRunnerLines } from "./runner-lines";
+
+export interface RunnerEndpoint {
+  socket: string;
+  token: string;
+  pid: number;
+}
+
+export interface RunnerSessionHandler {
+  receive(message: DynamicRecord): void;
+  /** The socket closed: the broker and its CLIs are gone for this host. */
+  lost(error: Error): void;
+}
+
+type CommandMessage = Extract<RunnerHostMessage, { commandId: string }>;
+/** A command before the connection gives it its `commandId`. */
+export type RunnerCommandInput = CommandMessage extends infer Message
+  ? Message extends CommandMessage
+    ? Omit<Message, "commandId">
+    : never
+  : never;
+
+interface Waiting {
+  session: string;
+  resolve(value: unknown): void;
+  reject(error: Error): void;
+}
+
+/** The error of a CLI that ended with no exit status, which a lost socket looks like. */
+export function lostRunnerError(): Error {
+  return new AgentProcessExitError("Codex App Server exited with code unknown.");
+}
+
+export class RunnerConnection {
+  readonly closed: Promise<void>;
+  readonly #source = randomUUID();
+  readonly #waiting = new Map<string, Waiting>();
+  readonly #sessions = new Map<string, RunnerSessionHandler>();
+  #next = 0;
+  #greeted: (() => void) | null = null;
+  #stopped = false;
+
+  private constructor(private readonly socket: Socket) {
+    this.closed = new Promise((done) => socket.once("close", () => done()));
+    // `close` follows, and it fails what waits.
+    socket.on("error", () => undefined);
+    socket.once("close", () => this.#lost());
+    readRunnerLines(
+      socket,
+      () => RUNNER_LINE_LIMIT_BYTES,
+      (line) => this.#receive(line),
+    );
+  }
+
+  /** Rejects when the broker does not answer `hello` in `timeoutMs`. */
+  static open(endpoint: RunnerEndpoint, build: string, timeoutMs: number): Promise<RunnerConnection> {
+    const connection = new RunnerConnection(createConnection(endpoint.socket));
+    const { socket } = connection;
+    return new Promise((done, reject) => {
+      const fail = () => {
+        clearTimeout(timer);
+        socket.destroy();
+        reject(new Error("The runner did not answer."));
+      };
+      const timer = setTimeout(fail, timeoutMs);
+      socket.once("close", fail);
+      connection.#greeted = () => {
+        clearTimeout(timer);
+        socket.off("close", fail);
+        done(connection);
+      };
+      socket.once("connect", () =>
+        connection.send({ type: "hello", protocol: RUNNER_PROTOCOL, build, token: endpoint.token }),
+      );
+    });
+  }
+
+  send(message: RunnerHostMessage): void {
+    if (!this.socket.destroyed) this.socket.write(`${JSON.stringify(message)}\n`);
+  }
+
+  /** Resolves with the value of the result. With `limitMs`, it rejects when no result comes in time. */
+  command(input: RunnerCommandInput, limitMs?: number): Promise<unknown> {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    return new Promise((resolve, reject) => {
+      if (limitMs !== undefined) timer = setTimeout(() => reject(new Error("The runner did not answer.")), limitMs);
+      this.submit(input, resolve, reject);
+    }).finally(() => clearTimeout(timer));
+  }
+
+  /**
+   * As `command`, but `resolve` runs while the result is read, before the events behind it. A promise
+   * would run its reader after them.
+   */
+  submit(input: RunnerCommandInput, resolve: (value: unknown) => void, reject: (error: Error) => void): void {
+    if (this.socket.destroyed || this.socket.writableEnded) {
+      reject(lostRunnerError());
+      return;
+    }
+    this.#next += 1;
+    const commandId = `${this.#source}.${this.#next}`;
+    this.#waiting.set(commandId, { session: input.session, resolve, reject });
+    this.send({ ...input, commandId });
+  }
+
+  /** Fails each command of the session that waits, as a CLI that stops fails its requests. */
+  reject(session: string, error: Error): void {
+    for (const [id, waiting] of this.#waiting) {
+      if (waiting.session !== session) continue;
+      this.#waiting.delete(id);
+      waiting.reject(error);
+    }
+  }
+
+  attach(session: string, handler: RunnerSessionHandler): void {
+    this.#sessions.set(session, handler);
+  }
+
+  detach(session: string): void {
+    this.#sessions.delete(session);
+  }
+
+  /** Sends `stop` and waits for `stopped`. False when the broker did not say it in `timeoutMs`. */
+  async stopBroker(timeoutMs: number): Promise<boolean> {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const late = new Promise<void>((done) => {
+      timer = setTimeout(done, timeoutMs);
+    });
+    this.send({ type: "stop" });
+    await Promise.race([this.closed, late]);
+    clearTimeout(timer);
+    this.socket.destroy();
+    return this.#stopped;
+  }
+
+  close(): void {
+    this.socket.destroy();
+  }
+
+  #receive(line: string): void {
+    let message: unknown;
+    try {
+      message = JSON.parse(line);
+    } catch {
+      this.socket.destroy();
+      return;
+    }
+    if (!isDynamicRecord(message)) return;
+    if (message.type === "hello") {
+      this.#greeted?.();
+      return;
+    }
+    if (message.type === "stopped") {
+      this.#stopped = true;
+      return;
+    }
+    if (message.type === "result" && isString(message.commandId)) {
+      const waiting = this.#waiting.get(message.commandId);
+      if (!waiting) return;
+      this.#waiting.delete(message.commandId);
+      if (message.ok === true) waiting.resolve(message.value);
+      else {
+        const error = isDynamicRecord(message.error) ? message.error : {};
+        waiting.reject(error.cause === undefined ? new Error(String(error.message)) : decodeRunnerError(error.cause));
+      }
+      return;
+    }
+    if (isString(message.session)) this.#sessions.get(message.session)?.receive(message);
+  }
+
+  #lost(): void {
+    const error = lostRunnerError();
+    for (const waiting of this.#waiting.values()) waiting.reject(error);
+    this.#waiting.clear();
+    const sessions = [...this.#sessions.values()];
+    this.#sessions.clear();
+    for (const session of sessions) session.lost(error);
+  }
+}

@@ -302,6 +302,14 @@ export class AgentProcessExitError extends Error {
   }
 
   /**
+   * The message and the stderr line apart, for the private socket between `pokebots-runner` and its
+   * host only. Never log or save the result.
+   */
+  forRunner(): { message: string; detail: string | null } {
+    return { message: this.message, detail: this.#detail };
+  }
+
+  /**
    * The same error with the stderr line in its message, redacted and then shortened. The order
    * matters: a redactor matches a whole value, and a value the shortening cut is no longer one.
    */

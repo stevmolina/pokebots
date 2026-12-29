@@ -3,6 +3,7 @@ import { getPriority, setPriority } from "node:os";
 import { Deferred, Effect, Fiber, Schema } from "effect";
 import { causeHelpers } from "../backend/effect-boundary";
 import type { HostMemory, HostMemoryLevel } from "../backend/host-memory";
+import { providerProcessIds } from "../backend/provider-processes";
 import { PressureGovernor, type PressureSample, readLinuxPressure } from "./server-pressure";
 
 const SAMPLE_INTERVAL_MS = 5_000;
@@ -511,7 +512,10 @@ class AgentProcesses {
       children.set(entry.parent, siblings);
     }
     const descendants = new Set<number>();
-    const pending = [...(children.get(process.pid) ?? [])];
+    // A CLI that `pokebots-runner` owns is not a leftover, also after the runner left main's tree.
+    const owned = [...providerProcessIds().keys()];
+    for (const pid of owned) descendants.add(pid);
+    const pending = [...(children.get(process.pid) ?? []), ...owned.flatMap((pid) => children.get(pid) ?? [])];
     for (let pid = pending.pop(); pid !== undefined; pid = pending.pop()) {
       descendants.add(pid);
       pending.push(...(children.get(pid) ?? []));

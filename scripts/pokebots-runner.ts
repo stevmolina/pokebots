@@ -1,10 +1,12 @@
 /**
  * `pokebots-runner`: the process that owns provider children, so that an app restart does not end
- * them. No host starts it yet. `bun run build:pokebots-runner` compiles it to one executable.
+ * them. The app starts it only with `POKEBOTS_RUNNER=codex`. `bun run build:pokebots-runner`
+ * compiles it to one executable.
  *
  *   pokebots-runner --dir=<private folder> [--build=<id>] [--idle-exit-ms=<n>] …
  */
-import { type DynamicRecord, isDynamicRecord, isString } from "@pokebots/contracts/runtime-values";
+import { type DynamicRecord, isDynamicRecord, isNumber, isString } from "@pokebots/contracts/runtime-values";
+import { TurnContext } from "../src/backend/agent/turn-context";
 import { CodexAppServerClient } from "../src/backend/app-server-client";
 import { startRunnerBroker } from "../src/runner/runner-broker";
 import { runnerLog } from "../src/runner/runner-log";
@@ -25,15 +27,31 @@ function numberFlag(name: string, fallback: number): number {
   return value;
 }
 
-/** Codex only. The other providers, and the account environment from the host, come later. */
-function createClient(spec: DynamicRecord): RunnerClient {
-  const { provider, executable, env } = spec;
-  if (provider !== "codex" || !isString(executable)) throw new Error("The runner cannot make this provider client.");
-  const extra: Record<string, string> = {};
-  for (const [name, value] of Object.entries(isDynamicRecord(env) ? env : {})) {
-    if (isString(value)) extra[name] = value;
+/** One for the broker, as the host keeps one for its service: a new client resumes the same threads. */
+const codexTurnContext = new TurnContext();
+
+function strings(value: unknown): Record<string, string> {
+  const result: Record<string, string> = {};
+  for (const [name, entry] of Object.entries(isDynamicRecord(value) ? value : {})) {
+    if (isString(entry)) result[name] = entry;
   }
-  return new CodexAppServerClient(executable, undefined, extra);
+  return result;
+}
+
+/** Codex only. The CLI gets the environment of the host and nothing of this process. */
+function createClient(spec: DynamicRecord, context: DynamicRecord): RunnerClient {
+  const { executable, requestTimeoutMs, environment, configOverrides, modelAddressVariable } = context;
+  if (spec.provider !== "codex" || !isString(executable))
+    throw new Error("The runner cannot make this provider client.");
+  return new CodexAppServerClient(
+    executable,
+    isNumber(requestTimeoutMs) ? requestTimeoutMs : undefined,
+    strings(environment),
+    codexTurnContext,
+    Array.isArray(configOverrides) ? configOverrides.filter(isString) : [],
+    isString(modelAddressVariable) ? modelAddressVariable : undefined,
+    {},
+  );
 }
 
 const dir = flags.get("dir");
@@ -53,6 +71,8 @@ const broker = startRunnerBroker({
     turnBytes: numberFlag("turn-limit-bytes", 32 * MIB),
     totalBytes: numberFlag("total-limit-bytes", 256 * MIB),
   },
+  resultLimit: numberFlag("result-limit", 10_000),
+  resultLimitBytes: numberFlag("result-limit-bytes", 64 * MIB),
 });
 
 if (!broker) {

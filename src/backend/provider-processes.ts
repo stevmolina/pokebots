@@ -20,6 +20,14 @@ export function registerProviderProcess(child: ChildProcess, provider: string): 
   });
 }
 
+/** As `registerProviderProcess`, for a CLI that `pokebots-runner` started. Returns the removal. */
+export function registerRunnerProviderProcess(pid: number, provider: string): () => void {
+  processes.set(pid, isAgentProvider(provider) ? provider : "acp");
+  return () => {
+    processes.delete(pid);
+  };
+}
+
 export function providerProcessIds(): ReadonlyMap<number, AgentProviderId> {
   return processes;
 }
