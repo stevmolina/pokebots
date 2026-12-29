@@ -54,7 +54,9 @@ Use an isolated Linux test machine. Never apply the following topology to an act
 4. Exchange the complete offer and answer over pipes. Send a data channel message and wait for
    the reply. Read the selected pair from `getStats()` then and two seconds later. Record only
    the candidate types and elapsed time. Count a relay at either end as TURN.
-5. Check the real application window separately with the test that accompanies the port setting.
+5. Run `xvfb-run -a bun scripts/team-bridge-process-e2e.ts --ports` separately. It checks the
+   actual host ports sent to Signal by both the in-process window and the bridge child. See
+   `.openbot-build/team-bridge-process-e2e/ports.json` and the [Docker example](../docker.md#direct-team-udp-ports).
    Confirm that the public port learned from external STUN matches the internal port. Publishing
    a different range, or rewriting the port again upstream, can defeat the mapping.
 

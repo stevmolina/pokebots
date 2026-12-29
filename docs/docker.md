@@ -104,45 +104,38 @@ port from the ephemeral range of the host (`/proc/sys/net/ipv4/ip_local_port_ran
 32768 to 60999). The kernel gives those ports to other programs. `20000-20031` and
 `20032-20063` sit below that range.
 
-Replace `203.0.113.10` with the public IPv4 of the host. This fragment is an example. It is
-not `docker/compose.yaml`. Keep the `seccomp` and shared-memory settings from [Run](#run).
+Use an override for the existing services after review. Replace the documentation address with
+the public IPv4 of the host. Keep each service's own data volume, sandbox, shutdown timeout and
+isolated network. Check the combined configuration with `docker compose config` before use.
 
 ```yaml
 services:
   tenant-a:
-    image: ghcr.io/stevmolina/pokebots:latest
-    security_opt:
-      - seccomp=seccomp.json
-      - no-new-privileges:true
-    shm_size: 1gb
     environment:
       POKEBOTS_TEAM_UDP_PORT_RANGE: "20000-20031"
     ports:
       - "203.0.113.10:20000-20031:20000-20031/udp"
   tenant-b:
-    image: ghcr.io/stevmolina/pokebots:latest
-    security_opt:
-      - seccomp=seccomp.json
-      - no-new-privileges:true
-    shm_size: 1gb
     environment:
       POKEBOTS_TEAM_UDP_PORT_RANGE: "20032-20063"
     ports:
       - "203.0.113.10:20032-20063:20032-20063/udp"
 ```
 
-A missing value, or a value outside those limits, is ignored. The server keeps its usual UDP
-ports and still uses TURN.
+Check for reserved ports, listeners and other Docker mappings before allocating each block.
+The app ignores an invalid range. Docker still publishes the ports. A full range can prevent
+new connections even with TURN. Check capacity under load. To undo the change, remove both
+the mapping and the setting at the next approved maintenance window and close the firewall rule.
 
-One server gets one block of 16 to 128 ports. The example gives each server 32. Direct team
-sockets use that block. TURN stays available for every other path. Do not give one server more
-than 128 ports.
+Docker can forward packets before the host's input firewall checks them. Restrict inbound
+access at the provider and in the Docker forwarding policy (for example, `DOCKER-USER`).
+Allow only the approved destination and UDP block. Keep access to the host, private networks
+and other tenants blocked. Do not publish TCP, the setup page or the Team API. Keep the
+[bridge isolation rules](#several-instances-on-one-host). Do not use host networking here.
 
-Publishing a UDP port opens it on the host. Docker installs that publish in front of the host
-firewall, so a deny rule in ufw or firewalld may not block it. Any program that listens on a
-published UDP port in the container can be reached from the network. Publish only this range.
-Do not use host networking (`network_mode: host` or `--network host`): Docker then ignores
-`ports:`, and the firewall for [several instances](#several-instances-on-one-host) does not apply.
+Any program in that container, including an agent, could listen on a published port. Do not
+enable this on a shared server without a review of that exposure. See the
+[network test and deployment limits](performance/direct-ice.md).
 
 ## Tags
 
