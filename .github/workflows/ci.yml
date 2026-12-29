@@ -177,6 +177,13 @@ jobs:
             if: needs.detect.result != 'success' || needs.detect.outputs.schema == 'true'
             run: bun scripts/released-schema-fixtures.ts --check
 
+      # The sizes of the build above against `scripts/update-budgets.json`.
+      - name: Check the update size budgets
+        if: env.CODE == 'true'
+        run: |
+          bun scripts/update-size-report.ts
+          bun scripts/update-budget.ts build
+
   catalogs:
     # Split from `Check` for time: these checks read only the working tree, not the git history.
     name: Catalogs and ratchets
@@ -424,6 +431,10 @@ jobs:
         if: ${{ !cancelled() && needs.detect.outputs.desktop == 'true' }}
         run: bash .github/scripts/ci-retry.sh "Service E2E" bun scripts/channel-bridge-e2e.ts
 
+      - name: Run the update budget E2E test
+        if: ${{ !cancelled() && needs.detect.outputs.desktop == 'true' }}
+        run: bun scripts/update-budget-e2e.ts
+
       - name: Run the Team API routes E2E test
         if: ${{ !cancelled() && needs.detect.outputs.desktop == 'true' }}
         run: bash .github/scripts/ci-retry.sh "Service E2E" bun run test:team-api-routes
@@ -474,6 +485,7 @@ jobs:
             .openbot-build/keeper-driver-e2e/
             .openbot-build/crm-team-api-e2e/
             .openbot-build/release-version-comparator-e2e.json
+            .openbot-build/update-budget-e2e/
           if-no-files-found: ignore
 
   reverse-actions-e2e:
@@ -683,6 +695,11 @@ jobs:
         env:
           PROVIDER: ${{ matrix.shard == 1 && 'codex:' || 'claude:' }}
         run: bash .github/scripts/ci-retry.sh "Team API and reverse actions E2E" bun run test:runner-restart "$PROVIDER"
+
+      # Lost turns, repeated events, database owners and the runner size, from the reports above.
+      - name: Check the update restart budgets
+        if: ${{ !cancelled() && matrix.shard == 1 }}
+        run: bun scripts/update-budget.ts restart
 
       - name: Run the ACP subagent card E2E test
         if: ${{ !cancelled() && matrix.shard == 1 }}

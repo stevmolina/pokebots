@@ -9,7 +9,17 @@
 import { Database } from "bun:sqlite";
 import assert from "node:assert/strict";
 import { type ChildProcess, execFileSync, spawn } from "node:child_process";
-import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import {
+  appendFileSync,
+  existsSync,
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  readlinkSync,
+  realpathSync,
+  statSync,
+  writeFileSync,
+} from "node:fs";
 import { chmod, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
@@ -431,6 +441,29 @@ async function until<T>(what: string, read: () => Promise<T> | T): Promise<Exclu
 
 const startedPids = new Set<number>();
 const gaps: number[] = [];
+/** How many processes had the database open, at each start of a host. */
+const databaseOwners: number[] = [];
+
+/** The processes that have `path` open. Linux only: elsewhere there is no number. */
+function countOwners(path: string): number | null {
+  if (process.platform !== "linux") return null;
+  const target = realpathSync(path);
+  return readdirSync("/proc").filter((pid) => {
+    if (!/^\d+$/u.test(pid)) return false;
+    try {
+      return readdirSync(`/proc/${pid}/fd`).some((fd) => {
+        try {
+          return readlinkSync(`/proc/${pid}/fd/${fd}`) === target;
+        } catch {
+          return false;
+        }
+      });
+    } catch {
+      // Another user, or a process that ended.
+      return false;
+    }
+  }).length;
+}
 
 function alive(pid: number): boolean {
   try {
@@ -522,6 +555,8 @@ async function testCase(
       if (gone) throw new Error(`${name}: the host ended.\n${output.slice(-30).join("\n")}`);
       return seen.has("ready");
     });
+    const owners = countOwners(join(folder, "user-data", "openbot.db"));
+    if (owners !== null) databaseOwners.push(owners);
     const state = async (agentId: string, threadId = "") => {
       const value = await call("state", { agentId, threadId });
       assert.ok(isState(value), JSON.stringify(value));
@@ -645,6 +680,7 @@ async function stream(test: Case, restarts: number): Promise<Result> {
     usage,
     interrupted: test.interrupted(state),
     lostCharacters: expected.length - (state.text.at(-1)?.length ?? 0),
+    repeated: test.turns().length - 2,
   };
 }
 
@@ -667,7 +703,7 @@ async function endsInGap(test: Case): Promise<Result> {
   assert.equal(test.turns().length, 2);
   const usage = await tokens(test, host, agent);
   await host.quit();
-  return { usage, interrupted: test.interrupted(state), lostCharacters: 0 };
+  return { usage, interrupted: test.interrupted(state), lostCharacters: 0, repeated: test.turns().length - 2 };
 }
 
 /** A restart while a tool call runs, before or after its effect. */
@@ -695,7 +731,8 @@ async function toolCall(test: Case, at: "before" | "after"): Promise<Result> {
   assert.equal(state.text.at(-1), "start end");
   assert.equal(test.turns().length, 2);
   await host.quit();
-  return { effects, interrupted: test.interrupted(state), lostCharacters: 0 };
+  const repeated = effects - 1 + (test.turns().length - 2);
+  return { effects, interrupted: test.interrupted(state), lostCharacters: 0, repeated };
 }
 
 /** A restart while an approval waits for the person. */
@@ -721,7 +758,8 @@ async function openApproval(test: Case): Promise<Result> {
   );
   assert.equal(state.text.at(-1), "ask done");
   await host.quit();
-  return { cards: state.approvals.length, interrupted: test.interrupted(state), lostCharacters: 0 };
+  const repeated = state.approvals.length - 1 + (decisions.length - 1);
+  return { cards: state.approvals.length, interrupted: test.interrupted(state), lostCharacters: 0, repeated };
 }
 
 /** A restart while a card waits for the person: one card, one answer, and the tool is not refused. */
@@ -903,8 +941,9 @@ async function queueAndSteer(test: Case): Promise<Result> {
   assert.equal(state.text.at(-2), "work [go left]", JSON.stringify(state.text));
   assert.equal(test.protocol().filter((entry) => entry.steer).length, 1, "One steer.");
   assert.equal(test.turns().length, 3, "The queued message runs one time.");
+  const repeated = test.protocol().filter((entry) => entry.steer).length - 1 + (test.turns().length - 3);
   await host.quit();
-  return { interrupted: test.interrupted(state), lostCharacters: 0 };
+  return { interrupted: test.interrupted(state), lostCharacters: 0, repeated };
 }
 
 /** Two agents and one side thread run turns at the same time. */
@@ -946,6 +985,7 @@ async function parallelTurns(test: Case): Promise<Result> {
     turns: 3,
     interrupted: states.reduce((sum, state) => sum + test.interrupted(state), 0),
     lostCharacters: 0,
+    repeated: test.turns().filter((entry) => entry.text?.startsWith("run:")).length - 3,
   };
 }
 
@@ -1059,9 +1099,14 @@ async function main(): Promise<void> {
   const started = performance.now();
   // One bundle for all hosts: each would else compile the whole service again at its start.
   const host = join(OUT, "host.js");
-  const report: { cases: Record<string, Result | string>; seconds?: number; gapMs?: number[]; totals?: Result } = {
-    cases: {},
-  };
+  const report: {
+    cases: Record<string, Result | string>;
+    seconds?: number;
+    gapMs?: number[];
+    totals?: Result;
+    databaseOwners?: number[];
+    runnerBytes?: number;
+  } = { cases: {} };
   const cases: Case[] = [];
   try {
     await writeFile(clis.codex, FAKE_CODEX);
@@ -1072,6 +1117,7 @@ async function main(): Promise<void> {
       ["build", resolve(import.meta.dirname, "pokebots-runner.ts"), "--compile", "--outfile", binary],
       { stdio: "pipe" },
     );
+    report.runnerBytes = statSync(binary).size;
     execFileSync(process.execPath, ["build", import.meta.filename, "--target=bun", "--outfile", host], {
       stdio: "pipe",
     });
@@ -1164,11 +1210,16 @@ async function main(): Promise<void> {
     }
     const sum = (key: string) =>
       results.reduce<number>((total, result) => total + (isDynamicRecord(result) ? Number(result[key] ?? 0) : 0), 0);
-    report.totals = { interrupted: sum("interrupted"), lostCharacters: sum("lostCharacters") };
-    assert.deepEqual(report.totals, { interrupted: 0, lostCharacters: 0 });
+    report.totals = {
+      interrupted: sum("interrupted"),
+      lostCharacters: sum("lostCharacters"),
+      repeated: sum("repeated"),
+    };
+    assert.deepEqual(report.totals, { interrupted: 0, lostCharacters: 0, repeated: 0 });
   } finally {
     report.seconds = Math.round((performance.now() - started) / 100) / 10;
     report.gapMs = gaps;
+    report.databaseOwners = databaseOwners;
     mkdirSync(OUT, { recursive: true });
     writeFileSync(join(OUT, "report.json"), `${JSON.stringify(report, null, 2)}\n`);
     // Only the processes that this test started: its hosts, and the runners and CLIs of its folders.

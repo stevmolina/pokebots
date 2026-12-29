@@ -69,6 +69,8 @@ const report = {
   totalMb: megabytes(after),
   downloadMb: megabytes(first < 0 ? [] : after.slice(first)),
   downloadByDigestMb: megabytes(after.filter((layer) => !present.has(layer.digest))),
+  // The layer of the app is the last one with files (docker/Dockerfile). An empty one can follow it.
+  appBytes: after.findLast((layer) => layer.size > 1_000_000)?.size ?? null,
   limitMb: limit ?? null,
   layers: after.map((layer) => ({ ...layer, shared: present.has(layer.digest) })),
 };
