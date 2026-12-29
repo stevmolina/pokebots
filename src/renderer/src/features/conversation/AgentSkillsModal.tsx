@@ -113,12 +113,15 @@ export function AgentSkillsModal(props: AgentSkillsModalProps) {
     if (showLoading) setLoading(true);
     setError(null);
     try {
+      const serverId = props.serverId;
+      const readOnly = skillsMode() === "readonly";
+      if (readOnly && !serverId) throw new Error(t("server.settings.unavailable"));
       const next = userAssignedSkills(
-        skillsMode() === "readonly"
-          ? await skillsPort().agent.listInstalledSkills(agentId)
+        readOnly && serverId
+          ? await skillsPort().agent.listInstalledSkills(agentId, serverId)
           : await calls().listInstalled(agentId),
       );
-      if (request !== listRequest || agentId !== props.agentId || !props.open) return;
+      if (request !== listRequest || agentId !== props.agentId || serverId !== props.serverId || !props.open) return;
       setSkills(next);
       props.onCountChange(next.length);
       const targetId = props.selectionRequest?.skillId;

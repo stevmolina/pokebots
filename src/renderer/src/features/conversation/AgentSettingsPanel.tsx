@@ -236,6 +236,7 @@ export default function AgentSettingsPanel(props: AgentSettingsPanelProps) {
     if (!props.sessionSettingsEditable) return undefined;
     if (props.remoteClient) return props.adminCalls?.sessionSettings;
     const serverId = props.skillsServerId;
+    if (!serverId) return undefined;
     const api = conversationPort().agent;
     return {
       read: (agentId) => api.readAgentSessionSettings(agentId, serverId),
@@ -587,7 +588,12 @@ export default function AgentSettingsPanel(props: AgentSettingsPanelProps) {
     },
   );
 
+  let skillsCountRequest = 0;
   async function loadSkillsCount(agentId: string): Promise<void> {
+    const request = ++skillsCountRequest;
+    const serverId = props.skillsServerId;
+    const current = () =>
+      request === skillsCountRequest && agentId === currentAgentId() && serverId === props.skillsServerId;
     if (skillsMode() === "hidden") {
       setDraft((state) => {
         state.skills.count = 0;
@@ -595,15 +601,19 @@ export default function AgentSettingsPanel(props: AgentSettingsPanelProps) {
       return;
     }
     try {
+      const readOnly = skillsMode() === "readonly";
+      if (readOnly && !serverId) return;
       const items =
-        skillsMode() === "readonly"
-          ? await skillsPort().agent.listInstalledSkills(agentId)
+        readOnly && serverId
+          ? await skillsPort().agent.listInstalledSkills(agentId, serverId)
           : await skillCalls().listInstalled(agentId);
+      if (!current()) return;
       setDraft((state) => {
         // The same list as the skills dialog, so the row and the dialog show the same number.
         state.skills.count = userAssignedSkills(items).length;
       });
     } catch {
+      if (!current()) return;
       setDraft((state) => {
         state.skills.count = 0;
       });

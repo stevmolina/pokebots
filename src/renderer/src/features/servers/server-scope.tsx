@@ -100,6 +100,8 @@ const ServerScope = createSimpleContext({
     const {
       setModelOptions,
       activeAgent,
+      agentListSettled,
+      ownsAgent,
       providerStatus,
       setAgentStatus,
       applyStoredAgents,
@@ -164,7 +166,8 @@ const ServerScope = createSimpleContext({
     // Main ends the wait also when the capability read fails.
     const transportReady = () => {
       const server = selectedServer();
-      if (server?.kind !== "remote") return true;
+      if (!server) return false;
+      if (server.kind !== "remote") return true;
       return server.state === "online" && centralAuth().status !== "loading" && !server.capabilitiesPending;
     };
     const loaded = () =>
@@ -589,38 +592,40 @@ const ServerScope = createSimpleContext({
     // switch lands in. It is taken rather than read so a later mount cannot
     // replay it.
     createEffect(
-      () => pendingAgentSelection(),
-      (agentId) => {
-        if (!agentId) return;
+      () => (agentListSettled() ? pendingAgentSelection() : null),
+      (target) => {
+        if (!target) return;
         setPendingAgentSelection(null);
-        selectAgent(agentId);
+        if (ownsAgent(target.agentId, target.serverId)) selectAgent(target.agentId);
       },
     );
     // "Open a new session for this agent once you are on its server" - written before the switch by
     // the new-session picker of a list that shows several servers. The session starts on the host
     // that the switch lands in, so the draft never opens on the server the user left.
     createEffect(
-      () => pendingAgentDraft(),
-      (agentId) => {
-        if (!agentId) return;
+      () => (agentListSettled() ? pendingAgentDraft() : null),
+      (target) => {
+        if (!target) return;
         setPendingAgentDraft(null);
-        if (selectAgent(agentId)) agentThreads.startNew(agentId);
+        if (ownsAgent(target.agentId, target.serverId) && selectAgent(target.agentId))
+          agentThreads.startNew(target.agentId);
       },
     );
     createEffect(
-      () => pendingThreadSelection(),
+      () => (agentListSettled() ? pendingThreadSelection() : null),
       (selection) => {
         if (!selection) return;
         setPendingThreadSelection(null);
-        void agentThreads.openConversation(selection.agentId, selection.threadId);
+        if (ownsAgent(selection.agentId, selection.serverId))
+          void agentThreads.openConversation(selection.agentId, selection.threadId);
       },
     );
     createEffect(
       () => pendingChannelSelection(),
-      (channelId) => {
-        if (!channelId) return;
+      (target) => {
+        if (!target) return;
         setPendingChannelSelection(null);
-        void channels.open(channelId);
+        if (target.serverId === activeServerId()) void channels.open(target.channelId);
       },
     );
 

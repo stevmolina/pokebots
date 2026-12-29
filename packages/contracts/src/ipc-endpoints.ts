@@ -2088,14 +2088,14 @@ export const IPC_ENDPOINTS = {
     getUsage: scopedRequest<string | undefined, AccountUsage>()("agent:get-usage"),
     listModels: scopedQuery<ClientAgentModelOption[]>()("agent:list-models"),
     listAgents: scopedQuery<ClientAgentSummary[]>()("agent:list"),
-    readAgentSessionSettings: scopedRequest<string, AgentSessionSettings>()("agent:session-settings:read"),
-    setAgentSessionSetting: scopedRequest<SetAgentSessionSettingInput, AgentSessionSettings>()(
+    readAgentSessionSettings: scopedRequest<string, AgentSessionSettings, "required">()("agent:session-settings:read"),
+    setAgentSessionSetting: scopedRequest<SetAgentSessionSettingInput, AgentSessionSettings, "required">()(
       "agent:session-settings:set",
     ),
-    resetAgentSessionSetting: scopedRequest<ResetAgentSessionSettingInput, AgentSessionSettings>()(
+    resetAgentSessionSetting: scopedRequest<ResetAgentSessionSettingInput, AgentSessionSettings, "required">()(
       "agent:session-settings:reset",
     ),
-    listInstalledSkills: scopedRequest<string, InstalledSkill[]>()("agent:list-installed-skills"),
+    listInstalledSkills: scopedRequest<string, InstalledSkill[], "required">()("agent:list-installed-skills"),
     listChannels: scopedQuery<ChannelSummary[]>()("agent:channels:list"),
     readChannel: scopedRequest<ChannelReadInput, ChannelPage>()("agent:channels:read"),
     channelCommand: scopedRequest<ChannelCommand, Channel>()("agent:channels:command"),
@@ -2534,16 +2534,20 @@ export const IPC_ENDPOINTS = {
     listInvites: request<string, TeamInviteSummary[]>()("servers:list-invites"),
     revokeInvite: scopedRequest<string, void, "required">()("servers:revoke-invite"),
     createInvite: scopedRequest<CreateTeamInviteInput, InviteSummary, "required">()("servers:create-invite"),
-    setTyping: request<SetTeamTypingInput, void>()("servers:set-typing"),
+    setTyping: scopedRequest<SetTeamTypingInput, void>()("servers:set-typing"),
     scopedPresence: event<ScopedTeamPresenceSnapshot>()("servers:presence"),
-    listDirectThreads: request<undefined, DirectThreadSummary[]>()("servers:list-direct-threads"),
-    readDirectConversation: request<string, DirectConversationSnapshot>()("servers:read-direct-conversation"),
-    readDirectConversationPage: request<ReadDirectConversationPageInput, DirectConversationPage>()(
+    listDirectThreads: scopedQuery<DirectThreadSummary[], "required">()("servers:list-direct-threads"),
+    readDirectConversation: scopedRequest<string, DirectConversationSnapshot>()("servers:read-direct-conversation"),
+    readDirectConversationPage: scopedRequest<ReadDirectConversationPageInput, DirectConversationPage, "required">()(
       "servers:read-direct-conversation-page",
     ),
-    sendDirectMessage: request<SendDirectMessageInput, DirectMessage>()("servers:send-direct-message"),
-    markDirectRead: request<MarkDirectReadInput, DirectConversationReadState>()("servers:mark-direct-read"),
-    setDirectTyping: request<DirectTypingInput, void>()("servers:set-direct-typing"),
+    sendDirectMessage: scopedRequest<SendDirectMessageInput, DirectMessage, "required">()(
+      "servers:send-direct-message",
+    ),
+    markDirectRead: scopedRequest<MarkDirectReadInput, DirectConversationReadState, "required">()(
+      "servers:mark-direct-read",
+    ),
+    setDirectTyping: scopedRequest<DirectTypingInput, void, "required">()("servers:set-direct-typing"),
     scopedDirectMessage: event<ScopedDirectMessageEvent>()("servers:direct-message"),
     scopedDirectTyping: event<ScopedDirectTypingEvent>()("servers:direct-typing"),
     event: event<ServerSummary[]>()("servers:event"),

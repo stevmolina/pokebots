@@ -799,7 +799,7 @@ function ServerSettings() {
     setServerSettingsOpen(false);
     if (server.active) return open();
     void selectServer(server.id).then((selected) => {
-      if (selected) setPendingAgentSelection(agentId);
+      if (selected) setPendingAgentSelection({ serverId: server.id, agentId });
     });
   };
 
@@ -1454,7 +1454,7 @@ function WorkspacePickers() {
       return;
     }
     void machineAgents.switchTo(target.serverId).then((switched) => {
-      if (switched) setPendingAgentDraft(target.agentId);
+      if (switched) setPendingAgentDraft(target);
     });
   }
 

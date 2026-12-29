@@ -79,7 +79,8 @@ const Turns = createSimpleContext({
   init: () => {
     const { activeServerId, activeServer } = useServers();
     const { dynamicIslandCoordinator } = useDynamicIsland();
-    const { activeAgent, activeAgentId, agentList, agentListSettled, agentStatus, appendUiError } = useAgents();
+    const { activeAgent, activeAgentId, ownsAgent, agentList, agentListSettled, agentStatus, appendUiError } =
+      useAgents();
     const scopeIsCurrent = createScopeGuard();
 
     // The layer-2 seed: what this server was doing the last time it was open. The scope is keyed
@@ -182,7 +183,7 @@ const Turns = createSimpleContext({
           if (wholeApprovalReads.has(key)) continue;
           wholeApprovalReads.add(key);
           void turnsPort()
-            .agent.readPendingApproval({ agentId: approval.agentId, requestId: approval.requestId })
+            .agent.readPendingApproval({ agentId: approval.agentId, requestId: approval.requestId }, scopeServerId)
             .then((whole) => {
               // Before a joined server connects, main does not know its capabilities and returns null. The
               // next change of the approvals tries again.
@@ -221,9 +222,9 @@ const Turns = createSimpleContext({
         return snapshot ? { ...current, [key]: { ...snapshot, current: false } } : current;
       });
       void turnsPort()
-        .agent.listRoutines(agentId)
+        .agent.listRoutines(agentId, scopeServerId)
         .then((routines) => {
-          if (routineSnapshotRequests.get(key) !== request) return;
+          if (!scopeIsCurrent() || routineSnapshotRequests.get(key) !== request) return;
           setRoutinesByConversation((current) => ({ ...current, [key]: { routines, current: true } }));
         })
         .catch(() => undefined);
@@ -251,9 +252,10 @@ const Turns = createSimpleContext({
       const queueRequest = (queueSnapshotRequests.get(agentId) ?? 0) + 1;
       queueSnapshotRequests.set(agentId, queueRequest);
       void turnsPort()
-        .agent.listQueue(agentId)
+        .agent.listQueue(agentId, scopeServerId)
         .then((queue) => {
-          if (!scopeIsCurrent() || queueSnapshotRequests.get(agentId) !== queueRequest) return;
+          if (!scopeIsCurrent() || queue.agentId !== agentId || queueSnapshotRequests.get(agentId) !== queueRequest)
+            return;
           setQueues((current) => ({ ...current, [agentId]: currentQueue(queue) }));
         })
         // This background read can time out while chat replies still arrive. Keep the last queue;
@@ -272,7 +274,7 @@ const Turns = createSimpleContext({
       const request = (waitSnapshotRequests.get(agentId) ?? 0) + 1;
       waitSnapshotRequests.set(agentId, request);
       void turnsPort()
-        .agent.listWaits(agentId)
+        .agent.listWaits(agentId, scopeServerId)
         .then((snapshot) => {
           if (!scopeIsCurrent() || waitSnapshotRequests.get(agentId) !== request) return;
           setWaits((current) => ({ ...current, [agentId]: snapshot }));
@@ -326,7 +328,9 @@ const Turns = createSimpleContext({
         if (!scopeIsCurrent()) return;
         const active = untrack(activeAgentId);
         const loaded = queues.flatMap((queue) =>
-          queue.agentId !== active && queueSnapshotRequests.get(queue.agentId) === requests.get(queue.agentId)
+          queue.agentId !== active &&
+          requests.has(queue.agentId) &&
+          queueSnapshotRequests.get(queue.agentId) === requests.get(queue.agentId)
             ? [[queue.agentId, currentQueue(queue)] as const]
             : [],
         );
@@ -342,17 +346,21 @@ const Turns = createSimpleContext({
     async function readQueues(agentIds: string[]): Promise<QueueSnapshot[]> {
       let listed: AgentActiveQueues | null;
       try {
-        listed = await turnsPort().agent.listActiveQueues(agentIds);
+        listed = await turnsPort().agent.listActiveQueues(agentIds, scopeServerId);
       } catch {
         // As on the web client: each queue read can still succeed.
         listed = null;
       }
+      if (!scopeIsCurrent()) return [];
+      const requests = new Set(agentIds);
       const each = await Promise.all(
-        (listed?.omitted ?? agentIds).map((agentId) =>
-          turnsPort()
-            .agent.listQueue(agentId)
-            .catch(() => null),
-        ),
+        (listed?.omitted ?? agentIds)
+          .filter((id) => requests.has(id))
+          .map((agentId) =>
+            turnsPort()
+              .agent.listQueue(agentId, scopeServerId)
+              .catch(() => null),
+          ),
       );
       return [...(listed?.queues ?? []), ...each.filter((queue) => queue !== null)];
     }
@@ -427,17 +435,21 @@ const Turns = createSimpleContext({
       answers: Record<string, string[]>,
       options?: PromptAnswerOptions,
     ): Promise<boolean> {
-      const serverId = activeServerId();
+      if (!ownsAgent(agentId)) return false;
+      const serverId = scopeServerId;
       const analytics = desktopAnalytics.scope();
       setSubmittedPromptRequests((current) => ({
         ...current,
         [mark]: promptRequestKey(prompt.turnId, prompt.requestId) ?? undefined,
       }));
       try {
-        await turnsPort().agent.respondToPrompt({
-          requestId: prompt.requestId,
-          answers,
-        });
+        await turnsPort().agent.respondToPrompt(
+          {
+            requestId: prompt.requestId,
+            answers,
+          },
+          scopeServerId,
+        );
         analytics.track("agent_input_action", {
           kind: "prompt",
           decision: "answered",
@@ -464,17 +476,21 @@ const Turns = createSimpleContext({
       decision: "accept" | "decline",
       options?: PromptAnswerOptions,
     ): Promise<boolean> {
-      const serverId = activeServerId();
+      if (!ownsAgent(agentId)) return false;
+      const serverId = scopeServerId;
       const approval = approvals().find(
         (item) => item.agentId === agentId && String(item.requestId) === String(requestId),
       );
       if (!approval) return false;
       const analytics = desktopAnalytics.scope();
       try {
-        await turnsPort().agent.respondToApproval({
-          requestId: approval.requestId,
-          decision,
-        });
+        await turnsPort().agent.respondToApproval(
+          {
+            requestId: approval.requestId,
+            decision,
+          },
+          scopeServerId,
+        );
         forgetApproval(agentId, approval.requestId);
         analytics.track("agent_input_action", { kind: "approval", decision, result: "succeeded" });
         return true;
@@ -522,13 +538,17 @@ const Turns = createSimpleContext({
       decision: "complete" | "cancel",
       options?: PromptAnswerOptions,
     ): Promise<boolean> {
+      if (!ownsAgent(agentId)) return false;
       const key = attentionKey(agentId, threadId);
       const event = pendingPrompts()[key];
       if (event?.type !== "browser-takeover-requested" || String(event.request.requestId) !== String(requestId))
         return false;
-      const serverId = activeServerId();
+      const serverId = scopeServerId;
       try {
-        await turnsPort().agent.respondToBrowserTakeover({ requestId: event.request.requestId, decision });
+        await turnsPort().agent.respondToBrowserTakeover(
+          { requestId: event.request.requestId, decision },
+          scopeServerId,
+        );
         setPendingPrompts((current) => ({ ...current, [key]: undefined }));
         return true;
       } catch (error) {
@@ -540,11 +560,11 @@ const Turns = createSimpleContext({
 
     function cancelQueuedMessage(deliveryId: string) {
       const agent = activeAgent();
-      if (!agent) return;
-      const serverId = activeServerId();
+      if (!agent || !ownsAgent(agent.id)) return;
+      const serverId = scopeServerId;
       const analytics = desktopAnalytics.scope();
       void turnsPort()
-        .agent.cancelQueuedMessage({ agentId: agent.id, deliveryId })
+        .agent.cancelQueuedMessage({ agentId: agent.id, deliveryId }, scopeServerId)
         .then(() => analytics.track("queue_action", { action: "cancel", result: "succeeded" }))
         .catch((error) => {
           analytics.track("queue_action", { action: "cancel", result: "failed", failure_code: "cancel_failed" });
@@ -554,10 +574,10 @@ const Turns = createSimpleContext({
 
     function cancelWait(waitId: string) {
       const agent = activeAgent();
-      if (!agent) return;
-      const serverId = activeServerId();
+      if (!agent || !ownsAgent(agent.id)) return;
+      const serverId = scopeServerId;
       void turnsPort()
-        .agent.cancelWait({ agentId: agent.id, waitId })
+        .agent.cancelWait({ agentId: agent.id, waitId }, scopeServerId)
         // A joined server sends no event when a wait closes, so the list is read again.
         .then(() => loadWaits(agent.id))
         .catch((error) => appendUiError(agent.id, error, currentText().t("app.errorStatus.waitCancel"), serverId));
@@ -566,11 +586,11 @@ const Turns = createSimpleContext({
     function steerQueuedMessage(deliveryId: string) {
       const agent = activeAgent();
       const turnId = agent ? activeTurns()[agent.id] : null;
-      if (!agent || !turnId) return;
-      const serverId = activeServerId();
+      if (!agent || !turnId || !ownsAgent(agent.id)) return;
+      const serverId = scopeServerId;
       const analytics = desktopAnalytics.scope();
       void turnsPort()
-        .agent.steerQueuedMessage({ agentId: agent.id, deliveryId, expectedTurnId: turnId })
+        .agent.steerQueuedMessage({ agentId: agent.id, deliveryId, expectedTurnId: turnId }, scopeServerId)
         .then(() => analytics.track("queue_action", { action: "steer", result: "succeeded" }))
         .catch((error) => {
           analytics.track("queue_action", { action: "steer", result: "failed", failure_code: "steer_failed" });
@@ -595,13 +615,13 @@ const Turns = createSimpleContext({
     function sendQueuedMessageNow(deliveryId: string) {
       const agent = activeAgent();
       const turnId = agent ? activeTurns()[agent.id] : null;
-      if (!agent || !turnId) return;
+      if (!agent || !turnId || !ownsAgent(agent.id)) return;
       const queued = queuedDeliveriesInOrder(queues()[agent.id]);
       // An edited message keeps its place, and the queue starts nothing while it is first. A stop would
       // then end the turn and start nothing, so the message waits as it did.
       const head = queued[0];
       if (head?.editing && head.id !== deliveryId) return;
-      const serverId = activeServerId();
+      const serverId = scopeServerId;
       const analytics = desktopAnalytics.scope();
       const ids = queued.map((delivery) => delivery.id);
       const port = turnsPort().agent;
@@ -613,7 +633,10 @@ const Turns = createSimpleContext({
         ids[0] === deliveryId
           ? Promise.resolve(true)
           : port
-              .reorderQueue({ agentId: agent.id, deliveryIds: [deliveryId, ...ids.filter((id) => id !== deliveryId)] })
+              .reorderQueue(
+                { agentId: agent.id, deliveryIds: [deliveryId, ...ids.filter((id) => id !== deliveryId)] },
+                scopeServerId,
+              )
               .then(
                 () => true,
                 (error: unknown) => {
@@ -623,9 +646,9 @@ const Turns = createSimpleContext({
               );
       void reorder.then((moved) => {
         // A turn that ended in the meantime has nothing to stop: the message runs next already.
-        if (!moved || activeTurns()[agent.id] !== turnId) return;
+        if (!moved || !ownsAgent(agent.id) || activeTurns()[agent.id] !== turnId) return;
         return port
-          .interrupt({ agentId: agent.id, turnId })
+          .interrupt({ agentId: agent.id, turnId }, scopeServerId)
           .then(() => analytics.track("queue_action", { action: "send_now", result: "succeeded" }))
           .catch((error: unknown) => failed(error, currentText().t("app.errorStatus.stop")));
       });
@@ -639,8 +662,8 @@ const Turns = createSimpleContext({
       target?: { agentId: string; serverId: string },
     ): Promise<boolean> {
       const agentId = target?.agentId ?? activeAgent()?.id;
-      const serverId = target?.serverId ?? activeServerId();
-      if (!agentId) return false;
+      const serverId = target?.serverId ?? scopeServerId;
+      if (!agentId || !ownsAgent(agentId, serverId)) return false;
       const analytics = desktopAnalytics.scope();
       try {
         const input = {
@@ -662,11 +685,11 @@ const Turns = createSimpleContext({
 
     function reorderQueue(deliveryIds: string[]) {
       const agent = activeAgent();
-      if (!agent) return;
-      const serverId = activeServerId();
+      if (!agent || !ownsAgent(agent.id)) return;
+      const serverId = scopeServerId;
       const analytics = desktopAnalytics.scope();
       void turnsPort()
-        .agent.reorderQueue({ agentId: agent.id, deliveryIds })
+        .agent.reorderQueue({ agentId: agent.id, deliveryIds }, scopeServerId)
         .then(() => analytics.track("queue_action", { action: "reorder", result: "succeeded" }))
         .catch((error) => {
           analytics.track("queue_action", { action: "reorder", result: "failed", failure_code: "reorder_failed" });
@@ -687,11 +710,11 @@ const Turns = createSimpleContext({
     function stopActiveTurn() {
       const agent = activeAgent();
       const turnId = agent ? (activeTurns()[agent.id] ?? stoppableSubagentTurn(agent)) : null;
-      if (!agent || !turnId) return;
-      const serverId = activeServerId();
+      if (!agent || !turnId || !ownsAgent(agent.id)) return;
+      const serverId = scopeServerId;
       const analytics = desktopAnalytics.scope();
       void turnsPort()
-        .agent.interrupt({ agentId: agent.id, turnId })
+        .agent.interrupt({ agentId: agent.id, turnId }, scopeServerId)
         .then(() => analytics.track("queue_action", { action: "interrupt", result: "succeeded" }))
         .catch((error) => {
           analytics.track("queue_action", {

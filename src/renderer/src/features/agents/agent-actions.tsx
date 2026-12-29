@@ -10,7 +10,7 @@ import { AgentDeleteUndoToast, startUndoCountdown } from "@pokebots/ui/features/
 import type { FirstAgentDraft } from "@pokebots/ui/features/agents/FirstAgentSetup";
 import { duplicateSection as duplicateSectionWith } from "@pokebots/ui/features/sidebar/duplicate-section";
 import { currentText } from "@pokebots/ui/text";
-import { createSignal, onCleanup } from "solid-js";
+import { createSignal, onCleanup, untrack } from "solid-js";
 import { actionToast } from "../../action-toast";
 import { desktopAnalytics } from "../../analytics";
 import { toAgentProfile, withoutAgent } from "../../app-message-projection";
@@ -50,8 +50,10 @@ const AgentActions = createSimpleContext({
   init: () => {
     const { activeServer, activeServerId, activeServerSupportsCapability } = useServers();
     const scopeIsCurrent = createScopeGuard();
+    const scopeServerId = untrack(activeServerId);
     const {
       agentList,
+      ownsAgent,
       setAgentList,
       agentSetupOpen,
       agentSetupDraft,
@@ -83,10 +85,15 @@ const AgentActions = createSimpleContext({
 
     /** Asks the host for the agent. */
     function requestNewAgent(draft: NewAgentDraft) {
-      const local = activeServer()?.kind !== "remote";
+      if (!scopeIsCurrent() || activeServer()?.id !== scopeServerId)
+        throw new Error(currentText().t("server.settings.unavailable"));
+      const local = activeServer()?.kind === "local";
       const createModelSupported = local || activeServerSupportsCapability(TEAM_AGENT_CREATE_MODEL_CAPABILITY);
       const welcomeSupported = local || activeServerSupportsCapability(AGENT_WELCOME_CAPABILITY);
-      return agentsPort().agent.createAgent(newAgentInput(draft, createModelSupported, welcomeSupported));
+      return agentsPort().agent.createAgent(
+        newAgentInput(draft, createModelSupported, welcomeSupported),
+        scopeServerId,
+      );
     }
 
     /** Synchronous, so a caller that also selects the agent does both in the same update. */
@@ -140,7 +147,8 @@ const AgentActions = createSimpleContext({
 
     /** Copies one agent into the roster and the layout, and leaves the selection alone. `null`: the scope ended. */
     async function copyAgent(agentId: string) {
-      const result = await agentsPort().agent.duplicateAgent(agentId);
+      if (!ownsAgent(agentId)) return null;
+      const result = await agentsPort().agent.duplicateAgent(agentId, scopeServerId);
       if (!scopeIsCurrent()) return null;
       const profile = createStoredProfile(toAgentProfile(result.agent));
       setAgentList((current) => [profile, ...current.filter((candidate) => candidate.id !== profile.id)]);

@@ -163,6 +163,7 @@ const Conversation = createSimpleContext({
       activeAgent,
       activeAgentId,
       agentList,
+      ownsAgent,
       agentStatus,
       agentChatOpenRevision,
       setAgentChatOpenRevision,
@@ -197,8 +198,8 @@ const Conversation = createSimpleContext({
     });
 
     const allMachines = useAllMachines();
-    const sidebarServerId = untrack(activeServerId);
-    const previousReads = untrack(() => allMachines.sidebarEntry(sidebarServerId)?.reads ?? {});
+    const scopeServerId = untrack(activeServerId);
+    const previousReads = untrack(() => allMachines.sidebarEntry(scopeServerId)?.reads ?? {});
     const [conversations, writeConversations] = createStore<Record<string, ConversationState>>(
       Object.fromEntries(Object.entries(previousReads).map(([id, read]) => [id, { messages: [], read }])),
     );
@@ -440,7 +441,8 @@ const Conversation = createSimpleContext({
         }
         const { agentId } = next;
         if (!agentId) return;
-        const serverId = untrack(activeServerId);
+        const serverId = scopeServerId;
+        if (!ownsAgent(agentId, serverId)) return;
         const trackingKey = agentConversationKey(serverId, agentId);
         const pageRequest = (conversationPageRequests.get(agentId) ?? 0) + 1;
         conversationPageRequests.set(agentId, pageRequest);
@@ -460,7 +462,8 @@ const Conversation = createSimpleContext({
             conversationPort().agent.readConversationPage({ agentId, anchor: { type: "latest" }, limit: 50 }, serverId),
           )
           .then((page) => {
-            if (!scopeIsCurrent() || conversationPageRequests.get(agentId) !== pageRequest) return;
+            if (!ownsAgent(agentId, serverId) || conversationPageRequests.get(agentId) !== pageRequest) return;
+            if (page.agentId !== agentId) throw new Error(currentText().t("server.settings.unavailable"));
             updateConversation(agentId, (conversation) => {
               conversation.loading = false;
             });
@@ -497,7 +500,7 @@ const Conversation = createSimpleContext({
             }
           })
           .catch(() => {
-            if (!scopeIsCurrent() || conversationPageRequests.get(agentId) !== pageRequest) return;
+            if (!ownsAgent(agentId, serverId) || conversationPageRequests.get(agentId) !== pageRequest) return;
             updateConversation(agentId, (conversation) => {
               conversation.loading = false;
               conversation.loadError = currentText().t("server.connection.conversationFailed");
@@ -575,7 +578,7 @@ const Conversation = createSimpleContext({
     }
 
     function applyConversationReads(reads: Record<string, ConversationReadState>): void {
-      allMachines.rememberReads(sidebarServerId, reads);
+      allMachines.rememberReads(scopeServerId, reads);
       setConversations((current) => {
         for (const [agentId, conversation] of Object.entries(current)) {
           const read = reads[agentId];
@@ -590,7 +593,7 @@ const Conversation = createSimpleContext({
     }
 
     function applyConversationReadState(agentId: string, state: ConversationReadState): void {
-      allMachines.rememberRead(sidebarServerId, agentId, state);
+      allMachines.rememberRead(scopeServerId, agentId, state);
       updateConversation(agentId, (conversation) => {
         conversation.read = state;
       });
@@ -735,7 +738,7 @@ const Conversation = createSimpleContext({
 
     function autoMarkAgentMessageRead(agentId: string, messageId: string, optimisticallyClearUnread = false): void {
       flushConversationDeltas();
-      const serverId = activeServerId();
+      const serverId = scopeServerId;
       const trackingKey = agentConversationKey(serverId, agentId);
       if (heldUnreadAgentChats.has(trackingKey)) return;
       const decision = decideAgentAutoRead({
@@ -1166,14 +1169,17 @@ const Conversation = createSimpleContext({
       openExchangeReads.set(key, read);
       void (async () => {
         try {
-          while (read.again && scopeIsCurrent()) {
+          while (read.again && ownsAgent(agentId)) {
             read.again = false;
             // The page around the request holds its whole turn at least, with the request as the host has it.
-            const page = await conversationPort().agent.readConversationPage({
-              agentId,
-              anchor: { type: "around", messageId },
-              limit: 1,
-            });
+            const page = await conversationPort().agent.readConversationPage(
+              {
+                agentId,
+                anchor: { type: "around", messageId },
+                limit: 1,
+              },
+              scopeServerId,
+            );
             const message = page.messages.find((candidate) => candidate.id === messageId);
             if (!scopeIsCurrent() || !message) return;
             const fresh = toAgentMessage(message, agentId);
@@ -1193,7 +1199,7 @@ const Conversation = createSimpleContext({
     }
 
     async function loadOlderAgentMessages(agentId = activeAgent()?.id): Promise<void> {
-      if (!agentId || conversations[agentId]?.olderLoading) return;
+      if (!agentId || !ownsAgent(agentId) || conversations[agentId]?.olderLoading) return;
       const pageInfo = conversations[agentId]?.page;
       if (!pageInfo?.hasOlder || !pageInfo.olderCursor) return;
       const cursor = pageInfo.olderCursor;
@@ -1208,11 +1214,14 @@ const Conversation = createSimpleContext({
         conversation.olderError = null;
       });
       try {
-        const page = await conversationPort().agent.readConversationPage({
-          agentId,
-          anchor: { type: "before", cursor },
-          limit: 50,
-        });
+        const page = await conversationPort().agent.readConversationPage(
+          {
+            agentId,
+            anchor: { type: "before", cursor },
+            limit: 50,
+          },
+          scopeServerId,
+        );
         if (!requestIsCurrent()) return;
         if (conversations[agentId]?.page?.olderCursor !== cursor) return;
         applyConversationPage(page, "older");
@@ -1237,7 +1246,10 @@ const Conversation = createSimpleContext({
     ): Promise<{ messageIds: string[]; total: number }> {
       const analytics = desktopAnalytics.scope();
       try {
-        const page = await conversationPort().agent.searchConversationMessages({ query, agentId, limit: 100 });
+        const page = await conversationPort().agent.searchConversationMessages(
+          { query, agentId, limit: 100 },
+          scopeServerId,
+        );
         analytics.track("search_action", { scope: "agent", result: "succeeded", result_count: page.total });
         return { messageIds: page.results.map((result) => result.message.id), total: page.total };
       } catch (error) {
@@ -1249,13 +1261,16 @@ const Conversation = createSimpleContext({
     /** The side thread messages of the agent that have the `@` query. A message of the agent's own chat names no thread. */
     function searchAgentThreadMessages(agentId: string, query: string): Promise<ComposerThreadMessageMatch[]> {
       return collectThreadMessageMatches((cursor) =>
-        conversationPort().agent.searchConversationMessages({
-          query,
-          agentId,
-          ...(cursor ? { cursor } : {}),
-          limit: THREAD_MESSAGE_SEARCH_PAGE_LIMIT,
-          includeSideThreads: true,
-        }),
+        conversationPort().agent.searchConversationMessages(
+          {
+            query,
+            agentId,
+            ...(cursor ? { cursor } : {}),
+            limit: THREAD_MESSAGE_SEARCH_PAGE_LIMIT,
+            includeSideThreads: true,
+          },
+          scopeServerId,
+        ),
       );
     }
 
@@ -1276,6 +1291,7 @@ const Conversation = createSimpleContext({
       anchor: ConversationPageAnchor,
       accept: (page: ConversationPage) => void = () => undefined,
     ): Promise<ConversationPage | null> {
+      if (!ownsAgent(agentId)) return null;
       const request = (conversationPageRequests.get(agentId) ?? 0) + 1;
       conversationPageRequests.set(agentId, request);
       const isCurrent = () => scopeIsCurrent() && conversationPageRequests.get(agentId) === request;
@@ -1287,8 +1303,8 @@ const Conversation = createSimpleContext({
         return true;
       };
       try {
-        const page = await conversationPort().agent.readConversationPage({ agentId, anchor, limit: 50 });
-        if (!isCurrent()) return null;
+        const page = await conversationPort().agent.readConversationPage({ agentId, anchor, limit: 50 }, scopeServerId);
+        if (!isCurrent() || page.agentId !== agentId) return null;
         accept(page);
         endDroppedRead();
         return page;
@@ -1339,8 +1355,8 @@ const Conversation = createSimpleContext({
       queueOnly?: boolean,
     ): Promise<SendMessageResult> {
       const agentId = target?.agentId ?? activeAgent()?.id;
-      const serverId = target?.serverId ?? activeServerId();
-      if (!agentId || (!body.trim() && attachmentDraftIds.length === 0))
+      const serverId = target?.serverId ?? scopeServerId;
+      if (!agentId || !ownsAgent(agentId, serverId) || (!body.trim() && attachmentDraftIds.length === 0))
         return { error: currentText().t("chat.errorStatus.send") };
       return sendMessageToAgent(
         agentId,
@@ -1361,7 +1377,7 @@ const Conversation = createSimpleContext({
       body: string,
       attachmentDraftIds: string[],
       replyToMessageId: string | null = null,
-      serverId = activeServerId(),
+      serverId = scopeServerId,
       clientMessageId?: string,
       voiceRecordingDraftId?: string,
       createArtifact?: boolean,
@@ -1425,10 +1441,10 @@ const Conversation = createSimpleContext({
     async function markAgentMessagesRead(
       agentId = activeAgent()?.id,
       throughMessageId?: string | null,
-      serverId = activeServerId(),
+      serverId = scopeServerId,
       onSuccess?: (state: ConversationReadState) => void,
     ): Promise<void> {
-      if (!agentId || !scopeIsCurrent()) return;
+      if (!agentId || !ownsAgent(agentId, serverId)) return;
       // A saved copy can miss the newest messages, so it marks nothing read.
       if (throughMessageId === undefined && savedChats.has(agentId)) return;
       flushConversationDeltas();
@@ -1449,6 +1465,7 @@ const Conversation = createSimpleContext({
       const operation: Promise<void> = previousOperation
         .catch(() => undefined)
         .then(async () => {
+          if (!ownsAgent(agentId, serverId)) return;
           const state: ConversationReadState = await conversationPort().agent.markConversationRead(
             {
               agentId,
@@ -1511,13 +1528,14 @@ const Conversation = createSimpleContext({
     async function markAgentMessagesUnread(
       agentId: string,
       fromMessageId: string,
-      serverId = activeServerId(),
+      serverId = scopeServerId,
     ): Promise<void> {
       const requestKey = agentConversationKey(serverId, agentId);
       heldUnreadAgentChats.add(requestKey);
       const operation: Promise<void> = (conversationReadOperations.get(requestKey) ?? Promise.resolve())
         .catch(() => undefined)
         .then(async () => {
+          if (!ownsAgent(agentId, serverId)) return;
           const state = await conversationPort().agent.markConversationUnread({ agentId, fromMessageId }, serverId);
           // A finished automatic read would otherwise apply its read state again.
           autoReadAgentMessages.delete(requestKey);
@@ -1536,10 +1554,10 @@ const Conversation = createSimpleContext({
 
     /** The pinned messages of an agent on the active server, Pin or Unpin on one message, and their changes. */
     const messagePins: ConversationMessagePins = {
-      list: (agentId) => conversationPort().agent.listPinnedMessages(agentId, activeServerId()),
-      set: (input) => conversationPort().agent.setMessagePinned(input, activeServerId()),
+      list: (agentId) => conversationPort().agent.listPinnedMessages(agentId, scopeServerId),
+      set: (input) => conversationPort().agent.setMessagePinned(input, scopeServerId),
       subscribe: (agentId, changed) => {
-        const serverId = activeServerId();
+        const serverId = scopeServerId;
         return conversationPort().agent.onScopedEvent((scoped) => {
           if (
             scoped.serverId === serverId &&
@@ -1579,8 +1597,9 @@ const Conversation = createSimpleContext({
       agentId: string,
       messageId: string,
       taskId?: string,
-      serverId = activeServerId(),
+      serverId = scopeServerId,
     ): Promise<void> {
+      if (!ownsAgent(agentId, serverId)) throw new Error(currentText().t("server.settings.unavailable"));
       await conversationPort().agent.deleteConversationMessage(
         taskId === undefined ? { agentId, messageId } : { agentId, messageId, taskId },
         serverId,
@@ -1603,7 +1622,7 @@ const Conversation = createSimpleContext({
      * Marks an agent's chat read through its newest message, which may not be loaded yet, and its side
      * threads read. The sidebar badge also counts the side threads, such as a routine's thread.
      */
-    async function markAgentChatRead(agentId: string, serverId = activeServerId()): Promise<void> {
+    async function markAgentChatRead(agentId: string, serverId = scopeServerId): Promise<void> {
       const reportFailure = (error: unknown) =>
         appendUiError(agentId, error, currentText().t("chat.errorStatus.readState"), serverId);
       const readOwnChat = async () => {
@@ -1624,7 +1643,7 @@ const Conversation = createSimpleContext({
 
     /** Marks each unread agent chat read, as `markAgentChatRead` does. */
     async function markAllAgentMessagesRead(): Promise<void> {
-      const serverId = activeServerId();
+      const serverId = scopeServerId;
       // Only listed agents: a read of an id the host no longer knows creates that agent again.
       await Promise.all(agentList().map((agent) => markAgentChatRead(agent.id, serverId)));
     }
@@ -1633,7 +1652,7 @@ const Conversation = createSimpleContext({
      * Marks the newest agent reply of a chat unread, from the sidebar. The reply may not be loaded yet,
      * so this reads the latest page. The chat stays unread until the user opens it again.
      */
-    async function markAgentChatUnread(agentId: string, serverId = activeServerId()): Promise<void> {
+    async function markAgentChatUnread(agentId: string, serverId = scopeServerId): Promise<void> {
       try {
         const page = await conversationPort().agent.readConversationPage(
           { agentId, anchor: { type: "latest" }, limit: LATEST_PAGE_SIZE },
@@ -1720,7 +1739,9 @@ const Conversation = createSimpleContext({
       markAllAgentMessagesRead,
       presentPromptResolution,
       // See `AppProviders`: a chat window sends no typing state.
-      setTeamTyping: chatWindow ? () => undefined : notifyTeamTyping,
+      setTeamTyping: chatWindow
+        ? () => undefined
+        : (agentId: string, typing: boolean) => notifyTeamTyping(agentId, typing, scopeServerId),
     };
   },
 });

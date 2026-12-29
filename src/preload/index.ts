@@ -571,11 +571,11 @@ function scopedRequest(scope: ServerScope, args: readonly unknown[]): AgentIpcRe
 // A chat window shows its own server as the active one, so the renderer scopes everything to it.
 function rememberActiveServer(servers: ServerSummary[]): ServerSummary[] {
   const pinned = chatWindowServerId;
-  if (pinned !== null && servers.some((server) => server.id === pinned)) {
+  if (pinned !== null) {
     selectedServerId = pinned;
     return servers.map((server) => ({ ...server, active: server.id === pinned }));
   }
-  selectedServerId = servers.find((server) => server.active)?.id ?? LOCAL_SERVER_ID;
+  selectedServerId = servers.find((server) => server.active)?.id ?? selectedServerId;
   return servers;
 }
 
@@ -865,9 +865,28 @@ const serversGroup = bridgeGroup(IPC_ENDPOINTS.servers, {
   invite: decodeInviteUrl,
 });
 
-function selectJoinedServer(server: ServerSummary): ServerSummary {
-  selectedServerId = server.id;
-  return server;
+// A list request can finish after a selection or a newer event. Never replay that snapshot.
+let serverRevision = 0;
+let publishedRevision = 0;
+let selectionRevision = 0;
+let latestServers: ServerSummary[] = [];
+function publishServers(servers: ServerSummary[], revision = ++serverRevision): ServerSummary[] {
+  if (revision < publishedRevision) return latestServers;
+  publishedRevision = revision;
+  latestServers = rememberActiveServer(servers);
+  return latestServers;
+}
+
+async function selectWindowServer(serverId: string): Promise<ServerSummary[]> {
+  const revision = ++selectionRevision;
+  const servers = await serversGroup.select(serverId);
+  if (revision !== selectionRevision) return latestServers;
+  return publishServers(servers);
+}
+
+async function readServers(request: Promise<ServerSummary[]>): Promise<ServerSummary[]> {
+  const revision = ++serverRevision;
+  return publishServers(await request, revision);
 }
 
 const openbotApi: OpenBotDesktopApi = {
@@ -1816,13 +1835,11 @@ const openbotApi: OpenBotDesktopApi = {
   }),
   servers: {
     ...serversGroup,
-    list: async () => rememberActiveServer(await serversGroup.list()),
-    select: async (serverId) => rememberActiveServer(await serversGroup.select(serverId)),
-    reorder: async (input) => rememberActiveServer(await serversGroup.reorder(input)),
-    setMuted: async (input) => rememberActiveServer(await serversGroup.setMuted(input)),
-    setNotificationLevel: async (input) => rememberActiveServer(await serversGroup.setNotificationLevel(input)),
-    join: async (input) => selectJoinedServer(await serversGroup.join(input)),
-    login: async (input) => selectJoinedServer(await serversGroup.login(input)),
+    list: () => readServers(serversGroup.list()),
+    select: selectWindowServer,
+    reorder: (input) => readServers(serversGroup.reorder(input)),
+    setMuted: (input) => readServers(serversGroup.setMuted(input)),
+    setNotificationLevel: (input) => readServers(serversGroup.setNotificationLevel(input)),
     onPresence: (listener, serverId) =>
       serversGroup.onScopedPresence((scoped) => {
         if (scoped.serverId === (serverId ?? selectedServerId)) listener(scoped.snapshot);
@@ -1835,7 +1852,7 @@ const openbotApi: OpenBotDesktopApi = {
       serversGroup.onScopedDirectTyping((scoped) => {
         if (scoped.serverId === selectedServerId) listener(scoped.event);
       }),
-    onEvent: (listener) => serversGroup.onEvent((servers) => listener(rememberActiveServer(servers))),
+    onEvent: (listener) => serversGroup.onEvent((servers) => listener(publishServers(servers))),
   },
   plugins: bridgeGroup(IPC_ENDPOINTS.plugins, {
     takePendingListing: decodePendingListing,
