@@ -26,8 +26,11 @@ export interface PushNotificationsNative {
   /**
    * Writes the notification keys of each server where the code that opens notifications reads them,
    * with the server names, so a notification says its server when the phone has more than one.
+   * Returns how it saved them, or `native-unavailable` when this app has no place to save them.
    */
-  writeKeys(servers: readonly { serverId: string; name: string; seal: string; tag: string }[]): void;
+  writeKeys(
+    servers: readonly { serverId: string; name: string; seal: string; tag: string }[],
+  ): "saved" | "saved-without-module" | "native-unavailable";
   /** Sign-out removes the keys, so a notification sent after it shows nothing of the workspace. */
   removeKeys(): void;
   /** Plays `sound` as a notification plays it. In silent mode the phone plays it as it plays a notification. */

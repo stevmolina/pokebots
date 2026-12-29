@@ -42,14 +42,14 @@ export const pushNotificationsNative: PushNotificationsNative | null = {
     const text = JSON.stringify({ version: 1, servers });
     if (preview?.supported) {
       if (!preview.replace(text)) throw new Error("Preview key storage failed");
-      return;
+      return "saved";
     }
     const directory = Paths.appleSharedContainers[APP_GROUP];
     // The App Group is missing when the app was built without the extension.
-    if (!directory) return;
+    if (!directory) return "native-unavailable";
     const file = new File(directory, KEYS_FILE);
-    if (file.exists && file.textSync() === text) return;
-    file.writeSync(text);
+    if (!file.exists || file.textSync() !== text) file.writeSync(text);
+    return "saved-without-module";
   },
   removeKeys() {
     if (preview?.supported) {
