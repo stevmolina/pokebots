@@ -324,7 +324,7 @@ try {
   });
 
   // Personal is back with the new version, Office with the old one.
-  const done = { phase: "up-to-date", availableVersion: null, restart: null };
+  const done: Partial<HostUpdateStatus> = { phase: "up-to-date", availableVersion: null, restart: null };
   await control("new", { status: { ...done, currentVersion: "0.81.0" } });
   await control("old", { status: { ...done, phase: "available", availableVersion: "0.81.0" } });
   for (const id of ["new", "old"] as const) {
