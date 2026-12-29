@@ -395,6 +395,8 @@ export interface Home {
     runnerId: string;
     machineName: string;
     workRoot?: string;
+    /** Simulates a broken return path while the host still has the session. */
+    rejectOut?: (batch: readonly SessionRunnerOutMessage[]) => Promise<void> | null;
     memberId?: string;
     /** The Team API session of the runner. An app that restarted signs in with a new one. */
     sessionId?: string;
@@ -531,6 +533,13 @@ export async function createHome(
             states.push(body);
             host.setState(memberId, sessionId, body);
           } else if (path === SESSION_RUNNER_ROUTES.out && "messages" in body) {
+            const rejected = options.rejectOut?.(body.messages);
+            if (rejected)
+              return Effect.promise(() => rejected).pipe(
+                Effect.andThen(
+                  Effect.fail(new RemoteWorkflowError({ cause: new Error("The return path is offline.") })),
+                ),
+              );
             out.push(...body.messages);
             host.receive(memberId, sessionId, body.messages);
           } else if (path === SESSION_RUNNER_PAUSE_ROUTES.pause && "runnerId" in body) {

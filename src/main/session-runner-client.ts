@@ -59,6 +59,8 @@ import { fetchSessionWork, pushSessionWork, sessionWorkFolder } from "./session-
 // not offer. No Electron import: scripts and tests load this file.
 
 const logger = createOpenBotLogger("session-runner-client");
+// The provider log records counts only. The payload can contain provider output.
+const recoveryLogger = createOpenBotLogger("session-runner-recovery");
 
 /** The most UTF-16 units of one `out` body, under the host's 1 MiB body limit. */
 const OUT_BODY_MAX_LENGTH = 800_000;
@@ -170,6 +172,16 @@ interface OutQueue {
   flushing: Promise<void> | null;
 }
 
+interface ExitRetries {
+  /** The session key and whether the close was the normal idle close. */
+  pending: Map<string, boolean>;
+  /** Ignore an old acknowledgement after another state request or disconnect. */
+  stateRequest: number;
+  /** The last successful announcement. Each one allows one retry of a failed batch. */
+  announced: number;
+  failedAt: number;
+}
+
 export class SessionRunnerClient {
   readonly #options: SessionRunnerClientOptions;
   readonly #now: () => number;
@@ -181,6 +193,7 @@ export class SessionRunnerClient {
   readonly #sessions = new Map<string, Map<string, Session>>();
   readonly #stopped = new Set<string>();
   readonly #queues = new Map<string, OutQueue>();
+  readonly #exitRetries = new Map<string, ExitRetries>();
   readonly #listeners = new Set<(sessions: SessionRunnerSession[]) => void>();
   #heartbeat: ReturnType<typeof setInterval> | null = null;
   #started = false;
@@ -295,6 +308,7 @@ export class SessionRunnerClient {
   /** Stop: the sessions of that server end now, and its switch goes off. */
   readonly stop = Effect.fn("SessionRunnerClient.stop")(function* (this: SessionRunnerClient, serverId: string) {
     this.#stopped.add(serverId);
+    this.#exitRetries.delete(serverId);
     this.#endServer(serverId, "The user stopped sessions on this computer.");
     yield* this.#options.disable(serverId);
     this.reconcile();
@@ -314,6 +328,7 @@ export class SessionRunnerClient {
   async dispose({ returnsAfterUpdate = false }: { returnsAfterUpdate?: boolean } = {}): Promise<void> {
     if (returnsAfterUpdate) await this.#pause();
     this.#disposed = true;
+    this.#exitRetries.clear();
     this.#started = false;
     if (this.#heartbeat) clearInterval(this.#heartbeat);
     this.#heartbeat = null;
@@ -347,6 +362,7 @@ export class SessionRunnerClient {
    */
   async #pause(): Promise<void> {
     this.#leaving = true;
+    this.#exitRetries.clear();
     const servers = this.#options
       .servers()
       .filter(
@@ -468,8 +484,23 @@ export class SessionRunnerClient {
 
   #sendState(serverId: string, path: string, wanted: boolean, body: SendBody): void {
     if (this.#disposed || this.#leaving) return;
+    const retries = wanted ? this.#exitRetries.get(serverId) : undefined;
+    const request = retries ? ++retries.stateRequest : 0;
     void Effect.runPromise(
       this.#options.send(serverId, path, body).pipe(
+        Effect.tap(() =>
+          Effect.sync(() => {
+            if (
+              !retries ||
+              this.#exitRetries.get(serverId) !== retries ||
+              retries.stateRequest !== request ||
+              !this.#allowed(serverId)
+            )
+              return;
+            retries.announced = request;
+            if (retries.pending.size > 0) this.#startFlush(serverId);
+          }),
+        ),
         Effect.catch((failure) =>
           Effect.sync(() => {
             // Sent again at the next change or heartbeat.
@@ -491,9 +522,27 @@ export class SessionRunnerClient {
     const now = this.#now();
     let hasActiveTarget = false;
     let staggerIndex = 0;
-    for (const server of this.#options.servers()) {
+    const servers = this.#options.servers();
+    const eligible = new Set(
+      servers
+        .filter(
+          (server) => server.enabled && !this.#stopped.has(server.serverId) && (server.supported || !server.connected),
+        )
+        .map((server) => server.serverId),
+    );
+    for (const serverId of this.#exitRetries.keys()) if (!eligible.has(serverId)) this.#exitRetries.delete(serverId);
+    for (const serverId of eligible) {
+      if (!this.#exitRetries.has(serverId))
+        this.#exitRetries.set(serverId, { pending: new Map(), stateRequest: 0, announced: 0, failedAt: 0 });
+    }
+    for (const server of servers) {
       if (!server.supported || !server.connected) {
         if (!server.connected) {
+          const retries = this.#exitRetries.get(server.serverId);
+          if (retries) {
+            retries.stateRequest += 1;
+            retries.failedAt = retries.announced;
+          }
           this.#announced.delete(server.serverId);
           this.#lastAnnouncedAt.delete(server.serverId);
           this.#lastAnnouncedPayload.delete(server.serverId);
@@ -596,23 +645,52 @@ export class SessionRunnerClient {
         payload: JSON.stringify({ message: TOO_LARGE, kind: "other" } satisfies SessionRunnerFailure),
       };
     }
+    this.#outQueue(serverId).messages.push(item);
+    this.#startFlush(serverId);
+  }
+
+  #outQueue(serverId: string): OutQueue {
     let queue = this.#queues.get(serverId);
     if (!queue) {
       queue = { messages: [], flushing: null };
       this.#queues.set(serverId, queue);
     }
-    queue.messages.push(item);
-    if (!queue.flushing) {
-      const current = queue;
-      current.flushing = this.#flush(serverId, current).finally(() => {
-        current.flushing = null;
-      });
-    }
+    return queue;
+  }
+
+  #startFlush(serverId: string): void {
+    const queue = this.#outQueue(serverId);
+    if (queue.flushing) return;
+    queue.flushing = this.#flush(serverId, queue).finally(() => {
+      queue.flushing = null;
+    });
   }
 
   async #flush(serverId: string, queue: OutQueue): Promise<void> {
     // One batch at a time keeps the order of replies and notifications.
-    while (queue.messages.length > 0) {
+    for (;;) {
+      const retries = this.#exitRetries.get(serverId);
+      const announced = retries?.announced ?? 0;
+      if (retries && retries.pending.size > 0 && announced > retries.failedAt && this.#allowed(serverId)) {
+        // The host removes a session by its unique key and ignores a second exit.
+        // It supplies the standard stop reason for an empty payload. Never replay a provider request.
+        const messages: SessionRunnerOutMessage[] = [...retries.pending].map(([sessionKey, idle]) => ({
+          kind: "exit",
+          sessionKey,
+          payload: idle ? RUNNER_IDLE_CLOSED_MESSAGE : "",
+        }));
+        try {
+          await Effect.runPromise(this.#options.send(serverId, SESSION_RUNNER_ROUTES.out, { messages }));
+          retries.pending.clear();
+          recoveryLogger.info("Resent session exit notices.", { count: messages.length });
+        } catch {
+          retries.failedAt = Math.max(retries.failedAt, announced);
+          recoveryLogger.warn("Session exit notices were not sent again.", { count: messages.length });
+        }
+        continue;
+      }
+
+      if (queue.messages.length === 0) break;
       const batch: SessionRunnerOutMessage[] = [];
       let size = 0;
       while (queue.messages.length > 0 && batch.length < SESSION_RUNNER_OUT_MAX_MESSAGES) {
@@ -626,8 +704,24 @@ export class SessionRunnerClient {
       }
       try {
         await Effect.runPromise(this.#options.send(serverId, SESSION_RUNNER_ROUTES.out, { messages: batch }));
-      } catch (error) {
-        logger.warn("Messages of a session were not sent.", toLogValue(error));
+      } catch {
+        let droppedExits = 0;
+        if (retries && this.#exitRetries.get(serverId) === retries) {
+          // A newer announcement may have succeeded while this send was in flight.
+          retries.failedAt = Math.max(retries.failedAt, announced);
+          for (const { kind, sessionKey, payload } of batch) {
+            if (kind !== "exit" || !sessionKey || this.#find(serverId, sessionKey) || retries.pending.has(sessionKey))
+              continue;
+            if (retries.pending.size < SESSION_RUNNER_OUT_MAX_MESSAGES)
+              retries.pending.set(sessionKey, payload === RUNNER_IDLE_CLOSED_MESSAGE);
+            else droppedExits += 1;
+          }
+        }
+        recoveryLogger.warn("Messages of a session were not sent.", {
+          count: batch.length,
+          pendingExits: retries?.pending.size ?? 0,
+          droppedExits,
+        });
       }
     }
     if (queue.messages.length === 0 && this.#queues.get(serverId) === queue) this.#queues.delete(serverId);
@@ -777,6 +871,7 @@ export class SessionRunnerClient {
         "refused",
         "This computer does not let the bots of this server run sessions now.",
       );
+    this.#exitRetries.get(serverId)?.pending.delete(event.sessionKey);
     // The same key opened again replaces the old client.
     const old = this.#find(serverId, event.sessionKey);
     if (old) {

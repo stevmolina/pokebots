@@ -48,7 +48,19 @@ await installStandIn();
 const h = await createHome();
 let error: string | undefined;
 try {
-  const runner = h.addRunner({ runnerId: RUNNER, machineName: MACHINE });
+  let exitFailure: Promise<void> | null = null;
+  const lostExits = new Set<string>();
+  const runner = h.addRunner({
+    runnerId: RUNNER,
+    machineName: MACHINE,
+    rejectOut: (batch) => {
+      if (!exitFailure) return null;
+      for (const message of batch) {
+        if (message.kind === "exit" && message.sessionKey) lostExits.add(message.sessionKey);
+      }
+      return exitFailure;
+    },
+  });
   // The id that this server knows the runner by.
   const RUNNER_ID = runner.runnerId;
   await waitFor(
@@ -330,6 +342,45 @@ try {
   runner.client.reconcile();
   await waitFor("the runner to announce the reconnection", () => h.host.refusal(RUNNER_ID, agent.id) === null);
   pass("a connection loss stops the local provider and ends the turn without turning the switch off");
+
+  // The runner can lose the return path while the host keeps the same logical session.
+  for (const tag of ["early", "late"]) {
+    const pending = await runCauseEffect(
+      h.service.sendMessage({ agentId: agent.id, taskId: task.id, text: `[turn:${tag}][wait] Hold for reconnect.` }),
+    );
+    const pendingId = pending.deliveries[0]?.id;
+    assert.ok(pendingId);
+    const processBeforeLoss = await waitFor("the active return path turn", () =>
+      turnLog().find((entry) => entry.tag === tag),
+    );
+    await waitFor("the host to record the turn", () => h.mailbox.getDelivery(pendingId)?.delivery.turnId);
+    const beforeLoss = runner.out.length;
+    const failure = Promise.withResolvers<void>();
+    lostExits.clear();
+    exitFailure = failure.promise;
+    if (tag === "early") failure.resolve();
+    runner.flags.connected = false;
+    runner.client.reconcile();
+    await waitFor("the stopped process and lost exit", () => !isAlive(processBeforeLoss.pid) && lostExits.size > 0);
+    const announcements = runner.states.length;
+    exitFailure = null;
+    runner.flags.connected = true;
+    runner.client.reconcile();
+    await waitFor("a new heartbeat on the same session", () => runner.states.length > announcements);
+    if (tag === "late") failure.resolve();
+    await waitFor("the host to clear the interrupted turn after the return path recovers", () => {
+      const status = h.mailbox.getDelivery(pendingId)?.delivery.status;
+      return status === "interrupted" || status === "failed";
+    });
+    assert.deepEqual(
+      runner.out.slice(beforeLoss).map((message) => [message.kind, message.sessionKey]),
+      [...lostExits].map((key) => ["exit", key]),
+    );
+    const next = `after${tag}`;
+    assert.equal((await h.send(agent.id, `[turn:${next}] Answer after reconnect.`, task.id)).status, "completed");
+    assert.equal(turnLog().filter((entry) => entry.tag === next).length, 1);
+    pass(`a lost exit (${tag} failure) ends the old turn on reconnect and the next message runs once`);
+  }
 
   const processesBefore = new Set(startLog().map((entry) => entry.pid));
   const waiting = await runCauseEffect(
