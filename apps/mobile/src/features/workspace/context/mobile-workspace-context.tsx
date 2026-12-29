@@ -219,7 +219,7 @@ import { useChatListView } from "@/features/settings/model/chat-list-view";
 import { setSyncedNotificationLevels } from "@/features/settings/model/notification-levels";
 import { ShareExtensionSync } from "@/features/share/share-extension-sync";
 import { ShortcutsSync } from "@/features/shortcuts/shortcuts-sync";
-import { fetch } from "@/features/support/model/logged-fetch";
+import { fetch, freshDirectoryFetch } from "@/features/support/model/logged-fetch";
 import { supportLog } from "@/features/support/model/support-log";
 import { forgetPhoneFeedback, shownPhoneFeedback } from "@/features/support/model/support-log-capture";
 import type { RemoteTeamTransportRef } from "@/features/workspace/components/remote-team-transport";
@@ -443,18 +443,18 @@ export function MobileWorkspaceProvider({ children }: PropsWithChildren) {
     [session.apiUrl, session.user.id, sessionScope],
   );
 
-  const directory = useMemo(
-    () =>
-      new RemoteTeamDirectoryClient({
-        apiUrl: session.apiUrl,
-        token: session.sessionToken,
-        fetch,
-        hostKeys: trustedHostKeys(session.apiUrl, session.user.id),
-        pairedHost: session.host,
-        verifyHostKeySignature: verifyEd25519Base64Url,
-      }),
-    [session.apiUrl, session.sessionToken, session.user.id, session.host],
-  );
+  const directory = useMemo(() => {
+    const freshFetch = freshDirectoryFetch();
+    return new RemoteTeamDirectoryClient({
+      apiUrl: session.apiUrl,
+      token: session.sessionToken,
+      fetch,
+      ...(freshFetch ? { freshFetch } : {}),
+      hostKeys: trustedHostKeys(session.apiUrl, session.user.id),
+      pairedHost: session.host,
+      verifyHostKeySignature: verifyEd25519Base64Url,
+    });
+  }, [session.apiUrl, session.sessionToken, session.user.id, session.host]);
   const directRoomsClient = useMemo(
     () =>
       new DirectRoomsClient({

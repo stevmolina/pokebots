@@ -22,7 +22,7 @@ import {
 } from "@pokebots/contracts/team-protocol/host-appearance-v1";
 import { sourceText } from "@pokebots/i18n/source";
 import { referenceFrom, safeReference } from "@pokebots/user-errors/reference";
-import { Deferred, Effect, Schema, Semaphore } from "effect";
+import { Deferred, Effect, Exit, Schema, Semaphore } from "effect";
 import { runTeamEffect } from "./effect-boundary";
 import {
   followHostKeyHandovers,
@@ -136,6 +136,54 @@ function directoryFailure(message: string, reference: string | null = null): Rem
   return new RemoteDirectoryOperationError({ message, reference });
 }
 
+/** The account request keeps this long, whether or not a second connection is opened. */
+const DIRECTORY_BUDGET_MS = 15_000;
+/** A silent session request may open a second transport after this long. */
+const DIRECTORY_FRESH_AFTER_MS = 3_000;
+
+interface FreshRetryNote {
+  used: boolean;
+  rescued: boolean;
+}
+
+type FreshRetryListener = (rescued: boolean) => void;
+
+interface DirectoryAttempt {
+  primary: AbortController;
+  fresh: AbortController;
+  hedgeTimer: ReturnType<typeof setTimeout> | null;
+  budgetElapsed: boolean;
+  released: boolean;
+}
+
+type DirectoryRequest = {
+  method?: string;
+  body?: object;
+  authenticated?: boolean;
+  redirect?: RequestRedirect;
+  fresh?: FreshRetryNote;
+};
+
+function reportFreshRetry(
+  note: FreshRetryNote,
+  listener: FreshRetryListener | undefined,
+  exit: Exit.Exit<unknown, unknown>,
+): void {
+  if (!note.used || !listener || Exit.hasInterrupts(exit)) return;
+  try {
+    listener(note.rescued);
+  } catch {
+    // The listener is diagnostics. It must not change the account result.
+  }
+}
+
+/** Session start and its ticket are the only requests that may be sent on a second connection. */
+function sessionRetryPath(path: string, method: string | undefined): boolean {
+  if ((method ?? "GET") !== "POST") return false;
+  if (path === "/v2/remote/sessions" || path === "/v2/remote/sessions/") return true;
+  return /^\/v2\/remote\/sessions\/[^/]+\/ticket$/u.test(path);
+}
+
 /** The account service codes that have their own sentence. Any other code keeps the service's text. */
 const DIRECTORY_ERROR_TEXT = new Map<string, string>([
   ["invite_already_used", sourceText("error.remote.inviteAlreadyUsed")],
@@ -168,6 +216,7 @@ export class RemoteTeamDirectoryClient {
   readonly #apiUrl: string;
   readonly #authentication: { kind: "bearer"; token: string } | { kind: "browser" };
   readonly #fetch: TeamClientFetch;
+  readonly #freshFetch: TeamClientFetch | null;
   readonly #hostKeys: RemoteHostKeyStore;
   readonly #pairedHost: MobileConnectHostBinding | undefined;
   readonly #inviteLinks: InviteLinkOptions;
@@ -178,6 +227,8 @@ export class RemoteTeamDirectoryClient {
     input: {
       apiUrl: string;
       fetch: TeamClientFetch;
+      /** A transport that does not share the caller's connection pool. The phone passes one. Desktop does not. */
+      freshFetch?: TeamClientFetch;
       hostKeys?: RemoteHostKeyStore;
       pairedHost?: MobileConnectHostBinding;
       /** A development client passes `allowLocalDevelopmentApiUrl` to use a local account service. */
@@ -190,6 +241,7 @@ export class RemoteTeamDirectoryClient {
     if (!input.authentication && !input.token) throw new Error(sourceText("error.remote.accountAuthRequired"));
     this.#authentication = input.authentication ?? { kind: "bearer", token: input.token ?? "" };
     this.#fetch = input.fetch;
+    this.#freshFetch = input.freshFetch ?? null;
     this.#pairedHost = input.pairedHost;
     this.#verifyHostKeySignature = input.verifyHostKeySignature;
     // A self-hosted account service accepts invitations that name it. `previewInvite` still refuses
@@ -427,10 +479,13 @@ export class RemoteTeamDirectoryClient {
     hostId: string,
     clientPublicKey: string,
     existingSessionId: string | null = null,
+    /** Runs once when a second connection was opened. True means that connection answered first. */
+    onFreshRetry?: FreshRetryListener,
   ): Effect.Effect<RemoteTeamBootstrap, DirectoryFailure> {
+    const note: FreshRetryNote = { used: false, rescued: false };
     return Effect.gen({ self: this }, function* (): Effect.fn.Return<RemoteTeamBootstrap, DirectoryFailure> {
       if (existingSessionId) {
-        const existing = yield* this.#ticket(existingSessionId, clientPublicKey).pipe(
+        const existing = yield* this.#ticket(existingSessionId, clientPublicKey, note).pipe(
           Effect.catch((error) =>
             error instanceof RemoteDirectoryError && (error.status === 403 || error.status === 404)
               ? Effect.succeed(null)
@@ -444,11 +499,12 @@ export class RemoteTeamDirectoryClient {
       const started = yield* this.#request("/v2/remote/sessions/", {
         method: "POST",
         body: { hostId, clientPublicKey },
+        fresh: note,
       });
       const { session, ticket } = yield* directoryDecode(() => decodeRemoteSessionWithTicket(started));
       const sessionId = session.sessionId;
       if (ticket) return { sessionId, signalUrl: ticket.signalUrl, ticket: ticket.ticket };
-      return yield* this.#ticket(sessionId, clientPublicKey).pipe(
+      return yield* this.#ticket(sessionId, clientPublicKey, note).pipe(
         Effect.catch((error) =>
           this.endSession(sessionId).pipe(
             Effect.catch(() => Effect.void),
@@ -456,18 +512,20 @@ export class RemoteTeamDirectoryClient {
           ),
         ),
       );
-    });
+    }).pipe(Effect.onExit((exit) => Effect.sync(() => reportFreshRetry(note, onFreshRetry, exit))));
   }
 
   /**
    * The logical session of this account session on a host. The account service gives the active one
    * again while it has not ended, so a client can ask before it has the key for the ticket.
+   * `onFreshRetry` runs once when a second connection was opened. True means that connection answered first.
    */
-  startSession(hostId: string): Effect.Effect<string, DirectoryFailure> {
+  startSession(hostId: string, onFreshRetry?: FreshRetryListener): Effect.Effect<string, DirectoryFailure> {
+    const note: FreshRetryNote = { used: false, rescued: false };
     return Effect.gen({ self: this }, function* (): Effect.fn.Return<string, DirectoryFailure> {
-      const value = yield* this.#request("/v2/remote/sessions/", { method: "POST", body: { hostId } });
+      const value = yield* this.#request("/v2/remote/sessions/", { method: "POST", body: { hostId }, fresh: note });
       return (yield* directoryDecode(() => decodeRemoteSession(value))).sessionId;
-    });
+    }).pipe(Effect.onExit((exit) => Effect.sync(() => reportFreshRetry(note, onFreshRetry, exit))));
   }
 
   /**
@@ -603,11 +661,16 @@ export class RemoteTeamDirectoryClient {
     );
   }
 
-  #ticket(sessionId: string, clientPublicKey: string): Effect.Effect<RemoteTeamBootstrap, DirectoryFailure> {
+  #ticket(
+    sessionId: string,
+    clientPublicKey: string,
+    fresh?: FreshRetryNote,
+  ): Effect.Effect<RemoteTeamBootstrap, DirectoryFailure> {
     return Effect.gen({ self: this }, function* () {
       const value = yield* this.#request(`/v2/remote/sessions/${encodeURIComponent(sessionId)}/ticket`, {
         method: "POST",
         body: { clientPublicKey },
+        ...(fresh ? { fresh } : {}),
       });
       const ticket = yield* directoryDecode(() => decodeRemoteSessionTicket(value));
       return { sessionId, signalUrl: ticket.signalUrl, ticket: ticket.ticket };
@@ -642,61 +705,153 @@ export class RemoteTeamDirectoryClient {
     return yield* directoryDecode(() => decodeIntegrationBearer(value));
   }).bind(this);
 
-  #request(
-    path: string,
-    options: {
-      method?: string;
-      body?: object;
-      authenticated?: boolean;
-      redirect?: RequestRedirect;
-    } = {},
-  ): Effect.Effect<unknown, DirectoryFailure> {
+  #request(path: string, options: DirectoryRequest = {}): Effect.Effect<unknown, DirectoryFailure> {
+    const note = options.fresh;
+    const hedge = note !== undefined && this.#freshFetch !== null && sessionRetryPath(path, options.method);
     return Effect.acquireUseRelease(
       Effect.sync(() => {
-        const controller = new AbortController();
-        const timer = setTimeout(() => controller.abort(), 15_000);
-        return { controller, timer };
+        const attempt: DirectoryAttempt = {
+          primary: new AbortController(),
+          fresh: new AbortController(),
+          hedgeTimer: null,
+          budgetElapsed: false,
+          released: false,
+        };
+        const deadline = setTimeout(() => {
+          attempt.budgetElapsed = true;
+          attempt.primary.abort();
+          attempt.fresh.abort();
+        }, DIRECTORY_BUDGET_MS);
+        return { attempt, deadline };
       }),
-      ({ controller }) =>
-        Effect.gen({ self: this }, function* () {
-          const browser = this.#authentication.kind === "browser";
-          const response = yield* Effect.tryPromise({
-            try: () =>
-              this.#fetch(new URL(browser ? `/api/browser${path}` : path, this.#apiUrl), {
-                ...(browser ? { credentials: "same-origin" as const } : {}),
-                ...(options.redirect ? { redirect: options.redirect } : {}),
-                method: options.method ?? "GET",
-                headers: {
-                  ...(this.#authentication.kind === "bearer" && options.authenticated !== false
-                    ? { Authorization: `Bearer ${this.#authentication.token}` }
-                    : {}),
-                  ...(browser
-                    ? { "X-OpenBot-Browser": "1", "Content-Type": "application/json" }
-                    : options.body
-                      ? { "Content-Type": "application/json" }
-                      : {}),
-                },
-                ...(options.body || (browser && options.method === "POST")
-                  ? { body: JSON.stringify(options.body ?? {}) }
-                  : {}),
-                signal: controller.signal,
-              }),
-            // The request timer aborts the request, so an aborted signal is a timeout, not a lost network.
-            catch: () =>
-              controller.signal.aborted
-                ? directoryFailure(sourceText("error.remote.directoryTimeout"), "timeout/directory")
-                : directoryFailure(sourceText("error.remote.directoryUnreachable"), "network/directory"),
-          });
-          const value = yield* directoryIO(() => response.json()).pipe(Effect.catch(() => Effect.succeed(null)));
-          if (!response.ok) return yield* directoryError(response.status, value);
-          return value;
+      ({ attempt }) =>
+        Effect.tryPromise({
+          try: () => this.#exchange(path, options, attempt, hedge ? note : undefined),
+          catch: (error) =>
+            error instanceof RemoteDirectoryError || error instanceof RemoteDirectoryOperationError
+              ? error
+              : directoryFailure(error instanceof Error ? error.message : String(error)),
         }),
-      ({ controller, timer }) =>
+      ({ attempt, deadline }) =>
         Effect.sync(() => {
-          clearTimeout(timer);
-          controller.abort();
+          attempt.released = true;
+          clearTimeout(deadline);
+          if (attempt.hedgeTimer !== null) clearTimeout(attempt.hedgeTimer);
+          attempt.primary.abort();
+          attempt.fresh.abort();
         }),
     );
+  }
+
+  /**
+   * One account request. A silent session request may open `freshFetch` after 3 seconds. The first
+   * HTTP answer wins, and the loser is canceled. A transport failure on one side still waits for the other.
+   */
+  async #exchange(
+    path: string,
+    options: DirectoryRequest,
+    attempt: DirectoryAttempt,
+    note: FreshRetryNote | undefined,
+  ): Promise<unknown> {
+    const primary = this.#dispatch(this.#fetch, path, options, attempt.primary.signal);
+    const freshFetch = this.#freshFetch;
+    if (!note || !freshFetch) return primary;
+    let settled = false;
+    let primaryTransport: unknown = null;
+    let freshTransport: unknown = null;
+    let hedgeStarted = false;
+    return await new Promise((resolve, reject) => {
+      const finish = (rescued: boolean, outcome: { ok: true; value: unknown } | { ok: false; error: unknown }) => {
+        if (settled) return;
+        settled = true;
+        if (attempt.hedgeTimer !== null) {
+          clearTimeout(attempt.hedgeTimer);
+          attempt.hedgeTimer = null;
+        }
+        if (hedgeStarted) {
+          const httpWinner = outcome.ok || outcome.error instanceof RemoteDirectoryError;
+          if ((httpWinner || attempt.budgetElapsed) && !attempt.released) {
+            note.used = true;
+            if (rescued) note.rescued = true;
+          }
+          if (rescued) attempt.primary.abort();
+          else attempt.fresh.abort();
+        }
+        if (outcome.ok) resolve(outcome.value);
+        else reject(outcome.error);
+      };
+      primary.then(
+        (value) => finish(false, { ok: true, value }),
+        (error: unknown) => {
+          if (settled) return;
+          if (error instanceof RemoteDirectoryError) {
+            finish(false, { ok: false, error });
+            return;
+          }
+          primaryTransport = error;
+          if (!hedgeStarted || freshTransport !== null) finish(false, { ok: false, error });
+        },
+      );
+      attempt.hedgeTimer = setTimeout(() => {
+        if (settled) return;
+        hedgeStarted = true;
+        this.#dispatch(freshFetch, path, options, attempt.fresh.signal).then(
+          (value) => finish(true, { ok: true, value }),
+          (error: unknown) => {
+            if (settled) return;
+            if (error instanceof RemoteDirectoryError) {
+              finish(true, { ok: false, error });
+              return;
+            }
+            freshTransport = error;
+            if (primaryTransport !== null) finish(false, { ok: false, error: primaryTransport });
+          },
+        );
+      }, DIRECTORY_FRESH_AFTER_MS);
+    });
+  }
+
+  async #dispatch(
+    fetchImpl: TeamClientFetch,
+    path: string,
+    options: DirectoryRequest,
+    signal: AbortSignal,
+  ): Promise<unknown> {
+    if (signal.aborted) throw directoryFailure(sourceText("error.remote.directoryTimeout"), "timeout/directory");
+    const browser = this.#authentication.kind === "browser";
+    let response: Response;
+    try {
+      response = await fetchImpl(new URL(browser ? `/api/browser${path}` : path, this.#apiUrl), {
+        ...(browser ? { credentials: "same-origin" as const } : {}),
+        ...(options.redirect ? { redirect: options.redirect } : {}),
+        method: options.method ?? "GET",
+        headers: {
+          ...(this.#authentication.kind === "bearer" && options.authenticated !== false
+            ? { Authorization: `Bearer ${this.#authentication.token}` }
+            : {}),
+          ...(browser
+            ? { "X-OpenBot-Browser": "1", "Content-Type": "application/json" }
+            : options.body
+              ? { "Content-Type": "application/json" }
+              : {}),
+        },
+        ...(options.body || (browser && options.method === "POST") ? { body: JSON.stringify(options.body ?? {}) } : {}),
+        signal,
+      });
+    } catch {
+      // The request timer aborts the request, so an aborted signal is a timeout, not a lost network.
+      throw signal.aborted
+        ? directoryFailure(sourceText("error.remote.directoryTimeout"), "timeout/directory")
+        : directoryFailure(sourceText("error.remote.directoryUnreachable"), "network/directory");
+    }
+    let value: unknown = null;
+    try {
+      value = await response.json();
+    } catch {
+      value = null;
+    }
+    if (!response.ok) throw directoryError(response.status, value);
+    return value;
   }
 }
 

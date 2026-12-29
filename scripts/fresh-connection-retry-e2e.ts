@@ -153,8 +153,11 @@ class AccountServer {
     const lane = req.headers["x-lane"] === "fresh" ? "fresh" : "pooled";
     const kind = kindOf(path);
     const chunks: Buffer[] = [];
-    for await (const chunk of req) chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk));
-    const text = Buffer.concat(chunks).toString("utf8");
+    const text = await new Promise<string>((resolveBody, rejectBody) => {
+      req.on("data", (chunk: Buffer | string) => chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk)));
+      req.on("end", () => resolveBody(Buffer.concat(chunks).toString("utf8")));
+      req.on("error", () => rejectBody(new Error("The account request body failed.")));
+    });
     const body = accountBody(text);
     const header = req.headers.authorization;
     const row: Trace = {
@@ -169,23 +172,33 @@ class AccountServer {
       closed: false,
     };
     this.#trace.push(row);
-    req.on("close", () => {
+    const markClosed = () => {
       row.closed = true;
       this.#sockets.delete(req);
-    });
+    };
+    // Bun destroys the socket without the `close` or `aborted` events. Watch the socket.
+    const watch = setInterval(() => {
+      if (req.aborted || req.socket.destroyed) markClosed();
+      if (row.closed || res.writableEnded) clearInterval(watch);
+    }, 15);
+    req.on("aborted", markClosed);
+    req.on("close", markClosed);
     if (path.endsWith("/end")) this.#ends += 1;
     const plan = this.#plans[kind][lane];
     if (plan.mode === "drop") {
       req.destroy();
       return;
     }
-    const payload = this.#payload(path, body, plan);
     if (plan.mode === "hang") {
       this.#sockets.add(req);
+      // Two silent creates leave one row. A hang beside an answer commits only if that answer is sent.
+      if (this.#silentPair(kind, lane)) this.#commit(path, body, plan);
       return;
     }
     await sleep(plan.delayMs);
-    if (res.writableEnded || req.destroyed) return;
+    // Bun sets `destroyed` once the body is complete. `aborted` is the client going away.
+    if (res.writableEnded || req.aborted || req.socket.destroyed) return;
+    const payload = this.#commit(path, body, plan);
     const raw = JSON.stringify(payload);
     res.writeHead(plan.authStatus ?? 200, {
       "content-type": "application/json",
@@ -194,7 +207,14 @@ class AccountServer {
     res.end(raw);
   }
 
-  #payload(path: string, body: { hostId?: unknown; clientPublicKey?: unknown }, plan: LanePlan): unknown {
+  /** Both lanes of this call stay open, so the account service has accepted one create. */
+  #silentPair(kind: Kind, lane: Lane): boolean {
+    const other = lane === "pooled" ? "fresh" : "pooled";
+    const sibling = this.#plans[kind][other];
+    return sibling.mode === "hang" && sibling.authStatus === undefined;
+  }
+
+  #commit(path: string, body: { hostId?: unknown; clientPublicKey?: unknown }, plan: LanePlan): unknown {
     if (plan.authStatus) {
       return { error: { code: "session_inactive", message: "The account session has ended." } };
     }
@@ -251,6 +271,7 @@ function transport(lane: Lane, base: string): typeof fetch {
       );
       const abort = () => {
         req.destroy();
+        req.socket?.destroy();
         rejectResponse(Object.assign(new Error("The request was canceled."), { name: "AbortError" }));
       };
       if (init?.signal?.aborted) {
@@ -262,8 +283,8 @@ function transport(lane: Lane, base: string): typeof fetch {
         if (init?.signal?.aborted) abort();
         else rejectResponse(new Error("The account service could not be reached."));
       });
-      if (typeof init?.body === "string") req.write(init.body);
-      req.end();
+      if (typeof init?.body === "string") req.end(init.body);
+      else req.end();
       void base;
     });
 }
@@ -271,27 +292,17 @@ function transport(lane: Lane, base: string): typeof fetch {
 type FreshRetry = (rescued: boolean) => void;
 
 function directory(base: string, pooled: typeof fetch, fresh: typeof fetch | undefined): RemoteTeamDirectoryClient {
-  // `freshFetch` is optional. The cast keeps this script type-correct before the client reads it.
-  const input = {
+  return new RemoteTeamDirectoryClient({
     apiUrl: base,
     token: TOKEN,
     fetch: pooled,
-    freshFetch: fresh,
+    ...(fresh ? { freshFetch: fresh } : {}),
     verifyHostKeySignature: () => Effect.succeed(false),
-  };
-  return new RemoteTeamDirectoryClient(
-    // biome-ignore lint/nursery/noUnsafeTypeAssertion: freshFetch is optional until the client reads it
-    input as ConstructorParameters<typeof RemoteTeamDirectoryClient>[0],
-  );
+  });
 }
 
 function startSession(client: RemoteTeamDirectoryClient, onFreshRetry?: FreshRetry, signal?: AbortSignal) {
-  // biome-ignore lint/nursery/noUnsafeTypeAssertion: the callback is optional until the client accepts it
-  const start = client.startSession as (
-    hostId: string,
-    onFreshRetry?: FreshRetry,
-  ) => ReturnType<RemoteTeamDirectoryClient["startSession"]>;
-  return runTeamEffect(start.call(client, HOST, onFreshRetry), signal);
+  return runTeamEffect(client.startSession(HOST, onFreshRetry), signal);
 }
 
 function createBootstrap(
@@ -299,14 +310,7 @@ function createBootstrap(
   existingSessionId: string | null,
   onFreshRetry?: FreshRetry,
 ) {
-  // biome-ignore lint/nursery/noUnsafeTypeAssertion: the callback is optional until the client accepts it
-  const create = client.createBootstrap as (
-    hostId: string,
-    clientPublicKey: string,
-    existingSessionId?: string | null,
-    onFreshRetry?: FreshRetry,
-  ) => ReturnType<RemoteTeamDirectoryClient["createBootstrap"]>;
-  return runTeamEffect(create.call(client, HOST, "client-key", existingSessionId, onFreshRetry));
+  return runTeamEffect(client.createBootstrap(HOST, "client-key", existingSessionId, onFreshRetry));
 }
 
 function failureOf(error: unknown): { message: string; reference: string | null; status: number | null } {
@@ -404,7 +408,8 @@ try {
     const freshAt = seen.find((row) => row.lane === "fresh")?.at ?? 0;
     const pooledAt = seen.find((row) => row.lane === "pooled")?.at ?? 0;
     assert.ok(freshAt - pooledAt >= 2_500 && freshAt - pooledAt <= 5_000);
-    await sleep(50);
+    const closedBy = Date.now() + 500;
+    while (!seen.find((row) => row.lane === "pooled")?.closed && Date.now() < closedBy) await sleep(20);
     assert.equal(account.activeSessions, 1);
     assert.equal(seen.find((row) => row.lane === "pooled")?.closed, true);
     return { sessionId, activeSessions: account.activeSessions, rescued: events[0] === true, ms };
