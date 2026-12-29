@@ -1,7 +1,12 @@
 import { IncomingMessage, ServerResponse } from "node:http";
 import { Socket } from "node:net";
 import { TEAM_CURRENT_CAPABILITIES } from "@pokebots/contracts/team-protocol/current";
-import { decodePullInput, PULLS_CAPABILITY, PULLS_ROUTE } from "@pokebots/contracts/team-protocol/pulls-v1";
+import {
+  decodePullInput,
+  PULLS_CAPABILITY,
+  PULLS_ROUTE,
+  REVIEW_CAPABILITY,
+} from "@pokebots/contracts/team-protocol/pulls-v1";
 import { Effect } from "effect";
 import { expect, it } from "vitest";
 import { ChatPulls } from "./chat-pulls";
@@ -13,7 +18,13 @@ const key = "demo/test#1",
   sha = "a".repeat(40);
 const access = { owner: true, write: true, visible: () => true };
 const change = { action: "merge", key, sha, method: "squash" } as const;
-function fixture(status = 200, drop = false, trusted = true, checks: object[] = []) {
+function fixture(
+  status = 200,
+  drop = false,
+  trusted = true,
+  checks: object[] = [],
+  pull: { mergeable_state?: string; state?: string; merged?: boolean } = {},
+) {
   const calls: string[] = [];
   const writes: string[] = [];
   const authenticated: boolean[] = [];
@@ -23,12 +34,45 @@ function fixture(status = 200, drop = false, trusted = true, checks: object[] = 
       fetch: async (url, init) => {
         calls.push(String(url));
         authenticated.push(new Headers(init?.headers).has("authorization"));
+        const raw = init?.body ? String(init.body) : "";
+        if (raw.includes("reviewThreads")) {
+          if (status !== 200) return new Response("", { status });
+          return Response.json({
+            data: {
+              repository: {
+                pullRequest: {
+                  reviewThreads: {
+                    nodes: [
+                      {
+                        id: "thread1",
+                        isResolved: false,
+                        isOutdated: false,
+                        path: "a.ts",
+                        line: 4,
+                        diffSide: "RIGHT",
+                        comments: {
+                          nodes: [{ databaseId: 9, author: { login: "sam" }, body: "Hi", createdAt: "today" }],
+                        },
+                      },
+                    ],
+                  },
+                },
+              },
+            },
+          });
+        }
         if (status !== 200) return new Response("", { status });
-        if (init?.body) {
-          writes.push(String(init.body));
+        if (raw) {
+          writes.push(raw);
           if (drop) throw new Error("offline");
           return Response.json({ merged: true, data: {} });
         }
+        if (String(url).includes("/pulls/comments/"))
+          return Response.json({
+            pull_request_url: String(url).endsWith("/comments/8")
+              ? "https://api.github.com/repos/other/repo/pulls/2"
+              : "https://api.github.com/repos/demo/test/pulls/1",
+          });
         if (String(url).includes("/reviews?"))
           return Response.json([
             { user: { login: "sam" }, state: "APPROVED" },
@@ -50,6 +94,7 @@ function fixture(status = 200, drop = false, trusted = true, checks: object[] = 
             labels: [],
             requested_reviewers: [{ login: "lee" }],
             mergeable_state: "clean",
+            ...pull,
           });
         return Response.json(String(url).includes("check-runs") ? { check_runs: checks } : []);
       },
@@ -74,10 +119,10 @@ it("shares reads, fetching patches only on demand", async () => {
   ]);
   expect(a.pulls[0]?.sha).toBe(sha);
   expect(b.error).toBeNull();
-  expect(calls).toHaveLength(5);
-  await service.run({ action: "files", key }, access);
   expect(calls).toHaveLength(6);
-  expect(calls[5]).toContain("/files?");
+  await service.run({ action: "files", key }, access);
+  expect(calls).toHaveLength(7);
+  expect(calls[6]).toContain("/files?");
 });
 it("gives a card and the list the checks without the panel reads", async () => {
   const check = (name: string, conclusion: string | null) => ({
@@ -125,6 +170,7 @@ it("maps refusals and never retries a lost reply", async () => {
 it("requires a negotiated capability and filters hidden agents on the host", async () => {
   const { service, calls } = fixture();
   expect(TEAM_CURRENT_CAPABILITIES).toContain(PULLS_CAPABILITY);
+  expect(TEAM_CURRENT_CAPABILITIES).toContain(REVIEW_CAPABILITY);
   const request = new IncomingMessage(new Socket());
   request.method = "POST";
   request.url = PULLS_ROUTE;
@@ -213,6 +259,53 @@ it("rejects malformed metadata", () => {
   ])
     expect(() => decodePullInput({ ...bad, key })).toThrow();
 });
+it("guards review writes and reads threads only on the open pull request", async () => {
+  const { service, writes } = fixture();
+  const detail = await service.run({ action: "detail", key }, access);
+  expect(detail.pulls[0]?.threads).toEqual([
+    {
+      id: "thread1",
+      path: "a.ts",
+      line: 4,
+      side: "RIGHT",
+      resolved: false,
+      outdated: false,
+      comments: [{ id: 9, author: "sam", body: "Hi", at: "today" }],
+    },
+  ]);
+  expect(detail.pulls[0]?.assignees).toEqual([]);
+  expect(detail.pulls[0]?.behind).toBe(false);
+  expect((await service.run({ action: "summary", key }, access)).pulls[0]?.threads).toBeUndefined();
+  expect((await service.run({ action: "reply", key, id: 8, body: "No" }, access)).error).toBe("changed");
+  expect((await service.run({ action: "reply", key, id: 9, body: "Yes" }, access)).error).toBeNull();
+  expect(writes.at(-1)).toBe('{"body":"Yes"}');
+  expect((await service.run({ action: "resolve", key, id: "missing" }, access)).error).toBe("changed");
+  expect((await service.run({ action: "resolve", key, id: "thread1" }, access)).error).toBeNull();
+  expect(writes.at(-1)).toContain("resolveReviewThread");
+  expect(() =>
+    decodePullInput({ action: "line", key, path: "../a.ts", line: 1, side: "RIGHT", body: "x", sha }),
+  ).toThrow();
+  expect(() => decodePullInput({ action: "submit", key, event: "COMMENT", body: " ", sha })).toThrow();
+  expect((await service.run({ action: "submit", key, event: "APPROVE", body: "", sha }, access)).error).toBeNull();
+  expect(JSON.parse(writes.at(-1) ?? "")).toEqual({ commit_id: sha, body: "", event: "APPROVE" });
+  expect((await service.run({ action: "close", key }, access)).error).toBeNull();
+  expect(JSON.parse(writes.at(-1) ?? "")).toEqual({ state: "closed" });
+  expect((await service.run({ action: "rerun", key, sha, run: 99 }, access)).error).toBe("changed");
+  const failed = fixture(200, false, true, [
+    { name: "Test", conclusion: "failure", html_url: "https://github.com/demo/test/actions/runs/42/job/1" },
+  ]);
+  expect((await failed.service.run({ action: "rerun", key, sha, run: 42 }, access)).error).toBeNull();
+  expect(failed.writes).toHaveLength(1);
+  expect(failed.calls.some((url) => url.includes("/actions/runs/42/rerun-failed-jobs"))).toBe(true);
+  const behind = fixture(200, false, true, [], { mergeable_state: "behind" });
+  expect((await behind.service.run({ action: "update", key, sha }, access)).error).toBeNull();
+  expect(JSON.parse(behind.writes[0] ?? "")).toEqual({ expected_head_sha: sha });
+  expect((await service.run({ action: "update", key, sha }, access)).error).toBe("changed");
+  const closed = fixture(200, false, true, [], { state: "closed", merged: false });
+  expect((await closed.service.run({ action: "reopen", key }, access)).error).toBeNull();
+  expect((await closed.service.run({ action: "draft", key }, access)).error).toBe("changed");
+});
+
 it("expires cached reads for the relayed repository without fetching in the background", async () => {
   const { service, calls } = fixture();
   const read = () => service.run({ action: "summary", key }, access);

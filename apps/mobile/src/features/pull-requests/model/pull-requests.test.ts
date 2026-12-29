@@ -88,13 +88,49 @@ it("hides the changes that the host refuses, but still lets the person ask the b
     second: "seeFailure",
   });
   expect(pullRequestActions(sample({ mergeable: "conflicts" }), false).main).toBe("resolve");
-  expect(pullRequestMenu(sample(), false)).toEqual(["checkout", "github"]);
-  expect(pullRequestMenu(sample(), true)).toEqual(["edit", "request", "label", "methods", "checkout", "github"]);
+  expect(pullRequestMenu(sample(), false)).toEqual(["checkout", "link", "github"]);
+  expect(pullRequestMenu(sample(), true)).toEqual([
+    "edit",
+    "request",
+    "label",
+    "methods",
+    "review",
+    "checkout",
+    "link",
+    "github",
+  ]);
 });
 
 it("offers no edit on an older host, which sends no reviewers", () => {
   const { reviewers: _none, ...older } = sample();
-  expect(pullRequestMenu(older, true)).toEqual(["methods", "checkout", "github"]);
+  expect(pullRequestMenu(older, true)).toEqual(["methods", "review", "checkout", "link", "github"]);
+});
+
+it("keeps review controls off until the host sends threads", async () => {
+  const capable = sample({ threads: [], assignees: ["ada"], behind: true });
+  expect(pullRequestMenu(capable, true)).toEqual([
+    "edit",
+    "request",
+    "label",
+    "assign",
+    "approve",
+    "changes",
+    "note",
+    "methods",
+    "review",
+    "draft",
+    "close",
+    "update",
+    "checkout",
+    "link",
+    "github",
+  ]);
+  const { calls, store } = host(() => ({ write: true, error: null, pulls: [sample()] }));
+  const stop = store.watch(KEY);
+  await vi.waitFor(() => expect(store.state().write).toBe(true));
+  expect(await store.review(KEY, { action: "close" })).toBe(false);
+  expect(calls).toEqual(["detail"]);
+  stop();
 });
 
 it("takes back only a requested person", () => {

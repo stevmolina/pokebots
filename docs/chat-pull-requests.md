@@ -56,6 +56,14 @@ before saving the title and description. Review decisions use the first 100
 reviews. Team requests are read-only. Copy the checkout command to use it in
 a terminal with GitHub CLI. The app does not run the command.
 
+Update both ends again for review threads. A detail that includes `threads`
+(even an empty list) enables replies, line comments, resolve, a review,
+draft or ready, close or reopen, and rerun of a failed Actions job. An
+`assignees` list enables assignees. `behind: true` enables updating the
+branch. Older hosts omit those fields, and the new controls stay hidden.
+The host checks the commit before a line comment, a review, a merge, or a
+branch update. A lost write is not retried. Credentials stay on the host.
+
 ### On the phone
 
 A card shows under the message with the link. Tap it to open the pull request. The

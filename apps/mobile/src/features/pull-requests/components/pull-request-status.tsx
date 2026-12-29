@@ -1,5 +1,5 @@
 import { pullLabels } from "@pokebots/team-client/pull-request-labels";
-import { checkSummary, pullRequestVerdict } from "@pokebots/team-client/pull-request-model";
+import { checkParts, pullRequestVerdict } from "@pokebots/team-client/pull-request-model";
 import type { PullRequest } from "@pokebots/team-client/pull-request-types";
 import { Typography } from "heroui-native";
 import { useThemeColor } from "heroui-native/hooks";
@@ -9,9 +9,11 @@ import { View } from "react-native";
 import { type MobileText, useText } from "@/shared/lib/text";
 import { typeScale } from "@/shared/lib/type-scale";
 
+/** Every state that is present, with its count. A skipped check stays visible. */
 export function checksLine(pull: PullRequest, t: MobileText["t"]): string {
-  const { state, count } = checkSummary(pull);
-  return `${t(pullLabels[state])} · ${count}`;
+  const parts = checkParts(pull);
+  if (!parts.length) return t(pullLabels.passed);
+  return parts.map((part) => `${t(pullLabels[part.state])} · ${part.count}`).join("  /  ");
 }
 
 /** The one phrase about a pull request. */
@@ -23,11 +25,21 @@ export function statusLine(pull: PullRequest, t: MobileText["t"]): string {
 }
 
 /** The grey mark and number say what it is, the words say how it is. Only trouble has a colour. */
-export function PullRequestStatusLine({ pull }: { pull: PullRequest }) {
+export function PullRequestStatusLine({ pull, plain = false }: { pull: PullRequest; plain?: boolean }) {
   const { t } = useText();
   const muted = String(useThemeColor("muted"));
   const Mark = pull.state === "merged" ? GitMerge : GitPullRequest;
   const trouble = pullRequestVerdict(pull).tone === "trouble";
+  if (plain)
+    return (
+      <Typography.Paragraph
+        className={trouble ? "shrink text-danger-text" : "shrink text-muted"}
+        numberOfLines={1}
+        style={typeScale.preview}
+      >
+        {statusLine(pull, t)}
+      </Typography.Paragraph>
+    );
   return (
     <View className="min-w-0 flex-row items-center gap-2">
       <View className="shrink-0 flex-row items-center gap-1">

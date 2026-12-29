@@ -64,6 +64,24 @@ export function PullRequestApp() {
           if (input.action === "enable" || input.action === "disable") pull.autoMerge = input.action === "enable";
           if (input.action === "comment")
             pull.comments.push({ author: "demo", body: input.body, at: new Date().toISOString() });
+          if (input.action === "draft") pull.draft = true;
+          if (input.action === "ready") pull.draft = false;
+          if (input.action === "close") pull.state = "closed";
+          if (input.action === "reopen" && pull.state === "closed") pull.state = "open";
+          if (input.action === "assign" && pull.assignees && !pull.assignees.includes(input.name))
+            pull.assignees = [...pull.assignees, input.name];
+          if (input.action === "unassign" && pull.assignees)
+            pull.assignees = pull.assignees.filter((name) => name !== input.name);
+          if (input.action === "submit")
+            pull.comments.push({ author: "demo", body: input.body || input.event, at: new Date().toISOString() });
+          if (input.action === "resolve" || input.action === "unresolve") {
+            const thread = pull.threads?.find((item) => item.id === input.id);
+            if (thread) thread.resolved = input.action === "resolve";
+          }
+          if (input.action === "update") pull.behind = false;
+          if (input.action === "rerun") {
+            for (const check of pull.checks) if (check.run === input.run) check.state = "running";
+          }
           return { ...data, pulls: [{ ...pull }] };
         };
       }}

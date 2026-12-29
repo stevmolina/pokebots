@@ -18,12 +18,40 @@
     "changedFiles": 1,
     "mergeable": "clean",
     "autoMerge": false,
+    "reviewers": [],
+    "assignees": [],
+    "behind": false,
     "labels": [],
     "body": "Sample changes for the chat view.",
+    "threads": [
+      {
+        "id": "thread1",
+        "path": "src/chat.ts",
+        "line": 1,
+        "side": "RIGHT",
+        "resolved": false,
+        "outdated": false,
+        "comments": [
+          {
+            "id": 9,
+            "author": "sam",
+            "body": "Why 4?",
+            "at": "2026-12-28T01:06:01Z"
+          }
+        ]
+      }
+    ],
     "checks": [
       {
         "name": "Test",
         "state": "passed",
+        "startedAt": null,
+        "completedAt": null,
+        "url": ""
+      },
+      {
+        "name": "Optional",
+        "state": "skipped",
         "startedAt": null,
         "completedAt": null,
         "url": ""
@@ -61,6 +89,10 @@
     "changedFiles": 1,
     "mergeable": "clean",
     "autoMerge": false,
+    "reviewers": [],
+    "assignees": [],
+    "behind": false,
+    "threads": [],
     "labels": [],
     "body": "Sample changes for the chat view.",
     "checks": [
@@ -69,7 +101,8 @@
         "state": "failed",
         "startedAt": null,
         "completedAt": null,
-        "url": ""
+        "url": "https://github.com/demo/chat/actions/runs/42",
+        "run": 42
       }
     ],
     "files": [

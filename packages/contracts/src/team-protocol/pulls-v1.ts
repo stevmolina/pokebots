@@ -2,6 +2,8 @@ import { isDynamicRecord } from "../runtime-values";
 import { adminRoute } from "./admin-wire";
 
 export const PULLS_CAPABILITY = "chat-pulls-v1";
+/** Review threads, assignees and the extra actions. Older hosts omit it and the new fields. */
+export const REVIEW_CAPABILITY = "chat-pulls-review";
 export const PULLS_ROUTE = "/v1/chat-pulls";
 
 function invalid(): never {
@@ -36,14 +38,47 @@ export function pullKey(v: unknown) {
 function sha(v: unknown) {
   return typeof v === "string" && /^[a-f0-9]{40}$/u.test(v) ? v : invalid();
 }
+function positive(v: unknown) {
+  return typeof v === "number" && Number.isSafeInteger(v) && v > 0 ? v : invalid();
+}
+function nodeId(v: unknown) {
+  return typeof v === "string" && /^[A-Za-z0-9_+=-]{4,200}$/u.test(v) ? v : invalid();
+}
+function login(v: unknown) {
+  const name = text(v, 39).trim();
+  if (!/^[a-z0-9](?:[a-z0-9-]{0,37}[a-z0-9])?$/iu.test(name)) invalid();
+  return name;
+}
+/** A file inside the repository. `..`, an absolute path and a blank segment are refused. */
+function pullPath(v: unknown) {
+  const path = text(v, 512);
+  if (
+    !path ||
+    path.startsWith("/") ||
+    path.includes("\\") ||
+    path.includes("\0") ||
+    path.includes("\r") ||
+    path.includes("\n")
+  )
+    invalid();
+  if (path.split("/").some((part) => part === "" || part === "." || part === "..")) invalid();
+  return path;
+}
 type PullEdit =
   | { action: "edit"; title: string; body: string; updatedAt: string }
   | { action: "label" | "unlabel" | "request" | "unrequest"; name: string };
 export type PullInput =
   | (PullEdit & { key: string })
   | { action: "list" }
-  | { action: "summary" | "detail" | "files" | "disable"; key: string }
+  | { action: "summary" | "detail" | "files" | "disable" | "draft" | "ready" | "close" | "reopen"; key: string }
   | { action: "comment"; key: string; body: string }
+  | { action: "reply"; key: string; id: number; body: string }
+  | { action: "resolve" | "unresolve"; key: string; id: string }
+  | { action: "line"; key: string; path: string; line: number; side: "LEFT" | "RIGHT"; body: string; sha: string }
+  | { action: "submit"; key: string; event: "APPROVE" | "REQUEST_CHANGES" | "COMMENT"; body: string; sha: string }
+  | { action: "assign" | "unassign"; key: string; name: string }
+  | { action: "update"; key: string; sha: string }
+  | { action: "rerun"; key: string; sha: string; run: number }
   | { action: "merge" | "enable"; key: string; sha: string; method: "squash" | "rebase" | "merge" };
 export function decodePullInput(value: unknown): PullInput {
   const v = record(value);
@@ -62,6 +97,19 @@ export function decodePullInput(value: unknown): PullInput {
     "unlabel",
     "request",
     "unrequest",
+    "reply",
+    "resolve",
+    "unresolve",
+    "line",
+    "submit",
+    "draft",
+    "ready",
+    "close",
+    "reopen",
+    "assign",
+    "unassign",
+    "update",
+    "rerun",
   );
   if (action === "list") return { action };
   const key = pullKey(v.key);
@@ -77,9 +125,30 @@ export function decodePullInput(value: unknown): PullInput {
       invalid();
     return { action, key, name };
   }
+  if (action === "assign" || action === "unassign") return { action, key, name: login(v.name) };
   if (action === "comment") return { action, key, body: text(v.body, 60000).trim() || invalid() };
+  if (action === "reply") return { action, key, id: positive(v.id), body: text(v.body, 60000).trim() || invalid() };
+  if (action === "resolve" || action === "unresolve") return { action, key, id: nodeId(v.id) };
+  if (action === "line")
+    return {
+      action,
+      key,
+      path: pullPath(v.path),
+      line: positive(v.line),
+      side: choice(v.side, "LEFT", "RIGHT"),
+      body: text(v.body, 60000).trim() || invalid(),
+      sha: sha(v.sha),
+    };
+  if (action === "submit") {
+    const event = choice(v.event, "APPROVE", "REQUEST_CHANGES", "COMMENT");
+    const body = text(v.body, 60000).trim();
+    if (!body && event !== "APPROVE") invalid();
+    return { action, key, event, body, sha: sha(v.sha) };
+  }
   if (action === "merge" || action === "enable")
     return { action, key, sha: sha(v.sha), method: choice(v.method, "merge", "squash", "rebase") };
+  if (action === "update") return { action, key, sha: sha(v.sha) };
+  if (action === "rerun") return { action, key, sha: sha(v.sha), run: positive(v.run) };
   return { action, key };
 }
 
@@ -119,6 +188,32 @@ function decodePull(value: unknown) {
             };
           }),
         }),
+    ...(p.assignees === undefined ? {} : { assignees: array(p.assignees, (x) => text(x, 256)) }),
+    ...(p.behind === undefined ? {} : { behind: flag(p.behind) }),
+    ...(p.threads === undefined
+      ? {}
+      : {
+          threads: array(p.threads, (x) => {
+            const thread = record(x);
+            return {
+              id: nodeId(thread.id),
+              path: text(thread.path, 512),
+              line: thread.line === null ? null : positive(thread.line),
+              side: choice(thread.side, "LEFT", "RIGHT"),
+              resolved: flag(thread.resolved),
+              outdated: flag(thread.outdated),
+              comments: array(thread.comments, (item) => {
+                const comment = record(item);
+                return {
+                  id: positive(comment.id),
+                  author: text(comment.author, 256),
+                  body: text(comment.body),
+                  at: text(comment.at),
+                };
+              }),
+            };
+          }),
+        }),
     labels: array(p.labels, (x) => text(x)),
     body: text(p.body),
     checks: array(p.checks, (x) => {
@@ -129,6 +224,7 @@ function decodePull(value: unknown) {
         startedAt: optional(c.startedAt),
         completedAt: optional(c.completedAt),
         url: /^https:\/\/github\.com\//u.test(text(c.url)) ? text(c.url) : "",
+        ...(c.run === undefined ? {} : { run: positive(c.run) }),
       };
     }),
     files: array(p.files, (x) => {
