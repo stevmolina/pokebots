@@ -23,7 +23,7 @@ import { TEAM_API_ROUTES } from "@pokebots/contracts/team-api-routes";
 import { sourceText } from "@pokebots/i18n/source";
 
 /** The page size the desktop client asks for. The host accepts 1 to 100. */
-export const DIRECT_PAGE_LIMIT = 50;
+const DIRECT_PAGE_LIMIT = 50;
 
 /** One Team API call, as `fetchRaw` answers it: the status and the JSON body. A transport failure throws. */
 export interface DirectHostRequest {
@@ -79,7 +79,7 @@ export function memberConversationBlock(input: {
 }
 
 /** The query the host's page route reads: `limit`, then `before` or `around`. */
-export function directPageQuery(anchor: DirectConversationPageAnchor, limit: number): string {
+function directPageQuery(anchor: DirectConversationPageAnchor, limit: number): string {
   const query = new URLSearchParams({ limit: String(limit) });
   if (anchor.type === "before") query.set("before", anchor.cursor);
   if (anchor.type === "around") query.set("around", anchor.messageId);
@@ -142,7 +142,7 @@ function decodeMessages(value: unknown): DirectMessage[] {
   return value.map(decodeDirectMessage);
 }
 
-export function decodeDirectReadState(value: unknown): DirectConversationReadState {
+function decodeDirectReadState(value: unknown): DirectConversationReadState {
   const record = decodeRecord(value, "direct read state");
   const firstUnreadMessageId = record.firstUnreadMessageId;
   if (firstUnreadMessageId !== null && !isString(firstUnreadMessageId)) {
@@ -155,7 +155,7 @@ export function decodeDirectReadState(value: unknown): DirectConversationReadSta
   };
 }
 
-export function decodeDirectConversationPage(value: unknown): DirectConversationPage {
+function decodeDirectConversationPage(value: unknown): DirectConversationPage {
   const record = decodeRecord(value, "direct conversation page");
   const info = decodeRecord(record.pageInfo, "direct page info");
   const readState = record.readState;
