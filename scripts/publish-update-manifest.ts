@@ -90,7 +90,10 @@ export async function signUpdate(input: SignInput) {
     await writeFile(path, body);
   };
   for (const [hash, bytes] of contents) {
-    await write(`files/${hash}.zst`, zstdCompressSync(bytes, { params: { [constants.ZSTD_c_compressionLevel]: input.compressionLevel ?? 15 } }));
+    await write(
+      `files/${hash}.zst`,
+      zstdCompressSync(bytes, { params: { [constants.ZSTD_c_compressionLevel]: input.compressionLevel ?? 15 } }),
+    );
   }
   await write(`commits/${input.commit}.json`, envelope);
   await write("channels/main.json", envelope);
@@ -230,10 +233,15 @@ if (import.meta.main) {
     });
     logger.info(`Signed ${commit.slice(0, 7)} (sequence ${sequence}).`, result);
   } else if (command === "upload" && first && !second) {
-    const result = await uploadUpdate(resolve(first), env("UPDATES_PUBLISH_URL"), {
-      url: env("ACTIONS_ID_TOKEN_REQUEST_URL"),
-      token: env("ACTIONS_ID_TOKEN_REQUEST_TOKEN"),
-    }, { url: process.env.UPDATES_PUBLIC_URL || PUBLIC_URL, publicKeys: UPDATE_SIGNING_PUBLIC_KEYS });
+    const result = await uploadUpdate(
+      resolve(first),
+      env("UPDATES_PUBLISH_URL"),
+      {
+        url: env("ACTIONS_ID_TOKEN_REQUEST_URL"),
+        token: env("ACTIONS_ID_TOKEN_REQUEST_TOKEN"),
+      },
+      { url: process.env.UPDATES_PUBLIC_URL || PUBLIC_URL, publicKeys: UPDATE_SIGNING_PUBLIC_KEYS },
+    );
     if (result.recovered) logger.info("An earlier run stored this commit. The channel gets that stored manifest.");
     if (result.channelUpdated) logger.info("Published the update.", result);
     else logger.info("A newer update is published already. The channel stays.", result);
