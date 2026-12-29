@@ -4,7 +4,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { router, useGlobalSearchParams, useSegments } from "expo-router";
 import { Stack } from "expo-router/stack";
 import { useThemeColor } from "heroui-native/hooks";
-import { type PropsWithChildren, useCallback, useEffect, useMemo, useRef } from "react";
+import { type PropsWithChildren, useCallback, useEffect, useMemo, useRef, useSyncExternalStore } from "react";
 import { TextInput } from "react-native";
 import { useCSSVariable } from "uniwind";
 import { AgentPinTransitionProvider } from "@/features/agents/components/agent-pin-transition";
@@ -36,8 +36,10 @@ import { setShortcutNavigator } from "@/features/shortcuts/shortcuts-native";
 import {
   MobileWorkspaceProvider,
   useMobileWorkspaceReader,
+  useMobileWorkspaceSelector,
 } from "@/features/workspace/context/mobile-workspace-context";
 import {
+  channelForThread,
   knownSideThread,
   type OutsideTarget,
   type OutsideTargetSources,
@@ -346,29 +348,41 @@ function AuthenticatedStack() {
     [workspace, openTarget, openFromOutside, closeDrawer],
   );
   useEffect(() => setEntityLinkNavigator(openEntityLink), [openEntityLink]);
-  const openChannel = screen === "channel" && channelId && serverId ? { channelId, serverId } : null;
-  /** A channel turn belongs to the channel even when its agent has a chat on screen. */
+  const openChannelId = screen === "channel" || screen === "channel-thread" ? channelId : undefined;
+  const chatAgentId = shown.current?.agentId;
+  const visibleServer = useMobileWorkspaceSelector(
+    (state) => serverId ?? (chatAgentId ? state.agents.find((agent) => agent.id === chatAgentId)?.serverId : undefined),
+  );
+  const channelStore = useMobileWorkspaceSelector((state) => state.channelStore);
+  const channelServer = openChannelId || chatAgentId ? visibleServer : undefined;
+  // Retry dismissal once the server identifies its channel threads.
+  const listed = useSyncExternalStore(
+    useCallback(
+      (listener) => (channelServer ? channelStore.subscribe(channelServer, listener) : () => {}),
+      [channelStore, channelServer],
+    ),
+    () => (channelServer ? channelStore.peek(channelServer)?.listed === true : false),
+  );
   const onScreen = useCallback(
     (target: NotificationTarget) => {
-      if (target.serverId && target.threadId) {
-        const channel = workspace()
-          .channelStore.get(target.serverId)
-          .channels.find((item) => item.threads?.some((thread) => thread.threadId === target.threadId));
-        if (channel) return openChannel?.serverId === target.serverId && openChannel.channelId === channel.id;
-      }
+      if (target.serverId && visibleServer !== target.serverId) return false;
       const current = shown.current;
-      if (!current || current.agentId !== target.agentId) return false;
-      if (target.serverId && shownServer() !== target.serverId) return false;
-      // A thread that the phone has not read counts as the agent's own chat.
-      return current.taskId === (knownSideThread(target, targetSources)?.taskId ?? null);
+      const side = knownSideThread(target, targetSources);
+      if (side) return current?.agentId === target.agentId && current.taskId === side.taskId;
+      if (target.serverId && target.threadId) {
+        const state = channelStore.peek(target.serverId);
+        if (!state?.listed) return false;
+        const channel = channelForThread(state.channels, target.threadId);
+        if (channel) return openChannelId === channel.id;
+      }
+      return current?.agentId === target.agentId && current.taskId === null;
     },
-    [targetSources, workspace, openChannel, shownServer],
+    [targetSources, channelStore, openChannelId, visibleServer],
   );
-  // The chat or the thread on the screen: opening it closes its delivered notifications.
-  const shownKey = openChannel
-    ? `channel:${openChannel.serverId}:${openChannel.channelId}`
+  const shownKey = openChannelId
+    ? `channel:${visibleServer}:${openChannelId}:${listed}`
     : shown.current
-      ? `${shown.current.serverId ?? ""}:${shown.current.agentId}:${shown.current.taskId ?? ""}`
+      ? `${visibleServer}:${shown.current.agentId}:${shown.current.taskId ?? ""}:${listed}`
       : null;
   useNotificationTaps(openTarget, onScreen, shownKey);
 
