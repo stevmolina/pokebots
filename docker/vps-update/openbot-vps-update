@@ -565,6 +565,13 @@ backup_state() {
   return "$result"
 }
 
+# The name of a new copy. Two copies in one second cannot have the same name.
+new_stamp() {
+  local stamp
+  while stamp=$(date -u +%Y%m%dT%H%M%SZ) && [ -e "$STATE_DIR/$stamp" ]; do sleep 0.1; done
+  echo "$stamp"
+}
+
 # Changes each time an install or a repair touches the container.
 changes() {
   cat "$HOST/changes" 2>/dev/null || true
@@ -604,7 +611,7 @@ backup_now() {
   unlock_install
   [ -n "$data" ] || fail "The data volume of $CONTAINER_NAME is not known."
   started=$(now_ms)
-  stamp=$(date -u +%Y%m%dT%H%M%SZ)
+  stamp=$(new_stamp)
   backup_state "$data" "$stamp" live "$seen" || result=$?
   if [ "$result" -eq 3 ]; then
     log "No copy: an install ran during it. The next one tries again."
@@ -715,7 +722,7 @@ install_staged() {
   t_stopped=$(now_ms)
   log "Stopped $CONTAINER_NAME in $(seconds $((t_stopped - t_stop))) s."
   if [ "$copy" -eq 1 ]; then
-    stamp=$(date -u +%Y%m%dT%H%M%SZ)
+    stamp=$(new_stamp)
     if ! backup_state "$data" "$stamp" stopped; then
       if "$DOCKER" start "$CONTAINER_NAME" >/dev/null; then close_install; fi
       fail "The copy failed, so nothing changed. $CONTAINER_NAME runs $from again."
@@ -1027,7 +1034,7 @@ setup() {
   fi
 
   # A copy of what setup changes, so that it can be undone.
-  stamp=$(date -u +%Y%m%dT%H%M%SZ)
+  stamp=$(new_stamp)
   saved=$UPDATE_DIR/setup-backups/$stamp
   install -d -m 0700 "$saved"
   for files in "$STACK_DIR"/compose*.yaml "$STACK_DIR/.env" "$UNIT_DIRECTORY"/openbot-vps-auto-update.* \
