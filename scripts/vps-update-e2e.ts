@@ -209,6 +209,14 @@ case "$1" in
   exec)
     [ "$(cat "$F/running")" = true ] || exit 1
     id=$(cat "$F/container")
+    # The boot marks of the app. Without $F/boot-marks, the image is an older one that writes none.
+    if [ "$3" = head ]; then
+      [ -f "$F/boot-marks" ] || exit 1
+      started=$(date +%s%3N)
+      if [ "$(cat "$F/boot-marks")" = stale ] || [[ $last == *.previous.json ]]; then started=1; fi
+      printf '{"processStartedAt":%s,"ready":900,"online":5000}' "$started"
+      exit 0
+    fi
     server=online
     if grep -qxF "$id" "$F/offline-images" 2>/dev/null; then server=offline; fi
     case "$(cat "$F/readiness" 2>/dev/null)" in
@@ -784,6 +792,7 @@ async function main(): Promise<void> {
     // Install, as the app does after its shutdown. The registry has a newer image now, which the
     // install must not download: it installs the image that the app named.
     await setRegistry(NEXT);
+    await writeFile(join(fake, "boot-marks"), "fresh\n");
     const logBefore = (await fakeLog()).length;
     await Effect.runPromise(service.installUpdate());
     check(
@@ -829,6 +838,12 @@ async function main(): Promise<void> {
         installRecord.backup === beforeStart.at(-1),
       JSON.stringify(installRecord),
     );
+    check(
+      "the install record has the boot marks of the new and the earlier start",
+      installRecord.boot?.online === 5000 && installRecord.previousBoot?.processStartedAt === 1,
+      JSON.stringify({ boot: installRecord.boot, previousBoot: installRecord.previousBoot }),
+    );
+    await rm(join(fake, "boot-marks"));
 
     check(
       "install clears the offer",
@@ -1042,6 +1057,11 @@ async function main(): Promise<void> {
         announced.at(-1) === "restarting",
       `shutdowns ${JSON.stringify(shutdowns)}, stops ${afterLog.filter((line) => line.startsWith("stop")).length}, announced ${announced.join(",")}`,
     );
+    check(
+      "an older image without boot marks still gets an install record",
+      prepInstall.result === "installed" && prepInstall.boot === null && prepInstall.previousBoot === null,
+      JSON.stringify(prepInstall),
+    );
     await waitFor("the old copy to go", async () => copies().length === 3);
     check(
       "only the newest 3 copies stay",
@@ -1188,7 +1208,14 @@ async function main(): Promise<void> {
       return { installed, record, name, copied: copies().join() !== copiesBefore, log: (await fakeLog()).slice(start) };
     };
     await writeFile(join(work, "data", DATABASE), "written after the last copy\n");
+    await writeFile(join(fake, "boot-marks"), "stale\n");
     const failedSame = await sameFormat(BROKEN_SAME, "failed");
+    await rm(join(fake, "boot-marks"));
+    check(
+      "boot marks of a start before this install are not recorded",
+      failedSame.record.boot === null && failedSame.record.previousBoot === null,
+      JSON.stringify(failedSame.record),
+    );
     check(
       "a failed install with the same database format starts the old image on the same data, without a copy",
       failedSame.installed.status !== 0 &&

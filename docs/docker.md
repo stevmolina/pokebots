@@ -338,6 +338,9 @@ An update from the app and `openbot-instance upgrade <name>` do not wait. A push
 
 `create` writes `OPENBOT_BACKUP_DIR=/srv/openbot-backups` (3 kept). It skips an instance without `OPENBOT_BACKUP_DIR`, with `OPENBOT_TAG`, or with
 `OPENBOT_AUTO_UPDATE=off`. `journalctl -u openbot-instance-auto-update` shows what it did.
+Each such install, and each install from the app of an instance with `OPENBOT_BACKUP_DIR`, writes one
+line to `/srv/openbot/<name>/installs.log` with the versions, the result, the downtime and the boot
+marks of the app (`boot`, `previousBoot`).
 
 #### Copy before an update
 
@@ -603,7 +606,10 @@ install writes one line to `/var/lib/openbot-vps-update/host/installs.log`, with
 stop to online (`downtimeSeconds`), from the request (`fromRequestSeconds`), from the time of the
 install request file to online (`unavailableSeconds`) and of each phase. The app stops its work just
 before it writes that file, so `unavailableSeconds` leaves out those few seconds of shutdown. Each
-prepare writes one line to `host/prepares.log`. A rolled back install has `"result":"rolled-back"`;
+prepare writes one line to `host/prepares.log`. `boot` has the boot marks of the app: the
+milliseconds from the start of its process to each part of the start. `previousBoot` has the marks
+of the start before it, also the time of the first agent list. Both are `null` with an image that
+writes none. A rolled back install has `"result":"rolled-back"`;
 the app then runs the old build again, and nothing reports a success.
 `journalctl -u openbot-vps-update -u openbot-vps-update-install -u openbot-vps-update-stage` shows what the host did. To restore a
 copy by hand, stop the container and put the files of the copy back with

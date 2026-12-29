@@ -49,6 +49,7 @@ import {
   createApplicationServices,
 } from "./application-services";
 import { type BackgroundTray, createBackgroundTray } from "./background-tray";
+import { configureBootMarks, writeBootMarks } from "./boot-marks";
 import { removeClaudeCodeSessionEnvironment } from "./claude-session-environment";
 import { type DeepLink, findDeepLink, parseDeepLink } from "./deep-link-router";
 import { requestNotificationPermission, showRetainedNotification } from "./desktop-notifications";
@@ -474,6 +475,7 @@ const hasSingleInstanceLock = app.requestSingleInstanceLock();
 // A second launch exits at once and must not write into the files of the instance that runs.
 if (hasSingleInstanceLock) {
   startMainLog(join(app.getPath("userData"), "logs"));
+  configureBootMarks(app.getPath("userData"), (line) => logger.info(line));
   // Crash dumps stay in `crashDumps` on this computer. Crashpad removes old reports itself. Without
   // them, a window that disappeared on Windows left nothing to tell a crash from a quit (#2675).
   crashReporter.start({ uploadToServer: false });
@@ -1866,6 +1868,7 @@ if (!hasSingleInstanceLock) {
       });
       services = built;
       performance.mark("openbot:services-built");
+      writeBootMarks();
       // The first window opens before the saved language is read, with the system's direction.
       placeWindowButtons(BrowserWindow.getAllWindows());
       // A server has nobody to read the warning; a development build runs no `app.asar`.

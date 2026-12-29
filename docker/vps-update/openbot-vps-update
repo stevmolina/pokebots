@@ -684,6 +684,30 @@ wait_healthy() {
   return 1
 }
 
+# The boot marks file $1 of the app in the container: the milliseconds of each part of its start.
+# The agents can write the data of the app, so only a flat object of whole numbers goes into the
+# record. Prints nothing when it cannot be read, as with an older image.
+boot_marks() {
+  local text
+  text=$(timeout 5 "$DOCKER" exec "$CONTAINER_NAME" head -c 500 "/data/.config/OpenBot/$1" 2>/dev/null 8>&- 9>&-) || return 0
+  [[ $text =~ ^\{(\"[a-zA-Z]{1,30}\":[0-9]{1,15},?){1,12}\}$ ]] && printf '%s' "$text"
+  return 0
+}
+
+# The boot fields of an install record. `boot` is the start that began at $1 or later, so a file of an
+# older start does not count. `previousBoot` is the start before it, which also has the time of its
+# first agent list.
+boot_fields() {
+  local boot previous=''
+  boot=$(boot_marks pokebots-boot-marks.json)
+  if [[ $boot =~ \"processStartedAt\":([0-9]+) ]] && [ "${BASH_REMATCH[1]}" -ge "$1" ]; then
+    previous=$(boot_marks pokebots-boot-marks.previous.json)
+  else
+    boot=''
+  fi
+  printf '"boot":%s,"previousBoot":%s' "${boot:-null}" "${previous:-null}"
+}
+
 check_compose() {
   local images
   images=$(compose config --images 2>/dev/null || true)
@@ -776,9 +800,9 @@ install_staged() {
   fi
   phases=$(printf '{"stop":%s,"copy":%s,"start":%s,"online":%s}' "$(seconds $((t_stopped - t_stop)))" \
     "$(seconds $((t_synced - t_stopped)))" "$(seconds $((t_started - t_synced)))" "$(seconds $((t_online - t_started)))")
-  printf '{"at":"%s","from":"%s","to":"%s","result":"%s","downtimeSeconds":%s,"fromRequestSeconds":%s,"unavailableSeconds":%s,"phases":%s,"backup":"%s"}\n' \
+  printf '{"at":"%s","from":"%s","to":"%s","result":"%s","downtimeSeconds":%s,"fromRequestSeconds":%s,"unavailableSeconds":%s,"phases":%s,"backup":"%s",%s}\n' \
     "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$from" "$to" "$result" "$(seconds $((t_online - t_stop)))" \
-    "$(seconds $((t_online - REQUEST_MS)))" "$(seconds $((t_online - INSTALL_REQUEST_MS)))" "$phases" "$stamp" >>"$HOST/installs.log"
+    "$(seconds $((t_online - REQUEST_MS)))" "$(seconds $((t_online - INSTALL_REQUEST_MS)))" "$phases" "$stamp" "$(boot_fields "$t_synced")" >>"$HOST/installs.log"
   prune_backups
   [ "$result" = installed ]
 }

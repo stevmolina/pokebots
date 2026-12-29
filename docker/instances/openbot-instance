@@ -1431,6 +1431,34 @@ auto_update_one() {
   replace_container "$name" "$before"
 }
 
+# The boot marks file $2 of the app in instance $1: the milliseconds of each part of its start.
+# The agents can write the data of the app, so only a flat object of whole numbers goes into the
+# record. Prints nothing when it cannot be read, as with an older image.
+boot_marks() {
+  local text
+  text=$(timeout 5 docker exec "openbot-$1" head -c 500 "/data/.config/OpenBot/$2" 2>/dev/null 8>&- 9>&-) || return 0
+  [[ $text =~ ^\{(\"[a-zA-Z]{1,30}\":[0-9]{1,15},?){1,12}\}$ ]] && printf '%s' "$text"
+  return 0
+}
+
+# Adds one line to installs.log of instance $1: from version $2 to $3 with result $4, stopped at $5
+# and started on the new image at $6 (milliseconds). The folder is root's, so the container cannot
+# change it. `boot` is the start since $6, `previousBoot` the one before it, which also has the time
+# of its first agent list. A record that cannot be written does not fail the install.
+record_install() {
+  local name=$1 downtime boot previous=''
+  downtime=$(($(date +%s%3N) - $5))
+  boot=$(boot_marks "$name" pokebots-boot-marks.json)
+  if [[ $boot =~ \"processStartedAt\":([0-9]+) ]] && [ "${BASH_REMATCH[1]}" -ge "$6" ]; then
+    previous=$(boot_marks "$name" pokebots-boot-marks.previous.json)
+  else
+    boot=''
+  fi
+  printf '{"at":"%s","from":"%s","to":"%s","result":"%s","downtimeSeconds":%d.%d,"boot":%s,"previousBoot":%s}\n' \
+    "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$2" "$3" "$4" $((downtime / 1000)) $((downtime % 1000 / 100)) \
+    "${boot:-null}" "${previous:-null}" >>"$DATA/$name/installs.log" || true
+}
+
 # Makes the container of instance $1 again from the image that is on the host, and checks that it comes
 # back. When it does not, it starts the old image again and notes the new one, so that nothing installs it
 # again. With the same database format in both images, the old one opens the data as it is, so the update
@@ -1439,7 +1467,7 @@ auto_update_one() {
 # caller holds the lock of the instance.
 replace_container() {
   local name=$1 before=$2 folder=$DATA/$1 failed=$DATA/$1/auto-update-failed image pulled_id running_id
-  local running pulled online=0 made final='' rollback
+  local running pulled online=0 made final='' rollback stopped_at='' started_at
   image=${3:-$(instance_image "$name")}
   pulled_id=$(docker image inspect --format '{{.Id}}' "$image")
   running_id=$(docker inspect --format '{{.Image}}' "openbot-$name")
@@ -1463,6 +1491,7 @@ replace_container() {
     # A copy that cannot work must not stop the server, or each run of the timer would stop it again.
     (state_check "$name") || { auto_log "$name" "a copy cannot be made, so nothing changed."; return 1; }
     open_install "$name" "$running_id"
+    stopped_at=$(date +%s%3N)
     docker stop "openbot-$name" >/dev/null 8>&- 9>&- || { auto_log "$name" "did not stop, so nothing changed."; return 1; }
     (run_step "$folder/backup-status" backup state_steps "$name" "$made") || {
       if docker start "openbot-$name" >/dev/null; then close_install "$name"; fi
@@ -1478,10 +1507,13 @@ replace_container() {
   fi
 
   open_install "$name" "$running_id" "$pulled_id" "$final"
+  started_at=$(date +%s%3N)
+  stopped_at=${stopped_at:-$started_at}
   if (start_image "$name" "$pulled_id") && wait_healthy "$name" "$pulled" "$online" "${OPENBOT_UPDATE_HEALTH_TIMEOUT:-300}"; then
     close_install "$name"
     rm -f "$failed"
     auto_log "$name" "updated to $pulled."
+    record_install "$name" "$running" "$pulled" installed "$stopped_at" "$started_at"
     return 0
   fi
 
@@ -1500,6 +1532,7 @@ replace_container() {
     { auto_log "$name" "CRITICAL: $running did not come back."; return 1; }
   close_install "$name"
   auto_log "$name" "back on $running."
+  record_install "$name" "$running" "$pulled" rolled-back "$stopped_at" "$started_at"
   return 1
 }
 

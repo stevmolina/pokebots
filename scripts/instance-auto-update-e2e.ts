@@ -31,6 +31,8 @@ date() {
 docker() {
   case "$*" in
     *'{{.State.Running}}'*) echo true ;;
+    # The boot marks. Without /t/marks, the image is an older one that writes none.
+    *'head -c'*) [ -f /t/marks ] || return 1; printf '{"processStartedAt":%s,"online":5000}' "$(command date +%s%3N)" ;;
     *'{{.Created}}'*) command date -u -d "@$(</t/created)" +%Y-%m-%dT%H:%M:%S.123456789Z ;;
     *'image inspect'*) echo "image-$(( (now - START) / 1800 ))" ;;
     *'{{.Image}}'*) echo "$(</t/image)" ;;
@@ -42,6 +44,8 @@ instance_status() { echo server=online; if [ -f /t/busy ]; then echo restart_rea
 run_step() { :; }
 needs_copy() { return 1; }
 wait_healthy() { :; }
+# The timeout program would look for a docker program, not for the stand-in function.
+timeout() { shift; "$@"; }
 start() { echo "$now" >/t/created; docker image inspect >/t/image; echo $(( (now - START) / 3600 )) >>/t/updates; }
 scenario() {
   local name=$1 setting=$2 busy_until=$3 i
@@ -63,6 +67,10 @@ scenario every-image OPENBOT_AUTO_UPDATE_HOURS=0 0
 scenario busy-until-30h "" 60
 scenario bad-value OPENBOT_AUTO_UPDATE_HOURS=daily 0
 scenario off OPENBOT_AUTO_UPDATE=off 0
+echo "record-without-marks|$(tail -n 1 /t/data/main/installs.log)"
+touch /t/marks
+scenario with-marks OPENBOT_AUTO_UPDATE_HOURS=0 0 >/dev/null
+echo "record-with-marks|$(tail -n 1 /t/data/main/installs.log)"
 `;
 
 const result = spawnSync("docker", ["run", "--rm", "--interactive", "debian:stable-slim", "bash", "-s"], {
@@ -70,17 +78,28 @@ const result = spawnSync("docker", ["run", "--rm", "--interactive", "debian:stab
   input: harness,
 });
 if (result.error) throw result.error;
+const lines = result.stdout
+  .trim()
+  .split("\n")
+  .map((line) => line.split("|"));
+const record = (name: string) => JSON.parse(lines.find(([first]) => first === name)?.[1] ?? "null");
 const updates = Object.fromEntries(
-  result.stdout
-    .trim()
-    .split("\n")
-    .map((line) => line.split("|"))
+  lines
+    .filter(([name = ""]) => !name.startsWith("record-"))
     .map(([name = "", hours = ""]) => [name, hours.split(" ").filter(Boolean).map(Number)]),
 );
 mkdirSync(OUT, { recursive: true });
 writeFileSync(
   resolve(OUT, "report.json"),
-  `${JSON.stringify({ updateHours: updates, stderr: result.stderr }, null, 2)}\n`,
+  `${JSON.stringify(
+    {
+      updateHours: updates,
+      records: [record("record-without-marks"), record("record-with-marks")],
+      stderr: result.stderr,
+    },
+    null,
+    2,
+  )}\n`,
 );
 process.stdout.write(`${JSON.stringify(updates)}\n${result.stderr}`);
 assert.equal(result.status, 0, "The script must run.");
@@ -89,3 +108,6 @@ assert.equal(updates["every-image"]?.length, 96, "With 0, each new image is inst
 assert.deepEqual(updates["busy-until-30h"], [30], "A due update waits until the agents are idle.");
 assert.deepEqual(updates["bad-value"], [20, 40], "A value that is not a number uses the default.");
 assert.deepEqual(updates.off, [], "OPENBOT_AUTO_UPDATE=off installs nothing.");
+assert.equal(record("record-without-marks")?.result, "installed", "An install without boot marks is recorded.");
+assert.equal(record("record-without-marks")?.boot, null, "An older image has no boot marks.");
+assert.equal(record("record-with-marks")?.boot?.online, 5000, "The record has the boot marks of the new start.");
