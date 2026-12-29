@@ -611,7 +611,7 @@ export const messages = {
     "Cuando hay una versión nueva de un CLI de proveedor que Pokebots descargó, Pokebots la instala. Un chat en curso termina primero. Tus propios CLI no cambian.",
   "settings.updates.keepAgentsRunning.title": "Mantener los agentes activos durante las actualizaciones",
   "settings.updates.keepAgentsRunning.description":
-    "Las respuestas de Codex continúan mientras Pokebots se reinicia para actualizarse. Los demás proveedores se detienen y se reanudan como antes. El cambio se aplica al reiniciar Pokebots.",
+    "Las respuestas de Codex y Claude continúan mientras Pokebots se reinicia para actualizarse. Los demás proveedores se detienen y se reanudan como antes. El cambio se aplica al reiniciar Pokebots.",
   "settings.updates.idleRestart.title": "Reiniciar Pokebots",
   "settings.updates.idleRestart.relaunchDescription":
     "Pokebots se reinicia cuando ningún agente está trabajando. Las nuevas ejecuciones de rutinas esperan hasta entonces.",

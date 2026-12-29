@@ -612,7 +612,7 @@ export const messages = {
     "Wenn eine neue Version einer Anbieter-CLI, die Pokebots geladen hat, bereit ist, installiert Pokebots sie. Ein laufender Chat endet zuerst. Ihre eigenen CLIs bleiben unverändert.",
   "settings.updates.keepAgentsRunning.title": "Agenten während Updates weiterlaufen lassen",
   "settings.updates.keepAgentsRunning.description":
-    "Antworten von Codex laufen weiter, während Pokebots für ein Update neu startet. Andere Anbieter stoppen und setzen wie bisher fort. Eine Änderung gilt nach einem Neustart von Pokebots.",
+    "Antworten von Codex und Claude laufen weiter, während Pokebots für ein Update neu startet. Andere Anbieter stoppen und setzen wie bisher fort. Eine Änderung gilt nach einem Neustart von Pokebots.",
   "settings.updates.idleRestart.title": "Pokebots neu starten",
   "settings.updates.idleRestart.relaunchDescription":
     "Pokebots startet neu, wenn kein Agent arbeitet. Neue Ausführungen von Routinen warten bis dahin.",

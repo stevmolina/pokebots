@@ -37,7 +37,6 @@ import {
   routineResultNoticeEvent,
 } from "../backend/routine-results/routine-results";
 import { openProviderRunner } from "../backend/runner-client/provider-runner";
-import { type AgentRunnerSupport, agentRunnerSupport, RUNNER_SCRIPT } from "./agent-runner-support";
 import { clearFlatBackground } from "../backend/workflows/flat-background";
 import { WorkflowGitHubStore } from "../backend/workflows/workflow-github-store";
 import { WorkflowRunStore } from "../backend/workflows/workflow-run-store";

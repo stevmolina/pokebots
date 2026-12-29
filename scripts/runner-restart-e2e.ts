@@ -900,6 +900,14 @@ async function backgroundSubagent(test: Case): Promise<Result> {
     return value.activeTurnId === null && value.backgroundWork > 0;
   });
   const cli = test.turns().at(-1)?.pid ?? 0;
+  // A restart counts the work with no turn. An automatic update does not, because the runner keeps it.
+  const work = await host.call("work");
+  assert.ok(isDynamicRecord(work) && Array.isArray(work.all) && Array.isArray(work.update), JSON.stringify(work));
+  assert.ok(work.all.includes("background-work"), JSON.stringify(work.all));
+  await until("an automatic update that does not wait", async () => {
+    const now = await host.call("work");
+    return isDynamicRecord(now) && Array.isArray(now.update) && now.update.length === 0;
+  });
   await host.restart();
   host = await test.start();
   assert.ok(alive(cli), "The CLI with the subagent stays.");

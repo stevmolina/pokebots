@@ -584,7 +584,7 @@ export const messages = {
     "כשגרסה חדשה של CLI של ספק ש-Pokebots הוריד מוכנה, Pokebots מתקין אותה. שיחה פעילה מסתיימת קודם. ה-CLI שלך נשארים כפי שהם.",
   "settings.updates.keepAgentsRunning.title": "להשאיר את הסוכנים פועלים בזמן עדכונים",
   "settings.updates.keepAgentsRunning.description":
-    "תשובות של Codex ממשיכות בזמן ש-Pokebots מופעל מחדש לצורך עדכון. ספקים אחרים נעצרים וממשיכים כמו קודם. שינוי חל לאחר הפעלה מחדש של Pokebots.",
+    "תשובות של Codex ושל Claude ממשיכות בזמן ש-Pokebots מופעל מחדש לצורך עדכון. ספקים אחרים נעצרים וממשיכים כמו קודם. שינוי חל לאחר הפעלה מחדש של Pokebots.",
   "settings.updates.idleRestart.title": "הפעלה מחדש של Pokebots",
   "settings.updates.idleRestart.relaunchDescription":
     "Pokebots מופעל מחדש כשאף סוכן אינו עובד. הרצות שגרה חדשות ממתינות עד אז.",

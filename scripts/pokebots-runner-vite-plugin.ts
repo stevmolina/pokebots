@@ -10,7 +10,8 @@ export function pokebotsRunnerBundle(root: string): Plugin {
   return {
     name: "pokebots-runner-bundle",
     closeBundle() {
-      execFileSync("bun", ["run", "build:pokebots-runner"], { cwd: root, stdio: "pipe" });
+      // Inherited, so the build output shows why it failed.
+      execFileSync("bun", ["run", "build:pokebots-runner"], { cwd: root, stdio: "inherit" });
     },
   };
 }

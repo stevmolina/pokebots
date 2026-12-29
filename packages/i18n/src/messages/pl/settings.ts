@@ -620,7 +620,7 @@ export const messages = {
     "Gdy nowa wersja CLI dostawcy pobranego przez Pokebots jest gotowa, Pokebots ją instaluje. Trwający czat najpierw się kończy. Twoje własne CLI pozostają bez zmian.",
   "settings.updates.keepAgentsRunning.title": "Nie zatrzymuj agentów podczas aktualizacji",
   "settings.updates.keepAgentsRunning.description":
-    "Odpowiedzi Codex trwają, gdy Pokebots uruchamia się ponownie w celu aktualizacji. Inni dostawcy zatrzymują się i wznawiają jak dotąd. Zmiana zadziała po ponownym uruchomieniu Pokebots.",
+    "Odpowiedzi Codex i Claude trwają, gdy Pokebots uruchamia się ponownie w celu aktualizacji. Inni dostawcy zatrzymują się i wznawiają jak dotąd. Zmiana zadziała po ponownym uruchomieniu Pokebots.",
   "settings.updates.idleRestart.title": "Uruchom ponownie Pokebots",
   "settings.updates.idleRestart.relaunchDescription":
     "Pokebots uruchomi się ponownie, gdy żaden agent nie będzie pracować. Nowe uruchomienia rutyn czekają do tego czasu.",
