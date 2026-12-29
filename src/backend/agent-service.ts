@@ -2583,15 +2583,17 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       },
     });
     this.#handoff = new RunnerHandoff({
-      runner: credentials.codexRunner,
+      runner: credentials.providerRunner,
       database: store.database,
       mailbox,
       conversation: this.#conversation,
       attention: this.#attention,
       turn: this.#turn,
-      codexClient: () => this.#providers.currentClient("codex"),
+      client: (provider) => this.#providers.currentClient(provider),
       working: () => this.#eventsInWork > 0 || this.#drain.pendingTasks().length > 0,
-      adopted: (thread, client) => this.#codexIdleSessions.busy(thread.externalThreadId, client),
+      adopted: (thread, client) => {
+        if (client.provider === "codex") this.#codexIdleSessions.busy(thread.externalThreadId, client);
+      },
       abandoned: (turnIds, client) => {
         if (!client) {
           this.#boot.continueDeliveriesOf(({ turnId }) => turnId !== null && turnIds.has(turnId));

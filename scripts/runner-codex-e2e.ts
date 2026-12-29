@@ -1,7 +1,7 @@
 /**
- * `POKEBOTS_RUNNER=codex` with the real agent service, the compiled runner and a fake Codex
- * app-server: the same conversation with the switch off and on must give the same transcript and
- * usage. Also: a runner that is killed in a turn, a runner that is not there or does not start, a
+ * `POKEBOTS_RUNNER=codex` and `claude` with the real agent service, the compiled runner and a fake
+ * CLI of the provider: the same conversation with the switch off and on must give the same transcript
+ * and usage, and a runner that is killed in a turn is an exit of the CLI. For Codex also: a runner that is killed in a turn, a runner that is not there or does not start, a
  * runner that an earlier host left, and no secret of the environment in argv or files.
  * No provider account and no network. Report: `.openbot-build/runner-codex-e2e/report.json`.
  */
@@ -16,11 +16,13 @@ import { isDynamicRecord, isNumber } from "@pokebots/contracts/runtime-values";
 import { Effect } from "effect";
 import type { AgentBrowserHost } from "../src/backend/agent/turn-lifecycle";
 import type { RunnerCommand } from "../src/backend/runner-client/runner-process";
+import { CLAUDE_MODEL, FAKE_CLAUDE, run } from "./runner-fake-claude";
 
 const OUT = resolve(import.meta.dirname, "../.openbot-build/runner-codex-e2e");
 const root = await mkdtemp(join(tmpdir(), "pokebots-runner-codex-"));
 const home = join(root, "home");
 const fakeCodex = join(root, "codex");
+const fakeClaude = join(root, "claude");
 const binary = join(root, "pokebots-runner");
 const brokenRunner = join(root, "broken-runner");
 const HOST_SECRET = `e2e-host-secret-${crypto.randomUUID()}`;
@@ -31,6 +33,9 @@ const DEADLINE_MS = 15_000;
 process.env.HOME = home;
 process.env.CODEX_HOME = join(home, ".codex");
 process.env.OPENBOT_CODEX_PATH = fakeCodex;
+process.env.OPENBOT_CLAUDE_PATH = fakeClaude;
+process.env.CLAUDE_CONFIG_DIR = join(home, ".claude");
+process.env.ANTHROPIC_API_KEY = "";
 process.env.RUNNER_E2E_SECRET = HOST_SECRET;
 mkdirSync(home, { recursive: true });
 
@@ -40,7 +45,7 @@ const { runCauseEffect } = await import("../src/backend/effect-boundary");
 const { MailboxStore } = await import("../src/backend/mailbox-store");
 const { OpenBotDatabase } = await import("../src/backend/openbot-database");
 const { NO_PROVIDER_CREDENTIALS } = await import("../src/backend/provider-drivers");
-const { openCodexRunner } = await import("../src/backend/runner-client/codex-runner");
+const { openProviderRunner } = await import("../src/backend/runner-client/provider-runner");
 
 /**
  * The text of a turn selects what it does. It logs each line that it gets, its parent and the names
@@ -151,6 +156,19 @@ require("node:readline").createInterface({ input: process.stdin }).on("line", (l
 }).on("close", () => process.exit(0));
 `;
 
+type Provider = "codex" | "claude";
+
+/** What a person writes to get each turn of the conversation from the fake CLI. */
+const MESSAGES: Record<Provider, { work: string; wait: string; crash: string; environment: string }> = {
+  codex: { work: "hello", wait: "please wait", crash: "please crash", environment: "show environment" },
+  claude: {
+    work: run(["delta", "Hello there. "], ["call", "no_such_tool", {}], ["delta", "All done."]),
+    wait: run(["echo-steers"], ["delta", "waiting"], ["gate", "never"]),
+    crash: run(["delta", "before the crash"], ["crash"]),
+    environment: run(["environment"]),
+  },
+};
+
 interface Entry {
   pid: number;
   start?: boolean;
@@ -158,6 +176,7 @@ interface Entry {
   names?: string[];
   secrets?: [boolean, string | null];
   method?: string | null;
+  text?: string;
   answered?: { tool: boolean; decision: string };
 }
 
@@ -221,13 +240,18 @@ const argumentLines: string[] = [];
 const runnerEnvironments: string[] = [];
 const seenPids = new Set<number>();
 
-async function startHost(name: string, options: { switchOn: boolean; commands: readonly RunnerCommand[] }) {
+async function startHost(
+  name: string,
+  options: { switchOn: boolean; commands: readonly RunnerCommand[]; provider?: Provider },
+) {
+  const provider = options.provider ?? "codex";
   const folder = join(root, name);
   const userData = join(folder, "user-data");
   const logPath = join(folder, "protocol.jsonl");
   const runnerDir = join(folder, "runner");
   mkdirSync(folder, { recursive: true });
   process.env.FAKE_CODEX_LOG = logPath;
+  process.env.FAKE_CLAUDE_LOG = logPath;
   const protocol = (): Entry[] => {
     try {
       return readFileSync(logPath, "utf8")
@@ -240,8 +264,8 @@ async function startHost(name: string, options: { switchOn: boolean; commands: r
   };
   const runnerLines: string[] = [];
   const runner = await Effect.runPromise(
-    openCodexRunner({
-      environment: options.switchOn ? { POKEBOTS_RUNNER: "codex" } : {},
+    openProviderRunner({
+      environment: options.switchOn ? { POKEBOTS_RUNNER: provider } : {},
       dir: runnerDir,
       installRoot: join(root, "installed"),
       build: "e2e",
@@ -257,13 +281,13 @@ async function startHost(name: string, options: { switchOn: boolean; commands: r
     store,
     mailbox,
     browser,
-    preferredProvider: "codex",
-    offProviders: AGENT_PROVIDERS.filter((provider) => provider !== "codex"),
+    preferredProvider: provider,
+    offProviders: AGENT_PROVIDERS.filter((other) => other !== provider),
     busyMessageMode: () => "steer",
     credentials: {
       ...NO_PROVIDER_CREDENTIALS,
       providerEnvironment: () => variables,
-      ...(runner ? { codexRunner: runner } : {}),
+      ...(runner ? { providerRunner: runner } : {}),
     },
   });
 
@@ -349,6 +373,7 @@ async function startHost(name: string, options: { switchOn: boolean; commands: r
         avatarSeed: "runner",
         avatarHue: null,
         initialMessage: "hello",
+        ...(provider === "claude" ? { provider, model: CLAUDE_MODEL } : {}),
       }),
     );
     await until("the first turn", () => turnsEnded() > before && idle());
@@ -361,6 +386,8 @@ async function startHost(name: string, options: { switchOn: boolean; commands: r
   };
 
   return {
+    provider,
+    messagesToSend: MESSAGES[provider],
     agents,
     events,
     runner,
@@ -400,10 +427,12 @@ function stable(snapshot: Parameters<typeof JSON.stringify>[0]): string {
 }
 
 async function conversation(host: Host) {
+  const { work, wait, crash, environment } = host.messagesToSend;
   await host.create();
+  await host.say(work);
   host.observe();
 
-  const waited = await host.begin("please wait", "waiting");
+  const waited = await host.begin(wait, "waiting");
   const from = host.events.length;
   await runCauseEffect(host.agents.sendMessage({ agentId: host.agent(), text: "go to the left" }));
   await host.until("the steer", () => host.streamed("steered", from));
@@ -412,17 +441,20 @@ async function conversation(host: Host) {
   await host.until("the interrupt", () => host.turnsEnded() > before && host.idle());
 
   const crashedPid = host.protocol().findLast((entry) => entry.method === "turn/start")?.pid ?? 0;
-  await runCauseEffect(host.agents.sendMessage({ agentId: host.agent(), text: "please crash" }));
+  await runCauseEffect(host.agents.sendMessage({ agentId: host.agent(), text: crash }));
+  // The one Codex CLI is the client. Claude has a CLI for each chat: its turn goes on in a new one.
   await host.until("the crash", () =>
-    host.events.some((event) => event.type === "error" && event.code === "codex_exited"),
+    host.provider === "codex"
+      ? host.events.some((event) => event.type === "error" && event.code === "codex_exited")
+      : host.protocol().some((entry) => entry.text?.includes("provider process exited")),
   );
   await host.until("the restart", () => host.idle() && host.agents.getStatus().phase === "ready");
 
-  await host.say("show environment");
+  await host.say(environment);
   host.variables.RUNNER_E2E_VARIANT = "two";
   // The same path as a saved key: the idle client stops and a new one starts with the new values.
-  await runCauseEffect(host.agents.changeProviderCredential("codex", () => Effect.void));
-  await host.say("show environment");
+  await runCauseEffect(host.agents.changeProviderCredential(host.provider, () => Effect.void));
+  await host.say(environment);
   host.observe();
 
   const snapshot = await host.messages();
@@ -443,12 +475,22 @@ async function conversation(host: Host) {
   };
 }
 
+type Conversation = Awaited<ReturnType<typeof conversation>>;
+
 const environmentNames = (host: Host) => host.protocol().find((entry) => entry.start)?.names ?? [];
 /** The fake logs its path, which differs between runs. */
 const parents = (host: Host) => new Set(host.protocol().flatMap((entry) => (entry.start ? [entry.parent] : [])));
 
 const started = performance.now();
-const report: { checks: typeof checks; seconds?: number; off?: unknown; on?: unknown; error?: string } = { checks };
+const report: {
+  checks: typeof checks;
+  seconds?: number;
+  results: Record<string, { off: Conversation; on: Conversation }>;
+  error?: string;
+} = {
+  checks,
+  results: {},
+};
 const hosts: Host[] = [];
 const open: typeof startHost = async (...args) => {
   const host = await startHost(...args);
@@ -463,61 +505,70 @@ try {
     { stdio: "pipe" },
   );
   await writeFile(fakeCodex, FAKE_CODEX, { mode: 0o755 });
+  await writeFile(fakeClaude, FAKE_CLAUDE, { mode: 0o755 });
   await writeFile(brokenRunner, "#!/bin/sh\nexit 1\n");
   await chmod(brokenRunner, 0o700);
   const compiled = [{ binary }];
 
-  const off = await open("off", { switchOn: false, commands: compiled });
-  check("switchOffHasNoRunner", off.runner === null);
-  const offResult = await conversation(off);
-  report.off = offResult;
-  const offParents = parents(off);
-  await off.stop();
+  /** The same conversation with the switch off and on, then a runner that is killed in a turn. */
+  const compare = async (provider: Provider) => {
+    const named = (name: string) => `${provider}: ${name}`;
+    const off = await open(`${provider}-off`, { switchOn: false, commands: compiled, provider });
+    check(named("switchOffHasNoRunner"), off.runner === null);
+    const offResult = await conversation(off);
+    const offParents = parents(off);
+    await off.stop();
 
-  const on = await open("on", { switchOn: true, commands: compiled });
-  const onResult = await conversation(on);
-  report.on = onResult;
-  const onRunner = on.runnerPid();
-  check("runnerRuns", onRunner !== null && alive(onRunner));
-  check("codexLivesInRunner", parents(on).size === 1 && parents(on).has(onRunner ?? 0));
-  check("codexLivesInHostWithSwitchOff", offParents.size === 1 && offParents.has(process.pid));
-  const copies = files(join(root, "installed"));
-  check("runnerStartsFromCopy", copies.length === 1 && copies[0]?.endsWith("/pokebots-runner") === true, copies);
-  for (const [key, value] of Object.entries(offResult)) {
-    assert.deepStrictEqual(Object.entries(onResult).find(([name]) => name === key)?.[1], value, `${key} differs`);
-  }
-  check("sameTranscriptUsageAndEvents", true);
-  check(
-    "toolAndApprovalAnswered",
-    onResult.answered.length > 0 && onResult.answered.every((entry) => entry.tool && entry.decision === "accept"),
-    onResult.answered,
-  );
-  check("crashEndedProcess", onResult.crashedProcessEnded);
-  check("sameEnvironmentNames", JSON.stringify(environmentNames(on)) === JSON.stringify(environmentNames(off)), [
-    environmentNames(on),
-    environmentNames(off),
-  ]);
-  check("hostSecretReachedCli", on.protocol().find((entry) => entry.start)?.secrets?.[0] === true);
-  check("newEnvironmentReachedCli", on.protocol().findLast((entry) => entry.start)?.secrets?.[1] === "two");
+    const on = await open(`${provider}-on`, { switchOn: true, commands: compiled, provider });
+    const onResult = await conversation(on);
+    report.results[provider] = { off: offResult, on: onResult };
+    const onRunner = on.runnerPid();
+    check(named("runnerRuns"), onRunner !== null && alive(onRunner));
+    check(named("cliLivesInRunner"), parents(on).size === 1 && parents(on).has(onRunner ?? 0));
+    check(named("cliLivesInHostWithSwitchOff"), offParents.size === 1 && offParents.has(process.pid));
+    const copies = files(join(root, "installed"));
+    check(named("runnerStartsFromCopy"), copies.length === 1 && copies[0]?.endsWith("/pokebots-runner") === true);
+    for (const [key, value] of Object.entries(offResult)) {
+      assert.deepStrictEqual(Object.entries(onResult).find(([name]) => name === key)?.[1], value, `${key} differs`);
+    }
+    check(named("sameTranscriptUsageAndEvents"), true);
+    check(
+      named("toolAndApprovalAnswered"),
+      provider === "claude" ||
+        (onResult.answered.length > 0 && onResult.answered.every((entry) => entry.tool && entry.decision === "accept")),
+      onResult.answered,
+    );
+    check(named("crashEndedProcess"), onResult.crashedProcessEnded);
+    check(
+      named("sameEnvironmentNames"),
+      JSON.stringify(environmentNames(on)) === JSON.stringify(environmentNames(off)),
+      [environmentNames(on), environmentNames(off)],
+    );
+    check(named("hostSecretReachedCli"), on.protocol().find((entry) => entry.start)?.secrets?.[0] === true);
+    check(named("newEnvironmentReachedCli"), on.protocol().findLast((entry) => entry.start)?.secrets?.[1] === "two");
 
-  // The runner dies in a turn: the turn ends as with a CLI crash, and the next one gets a new runner.
-  const errorsBefore = on.events.filter((event) => event.type === "error").length;
-  await on.begin("please wait", "waiting");
-  const cli = on.protocol().findLast((entry) => entry.method === "turn/start")?.pid ?? 0;
-  process.kill(onRunner ?? 0, "SIGKILL");
-  await on.until("the lost runner", () => on.events.filter((event) => event.type === "error").length > errorsBefore);
-  await on.until("the recovery", () => on.idle() && on.agents.getStatus().phase === "ready" && !alive(cli));
-  const lost = on.events.filter((event) => event.type === "error")[errorsBefore];
-  check("lostRunnerIsAnExit", lost?.type === "error" && lost.code === "codex_exited", lost);
-  check("lostRunnerLeavesNoCli", !alive(cli));
-  await on.say("hello");
-  const nextRunner = on.runnerPid();
-  check("newRunnerAfterLoss", nextRunner !== null && nextRunner !== onRunner && alive(nextRunner));
-  on.observe();
-  await on.stop();
-  const leftStop = await ended(seenPids);
-  check("stopLeavesNoProcess", leftStop.length === 0, leftStop);
-  check("stopRemovesRunnerFiles", !existsSync(join(on.runnerDir, "runner.json")));
+    // The runner dies in a turn: the turn ends as with a CLI crash, and the next one gets a new runner.
+    const errorsBefore = on.events.filter((event) => event.type === "error").length;
+    await on.begin(on.messagesToSend.wait, "waiting");
+    const cli = on.protocol().findLast((entry) => entry.method === "turn/start")?.pid ?? 0;
+    process.kill(onRunner ?? 0, "SIGKILL");
+    await on.until("the lost runner", () => on.events.filter((event) => event.type === "error").length > errorsBefore);
+    await on.until("the recovery", () => on.idle() && on.agents.getStatus().phase === "ready" && !alive(cli));
+    const lost = on.events.filter((event) => event.type === "error")[errorsBefore];
+    check(named("lostRunnerIsAnExit"), lost?.type === "error" && lost.code === `${provider}_exited`, lost);
+    check(named("lostRunnerLeavesNoCli"), !alive(cli));
+    await on.say(on.messagesToSend.work);
+    const nextRunner = on.runnerPid();
+    check(named("newRunnerAfterLoss"), nextRunner !== null && nextRunner !== onRunner && alive(nextRunner));
+    on.observe();
+    await on.stop();
+    const leftStop = await ended(seenPids);
+    check(named("stopLeavesNoProcess"), leftStop.length === 0, leftStop);
+    check(named("stopRemovesRunnerFiles"), !existsSync(join(on.runnerDir, "runner.json")));
+  };
+  // One after the other: a host of this file reads the environment of this process.
+  await compare("codex");
+  await compare("claude");
 
   const none = await open("no-binary", { switchOn: true, commands: [{ binary: join(root, "not-there") }] });
   await none.create();

@@ -9,8 +9,8 @@
  */
 import { type DynamicRecord, isDynamicRecord, isNumber, isString } from "./runtime-values";
 
-export const RUNNER_PROTOCOL = 1;
-export const RUNNER_PROTOCOL_RANGE: readonly [number, number] = [1, 1];
+export const RUNNER_PROTOCOL = 2;
+export const RUNNER_PROTOCOL_RANGE: readonly [number, number] = [2, 2];
 /** The longest line after `hello`. A turn input or a tool result is one line. */
 export const RUNNER_LINE_LIMIT_BYTES = 256 * 1024 * 1024;
 /** The longest line of a peer that did not yet send a valid `hello`. */
@@ -31,6 +31,9 @@ export const RUNNER_MEMBERS = [
   "archiveThread",
   "nameThread",
   "nativeHomeRuleDirectories",
+  "wakesAfterBackgroundWork",
+  "releaseIdleThreads",
+  "releaseQuietBackgroundThreads",
 ] as const;
 export type RunnerMember = (typeof RUNNER_MEMBERS)[number];
 
@@ -49,7 +52,10 @@ export type RunnerHostMessage =
   /** Frozen. */
   | { type: "stop" }
   | { type: "client/create"; commandId: string; session: string; spec: DynamicRecord }
-  /** The answer to `context/resolve`. It can hold secrets: keep it in memory only. */
+  /**
+   * The answer to `context/resolve`, or newer values for a client that runs. It can hold secrets:
+   * keep it in memory only.
+   */
   | { type: "context"; session: string; context: DynamicRecord }
   | { type: "client/stop"; commandId: string; session: string }
   | { type: "request"; commandId: string; session: string; method: string; params: unknown; timeoutMs?: number }
@@ -84,6 +90,17 @@ export interface RunnerSessionState {
   running: boolean;
   lastSeq: number;
   turns: RunnerTurnState[];
+  /** Absent for a provider with no background work. */
+  background?: RunnerBackground;
+}
+
+/** The synchronous values of `AgentClient` about the work that runs after a turn. */
+export interface RunnerBackground {
+  /** `runningBackgroundWork` of each thread that has some. */
+  work: Record<string, unknown[]>;
+  /** The threads that a release would take work from. */
+  holding: string[];
+  releasable: boolean;
 }
 
 export type RunnerErrorCode =
@@ -137,9 +154,12 @@ export type RunnerBrokerMessage =
   /** The broker starts a provider child and needs its environment. */
   | { type: "context/resolve"; session: string }
   /** A synchronous value of `AgentClient` changed. */
-  | { type: "state"; session: string; running: boolean }
-  /** A provider child started. The host counts it for the memory guard and the resource monitor. */
-  | { type: "process"; session: string; pid: number }
+  | { type: "state"; session: string; running: boolean; background?: RunnerBackground }
+  /**
+   * A provider child started, or ended with `ended`. The host counts it for the memory guard and the
+   * resource monitor.
+   */
+  | { type: "process"; session: string; pid: number; ended?: true }
   | { type: "diagnostic"; session: string; message: string }
   | { type: "event"; session: string; seq: number; at: number; body: { method: string; params?: unknown } }
   | RunnerCallback

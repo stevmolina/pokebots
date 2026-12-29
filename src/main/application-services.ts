@@ -36,7 +36,7 @@ import {
   type RoutineResultsHandle,
   routineResultNoticeEvent,
 } from "../backend/routine-results/routine-results";
-import { openCodexRunner } from "../backend/runner-client/codex-runner";
+import { openProviderRunner } from "../backend/runner-client/provider-runner";
 import { clearFlatBackground } from "../backend/workflows/flat-background";
 import { WorkflowGitHubStore } from "../backend/workflows/workflow-github-store";
 import { WorkflowRunStore } from "../backend/workflows/workflow-run-store";
@@ -835,8 +835,8 @@ const TEARDOWN_ORDER = {
   automation: 108,
   storageUsage: 109,
   service: 110,
-  // After the agent service, which stops its Codex clients first.
-  codexRunner: 110.2,
+  // After the agent service, which stops the clients in the runner first.
+  providerRunner: 110.2,
   // After the agent service, which stops the provider processes and with them each `cua-driver mcp`
   // proxy. A turn that starts while the service stops still finds the daemon (#6494).
   cuaDriver: 110.5,
@@ -2856,10 +2856,11 @@ export async function createApplicationServices({
     shrinkFrame: scaleDeviceFrame,
   });
   teardown.push(TEARDOWN_ORDER.shiply, "the Shiply links", () => Effect.runPromise(shiply.stop()));
-  // `POKEBOTS_RUNNER=codex`, off by default: the Codex clients then live in `pokebots-runner`. It stops
+  // `POKEBOTS_RUNNER`, off by default: the clients of the listed providers (`codex`, `claude`) then live
+  // in `pokebots-runner`. It stops
   // at each end of the app, but stays over a restart into an update, so the running turns go on.
-  const codexRunner = await Effect.runPromise(
-    openCodexRunner({
+  const providerRunner = await Effect.runPromise(
+    openProviderRunner({
       dir: join(app.getPath("userData"), "runner"),
       build: app.getVersion(),
       commands: app.isPackaged
@@ -2867,8 +2868,10 @@ export async function createApplicationServices({
         : [{ bun: "bun", script: resolve(__dirname, "../../scripts/pokebots-runner.ts") }],
     }),
   );
-  if (codexRunner) {
-    teardown.push(TEARDOWN_ORDER.codexRunner, "the provider runner", () => Effect.runPromise(codexRunner.close()));
+  if (providerRunner) {
+    teardown.push(TEARDOWN_ORDER.providerRunner, "the provider runner", () =>
+      Effect.runPromise(providerRunner.close()),
+    );
   }
   const service: AgentService = new AgentService({
     store,
@@ -3055,7 +3058,7 @@ export async function createApplicationServices({
       // Node `fetch` ignores them, so the Gemini quota read timed out behind a system proxy (#11278).
       // The requests carry a bearer token: no browser cookie and no HTTP cache.
       systemProxyFetch: (url, init) => net.fetch(url, { ...init, credentials: "omit", cache: "no-store" }),
-      ...(codexRunner ? { codexRunner } : {}),
+      ...(providerRunner ? { providerRunner } : {}),
       appVersion: app.getVersion(),
       providerStateDirectory: join(app.getPath("userData"), "provider-state"),
       ...(process.platform === "win32" ? { providerTempDirectory } : {}),

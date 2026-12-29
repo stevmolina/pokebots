@@ -446,6 +446,84 @@ const CLAUDE_MCP_USER_AGENT = "claude-code-mcp-client";
  */
 const CLAUDE_SESSION_TITLE = "OpenBot";
 
+/** What one query gets from the host: what needs the database, a secret store or the login shell. */
+export interface ClaudeThreadSetup {
+  /** The MCP servers of the user, ready for the SDK. Null for a profile generation, which gets no tools. */
+  readonly mcpServers: Record<string, ClaudeMcpServer> | null;
+  /** The names of the servers that are reached by address. */
+  readonly urlServerNames: readonly string[];
+  /** The screen of the agent, or null. */
+  readonly display: string | null;
+  /** The `PATH` of the login shell for this CLI, or null. */
+  readonly launchPath: string | null;
+}
+
+export interface ClaudeThreadSetupInput {
+  readonly agentId: string | null;
+  readonly threadId: string | null;
+  readonly computerUse: boolean;
+  readonly profileGeneration: boolean;
+}
+
+/** What `pokebots-runner` changes of a client that lives in it. A client in the app takes none. */
+export interface ClaudeClientSeams {
+  /** The environment of the app, which the CLI starts from. */
+  environment?: () => NodeJS.ProcessEnv;
+  threadSetup?: (input: ClaudeThreadSetupInput) => Effect.Effect<ClaudeThreadSetup, ProviderClientOperationError>;
+  /** A value of `backgroundState` can have changed. */
+  stateChanged?: () => void;
+  /** A CLI process of a thread started or ended. */
+  processChanged?: (pid: number, running: boolean) => void;
+}
+
+/** What the synchronous members of the client answer from. */
+export interface ClaudeBackgroundState {
+  /** `runningBackgroundWork` of each thread that has some. */
+  readonly work: Record<string, ProviderBackgroundWork[]>;
+  /** The threads for which `holdsBackgroundWork` is true. */
+  readonly holding: string[];
+  readonly releasable: boolean;
+}
+
+export interface ClaudeThreadSetupDependencies {
+  readonly cli: ClaudeCliInfo;
+  readonly mcpServers: McpServerSource;
+  readonly reportMcpDrops?: McpDropReporter | undefined;
+  readonly mcpToolRuntimes?: McpToolRuntimeSource | undefined;
+  readonly mcpEndpoint?: McpEndpointSource | undefined;
+}
+
+export const claudeThreadSetup = Effect.fn("claudeThreadSetup")(function* (
+  dependencies: ClaudeThreadSetupDependencies,
+  input: ClaudeThreadSetupInput,
+): Effect.fn.Return<ClaudeThreadSetup, ProviderClientOperationError> {
+  const { agentId, threadId, computerUse, profileGeneration } = input;
+  // OpenBot's own servers spread last: Claude keys this record by name, so a user configuration
+  // that reached one of those names would take the agent's own tools away. Profile generation
+  // asks one question and must not act, so it gets neither set.
+  const usable = profileGeneration
+    ? null
+    : yield* usableMcpServers(
+        agentMcpServers(
+          dependencies.mcpServers(agentId, mcpAudience(agentId, threadId, computerUse)),
+          computerUse,
+          agentId,
+        ),
+        dependencies.mcpToolRuntimes?.(),
+        dependencies.mcpEndpoint,
+        agentId,
+      ).pipe(toProviderClientOperationError);
+  const handoff = usable ? claudeMcpServers(usable, CLAUDE_MCP_USER_AGENT) : null;
+  if (handoff) dependencies.reportMcpDrops?.("claude", handoff.dropped);
+  const launchPath = yield* cliLaunchPath(dependencies.cli.executable, dependencies.cli.source);
+  return {
+    mcpServers: handoff?.servers ?? null,
+    urlServerNames: usable?.flatMap((server) => (server.url ? [server.config.name] : [])) ?? [],
+    display: agentId ? agentScreenDisplay(agentId) : null,
+    launchPath,
+  };
+});
+
 interface ClientEvents {
   notification: [notification: AppServerNotification];
   request: [request: AppServerRequest];
@@ -927,7 +1005,7 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
   nativeHomeRuleDirectories(): Effect.Effect<readonly string[]> {
     return Effect.sync(() => {
       if (!this.#userSetup()) return [];
-      const config = this.#agentEnvironment?.().CLAUDE_CONFIG_DIR ?? process.env.CLAUDE_CONFIG_DIR;
+      const config = this.#agentEnvironment?.().CLAUDE_CONFIG_DIR ?? this.#inherited().CLAUDE_CONFIG_DIR;
       return [join(config ?? join(homedir(), ".claude"), "rules")];
     });
   }
@@ -957,6 +1035,7 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
   readonly #userSetup: () => boolean;
   /** On: the agents get the Artifact tools and the claude.ai connectors of the sign-in ("Use claude.ai tools"). */
   readonly #claudeAiTools: () => boolean;
+  readonly #seams: ClaudeClientSeams;
   /** Whether the last account read found no claude.ai account and signed in with the key. */
   #onApiKey = false;
   /** Whether the last account read found an API key of the user's own: `CLAUDE_CLI_API_KEY_ACCOUNT_TYPE`. */
@@ -1013,8 +1092,10 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
     fallbackApiKey?: () => string | null,
     userSetup: () => boolean = () => false,
     claudeAiTools: () => boolean = () => false,
+    seams: ClaudeClientSeams = {},
   ) {
     super();
+    this.#seams = seams;
     this.#cli = cli;
     this.#sdkLaunch = claudeSdkLaunch(cli.executable);
     this.#createQuery = createQuery;
@@ -1047,6 +1128,27 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
 
   get running(): boolean {
     return this.#running;
+  }
+
+  #inherited(): NodeJS.ProcessEnv {
+    return this.#seams.environment?.() ?? process.env;
+  }
+
+  /** A request of this client to the app, for `pokebots-runner`. */
+  askHost(method: string, params: unknown): Effect.Effect<unknown, ProviderClientOperationError> {
+    return this.#serverRequests.call(method, params);
+  }
+
+  backgroundState(): ClaudeBackgroundState {
+    const work: ClaudeBackgroundState["work"] = {};
+    const holding: string[] = [];
+    for (const id of this.#threads.ids()) {
+      const running = this.runningBackgroundWork(id);
+      if (running.length > 0) work[id] = running;
+      const thread = this.#threads.get(id);
+      if (thread && (thread.backgroundTasks > 0 || thread.awaitsResultTurn)) holding.push(id);
+    }
+    return { work, holding, releasable: this.canReleaseProcess() };
   }
 
   start(): void {
@@ -1214,6 +1316,7 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
         );
       else yield* this.#completeTurn(runtime, "interrupted", null);
     }
+    this.#seams.stateChanged?.();
   });
 
   /**
@@ -1501,7 +1604,10 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
       mcpServers: {},
       strictMcpConfig: true,
       persistSession: false,
-      env: withClaudeClientLabels({ ...claudeEnvironment(this.#cli), ...this.#environment(this.#onApiKey) }),
+      env: withClaudeClientLabels({
+        ...claudeEnvironment(this.#cli, this.#inherited()),
+        ...this.#environment(this.#onApiKey),
+      }),
     };
   }
 
@@ -1674,7 +1780,7 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
     if (status.apiKeySource !== "ANTHROPIC_API_KEY" && status.apiKeySource !== "apiKeyHelper") return false;
     if (status.apiProvider !== undefined && status.apiProvider !== "firstParty") return false;
     if (status.authMethod !== "api_key" && status.authMethod !== "api_key_helper") return false;
-    const environment = { ...claudeEnvironment(this.#cli), ...this.#environment(false) };
+    const environment = { ...claudeEnvironment(this.#cli, this.#inherited()), ...this.#environment(false) };
     if (this.#environment(false).ANTHROPIC_API_KEY || environment.ANTHROPIC_BASE_URL) return false;
     const settings = yield* readClaudeSettingsFile(
       join(environment.CLAUDE_CONFIG_DIR || join(homedir(), ".claude"), "settings.json"),
@@ -1707,7 +1813,10 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
     timeoutMs: number,
   ): Effect.fn.Return<DynamicRecord, ProviderClientOperationError> {
     if (!withApiKey) {
-      const stored = yield* readClaudeStoredSignIn({ ...claudeEnvironment(this.#cli), ...this.#environment(false) });
+      const stored = yield* readClaudeStoredSignIn({
+        ...claudeEnvironment(this.#cli, this.#inherited()),
+        ...this.#environment(false),
+      });
       if (Option.isSome(stored)) {
         lastAuthStatuses.set(this.#environment(false).CLAUDE_CONFIG_DIR ?? "", stored.value);
         return stored.value;
@@ -1725,7 +1834,7 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
               maxBuffer: 64 * 1024,
               windowsVerbatimArguments: target.windowsVerbatimArguments,
               // The agent environment carries the account's `CLAUDE_CONFIG_DIR`, so this reads that account.
-              env: { ...claudeEnvironment(this.#cli), ...this.#environment(withApiKey) },
+              env: { ...claudeEnvironment(this.#cli, this.#inherited()), ...this.#environment(withApiKey) },
             }),
           ),
         ),
@@ -1756,7 +1865,9 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
   #usesApiKey(): boolean {
     return (
       this.#cliApiKey ||
-      Boolean({ ...claudeEnvironment(this.#cli), ...this.#environment(this.#onApiKey) }.ANTHROPIC_API_KEY)
+      Boolean(
+        { ...claudeEnvironment(this.#cli, this.#inherited()), ...this.#environment(this.#onApiKey) }.ANTHROPIC_API_KEY,
+      )
     );
   }
 
@@ -1847,22 +1958,24 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
     // Without this callback the SDK declines each MCP server question, so the user never saw it (#6166).
     const onElicitation: OnElicitation = (request, { signal }) =>
       runCauseEffect(this.#requestElicitationEffect(threadId, request, signal));
-    // OpenBot's own servers spread last: Claude keys this record by name, so a user configuration
-    // that reached one of those names would take the agent's own tools away. Profile generation
-    // asks one question and must not act, so it gets neither set.
-    const usable = config.profileGeneration
-      ? null
-      : yield* usableMcpServers(
-          agentMcpServers(
-            this.#mcpServers(config.agentId, mcpAudience(config.agentId, config.threadId, config.computerUse)),
-            config.computerUse,
-            config.agentId,
-          ),
-          this.#mcpToolRuntimes?.(),
-          this.#mcpEndpoint,
-          config.agentId,
-        ).pipe(toProviderClientOperationError);
-    const handoff = usable ? claudeMcpServers(usable, CLAUDE_MCP_USER_AGENT) : null;
+    const setupInput: ClaudeThreadSetupInput = {
+      agentId: config.agentId,
+      threadId: config.threadId,
+      computerUse: config.computerUse,
+      profileGeneration: config.profileGeneration,
+    };
+    const setup = yield* this.#seams.threadSetup?.(setupInput) ??
+      claudeThreadSetup(
+        {
+          cli: this.#cli,
+          mcpServers: this.#mcpServers,
+          reportMcpDrops: this.#reportMcpDrops,
+          mcpToolRuntimes: this.#mcpToolRuntimes,
+          mcpEndpoint: this.#mcpEndpoint,
+        },
+        setupInput,
+      );
+    const handoff = setup.mcpServers;
     const stateDirectory = this.#stateDirectory;
     // Read once, so that the settings and the home skills of one query agree.
     const userSetup = !config.profileGeneration && this.#userSetup();
@@ -1871,11 +1984,8 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
     const skillPlugin =
       config.workspaceOnly && stateDirectory ? yield* claudeWorkspaceSkillPlugin(stateDirectory, config.cwd) : null;
     const configDirectory =
-      this.#agentEnvironment?.().CLAUDE_CONFIG_DIR ?? process.env.CLAUDE_CONFIG_DIR ?? join(homedir(), ".claude");
-    yield* clearClaudeNeedsAuthMarks(
-      configDirectory,
-      usable?.flatMap((server) => (server.url ? [server.config.name] : [])) ?? [],
-    );
+      this.#agentEnvironment?.().CLAUDE_CONFIG_DIR ?? this.#inherited().CLAUDE_CONFIG_DIR ?? join(homedir(), ".claude");
+    yield* clearClaudeNeedsAuthMarks(configDirectory, setup.urlServerNames);
     // The user setup brings the whole user settings file. A profile generation loads no settings
     // files, but it still needs the sign-in keys: without them a gateway set in `env` is lost (#6025).
     const userSettingsFile = yield* readClaudeSettingsFile(join(configDirectory, "settings.json"));
@@ -1895,12 +2005,12 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
           )
         : null;
     const plugins = [skillPlugin, homeSkillPlugin].filter((plugin) => plugin !== null);
-    const launchPath = yield* cliLaunchPath(this.#cli.executable, this.#cli.source);
+    const { launchPath } = setup;
     const openBotServers = handoff ? this.#createOpenBotServers(threadId, config.channelTools) : {};
     const nodeOptions = this.#agentEnvironment?.().NODE_OPTIONS;
     const mcpConfigFile =
-      handoff && stateDirectory && Object.keys(handoff.servers).length > 0
-        ? yield* writeClaudeMcpConfig(stateDirectory, threadId, handoff.servers).pipe(
+      handoff && stateDirectory && Object.keys(handoff).length > 0
+        ? yield* writeClaudeMcpConfig(stateDirectory, threadId, handoff).pipe(
             // The file is for a long command line: a state folder that cannot hold it must not stop the session.
             Effect.catch((error) =>
               Effect.sync(() => {
@@ -1914,7 +2024,7 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
     // environment has the CPU limit module there (`agentProcessEnvironment`), so it goes into
     // the flag settings, whose `env` the CLI gives to the Bash tool and its hooks. Custom: the agent's
     // own screen (`DISPLAY`) goes there too, so its GUI commands open on that screen.
-    const display = config.agentId ? agentScreenDisplay(config.agentId) : null;
+    const { display } = setup;
     const bashEnv = {
       ...(nodeOptions ? { NODE_OPTIONS: nodeOptions } : {}),
       ...(display ? { DISPLAY: display } : {}),
@@ -1922,7 +2032,7 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
     const nodeOptionsSettings: Settings = Object.keys(bashEnv).length > 0 ? { env: bashEnv } : {};
     const settingSources = claudeSettingSources(config, userSetup);
     const cliEnvironment: NodeJS.ProcessEnv = {
-      ...claudeEnvironment(this.#cli),
+      ...claudeEnvironment(this.#cli, this.#inherited()),
       // The login shell's `PATH`, so the Bash tool and hooks find Homebrew and `~/.local/bin`
       // tools when Finder starts OpenBot. An `env.PATH` in the Claude settings still wins.
       ...(launchPath ? { PATH: launchPath } : {}),
@@ -1984,8 +2094,7 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
       yield* removeQueryFiles;
       return yield* providerFailure(new Error("Claude Agent SDK is not running."));
     }
-    if (handoff) this.#reportMcpDrops?.(this.provider, handoff.dropped);
-    const mcpServers = handoff ? { ...(mcpConfigFile ? {} : handoff.servers), ...openBotServers } : {};
+    const mcpServers = handoff ? { ...(mcpConfigFile ? {} : handoff), ...openBotServers } : {};
     const extraArgs: Record<string, string | null> = {
       // The developer instructions carry the profile and the memories, and `thread/resume` above
       // restarts the query when they change. A recorded prompt would be sent instead of them on
@@ -2009,7 +2118,8 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
           ...(this.#sdkLaunch.spawnClaudeCodeProcess || !PROVIDER_PROCESS_GROUP
             ? {}
             : {
-                spawnClaudeCodeProcess: (options: SpawnOptions) => spawnClaudeProcessGroup(options, stderr, threadId),
+                spawnClaudeCodeProcess: (options: SpawnOptions) =>
+                  spawnClaudeProcessGroup(options, stderr, threadId, this.#seams.processChanged),
               }),
           ...(config.model ? { model: this.#sdkModel(config.model) } : {}),
           ...(appliedEffort ? { effort: appliedEffort } : {}),
@@ -2309,6 +2419,7 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
     runtime.activeTurn = turn;
     runtime.nextTurnId = null;
     runtime.awaitsResultTurn = false;
+    this.#seams.stateChanged?.();
     startClaudePlanTurn(runtime.plan);
     this.#threads.holdForTurn(runtime);
     this.emit("notification", {
@@ -2486,6 +2597,7 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
                     break;
                   }
                   yield* this.#handleMessage(runtime, next.value);
+                  this.#seams.stateChanged?.();
                 }
               }),
             (iterator) => (complete ? Effect.void : providerCall(() => iterator.return?.()).pipe(Effect.asVoid)),
@@ -4141,9 +4253,15 @@ function spawnClaudeProcessGroup(
   { command, args, cwd, env, signal }: SpawnOptions,
   stderr: ClaudeStderrTail,
   threadId: string,
+  processChanged?: ClaudeClientSeams["processChanged"],
 ): SpawnedProcess {
   const child = spawn(command, args, { cwd, env, stdio: ["pipe", "pipe", "pipe"], detached: true });
   endProcessGroupOnExit(child);
+  const { pid } = child;
+  if (pid !== undefined && processChanged) {
+    processChanged(pid, true);
+    child.once("exit", () => processChanged(pid, false));
+  }
   // Read to its end: a full stderr pipe would block the CLI.
   child.stderr.on("data", (chunk: Buffer) => stderr.push(chunk));
   child.stderr.on("error", () => {
@@ -4167,9 +4285,9 @@ function spawnClaudeProcessGroup(
   return child;
 }
 
-function claudeEnvironment(cli: ClaudeCliInfo): NodeJS.ProcessEnv {
+function claudeEnvironment(cli: ClaudeCliInfo, inherited: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
   return {
-    ...process.env,
+    ...inherited,
     ...cliPathEnvironment(cli),
     ...(cli.source === "managed" ? { DISABLE_AUTOUPDATER: "1" } : {}),
   };

@@ -1,14 +1,19 @@
 /**
- * The host side of one Codex client that lives in `pokebots-runner`. It has the members of
- * `AgentClient` that `CodexAppServerClient` has, and a failure of the socket is the same `exit` as a
- * CLI that ended. When the runner cannot start, it runs the client in the host instead.
+ * The host side of one provider client that lives in `pokebots-runner`. It has the members of
+ * `AgentClient` that the client of its provider has, and a failure of the socket is the same `exit`
+ * as a CLI that ended. When the runner cannot start, it runs the client in the host instead.
  */
 import { randomUUID } from "node:crypto";
 import { EventEmitter } from "node:events";
 import type { RunnerMember } from "@pokebots/contracts/runner-protocol";
 import { type DynamicRecord, isDynamicRecord, isNumber, isString } from "@pokebots/contracts/runtime-values";
 import { Effect } from "effect";
-import { type AgentClient, ProviderStoppedError, RequestTimeoutError } from "../agent-client";
+import {
+  type AgentClient,
+  type ProviderBackgroundWork,
+  ProviderStoppedError,
+  RequestTimeoutError,
+} from "../agent-client";
 import { readCodexHistory } from "../app-server-client";
 import {
   type AppServerNotification,
@@ -21,28 +26,42 @@ import {
 import { ProviderClientOperationError, providerFailure } from "../provider-client-effects";
 import type { ProviderHistoryConsumer, ProviderHistoryRequest } from "../provider-history";
 import { registerRunnerProviderProcess } from "../provider-processes";
-import type { RunnerAdoption } from "./codex-runner";
-import { lostRunnerError, type RunnerCommandInput, type RunnerConnection } from "./runner-connection";
+import type { RunnerAdoption } from "./provider-runner";
+import {
+  lostRunnerError,
+  type RunnerCommandInput,
+  type RunnerConnection,
+  type RunnerProvider,
+} from "./runner-connection";
 import { decodeRunnerError } from "./runner-errors";
 
-/** What a Codex CLI is started with. The environment is read at each spawn. */
-export interface CodexRunnerSpawn {
-  readonly executable: string;
+/** What a client in the runner is made with. */
+export interface RunnerSpawn {
+  readonly provider: RunnerProvider;
   readonly requestTimeoutMs: number;
-  readonly environment: () => NodeJS.ProcessEnv;
-  readonly configOverrides: readonly string[];
-  readonly modelAddressVariable: string | undefined;
+  /** The answer to `context/resolve`. It can hold secrets: it goes to the runner and nowhere else. */
+  readonly context: () => DynamicRecord;
+  readonly modelAddressVariable?: string | undefined;
   /** The client of the app's own sign-in, which can take over a session of an earlier app. */
   readonly shared?: boolean;
+  /** A request that this client answers itself, so the app does not see it. Null for each other one. */
+  readonly answer?: (method: string, params: unknown) => Effect.Effect<unknown, unknown> | null;
 }
+
+/** What differs between the providers on this side of the socket. */
+const PROVIDERS = {
+  codex: { name: "Codex", server: "Codex App Server", contextCompaction: "events", refreshesContext: false },
+  /** Claude reads its settings at each query, so each request brings them again. */
+  claude: { name: "Claude", server: "Claude Agent SDK", contextCompaction: "native", refreshesContext: true },
+} as const;
 
 export interface RunnerSource {
   /** The connection of the running runner; it starts one when there is none. */
   connection(): Promise<RunnerConnection>;
   /** The runner cannot be used: stops it and its CLIs, and waits for their end. */
   fail(cause: unknown): Promise<void>;
-  /** The session that this client takes over from an earlier app, one time. */
-  takeAdoption(): RunnerAdoption | null;
+  /** The session of the provider that this client takes over from an earlier app, one time. */
+  takeAdoption(provider: RunnerProvider): RunnerAdoption | null;
 }
 
 /** Keeps the answer of a tool call, so that the next app can give it again. */
@@ -75,9 +94,10 @@ interface Life {
   running: boolean;
   ended: boolean;
   unacknowledged: number;
-  removeProcess: (() => void) | null;
-  /** The pid of the CLI, to end it when the runner is lost. */
-  pid: number | null;
+  /** The pids of the CLIs, to end them when the runner is lost. */
+  readonly processes: Map<number, () => void>;
+  /** As the runner last said. Null for a provider with no background work. */
+  background: BackgroundState | null;
   /** Set for a session of an earlier app. */
   adoption: RunnerAdoption | null;
   /** The newest event that this client gave to the app, or that the app had saved. */
@@ -90,25 +110,103 @@ interface Life {
   commands: number;
 }
 
+interface BackgroundState {
+  readonly work: ReadonlyMap<string, ProviderBackgroundWork[]>;
+  readonly holding: readonly string[];
+  readonly releasable: boolean;
+}
+
+function isBackgroundWork(value: unknown): value is ProviderBackgroundWork {
+  if (!isDynamicRecord(value)) return false;
+  const { kind, taskId, toolUseId, title } = value;
+  return (
+    (kind === "subagent" || kind === "command") &&
+    isString(taskId) &&
+    (toolUseId === null || isString(toolUseId)) &&
+    isString(title)
+  );
+}
+
+function readBackground(value: unknown): BackgroundState | null {
+  if (!isDynamicRecord(value) || !isDynamicRecord(value.work) || !Array.isArray(value.holding)) return null;
+  const work = new Map<string, ProviderBackgroundWork[]>();
+  for (const [threadId, entries] of Object.entries(value.work)) {
+    if (Array.isArray(entries)) work.set(threadId, entries.filter(isBackgroundWork));
+  }
+  return { work, holding: value.holding.filter(isString), releasable: value.releasable === true };
+}
+
 export class BrokerAgentClient extends EventEmitter<ClientEvents> {
-  readonly provider = "codex";
-  readonly contextCompaction = "events";
+  readonly provider: RunnerProvider;
+  readonly contextCompaction: NonNullable<AgentClient["contextCompaction"]>;
   readonly turnContext = true;
   readonly modelAddressVariable?: string;
+  // Only the members that the client of the provider has: the app asks which are there.
+  readonly userInputNote?: boolean;
+  readonly replaceForNextTurn?: NonNullable<AgentClient["replaceForNextTurn"]>;
+  readonly archiveThread?: NonNullable<AgentClient["archiveThread"]>;
+  readonly nameThread?: NonNullable<AgentClient["nameThread"]>;
+  readonly canReleaseProcess?: NonNullable<AgentClient["canReleaseProcess"]>;
+  readonly runningBackgroundWork?: NonNullable<AgentClient["runningBackgroundWork"]>;
+  readonly wakesAfterBackgroundWork?: NonNullable<AgentClient["wakesAfterBackgroundWork"]>;
+  readonly releaseIdleThreads?: NonNullable<AgentClient["releaseIdleThreads"]>;
+  readonly releaseQuietBackgroundThreads?: NonNullable<AgentClient["releaseQuietBackgroundThreads"]>;
   readonly #callbacks = new Map<RequestId, { controller: AbortController | null; tool: boolean }>();
   #life: Life | null = null;
   #host: AgentClient | null = null;
+  /** Reads the files of a session in this process, which does not start a CLI. */
+  #reader: AgentClient | null = null;
 
   readonly #runner: RunnerSource;
-  readonly #spawn: CodexRunnerSpawn;
+  readonly #spawn: RunnerSpawn;
   readonly #inHost: () => AgentClient;
 
-  constructor(runner: RunnerSource, spawn: CodexRunnerSpawn, inHost: () => AgentClient) {
+  constructor(runner: RunnerSource, spawn: RunnerSpawn, inHost: () => AgentClient) {
     super();
     this.#runner = runner;
     this.#spawn = spawn;
     this.#inHost = inHost;
+    this.provider = spawn.provider;
+    this.contextCompaction = PROVIDERS[spawn.provider].contextCompaction;
     if (spawn.modelAddressVariable) this.modelAddressVariable = spawn.modelAddressVariable;
+    if (spawn.provider === "codex") {
+      this.replaceForNextTurn = (threadIds) =>
+        this.#member("replaceForNextTurn", [threadIds], (host) => host.replaceForNextTurn?.(threadIds)).pipe(
+          Effect.map((value) => value === true),
+          Effect.orElseSucceed(() => false),
+        );
+      this.archiveThread = (threadId) =>
+        this.#member("archiveThread", [threadId], (host) => host.archiveThread?.(threadId)).pipe(Effect.asVoid);
+      this.nameThread = (threadId, name) =>
+        this.#member("nameThread", [threadId, name], (host) => host.nameThread?.(threadId, name)).pipe(Effect.asVoid);
+      return;
+    }
+    this.userInputNote = true;
+    this.canReleaseProcess = () =>
+      this.#host ? (this.#host.canReleaseProcess?.() ?? true) : (this.#life?.background?.releasable ?? true);
+    this.runningBackgroundWork = (threadId) =>
+      this.#host
+        ? (this.#host.runningBackgroundWork?.(threadId) ?? [])
+        : (this.#life?.background?.work.get(threadId) ?? []);
+    this.wakesAfterBackgroundWork = (threadId) =>
+      this.#member(
+        "wakesAfterBackgroundWork",
+        [threadId],
+        (host) => host.wakesAfterBackgroundWork?.(threadId),
+        true,
+      ).pipe(Effect.map((value) => value === true));
+    this.releaseIdleThreads = () =>
+      this.#member("releaseIdleThreads", [], (host) => host.releaseIdleThreads?.()).pipe(Effect.asVoid);
+    this.releaseQuietBackgroundThreads = () =>
+      this.#member("releaseQuietBackgroundThreads", [], (host) => host.releaseQuietBackgroundThreads?.()).pipe(
+        Effect.asVoid,
+      );
+  }
+
+  /** The threads that have work after their turn, which an app restart must keep. */
+  backgroundThreads(): string[] {
+    const background = this.#life?.background;
+    return background ? [...new Set([...background.holding, ...background.work.keys()])] : [];
   }
 
   get running(): boolean {
@@ -123,7 +221,7 @@ export class BrokerAgentClient extends EventEmitter<ClientEvents> {
     }
     if (this.#life && !this.#life.ended) return;
     // Only the client of the app's own sign-in ran the turns that an earlier app left.
-    const adoption = this.#spawn.shared ? this.#runner.takeAdoption() : null;
+    const adoption = this.#spawn.shared ? this.#runner.takeAdoption(this.provider) : null;
     const life: Life = {
       session: adoption?.session ?? randomUUID(),
       adoption,
@@ -137,8 +235,8 @@ export class BrokerAgentClient extends EventEmitter<ClientEvents> {
       running: true,
       ended: false,
       unacknowledged: 0,
-      removeProcess: null,
-      pid: null,
+      processes: new Map(),
+      background: readBackground(adoption?.background),
     };
     this.#life = life;
     // Before the first event of the session, which arrives after a later turn of the event loop.
@@ -154,6 +252,7 @@ export class BrokerAgentClient extends EventEmitter<ClientEvents> {
       if (life.ended) return;
       life.connection = connection;
       connection.attach(life.session, {
+        provider: this.provider,
         receive: (message) => this.#receive(life, message),
         lost: (error) => this.#lost(life, error),
       });
@@ -162,7 +261,7 @@ export class BrokerAgentClient extends EventEmitter<ClientEvents> {
         return;
       }
       await connection.command(
-        { type: "client/create", session: life.session, spec: { provider: "codex" } },
+        { type: "client/create", session: life.session, spec: { provider: this.provider } },
         CREATE_LIMIT_MS,
       );
     } catch (cause) {
@@ -222,9 +321,9 @@ export class BrokerAgentClient extends EventEmitter<ClientEvents> {
     life.ended = true;
     // Not aborted: the provider still waits for these calls.
     this.#callbacks.clear();
-    life.removeProcess?.();
+    this.#forgetProcesses(life);
     life.connection?.detach(life.session);
-    life.connection?.reject(life.session, new ProviderStoppedError("Codex", "Codex App Server moved."));
+    life.connection?.reject(life.session, this.#stopped("moved"));
   }
 
   /** The app saved what this event changed, so the runner can drop the turns before it. */
@@ -255,7 +354,7 @@ export class BrokerAgentClient extends EventEmitter<ClientEvents> {
     if (life?.adoption && !life.ended) life.adoption.stopped(this);
     if (life && !this.#host) {
       this.#end(life);
-      life.connection?.reject(life.session, new Error("Codex App Server stopped."));
+      life.connection?.reject(life.session, new Error(`${PROVIDERS[this.provider].server} stopped.`));
       yield* Effect.promise(async () => {
         // A start that is still on its way ends first, so no CLI comes after the stop.
         await life.ready;
@@ -282,6 +381,7 @@ export class BrokerAgentClient extends EventEmitter<ClientEvents> {
     const life = this.#life;
     yield* this.#placed(life);
     if (this.#host) return yield* this.#host.request(method, params, decoder, timeoutMs);
+    if (PROVIDERS[this.provider].refreshesContext) this.#sendContext(life);
     // The CLI of an adopted session answered `initialize` to the earlier app, and refuses a second one.
     if (method === "initialize" && life?.adoption) {
       return yield* Effect.try({ try: () => decoder({}), catch: providerFailure });
@@ -292,7 +392,11 @@ export class BrokerAgentClient extends EventEmitter<ClientEvents> {
         orElse: () =>
           Effect.promise(() => this.#runner.fail(new Error("The runner stopped answering."))).pipe(
             Effect.andThen(
-              Effect.fail(new ProviderClientOperationError({ cause: new RequestTimeoutError("Codex", method) })),
+              Effect.fail(
+                new ProviderClientOperationError({
+                  cause: new RequestTimeoutError(PROVIDERS[this.provider].name, method),
+                }),
+              ),
             ),
           ),
       }),
@@ -306,7 +410,7 @@ export class BrokerAgentClient extends EventEmitter<ClientEvents> {
       return;
     }
     const life = this.#life;
-    if (!life || life.ended) throw new ProviderStoppedError("Codex", "Codex App Server is not running.");
+    if (!life || life.ended) throw this.#stopped("is not running");
     if (method === "initialized" && life.adoption) return;
     const send = () => {
       if (this.#host) this.#host.notify(method, params);
@@ -333,8 +437,14 @@ export class BrokerAgentClient extends EventEmitter<ClientEvents> {
     this.#answer(id, { type: "respondError", callback: id, error });
   }
 
-  readonly readHistory = (request: ProviderHistoryRequest, consume: ProviderHistoryConsumer) =>
-    readCodexHistory(this, request, consume);
+  readonly readHistory = (request: ProviderHistoryRequest, consume: ProviderHistoryConsumer) => {
+    if (this.provider === "codex") return readCodexHistory(this, request, consume);
+    this.#reader ??= this.#inHost();
+    const read = this.#reader.readHistory;
+    return read
+      ? read(request, consume)
+      : Effect.fail(providerFailure(new Error("This provider has no history reader.")));
+  };
 
   readonly nativeHomeRuleDirectories = (cwd: string) =>
     this.#member("nativeHomeRuleDirectories", [cwd], (host) => host.nativeHomeRuleDirectories?.(cwd)).pipe(
@@ -351,18 +461,6 @@ export class BrokerAgentClient extends EventEmitter<ClientEvents> {
     this.#member("holdsBackgroundWork", [threadId], (host) => host.holdsBackgroundWork?.(threadId), true).pipe(
       Effect.map((value) => value === true),
     );
-
-  readonly replaceForNextTurn = (threadIds: readonly string[]) =>
-    this.#member("replaceForNextTurn", [threadIds], (host) => host.replaceForNextTurn?.(threadIds)).pipe(
-      Effect.map((value) => value === true),
-      Effect.orElseSucceed(() => false),
-    );
-
-  readonly archiveThread = (threadId: string) =>
-    this.#member("archiveThread", [threadId], (host) => host.archiveThread?.(threadId)).pipe(Effect.asVoid);
-
-  readonly nameThread = (threadId: string, name: string) =>
-    this.#member("nameThread", [threadId, name], (host) => host.nameThread?.(threadId, name)).pipe(Effect.asVoid);
 
   /** A client that does not run has nothing to release or name; with `required` it fails as a request does. */
   #member(
@@ -391,8 +489,7 @@ export class BrokerAgentClient extends EventEmitter<ClientEvents> {
   ): Effect.Effect<unknown, ProviderClientOperationError> {
     return Effect.callback<unknown, ProviderClientOperationError>((resume) => {
       if (!life || life.ended || life.cut || !life.connection) {
-        const stopped = new ProviderStoppedError("Codex", "Codex App Server is not running.");
-        resume(Effect.fail(providerFailure(stopped)));
+        resume(Effect.fail(providerFailure(this.#stopped("is not running"))));
         return;
       }
       const command: RunnerCommandInput = { ...input, session: life.session };
@@ -411,6 +508,11 @@ export class BrokerAgentClient extends EventEmitter<ClientEvents> {
     });
   }
 
+  #stopped(what: "moved" | "is not running"): ProviderStoppedError {
+    const { name, server } = PROVIDERS[this.provider];
+    return new ProviderStoppedError(name, `${server} ${what}.`);
+  }
+
   #answer(
     id: RequestId,
     message:
@@ -427,18 +529,21 @@ export class BrokerAgentClient extends EventEmitter<ClientEvents> {
 
   #receive(life: Life, message: DynamicRecord): void {
     if (message.type === "context/resolve") {
-      this.#resolveContext(life);
+      this.#sendContext(life);
       return;
     }
     if (message.type === "process" && isNumber(message.pid)) {
-      life.removeProcess?.();
-      life.pid = message.pid;
-      life.removeProcess = registerRunnerProviderProcess(message.pid, "codex");
+      const { pid } = message;
+      life.processes.get(pid)?.();
+      life.processes.delete(pid);
+      if (message.ended !== true) life.processes.set(pid, registerRunnerProviderProcess(pid, this.provider));
       return;
     }
     if (life.ended || life.cut) return;
-    if (message.type === "state") life.running = message.running === true;
-    else if (message.type === "event") this.#event(life, message);
+    if (message.type === "state") {
+      life.running = message.running === true;
+      if (message.background !== undefined) life.background = readBackground(message.background);
+    } else if (message.type === "event") this.#event(life, message);
     else if (message.type === "callback") this.#request(life, message);
     else if (message.type === "callback/abort") {
       const id = message.callback;
@@ -447,7 +552,7 @@ export class BrokerAgentClient extends EventEmitter<ClientEvents> {
       this.emit("diagnostic", message.message);
     } else if (message.type === "exit" || (message.type === "not-replayable" && life.adoption && message.threadId)) {
       // A turn that passed the size limit cannot be adopted: it ends as with a CLI that exited.
-      const error = message.type === "exit" ? decodeRunnerError(message.error) : lostRunnerError();
+      const error = message.type === "exit" ? decodeRunnerError(message.error) : lostRunnerError(this.provider);
       this.#end(life);
       // As a CLI that ends: each request that waits fails with the exit.
       life.connection?.reject(life.session, error);
@@ -458,19 +563,9 @@ export class BrokerAgentClient extends EventEmitter<ClientEvents> {
     }
   }
 
-  #resolveContext(life: Life): void {
-    const { executable, requestTimeoutMs, environment, configOverrides, modelAddressVariable } = this.#spawn;
-    life.connection?.send({
-      type: "context",
-      session: life.session,
-      context: {
-        executable,
-        requestTimeoutMs,
-        environment: environment(),
-        configOverrides,
-        ...(modelAddressVariable ? { modelAddressVariable } : {}),
-      },
-    });
+  #sendContext(life: Life | null): void {
+    if (!life || life.ended || life.cut) return;
+    life.connection?.send({ type: "context", session: life.session, context: this.#spawn.context() });
   }
 
   #event(life: Life, message: DynamicRecord): void {
@@ -488,6 +583,19 @@ export class BrokerAgentClient extends EventEmitter<ClientEvents> {
     const controller = message.cancellable === true ? new AbortController() : null;
     if (message.aborted === true) controller?.abort();
     this.#callbacks.set(callback, { controller, tool: method === "item/tool/call" });
+    const answer = this.#spawn.answer?.(method, params);
+    if (answer) {
+      Effect.runFork(
+        answer.pipe(
+          Effect.matchCause({
+            onSuccess: (result) => this.respond(callback, result),
+            // The cause can name a server of the user, so it stays in the app.
+            onFailure: () => this.respondError(callback, { code: -32603, message: "The app could not answer." }),
+          }),
+        ),
+      );
+      return;
+    }
     this.emit("request", {
       ...(controller ? { signal: controller.signal } : {}),
       ...(isNumber(detachAfterMs) ? { detachAfterMs } : {}),
@@ -505,15 +613,18 @@ export class BrokerAgentClient extends EventEmitter<ClientEvents> {
     life.ended = true;
     for (const { controller } of this.#callbacks.values()) controller?.abort();
     this.#callbacks.clear();
-    life.removeProcess?.();
-    life.removeProcess = null;
+    this.#forgetProcesses(life);
   }
 
-  #lost(life: Life, error: Error = lostRunnerError()): void {
+  #forgetProcesses(life: Life): void {
+    for (const remove of life.processes.values()) remove();
+    life.processes.clear();
+  }
+
+  #lost(life: Life, error: Error = lostRunnerError(this.provider)): void {
     if (life.ended) return;
-    const { pid } = life;
-    // The CLI gets the end of its input. Its group is killed too, so that it cannot run beside the next one.
-    if (pid !== null && process.platform !== "win32") {
+    // Each CLI gets the end of its input. Its group is killed too, so that it cannot run beside the next one.
+    for (const pid of process.platform === "win32" ? [] : life.processes.keys()) {
       try {
         process.kill(-pid, "SIGKILL");
       } catch {

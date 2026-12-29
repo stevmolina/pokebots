@@ -1,11 +1,12 @@
 /**
  * The turns that `pokebots-runner` keeps over a restart into an update.
  *
- * The app that stops writes one record, in one transaction with the messages of its running turns:
- * how far it read the events of the session, and the turn maps of `TurnLifecycle`. The next app
- * takes them over and handles only the later events, so each event changes the database one time. It
- * deletes the record before it uses it. With no record, such as after a crash, or with one that does
- * not match, it stops the runner, and the turns go the usual way.
+ * The app that stops writes one record, in one transaction with the messages of its running turns.
+ * For the session of each provider it says how far the app read the events, which chats it has, and
+ * the turn maps of `TurnLifecycle`. The next app takes them over and handles only the later events,
+ * so each event changes the database one time. It deletes the record before it uses it. With no
+ * record, such as after a crash, or with a session that does not match, it stops the runner or that
+ * session, and the turns go the usual way.
  *
  * Also owns the answers of tool calls that a restart can lose, and what a tool call that comes again
  * gets.
@@ -19,9 +20,10 @@ import { deleteAggregateHistory } from "../database/database-core";
 import { withTransaction } from "../database/sqlite-transaction";
 import type { MailboxStore } from "../mailbox-store";
 import type { OpenBotDatabase } from "../openbot-database";
-import { type AppServerRequest, getRecord, getString, type RequestId } from "../protocol";
+import { type AppServerRequest, getRecord, getString } from "../protocol";
 import { BrokerAgentClient } from "../runner-client/broker-agent-client";
-import type { CodexRunner } from "../runner-client/codex-runner";
+import type { ProviderRunner } from "../runner-client/provider-runner";
+import { RUNNER_PROVIDERS, type RunnerProvider } from "../runner-client/runner-connection";
 import type { AttentionRegistry } from "./attention-registry";
 import type { ConversationRuntime } from "./conversation-runtime";
 import { openBotToolFailure } from "./routine-tools";
@@ -31,7 +33,7 @@ import type { TurnLifecycle } from "./turn-lifecycle";
 const logger = createOpenBotLogger("runner-handoff");
 
 /** The shape of the record. An app that reads another one does not adopt. */
-const RUNNER_HANDOFF_VERSION = 1;
+const RUNNER_HANDOFF_VERSION = 2;
 /** How long the app that stops waits for the calls that run. */
 const DRAIN_LIMIT_MS = 5_000;
 const DRAIN_POLL_MS = 20;
@@ -41,7 +43,7 @@ const RECORD_COMMAND = "runner-handoff";
 /** A longer answer of a tool is not kept: its call then gets "result unknown". */
 const ANSWER_LIMIT_BYTES = 256 * 1024;
 
-/** Tools that only read, so a second run changes nothing. */
+/** Tools of the app that only read, so a second run changes nothing, whichever provider calls them. */
 const REPEATABLE_TOOLS: ReadonlySet<string> = new Set([
   "history_read",
   "history_search",
@@ -80,43 +82,51 @@ export interface RunnerThread {
   /** The thread of the CLI. */
   externalThreadId: string;
   publicThreadId: string;
-  turnId: string;
+  /** Null for a chat with no turn, whose work runs in the background. */
+  turnId: string | null;
 }
 
-/** Our own record. The turns have a schema of their own, and the version covers the rest. */
-const HandoffRecord = Schema.Struct({
-  version: Schema.Literal(RUNNER_HANDOFF_VERSION),
-  epoch: Schema.String,
+/** What the record says of the session of one provider. */
+const HandoffSession = Schema.Struct({
+  provider: Schema.Literals(RUNNER_PROVIDERS),
   session: Schema.String,
   seq: Schema.Number,
-  /** When the earlier app stopped to read events, in epoch milliseconds. */
-  at: Schema.Number,
   threads: Schema.Array(
     Schema.Struct({
       agentId: Schema.String,
       externalThreadId: Schema.String,
       publicThreadId: Schema.String,
-      turnId: Schema.String,
+      turnId: Schema.NullOr(Schema.String),
     }),
   ),
   /** The open tool calls that waited for a person, so their tools did nothing yet. */
   waiting: Schema.Array(Schema.Union([Schema.String, Schema.Number])),
-  /** The answers that the earlier app sent while it stopped, by call: the socket can lose them. */
-  answers: Schema.Array(Schema.Tuple([Schema.String, Schema.String])),
   /** `RunnerTurns` as `encodeRunnerTurns` wrote it. */
   turns: Schema.String,
+});
+
+/** Our own record. The turns have a schema of their own, and the version covers the rest. */
+const HandoffRecord = Schema.Struct({
+  version: Schema.Literal(RUNNER_HANDOFF_VERSION),
+  epoch: Schema.String,
+  /** When the earlier app stopped to read events, in epoch milliseconds. */
+  at: Schema.Number,
+  sessions: Schema.Array(HandoffSession),
+  /** The answers that the earlier app sent while it stopped, by call: the socket can lose them. */
+  answers: Schema.Array(Schema.Tuple([Schema.String, Schema.String])),
 });
 
 const decodeRecord = Schema.decodeUnknownOption(HandoffRecord, { onExcessProperty: "error" });
 
 export interface RunnerHandoffOptions {
-  runner: CodexRunner | undefined;
+  runner: ProviderRunner | undefined;
   database: OpenBotDatabase;
   mailbox: MailboxStore;
   conversation: ConversationRuntime;
   attention: AttentionRegistry;
   turn: TurnLifecycle;
-  codexClient(): AgentClient | null;
+  /** The client of the app's own sign-in of the provider. */
+  client(provider: RunnerProvider): AgentClient | null;
   /** True while a drain or the handler of an event still runs. */
   working(): boolean;
   /** The runner has the turn of this chat again. */
@@ -125,85 +135,130 @@ export interface RunnerHandoffOptions {
   abandoned(turnIds: ReadonlySet<string>, client: AgentClient | null): void;
 }
 
+/** A client whose work can move to the next app. */
+interface Leaving {
+  provider: RunnerProvider;
+  client: BrokerAgentClient;
+}
+
 export class RunnerHandoff {
   readonly #options: RunnerHandoffOptions;
-  /** The calls of the adopted session that waited for a person. */
-  #waiting: ReadonlySet<RequestId> = new Set();
+  /** The calls of the adopted sessions that waited for a person, by call. */
+  #waiting: ReadonlySet<string> = new Set();
   /** The kept answers of tool calls, by call. */
   readonly #answers = new Map<string, string>();
-  /** The turns of an adoption that waits for its client. */
-  #pending: ReadonlySet<string> = new Set();
+  /** The turns of each adoption that waits for its client. */
+  readonly #pending = new Map<RunnerProvider, ReadonlySet<string>>();
 
   constructor(options: RunnerHandoffOptions) {
     this.#options = options;
   }
 
   /**
-   * Before the app stops its providers for a restart into an update: leaves the running Codex turns
-   * in the runner and writes the record. Does nothing when there is no turn to leave or when the app
-   * cannot say where one stands; the runner then stops as at any end.
+   * Before the app stops its providers for a restart into an update: leaves the running turns and the
+   * background work of the clients in the runner and writes the record. Gives the turns that it left.
+   * A client whose turns or work cannot move is stopped as at any end.
    */
   readonly handOff = Effect.fn("RunnerHandoff.handOff")(function* (this: RunnerHandoff) {
     const { runner, mailbox, turn, attention, conversation, database } = this.#options;
-    const client = this.#options.codexClient();
     const left = new Set<string>();
-    if (!runner || !(client instanceof BrokerAgentClient)) return left;
-    const epoch = client.runnerEpoch;
-    if (!epoch) return left;
-    const deliveries = () =>
+    if (!runner) return left;
+    const deliveries = (client: AgentClient) =>
       mailbox.unresolvedDeliveries().flatMap(({ delivery }) => {
         const owner = turn.deliveryClient(delivery.id, delivery.turnId);
         return owner === client ? [delivery] : [];
       });
-    const now = turn.exportRunnerTurns(client);
-    if (!now || (now.running.size === 0 && deliveries().length === 0)) return left;
+    let epoch: string | null = null;
+    const leaving: Leaving[] = [];
+    for (const provider of RUNNER_PROVIDERS) {
+      const client = this.#options.client(provider);
+      if (!(client instanceof BrokerAgentClient) || !client.runnerEpoch) continue;
+      const now = turn.exportRunnerTurns(client);
+      if (!now) {
+        logger.warn("The turns of a provider cannot move to the next app.", { provider });
+        continue;
+      }
+      if (now.running.size === 0 && deliveries(client).length === 0 && client.backgroundThreads().length === 0)
+        continue;
+      epoch = client.runnerEpoch;
+      leaving.push({ provider, client });
+    }
+    if (!epoch) return left;
     this.#answers.clear();
 
-    client.prepareRestart((call, result) => this.#keepAnswer(call, result));
+    for (const { client } of leaving) client.prepareRestart((call, result) => this.#keepAnswer(call, result));
     const deadline = performance.now() + DRAIN_LIMIT_MS;
+    const idle = () => turn.settled && !this.#options.working();
     // A start or an end that is half done would be lost: its turn must be known.
-    const known = () =>
+    const known = ({ client }: Leaving) =>
       client.pendingCommands === 0 &&
-      turn.settled &&
-      !this.#options.working() &&
-      deliveries().every((delivery) => delivery.turnId !== null && turn.turnStartedAt(delivery.turnId) !== null);
-    const answered = () => client.openToolCalls().every((id) => attention.waitsForPerson(client, id));
+      deliveries(client).every((delivery) => delivery.turnId !== null && turn.turnStartedAt(delivery.turnId) !== null);
+    const waitsForPerson = (client: BrokerAgentClient) =>
+      client.openToolCalls().filter((id) => attention.waitsForPerson(client, id));
+    const answered = ({ client }: Leaving) => waitsForPerson(client).length === client.openToolCalls().length;
     const wait = (ready: () => boolean) =>
       Effect.promise(async () => {
         while (!ready() && performance.now() < deadline) await sleep(DRAIN_POLL_MS);
       });
-    yield* wait(() => known() && answered());
-    const read = client.cut();
-    yield* wait(() => turn.settled && !this.#options.working());
-    if (!read || !known()) {
-      logger.warn("The running turns could not move to the next app.");
-      return left;
-    }
-    const turns = turn.exportRunnerTurns(client);
-    if (!turns || turns.running.size === 0) return left;
-    const threads = [...turns.running].map(
-      ([turnId, { agentId, threadId }]): RunnerThread => ({
+    yield* wait(() => idle() && leaving.every((each) => known(each) && answered(each)));
+    const cut = leaving.flatMap((each) => {
+      const read = each.client.cut();
+      return read ? [{ ...each, ...read }] : [];
+    });
+    yield* wait(idle);
+
+    const sessions: (typeof HandoffSession.Type)[] = [];
+    const moved: BrokerAgentClient[] = [];
+    for (const { provider, client, session, seq } of cut) {
+      const turns = idle() && known({ provider, client }) ? turn.exportRunnerTurns(client) : null;
+      if (!turns) {
+        logger.warn("The turns of a provider cannot move to the next app.", { provider });
+        continue;
+      }
+      const running = [...turns.running].map(([turnId, { agentId, threadId }]) => ({
         agentId,
         externalThreadId: threadId,
-        publicThreadId: conversation.publicThreadId(agentId, threadId),
         turnId,
-      }),
-    );
-    // The session of a routine run is known in memory only.
-    if (threads.some((thread) => conversation.isRoutineSession(thread.externalThreadId))) return left;
+      }));
+      const withTurn = new Set(running.map((thread) => thread.externalThreadId));
+      const background = client.backgroundThreads().flatMap((externalThreadId) => {
+        const agentId = conversation.agentForThread(externalThreadId);
+        return agentId && !withTurn.has(externalThreadId) ? [{ agentId, externalThreadId, turnId: null }] : [];
+      });
+      const threads = [...running, ...background].map(
+        (thread): RunnerThread => ({
+          ...thread,
+          publicThreadId: conversation.publicThreadId(thread.agentId, thread.externalThreadId),
+        }),
+      );
+      if (threads.length === 0) continue;
+      // The session of a routine run is known in memory only.
+      if (threads.some((thread) => conversation.isRoutineSession(thread.externalThreadId))) {
+        logger.warn("A routine run cannot move to the next app.", { provider });
+        continue;
+      }
+      sessions.push({
+        provider,
+        session,
+        seq,
+        threads,
+        waiting: waitsForPerson(client),
+        turns: encodeRunnerTurns(turns),
+      });
+      moved.push(client);
+    }
+    if (sessions.length === 0) return left;
     const record: typeof HandoffRecord.Type = {
       version: RUNNER_HANDOFF_VERSION,
       epoch,
-      session: read.session,
-      seq: read.seq,
       at: Date.now(),
-      threads,
-      waiting: client.openToolCalls().filter((id) => attention.waitsForPerson(client, id)),
+      sessions,
       answers: [...this.#answers],
-      turns: encodeRunnerTurns(turns),
     };
+    const threads = sessions.flatMap((session) => session.threads);
     withTransaction(database.connection, () => {
       for (const { agentId, publicThreadId, turnId } of threads) {
+        if (turnId === null) continue;
         const snapshot = conversation.ensureSnapshot(agentId, publicThreadId);
         database.persistConversationChanges({
           agentId,
@@ -219,78 +274,94 @@ export class RunnerHandoff {
         () => record,
       );
     });
-    attention.forgetRunnerClient(client);
-    client.release();
+    for (const client of moved) {
+      attention.forgetRunnerClient(client);
+      client.release();
+    }
     runner.keepForRestart();
-    logger.info("The running turns stay in the runner.", { turns: threads.length });
-    for (const { turnId } of threads) left.add(turnId);
+    for (const { turnId } of threads) if (turnId !== null) left.add(turnId);
+    logger.info("The running turns stay in the runner.", { turns: left.size, chats: threads.length });
     return left;
   });
 
   /**
-   * At the start of the app, before the recovery of its turns: takes over the turns of the record, or
-   * stops the runner. Gives the chats that the recovery must leave open.
+   * At the start of the app, before the recovery of its turns: takes over the sessions of the record,
+   * or stops the runner. Gives the chats that the recovery must leave open.
    */
   readonly adopt = Effect.fn("RunnerHandoff.adopt")(function* (this: RunnerHandoff) {
     const { runner, database, conversation } = this.#options;
     const stored = database.commandResult(RECORD_COMMAND);
     const record = Option.getOrUndefined(decodeRecord(stored));
-    const turns = record ? decodeRunnerTurns(record.turns) : null;
     // One start uses a record. A crash after this goes the usual way.
     // With the switch off and no record, the start stays as it was.
     if (!runner && stored === undefined) return [];
     if (stored !== undefined) this.#drop();
     const found = runner?.found() ?? null;
-    const session = found?.sessions.find((candidate) => candidate.session === record?.session);
-    const matches =
-      record !== undefined &&
-      turns !== null &&
-      found?.epoch === record.epoch &&
-      session?.running === true &&
-      session.turns.every((kept) => kept.replayable) &&
-      record.threads.every(
-        (thread) =>
-          database.readConversationRuntime(thread.agentId, thread.publicThreadId).activeTurnId === thread.turnId,
-      );
-    if (!runner || !found || !record || !turns || !matches) {
-      if (stored !== undefined) logger.warn("The turns of the runner cannot be adopted.");
+    const kept = (record && found?.epoch === record.epoch ? record.sessions : []).flatMap((entry) => {
+      const session = found?.sessions.find((candidate) => candidate.session === entry.session);
+      const turns = decodeRunnerTurns(entry.turns);
+      const matches =
+        turns !== null &&
+        runner?.runs(entry.provider) &&
+        session?.provider === entry.provider &&
+        session.running &&
+        session.turns.every((each) => each.replayable) &&
+        entry.threads.every(
+          (thread) =>
+            (database.readConversationRuntime(thread.agentId, thread.publicThreadId).activeTurnId ?? null) ===
+            thread.turnId,
+        );
+      return matches ? [{ entry, session, turns }] : [];
+    });
+    if (stored !== undefined && kept.length < (record?.sessions.length ?? 1))
+      logger.warn("The turns of the runner cannot be adopted.");
+    if (!runner || !found || !record || kept.length === 0) {
       if (runner) yield* runner.discard();
       return [];
     }
     // Two CLIs must never run one chat, so each other session ends now.
-    for (const other of found.sessions) if (other.session !== record.session) yield* runner.stopSession(other.session);
-    const turnIds = new Set(record.threads.map((thread) => thread.turnId));
+    const taken = new Set(kept.map((each) => each.entry.session));
+    for (const other of found.sessions) if (!taken.has(other.session)) yield* runner.stopSession(other.session);
     for (const [call, answer] of record.answers) this.#answers.set(call, answer);
-    this.#waiting = new Set(record.waiting);
-    this.#pending = turnIds;
-    runner.adopt({
-      session: record.session,
-      seq: record.seq,
-      unknownTurns: (session?.turns ?? []).filter((kept) => !kept.completed && !turnIds.has(kept.turnId)),
-      attached: (client) => {
-        this.#pending = new Set();
-        for (const thread of record.threads) {
-          conversation.bindThread(thread.externalThreadId, thread.agentId, thread.publicThreadId);
-          conversation.ensureSnapshot(thread.agentId, thread.publicThreadId);
-          conversation.markThreadLoaded(thread.externalThreadId, client);
-        }
-        this.#options.turn.restoreRunnerTurns(turns, client);
-        for (const thread of record.threads) this.#options.adopted(thread, client);
-        logger.info("Adopted the turns of the runner.", { turns: turnIds.size, gapMs: Date.now() - record.at });
-      },
-      stopped: (client) => this.#options.abandoned(turnIds, client),
-    });
-    return record.threads;
+    this.#waiting = new Set(kept.flatMap(({ entry }) => entry.waiting.map((id) => `${entry.session}:${id}`)));
+    for (const { entry, session, turns } of kept) {
+      const turnIds = new Set(entry.threads.flatMap((thread) => (thread.turnId === null ? [] : [thread.turnId])));
+      this.#pending.set(entry.provider, turnIds);
+      runner.adopt({
+        provider: entry.provider,
+        session: entry.session,
+        seq: entry.seq,
+        background: session.background,
+        unknownTurns: session.turns.filter((each) => !each.completed && !turnIds.has(each.turnId)),
+        attached: (client) => {
+          this.#pending.delete(entry.provider);
+          for (const thread of entry.threads) {
+            conversation.bindThread(thread.externalThreadId, thread.agentId, thread.publicThreadId);
+            conversation.ensureSnapshot(thread.agentId, thread.publicThreadId);
+            conversation.markThreadLoaded(thread.externalThreadId, client);
+          }
+          this.#options.turn.restoreRunnerTurns(turns, client);
+          for (const thread of entry.threads) this.#options.adopted(thread, client);
+          logger.info("Adopted the turns of the runner.", {
+            provider: entry.provider,
+            turns: turnIds.size,
+            gapMs: Date.now() - record.at,
+          });
+        },
+        stopped: (client) => this.#options.abandoned(turnIds, client),
+      });
+    }
+    return kept.flatMap(({ entry }) => entry.threads);
   });
 
-  /** When the providers started and none took the session over: its turns go the usual way. */
+  /** When the providers started and one took no session over: its turns go the usual way. */
   readonly abandonUnused = Effect.fn("RunnerHandoff.abandonUnused")(function* (this: RunnerHandoff) {
     const { runner } = this.#options;
-    if (!runner?.adopting()) return;
+    if (!runner || runner.adopting().length === 0) return;
     logger.warn("No provider took over the turns of the runner.");
-    yield* runner.discard();
-    const turnIds = this.#pending;
-    this.#pending = new Set();
+    yield* runner.abandon();
+    const turnIds = new Set([...this.#pending.values()].flatMap((ids) => [...ids]));
+    this.#pending.clear();
     this.#options.abandoned(turnIds, null);
   });
 
@@ -305,7 +376,7 @@ export class RunnerHandoff {
     }
     let tool = getString(request.params, "tool");
     if (tool === "tool_call") tool = getString(getRecord(request.params, "arguments"), "name");
-    if (this.#waiting.has(request.id) || (tool && REPEATABLE_TOOLS.has(tool))) return null;
+    if (this.#waiting.has(call) || (tool && REPEATABLE_TOOLS.has(tool))) return null;
     return { result: openBotToolFailure(sourceText("error.agent.toolResultUnknown")) };
   }
 

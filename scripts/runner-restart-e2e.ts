@@ -1,8 +1,9 @@
 /**
- * A restart into an update during a Codex turn with `POKEBOTS_RUNNER=codex`: the real agent service
- * in separate host processes (one ends, the next starts), the compiled runner and a fake Codex
- * app-server. The turn must go on in the next host, with no lost text, no second `turn/start`, and
- * each tool effect one time. Also the cases where the next host cannot adopt the turn.
+ * A restart into an update during a turn with `POKEBOTS_RUNNER=codex` or `claude`: the real agent
+ * service in separate host processes (one ends, the next starts), the compiled runner and a fake
+ * CLI of the provider. The turn must go on in the next host, with no lost text, no second turn, and
+ * each tool effect one time. Also the cards that wait for a person, background work, and the cases
+ * where the next host cannot adopt the turn. Most cases run for both providers.
  * No provider account and no network. Report: `.openbot-build/runner-restart-e2e/report.json`.
  */
 import { Database } from "bun:sqlite";
@@ -17,6 +18,8 @@ import { AGENT_PROVIDERS, type AgentEvent } from "@pokebots/contracts/ipc";
 import { type DynamicRecord, isDynamicRecord, isNumber, isString } from "@pokebots/contracts/runtime-values";
 import { Effect } from "effect";
 import type { AgentBrowserHost } from "../src/backend/agent/turn-lifecycle";
+import type { VaultItems } from "../src/backend/vault-items";
+import { CLAUDE_MODEL, FAKE_CLAUDE, READ_SCRIPT, run, type Step } from "./runner-fake-claude";
 
 const OUT = resolve(import.meta.dirname, "../.openbot-build/runner-restart-e2e");
 const DEADLINE_MS = 30_000;
@@ -26,10 +29,8 @@ const PARALLEL = 6;
 const MARK = "@@host ";
 const TOKENS_PER_TURN = 1200;
 
-/**
- * A message that starts with `run:` is the script of its turn: a list of steps. A gate is a file that
- * the test writes. Each other message gets one short answer.
- */
+type Provider = "codex" | "claude";
+
 const FAKE_CODEX = `#!/usr/bin/env node
 const fs = require("node:fs");
 const path = require("node:path");
@@ -47,6 +48,7 @@ let requests = 0;
 const replies = new Map();
 const steers = new Map();
 const spent = new Map();
+const script = ${READ_SCRIPT};
 const gate = (name) => new Promise((done) => {
   const look = () => fs.existsSync(path.join(folder, "gate-" + name)) ? done() : setTimeout(look, 10);
   look();
@@ -59,7 +61,7 @@ const ask = (method, params) => new Promise((done) => {
 async function turn(threadId, turnId, text) {
   const ids = { threadId, turnId };
   const itemId = "answer-" + turnId;
-  const steps = text.startsWith("run:") ? JSON.parse(text.slice(4)) : [["delta", "ok"]];
+  const steps = script(text);
   let answer = "";
   const delta = (value) => {
     answer += value;
@@ -68,14 +70,21 @@ async function turn(threadId, turnId, text) {
   write({ method: "turn/started", params: { threadId, turn: { id: turnId } } });
   write({ method: "item/started", params: { ...ids, item: { type: "agentMessage", id: itemId, text: "", phase: "final_answer" } } });
   let command = null;
-  for (const [step, value] of steps) {
+  for (const [step, value, args] of steps) {
     if (step === "delta") delta(value);
     else if (step === "gate") {
       log({ waits: value });
       await gate(value);
-    } else if (step === "tool") {
-      const reply = await ask("item/tool/call", { ...ids, callId: "call-" + value + turnId, namespace: "openbot_browser", tool: "click", arguments: { tabId: value } });
+    } else if (step === "tool" || step === "call") {
+      const tool = step === "tool" ? "click" : value;
+      const input = step === "tool" ? { tabId: value } : args;
+      const reply = await ask("item/tool/call", { ...ids, callId: "call-" + tool + turnId, namespace: "openbot_browser", tool, arguments: input });
       log({ toolResult: value, result: reply.result });
+    } else if (step === "question") {
+      const reply = await ask("item/tool/requestUserInput", { ...ids, itemId: "question-" + turnId, questions: [{ id: "color", header: "Color", question: "Which color?", options: [{ label: "Red", description: "Red." }, { label: "Blue", description: "Blue." }] }] });
+      log({ answered: JSON.stringify(reply.result) });
+    } else if (step === "stray") {
+      write({ method: "turn/started", params: { threadId: "stray-thread", turn: { id: "stray-turn" } } });
     } else if (step === "approval") {
       command = { type: "commandExecution", id: "command-" + turnId, command: "true", cwd: "/", status: "inProgress", commandActions: [] };
       write({ method: "item/started", params: { ...ids, item: command } });
@@ -130,6 +139,7 @@ const answer = (message) => {
       steers.set(params.expectedTurnId, [...(steers.get(params.expectedTurnId) || []), lastText()]);
       return;
     case "turn/interrupt":
+      log({ interrupted: params.turnId });
       reply({});
       write({ method: "turn/completed", params: { threadId: params.threadId, turn: { id: params.turnId, status: "interrupted" } } });
       return;
@@ -144,14 +154,11 @@ require("node:readline").createInterface({ input: process.stdin }).on("line", (l
 }).on("close", () => process.exit(0));
 `;
 
-type Step = ["delta" | "gate" | "tool", string] | ["approval" | "steers"];
-const run = (...steps: Step[]) => `run:${JSON.stringify(steps)}`;
-
 // ---------------------------------------------------------------------------------------------------
 // The host process: one app start. It runs one command of the test for each line of stdin.
 // ---------------------------------------------------------------------------------------------------
 
-async function hostProcess(folder: string, binary: string): Promise<void> {
+async function hostProcess(folder: string, binary: string, provider: Provider): Promise<void> {
   const home = join(folder, "home");
   const userData = join(folder, "user-data");
   const resumeFile = join(userData, "agent-resume.json");
@@ -160,15 +167,19 @@ async function hostProcess(folder: string, binary: string): Promise<void> {
   const { runCauseEffect } = await import("../src/backend/effect-boundary");
   const { MailboxStore } = await import("../src/backend/mailbox-store");
   const { OpenBotDatabase } = await import("../src/backend/openbot-database");
+  const { RunnerConnection } = await import("../src/backend/runner-client/runner-connection");
   const { NO_PROVIDER_CREDENTIALS } = await import("../src/backend/provider-drivers");
-  const { openCodexRunner } = await import("../src/backend/runner-client/codex-runner");
+  const { openProviderRunner } = await import("../src/backend/runner-client/provider-runner");
   const { openAgentResume, writeAgentResume } = await import("../src/main/agent-resume-file");
 
   const say = (value: unknown) => process.stdout.write(`${MARK}${JSON.stringify(value)}\n`);
   const unused = () => Effect.die(new Error("Not used by this check."));
   const browser: AgentBrowserHost = {
-    listTabs: () => [],
-    beginTakeover: unused,
+    listTabs: () => {
+      const file = join(folder, "tabs.json");
+      return existsSync(file) ? JSON.parse(readFileSync(file, "utf8")) : [];
+    },
+    beginTakeover: () => Effect.void,
     endTakeover: () => {},
     userControlTabFor: () => null,
     awaitUserControlRelease: unused,
@@ -198,9 +209,29 @@ async function hostProcess(folder: string, binary: string): Promise<void> {
     agentTab: () => null,
   };
 
+  // Saves nothing: a card of the Vault only needs it to be there.
+  const vaultItems: VaultItems = {
+    ready: () => true,
+    apiKeys: () => [],
+    sharedApiKeys: () => [],
+    hasCards: () => false,
+    hasContacts: () => false,
+    listForAgent: () => ({ logins: [], cards: [], contacts: [] }),
+    cardSecret: () => null,
+    cardFillApproved: () => false,
+    approveCardFill: unused,
+    save: unused,
+    delete: unused,
+    saveLogin: unused,
+    saveApiKey: unused,
+    removeAgentApiKey: unused,
+    addEntered: unused,
+  };
+
   const runner = await Effect.runPromise(
-    openCodexRunner({
-      environment: { POKEBOTS_RUNNER: "codex" },
+    openProviderRunner({
+      environment: { POKEBOTS_RUNNER: provider },
+      flags: process.env.TEST_RUNNER_FLAGS?.split(" ") ?? [],
       dir: join(folder, "runner"),
       installRoot: join(folder, "installed"),
       build: "e2e",
@@ -215,10 +246,11 @@ async function hostProcess(folder: string, binary: string): Promise<void> {
     store,
     mailbox,
     browser,
-    preferredProvider: "codex",
-    offProviders: AGENT_PROVIDERS.filter((provider) => provider !== "codex"),
+    preferredProvider: provider,
+    offProviders: AGENT_PROVIDERS.filter((other) => other !== provider),
     busyMessageMode: () => "queue",
-    credentials: { ...NO_PROVIDER_CREDENTIALS, codexRunner: runner },
+    vaultItems,
+    credentials: { ...NO_PROVIDER_CREDENTIALS, providerRunner: runner },
   });
   const events: AgentEvent[] = [];
   agents.on("event", (event: AgentEvent) => events.push(event));
@@ -234,6 +266,7 @@ async function hostProcess(folder: string, binary: string): Promise<void> {
           avatarSeed: "runner",
           avatarHue: null,
           initialMessage: "hello",
+          ...(provider === "claude" ? { provider, model: CLAUDE_MODEL } : {}),
         }),
       );
       return agents.listAgents().find((agent) => agent.name === name)?.id;
@@ -252,16 +285,70 @@ async function hostProcess(folder: string, binary: string): Promise<void> {
         activeTurnId: snapshot.activeTurnId,
         queue: agents.listQueue(agentId).deliveries.map((entry) => ({ id: entry.id, status: entry.status })),
         approvals: events.flatMap((event) => (event.type === "approval" ? [event.approval.requestId] : [])),
+        threadId: agent?.threadId ?? null,
+        questions: events.flatMap((event) => (event.type === "prompt" ? [event.requestId] : [])),
+        takeovers: events.flatMap((event) =>
+          event.type === "browser-takeover-requested" ? [event.request.requestId] : [],
+        ),
+        blocks: snapshot.messages.flatMap((message) =>
+          message.uiBlock && message.questionPrompt ? [message.questionPrompt.requestId] : [],
+        ),
+        backgroundWork: (agents.getRuntimeSnapshot().subagentTurns ?? []).filter((turn) => turn.agentId === agentId)
+          .length,
       };
     },
-    usage: ({ agentId = "", turnIds = "" }) =>
-      turnIds
-        .split(",")
-        .reduce(
-          (sum, turnId) =>
-            sum + (database.usage.readTurnTotals(agentId, turnId, "1970-01-01T00:00:00.000Z")?.tokens ?? 0),
-          0,
+    usage: ({ agentId = "" }) => {
+      const agent = agents.listAgents().find((candidate) => candidate.id === agentId);
+      const { messages } = database.readConversation(agentId, agent?.threadId ?? null);
+      return [...new Set(messages.flatMap((message) => message.turnId ?? []))].reduce(
+        (sum, turnId) =>
+          sum + (database.usage.readTurnTotals(agentId, turnId, "1970-01-01T00:00:00.000Z")?.tokens ?? 0),
+        0,
+      );
+    },
+    respond: ({ requestId = "", answers = "{}" }) =>
+      runCauseEffect(agents.respondToPrompt({ requestId, answers: JSON.parse(answers) })),
+    takeover: ({ requestId = "" }) =>
+      runCauseEffect(agents.respondToBrowserTakeover({ requestId, decision: "complete" })),
+    channel: async ({ agentId = "", channelId = "", text = "" }) => {
+      const actor = { id: "person", name: "Person" };
+      await runCauseEffect(
+        agents.channels.command(
+          {
+            type: "save",
+            operationId: `save-${channelId}`,
+            channelId,
+            draft: { name: "Room", title: "", instructions: "", members: [{ agentId }], leadAgentId: agentId },
+          },
+          actor,
         ),
+      );
+      await runCauseEffect(
+        agents.channels.command(
+          {
+            type: "send",
+            operationId: `send-${channelId}`,
+            channelId,
+            text,
+            recipientAgentId: agentId,
+            replyToMessageId: null,
+            attachmentDraftIds: [],
+          },
+          actor,
+        ),
+      );
+    },
+    channelState: ({ channelId = "" }) => ({
+      tasks: agents.channels.store.tasks(channelId).map((task) => task.state),
+      text: agents.channels.page(channelId).messages.map((entry) => entry.message.text),
+    }),
+    // From here on the socket loses each answer that the app sends, as it can while the app stops.
+    loseAnswers: () => {
+      const { send } = RunnerConnection.prototype;
+      RunnerConnection.prototype.send = function (message) {
+        if (message.type !== "respond") send.call(this, message);
+      };
+    },
     restart: async () => {
       agents.continueTurnsAfterStop(true);
       writeAgentResume(resumeFile, agents.restartSnapshot());
@@ -303,6 +390,12 @@ interface State {
   activeTurnId: string | null;
   queue: { id: string; status: string }[];
   approvals: string[];
+  threadId: string | null;
+  /** The ids of the cards that the app showed, one for each time that one opened. */
+  questions: (string | number)[];
+  takeovers: (string | number)[];
+  blocks: (string | number)[];
+  backgroundWork: number;
 }
 
 function isState(value: unknown): value is State {
@@ -317,6 +410,8 @@ interface Entry {
   steer?: string;
   completed?: string;
   decision?: string;
+  interrupted?: string;
+  answered?: string;
   toolResult?: string;
   result?: { success?: boolean; contentItems?: { text?: string }[] };
 }
@@ -349,7 +444,14 @@ function alive(pid: number): boolean {
   }
 }
 
-async function testCase(root: string, build: { binary: string; host: string }, fakeCodex: string, name: string) {
+async function testCase(
+  root: string,
+  build: { binary: string; host: string },
+  clis: Record<Provider, string>,
+  name: string,
+  provider: Provider,
+  runnerFlags: string,
+) {
   const folder = join(root, name);
   const home = join(folder, "home");
   mkdirSync(home, { recursive: true });
@@ -370,13 +472,18 @@ async function testCase(root: string, build: { binary: string; host: string }, f
   };
 
   const start = async () => {
-    const child: ChildProcess = spawn(process.execPath, [build.host, "host", folder, build.binary], {
+    const child: ChildProcess = spawn(process.execPath, [build.host, "host", folder, build.binary, provider], {
       env: {
         ...process.env,
         HOME: home,
         CODEX_HOME: join(home, ".codex"),
-        OPENBOT_CODEX_PATH: fakeCodex,
+        CLAUDE_CONFIG_DIR: join(home, ".claude"),
+        ANTHROPIC_API_KEY: "",
+        OPENBOT_CODEX_PATH: clis.codex,
+        OPENBOT_CLAUDE_PATH: clis.claude,
         FAKE_CODEX_LOG: logPath,
+        FAKE_CLAUDE_LOG: logPath,
+        ...(runnerFlags ? { TEST_RUNNER_FLAGS: runnerFlags } : {}),
       },
       stdio: ["pipe", "pipe", "pipe"],
     });
@@ -467,21 +574,29 @@ async function testCase(root: string, build: { binary: string; host: string }, f
     value.messages.filter((message) => message.status === "interrupted").length +
     value.queue.filter((entry) => entry.status === "interrupted").length;
 
-  return { folder, protocol, turns, toolLog, open, start, runnerPid, answer, finished, waits, interrupted, output };
+  return {
+    folder,
+    provider,
+    protocol,
+    turns,
+    toolLog,
+    open,
+    start,
+    runnerPid,
+    answer,
+    finished,
+    waits,
+    interrupted,
+    output,
+  };
 }
 
 type Case = Awaited<ReturnType<typeof testCase>>;
 type Host = Awaited<ReturnType<Case["start"]>>;
 type Result = Record<string, number | string | boolean>;
 
-/** The tokens that the database counts for all turns of the case. */
-const tokens = async (test: Case, host: Host, agentId: string) => {
-  const turnIds = test
-    .turns()
-    .map((entry) => entry.turn)
-    .join(",");
-  return Number(await host.call("usage", { agentId, turnIds }));
-};
+/** The tokens that the database counts for all turns of the chat of the agent. */
+const tokens = async (_test: Case, host: Host, agentId: string) => Number(await host.call("usage", { agentId }));
 
 /** A turn that streams over `restarts` restarts. With none, it is the run to compare with. */
 async function stream(test: Case, restarts: number): Promise<Result> {
@@ -609,6 +724,160 @@ async function openApproval(test: Case): Promise<Result> {
   return { cards: state.approvals.length, interrupted: test.interrupted(state), lostCharacters: 0 };
 }
 
+/** A restart while a card waits for the person: one card, one answer, and the tool is not refused. */
+async function openCard(test: Case, kind: "question" | "vault" | "takeover"): Promise<Result> {
+  let host = await test.start();
+  const agent = await host.create("Card");
+  if (kind === "takeover") {
+    const { threadId } = await host.state(agent);
+    writeFileSync(
+      join(test.folder, "tabs.json"),
+      JSON.stringify([{ id: "t", ownerAgentId: agent, ownerThreadId: threadId, url: "https://example.com" }]),
+    );
+  }
+  const step: Step =
+    kind === "question"
+      ? ["question"]
+      : kind === "vault"
+        ? ["call", "request_vault_item", { kind: "login", title: "A login" }]
+        : ["call", "request_takeover", { tabId: "t" }];
+  await host.call("send", { agentId: agent, text: run(["delta", "ask "], step, ["delta", "done"]) });
+  const cards = (state: State) =>
+    kind === "question" ? state.questions : kind === "vault" ? state.blocks : state.takeovers;
+  await until("the card", async () => cards(await host.state(agent)).length === 1);
+  await host.restart();
+  host = await test.start();
+  const [requestId = ""] = await until("the card again", async () => {
+    const open = cards(await host.state(agent));
+    return open.length > 0 && open;
+  });
+  if (kind === "takeover") await host.call("takeover", { requestId: String(requestId) });
+  else
+    await host.call("respond", {
+      requestId: String(requestId),
+      answers: JSON.stringify(kind === "question" ? { [await questionId(test)]: ["Blue"] } : {}),
+    });
+  const state = await test.finished(host, agent);
+  assert.equal(cards(state).length, 1, "One card.");
+  const results = test.protocol().filter((entry) => entry.answered || entry.toolResult);
+  assert.equal(results.length, 1, "One answer.");
+  if (kind === "question") assert.match(results[0]?.answered ?? "", /Blue/u);
+  else assert.equal(results[0]?.result?.success, true, JSON.stringify(results[0]?.result));
+  assert.ok(state.text.includes("ask done"), JSON.stringify(state.text));
+  await host.quit();
+  return { cards: cards(state).length, interrupted: test.interrupted(state), lostCharacters: 0 };
+}
+
+/** The id of the only question of the fake CLI: Claude's SDK form names it by its text. */
+const questionId = async (test: Case) => (test.provider === "codex" ? "color" : "question-0");
+
+/** A tool ends while the old host stops, and the socket loses its answer: the next host has it. */
+async function lostAnswer(test: Case): Promise<Result> {
+  let host = await test.start();
+  const agent = await host.create("Lost");
+  await host.call("send", { agentId: agent, text: run(["delta", "start "], ["tool", "t"], ["delta", "end"]) });
+  await until("the tool", () => test.toolLog().includes("start t"));
+  await host.call("loseAnswers");
+  await host.restart(() => {
+    test.open("before-t");
+    test.open("after-t");
+  });
+  host = await test.start();
+  const result = await until("the tool result", () => test.protocol().find((entry) => entry.toolResult === "t"));
+  const state = await test.finished(host, agent);
+  assert.equal(test.toolLog().filter((line) => line === "effect t").length, 1);
+  assert.equal(result.result?.success, true, JSON.stringify(result.result));
+  assert.equal(state.text.at(-1), "start end");
+  await host.quit();
+  return { effects: 1, interrupted: test.interrupted(state), lostCharacters: 0 };
+}
+
+/** A turn in a channel. */
+async function channelTurn(test: Case): Promise<Result> {
+  let host = await test.start();
+  const agent = await host.create("Member");
+  await host.call("channel", {
+    agentId: agent,
+    channelId: "room",
+    text: run(["delta", "in the "], ["gate", "a"], ["delta", "room"]),
+  });
+  await test.waits("a");
+  await host.restart();
+  test.open("a");
+  host = await test.start();
+  const channel = await until("the end of the channel task", async () => {
+    const value = await host.call("channelState", { channelId: "room" });
+    return isDynamicRecord(value) && Array.isArray(value.tasks) && value.tasks.includes("completed") && value;
+  });
+  assert.ok(Array.isArray(channel.text) && channel.text.includes("in the room"), JSON.stringify(channel.text));
+  assert.equal(test.turns().filter((entry) => entry.text?.includes("run:")).length, 1, "No second turn/start.");
+  await host.quit();
+  return { interrupted: 0, lostCharacters: 0 };
+}
+
+/** A background subagent of Claude runs after its turn, over the restart, and then wakes the agent. */
+async function backgroundSubagent(test: Case): Promise<Result> {
+  let host = await test.start();
+  const agent = await host.create("Background");
+  await host.call("send", { agentId: agent, text: run(["background", "sub"], ["delta", "started"]) });
+  await test.waits("sub");
+  await until("the background work", async () => {
+    const value = await host.state(agent);
+    return value.activeTurnId === null && value.backgroundWork > 0;
+  });
+  const cli = test.turns().at(-1)?.pid ?? 0;
+  await host.restart();
+  host = await test.start();
+  assert.ok(alive(cli), "The CLI with the subagent stays.");
+  await until("the background work again", async () => (await host.state(agent)).backgroundWork > 0);
+  test.open("sub");
+  const state = await test.answer(host, agent, "the subagent ended");
+  await until("no background work", async () => (await host.state(agent)).backgroundWork === 0);
+  await host.quit();
+  return { interrupted: test.interrupted(state), lostCharacters: 0 };
+}
+
+/** A turn of the runner that no chat knows is stopped by the next host. */
+async function strayTurn(test: Case): Promise<Result> {
+  let host = await test.start();
+  const agent = await host.create("Stray");
+  await host.call("send", {
+    agentId: agent,
+    text: run(["stray"], ["delta", "mine "], ["gate", "a"], ["delta", "end"]),
+  });
+  await test.answer(host, agent, "mine ");
+  await host.restart();
+  host = await test.start();
+  await until("the stop of the stray turn", () => test.protocol().some((entry) => entry.interrupted === "stray-turn"));
+  test.open("a");
+  const state = await test.finished(host, agent);
+  assert.equal(state.text.at(-1), "mine end");
+  await host.quit();
+  return { interrupted: test.interrupted(state), lostCharacters: 0 };
+}
+
+/** A turn that passed the size limit cannot be sent again, so the update resume continues it. */
+async function notReplayable(test: Case): Promise<Result> {
+  let host = await test.start();
+  const agent = await host.create("Large");
+  await host.call("send", {
+    agentId: agent,
+    text: run(["delta", "before "], ["gate", "a"], ["delta", "x".repeat(40_000)], ["delta", "tail"], ["gate", "end"]),
+  });
+  await test.answer(host, agent, "before ");
+  await test.waits("a");
+  const cli = test.turns().at(-1)?.pid ?? 0;
+  await host.restart();
+  test.open("a");
+  await test.waits("end");
+  host = await test.start();
+  await until("the continuation turn", () => test.turns().length === 3);
+  const state = await test.finished(host, agent);
+  await until("the end of the old CLI", () => !alive(cli));
+  await host.quit();
+  return { resumed: true, interrupted: test.interrupted(state) };
+}
+
 /** A message that waits in the queue, and a steer that the turn did not take yet. */
 async function queueAndSteer(test: Case): Promise<Result> {
   let host = await test.start();
@@ -664,7 +933,14 @@ async function parallelTurns(test: Case): Promise<Result> {
     await until("an idle chat", async () => (await host.state(agent, thread)).activeTurnId === null);
   const states = await Promise.all(chats.map(([agent, thread]) => host.state(agent, thread)));
   // The side thread also asks the provider for its title, in a turn of its own.
-  assert.equal(test.turns().filter((entry) => entry.text?.startsWith("run:")).length, 3, "No second turn/start.");
+  const scripted = test
+    .turns()
+    .filter((entry) =>
+      test.provider === "codex"
+        ? entry.text?.startsWith("run:")
+        : entry.text?.includes("run:") && !entry.text.startsWith("Write a concise"),
+    );
+  assert.equal(scripted.length, 3, "No second turn/start.");
   await host.quit();
   return {
     turns: 3,
@@ -746,9 +1022,9 @@ function changeRecord(folder: string, change: (turn: DynamicRecord) => void): vo
       .get();
     assert.ok(isDynamicRecord(row) && isString(row.result_json), "The record is there.");
     const record = JSON.parse(row.result_json);
-    const turns = JSON.parse(record.turns);
+    const turns = JSON.parse(record.sessions[0].turns);
     change(turns.running.$map[0][1]);
-    record.turns = JSON.stringify(turns);
+    record.sessions[0].turns = JSON.stringify(turns);
     database
       .query("UPDATE orchestration_command_receipts SET result_json = ? WHERE command_id = 'runner-handoff'")
       .run(JSON.stringify(record));
@@ -778,7 +1054,7 @@ async function refusedRecord(test: Case, change: (turn: DynamicRecord) => void):
 
 async function main(): Promise<void> {
   const root = await mkdtemp(join(tmpdir(), "pokebots-runner-restart-"));
-  const fakeCodex = join(root, "codex");
+  const clis = { codex: join(root, "codex"), claude: join(root, "claude") };
   const binary = join(root, "pokebots-runner");
   const started = performance.now();
   // One bundle for all hosts: each would else compile the whole service again at its start.
@@ -788,8 +1064,9 @@ async function main(): Promise<void> {
   };
   const cases: Case[] = [];
   try {
-    await writeFile(fakeCodex, FAKE_CODEX);
-    await chmod(fakeCodex, 0o755);
+    await writeFile(clis.codex, FAKE_CODEX);
+    await writeFile(clis.claude, FAKE_CLAUDE);
+    for (const cli of Object.values(clis)) await chmod(cli, 0o755);
     execFileSync(
       process.execPath,
       ["build", resolve(import.meta.dirname, "pokebots-runner.ts"), "--compile", "--outfile", binary],
@@ -798,34 +1075,68 @@ async function main(): Promise<void> {
     execFileSync(process.execPath, ["build", import.meta.filename, "--target=bun", "--outfile", host], {
       stdio: "pipe",
     });
-    const scenarios: Record<string, (test: Case) => Promise<Result>> = {
+    const both: Record<string, (test: Case) => Promise<Result>> = {
       "stream with no restart": (test) => stream(test, 0),
       "stream over one restart": (test) => stream(test, 1),
       "stream over three restarts": (test) => stream(test, 3),
       "turn that ends with no host": endsInGap,
       "tool call before its effect": (test) => toolCall(test, "before"),
       "tool call after its effect": (test) => toolCall(test, "after"),
-      "open approval": openApproval,
+      "answer that the socket loses": lostAnswer,
+      "open question": (test) => openCard(test, "question"),
+      "open vault request": (test) => openCard(test, "vault"),
+      "open browser takeover": (test) => openCard(test, "takeover"),
       "queued message and steer": queueAndSteer,
       "two turns and a side thread": parallelTurns,
+      "channel turn": channelTurn,
       "killed host": killedHost,
       "killed runner": killedRunner,
-      "record with a missing field": (test) =>
-        refusedRecord(test, (turn) => Reflect.deleteProperty(turn, "unprompted")),
-      "record with an extra field": (test) => refusedRecord(test, (turn) => Object.assign(turn, { extra: true })),
-      "record with a wrong type": (test) => refusedRecord(test, (turn) => Object.assign(turn, { startedAt: "now" })),
+      "turn that cannot be sent again": notReplayable,
     };
+    const scenarios: [string, Provider, (test: Case) => Promise<Result>][] = [
+      ...(["codex", "claude"] as const).flatMap((provider) =>
+        Object.entries(both).map(([name, scenario]): [string, Provider, typeof scenario] => [
+          `${provider}: ${name}`,
+          provider,
+          scenario,
+        ]),
+      ),
+      ["codex: open approval", "codex", openApproval],
+      ["codex: turn that no chat knows", "codex", strayTurn],
+      [
+        "codex: record with a missing field",
+        "codex",
+        (test) => refusedRecord(test, (turn) => Reflect.deleteProperty(turn, "unprompted")),
+      ],
+      [
+        "codex: record with an extra field",
+        "codex",
+        (test) => refusedRecord(test, (turn) => Object.assign(turn, { extra: true })),
+      ],
+      [
+        "codex: record with a wrong type",
+        "codex",
+        (test) => refusedRecord(test, (turn) => Object.assign(turn, { startedAt: "now" })),
+      ],
+      ["claude: background subagent", "claude", backgroundSubagent],
+    ];
     const only = process.argv[2];
-    const waiting = Object.entries(scenarios).filter(([name]) => !only || name.includes(only));
+    const waiting = scenarios.filter(([name]) => !only || name.includes(only));
     const work = async () => {
       for (let next = waiting.shift(); next; next = waiting.shift()) {
-        const [name, scenario] = next;
-        const test = await testCase(root, { binary, host }, fakeCodex, name.replaceAll(" ", "-"));
+        const [name, provider, scenario] = next;
+        // A loaded machine can start the next host later than the runner holds a tool call.
+        const flags = name.endsWith("cannot be sent again") ? "--turn-limit-bytes=20000" : "--tool-hold-ms=60000";
+        const test = await testCase(root, { binary, host }, clis, name.replaceAll(/[: ]+/gu, "-"), provider, flags);
         cases.push(test);
         try {
           report.cases[name] = await scenario(test);
         } catch (error) {
           report.cases[name] = `FAILED: ${String(error instanceof Error ? error.stack : error)}`;
+          writeFileSync(
+            join(OUT, `${name.replaceAll(/[: ]+/gu, "-")}.log`),
+            [...test.output, ...test.protocol().map((entry) => JSON.stringify(entry))].join("\n"),
+          );
           process.stderr.write(
             `--- ${name}\n${report.cases[name]}\n${test.output.slice(-25).join("\n")}\n${JSON.stringify(test.protocol().slice(-8))}`,
           );
@@ -835,12 +1146,21 @@ async function main(): Promise<void> {
     await Promise.all(Array.from({ length: PARALLEL }, work));
     const results = Object.values(report.cases);
     assert.ok(!results.some((result) => typeof result === "string"), "A case failed.");
-    const plain = report.cases["stream with no restart"];
-    for (const name of ["stream over one restart", "stream over three restarts"]) {
-      const restarted = report.cases[name];
-      if (!isDynamicRecord(plain) || !isDynamicRecord(restarted)) continue;
-      assert.equal(restarted.text, plain.text, "The text is the same as with no restart.");
-      assert.equal(restarted.usage, plain.usage, "The usage counts one time.");
+    assert.ok(results.length > 0, "No case has this name.");
+    for (const provider of ["codex", "claude"]) {
+      const names = ["no restart", "one restart", "three restarts"].map((end) =>
+        Object.keys(report.cases).find((name) => name.startsWith(`${provider}: stream `) && name.endsWith(end)),
+      );
+      // A filter for one case leaves the others out; CI runs all cases of one provider (`codex:`).
+      const [plain, ...restarted] = names.map((name) => (name ? report.cases[name] : undefined));
+      if (!only || only === `${provider}:`)
+        assert.ok(isDynamicRecord(plain) && restarted.every(isDynamicRecord), "Each stream case ran.");
+      if (!isDynamicRecord(plain)) continue;
+      for (const result of restarted) {
+        if (!isDynamicRecord(result)) continue;
+        assert.equal(result.text, plain.text, "The text is the same as with no restart.");
+        assert.equal(result.usage, plain.usage, "The usage counts one time.");
+      }
     }
     const sum = (key: string) =>
       results.reduce<number>((total, result) => total + (isDynamicRecord(result) ? Number(result[key] ?? 0) : 0), 0);
@@ -869,7 +1189,8 @@ async function main(): Promise<void> {
   process.stdout.write(`${JSON.stringify(report, null, 2)}\n`);
 }
 
-if (process.argv[2] === "host") await hostProcess(process.argv[3] ?? "", process.argv[4] ?? "");
+if (process.argv[2] === "host")
+  await hostProcess(process.argv[3] ?? "", process.argv[4] ?? "", process.argv[5] === "claude" ? "claude" : "codex");
 else {
   await main();
   process.exit(0);
