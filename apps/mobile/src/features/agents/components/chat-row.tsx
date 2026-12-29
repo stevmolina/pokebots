@@ -147,7 +147,10 @@ function ChatRowBody({
   const { agent, task } = chat;
   const settled = chat.place === "settled";
   const status = settled ? null : chatStatus(chat, t);
-  const line = status ? t("mobile.agent.list.chatMeta", { agent: agent.name, state: status }) : agent.name;
+  const name = chat.live
+    ? agent.name
+    : t("mobile.agent.list.chatMeta", { agent: agent.name, state: t("mobile.workspace.status.offline") });
+  const line = status ? t("mobile.agent.list.chatMeta", { agent: name, state: status }) : name;
   const at = chat.changedAt ? new Date(chat.changedAt).toISOString() : null;
   return (
     <ChatLinkPressable
@@ -214,7 +217,7 @@ function ChatRowBody({
             </View>
             <View style={{ flexDirection: "row", alignItems: "center", gap: previewSize.rowTrailingGap }}>
               <Typography numberOfLines={1} style={[previewType.rowPreview, { flex: 1, color: colors.preview }]}>
-                {chat.queue && !settled ? <QueueRowText queue={chat.queue} agent={agent.name} /> : agent.name}
+                {chat.queue && !settled && chat.live ? <QueueRowText queue={chat.queue} agent={agent.name} /> : name}
               </Typography>
             </View>
           </View>
