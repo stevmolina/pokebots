@@ -1450,6 +1450,12 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         prepareWorkspace: prepareAgentWorkspace,
         isStopping: () => this.#stopping,
         isProviderBusy: (provider, exceptDeliveryId) => this.#isProviderBusy(provider, exceptDeliveryId),
+        isClientBusy: (client) =>
+          this.#eventsInWork > 0 ||
+          !this.#turn.settled ||
+          this.#mailbox
+            .unresolvedDeliveries()
+            .some(({ delivery }) => this.#turn.deliveryClient(delivery.id, delivery.turnId) === client),
         isAgentBusy: (agentId, provider) =>
           this.#drain.hasStartingDeliveries(provider, { agentId }) || this.#runsProviderTurn(provider, agentId),
         isProviderAssigned: (provider) => this.#store.list().some((agent) => providerForAgent(agent) === provider),
@@ -2589,7 +2595,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       conversation: this.#conversation,
       attention: this.#attention,
       turn: this.#turn,
-      client: (provider) => this.#providers.currentClient(provider),
+      clients: (provider) => this.#providers.runnerClients(provider),
       working: () => this.#eventsInWork > 0 || this.#drain.pendingTasks().length > 0,
       adopted: (thread, client) => {
         if (client.provider === "codex") this.#codexIdleSessions.busy(thread.externalThreadId, client);

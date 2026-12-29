@@ -3,9 +3,19 @@
  * children so that they continue through an app restart. Both directions send one JSON object per
  * line over a local socket.
  *
- * A broker outlives the app that started it, so a newer host can meet an older broker. `hello` and
- * `stop` are frozen forever: any host must be able to stop any broker. Do not add, remove or change a
- * field of either message or of its reply. All other messages can change with `RUNNER_PROTOCOL`.
+ * A broker outlives the app that started it, so a newer host meets an older broker: the app of an
+ * update takes over the turns of the previous one. `hello` and `stop` are frozen forever: any host
+ * must be able to stop any broker. Do not add, remove or change a field of either message or of its
+ * reply.
+ *
+ * The app speaks the protocol of the previous released runner (`RUNNER_PROTOCOL_OLDEST_PEER`). Without
+ * a new `RUNNER_PROTOCOL`, only these can change: a new optional field that a peer can ignore, and a
+ * new message of the broker that an older host can ignore. All else needs a new number: a new or a
+ * required field that the other side must read, a new message or `member` of the host (an older broker
+ * closes the socket on a line that it does not know), and a new meaning of a field. A host then
+ * sends the new message only to a broker that speaks the new number, and `RUNNER_PROTOCOL_OLDEST_PEER`
+ * stays at the number of the previous release. `scripts/runner-protocol-2-peer.js` is a frozen broker
+ * of protocol 2, which `scripts/runner-drain-e2e.ts` runs against this app.
  */
 import {
   decodeRunnerFrontHostMessage,
@@ -16,6 +26,8 @@ import {
 import { type DynamicRecord, isDynamicRecord, isNumber, isString } from "./runtime-values";
 
 export const RUNNER_PROTOCOL = 2;
+/** The oldest broker that this host still speaks with. An older one is stopped and its turns resume. */
+export const RUNNER_PROTOCOL_OLDEST_PEER = 2;
 export const RUNNER_PROTOCOL_RANGE: readonly [number, number] = [2, 2];
 /** The longest line after `hello`. A turn input or a tool result is one line. */
 export const RUNNER_LINE_LIMIT_BYTES = 256 * 1024 * 1024;

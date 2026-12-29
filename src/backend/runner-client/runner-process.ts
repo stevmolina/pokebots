@@ -22,7 +22,6 @@ import {
   writeFile,
 } from "node:fs/promises";
 import { join } from "node:path";
-import { RUNNER_PROTOCOL } from "@pokebots/contracts/runner-protocol";
 import { isDynamicRecord, isNumber, isString } from "@pokebots/contracts/runtime-values";
 import { RunnerConnection, type RunnerEndpoint } from "./runner-connection";
 
@@ -55,7 +54,8 @@ const RUNNER_ENVIRONMENT = ["PATH", "HOME", "TMPDIR", "LANG", "LC_ALL", "USER", 
 function decodeEndpoint(text: string): RunnerEndpoint | null {
   const value = JSON.parse(text);
   if (!isDynamicRecord(value) || !isString(value.socket) || !isString(value.token) || !isNumber(value.pid)) return null;
-  return { socket: value.socket, token: value.token, pid: value.pid };
+  const startedAt = isNumber(value.startedAt) ? value.startedAt : 0;
+  return { socket: value.socket, token: value.token, pid: value.pid, startedAt };
 }
 
 async function readEndpoint(dir: string): Promise<RunnerEndpoint | null> {
@@ -138,10 +138,10 @@ export async function findLeftoverRunner(
   if (!endpoint) return null;
   try {
     const connection = await RunnerConnection.open(endpoint, build, CONNECT_LIMIT_MS);
+    if (connection.protocol !== null) return connection;
     const range = connection.hello?.protocolRange;
-    if (range && RUNNER_PROTOCOL >= range[0] && RUNNER_PROTOCOL <= range[1]) return connection;
     connection.close();
-    log(`The earlier runner speaks another protocol (${range?.join("-")}, this app ${RUNNER_PROTOCOL}). It stops.`);
+    log(`The earlier runner speaks another protocol (${range?.join("-")}). It stops.`);
   } catch {
     // It did not answer.
   }
@@ -179,18 +179,31 @@ async function place(target: string, make: (next: string) => Promise<unknown>): 
 }
 
 /**
- * The copy of Bun and the script under their hash, made at the first use. Bun is a hard link where
- * the file system permits it, so it takes no more space.
+ * The build of a runner: the hash of its script and its Bun, which names the folder of its copy. A new
+ * app with the same build has nothing to drain.
  */
-async function installRunner(command: RunnerCommand, installRoot: string): Promise<RunnerCommand & { folder: string }> {
+export async function runnerBuild(command: RunnerCommand): Promise<string> {
   // `readFile` also reads a script inside `app.asar`.
   const script = await readFile(command.script);
   // The path of the managed Bun names its version, and its install checked its hash.
-  const hash = createHash("sha256")
+  return createHash("sha256")
     .update(script)
-    .update(`\0${command.bun}\0${(await stat(command.bun)).size}`);
+    .update(`\0${command.bun}\0${(await stat(command.bun)).size}`)
+    .digest("hex");
+}
+
+/**
+ * The copy of Bun and the script under their hash, made at the first use. Bun is a hard link where
+ * the file system permits it, so it takes no more space.
+ */
+async function installRunner(
+  command: RunnerCommand,
+  installRoot: string,
+): Promise<RunnerCommand & { folder: string; build: string }> {
+  const build = await runnerBuild(command);
+  const script = await readFile(command.script);
   await privateFolder(installRoot);
-  const folder = join(installRoot, hash.digest("hex"));
+  const folder = join(installRoot, build);
   await privateFolder(folder);
   const bun = join(folder, "bun");
   await place(bun, (next) =>
@@ -203,7 +216,7 @@ async function installRunner(command: RunnerCommand, installRoot: string): Promi
   await place(target, (next) => writeFile(next, script, { mode: 0o600 }));
   const now = new Date();
   await utimes(folder, now, now);
-  return { bun, script: target, folder };
+  return { bun, script: target, folder, build };
 }
 
 /** The command lines of all processes, or null when the system did not give them. */
@@ -213,6 +226,14 @@ function commandLines(): Promise<string | null> {
       done(error ? null : stdout),
     );
   });
+}
+
+/** Removes the copy of a runner that this app stopped, when no other runner runs from it. */
+export async function removeRunnerCopy(installRoot: string, build: string): Promise<void> {
+  if (!/^[0-9a-f]{64}$/u.test(build)) return;
+  const folder = join(installRoot, build);
+  const running = await commandLines();
+  if (running !== null && !running.includes(`${folder}/`)) await rm(folder, { recursive: true, force: true });
 }
 
 /** Removes the copies that no runner of any profile runs from. */
@@ -272,7 +293,7 @@ export async function startRunner(options: RunnerProcessOptions): Promise<Runner
   let child: ChildProcess;
   try {
     // Bun must read no `.env` file and install no package: the script is complete.
-    const args = ["--no-env-file", "--no-install", copy.script, `--dir=${dir}`, `--build=${build}`];
+    const args = ["--no-env-file", "--no-install", copy.script, `--dir=${dir}`, `--build=${copy.build}`];
     child = spawn(copy.bun, [...args, ...(options.flags ?? [])], {
       cwd: copy.folder,
       detached: true,

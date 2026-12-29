@@ -8,6 +8,9 @@
  * record, such as after a crash, or with a session that does not match, it stops the runner or that
  * session, and the turns go the usual way.
  *
+ * A provider can have two clients: the one of an earlier build of the runner, which drains, and the
+ * one of new work. Each has its own entry, with the epoch of its runner.
+ *
  * Also owns the answers of tool calls that a restart can lose, and what a tool call that comes again
  * gets.
  */
@@ -90,6 +93,8 @@ export interface RunnerThread {
 const HandoffSession = Schema.Struct({
   provider: Schema.Literals(RUNNER_PROVIDERS),
   session: Schema.String,
+  /** Set when its runner is not the one of the record. An earlier app then adopts neither. */
+  epoch: Schema.optionalKey(Schema.String),
   seq: Schema.Number,
   threads: Schema.Array(
     Schema.Struct({
@@ -125,8 +130,8 @@ export interface RunnerHandoffOptions {
   conversation: ConversationRuntime;
   attention: AttentionRegistry;
   turn: TurnLifecycle;
-  /** The client of the app's own sign-in of the provider. */
-  client(provider: RunnerProvider): AgentClient | null;
+  /** The clients of the app's own sign-in of the provider: a draining one first. */
+  clients(provider: RunnerProvider): readonly AgentClient[];
   /** True while a drain or the handler of an event still runs. */
   working(): boolean;
   /** The runner has the turn of this chat again. */
@@ -147,8 +152,8 @@ export class RunnerHandoff {
   #waiting: ReadonlySet<string> = new Set();
   /** The kept answers of tool calls, by call. */
   readonly #answers = new Map<string, string>();
-  /** The turns of each adoption that waits for its client. */
-  readonly #pending = new Map<RunnerProvider, ReadonlySet<string>>();
+  /** The turns of each adoption that waits for its client, by session. */
+  readonly #pending = new Map<string, ReadonlySet<string>>();
 
   constructor(options: RunnerHandoffOptions) {
     this.#options = options;
@@ -164,9 +169,8 @@ export class RunnerHandoff {
     const turns = new Set<string>();
     const threads = new Set<string>();
     if (!this.#options.runner) return { turns, threads };
-    for (const provider of RUNNER_PROVIDERS) {
-      const client = this.#options.client(provider);
-      if (!(client instanceof BrokerAgentClient) || !client.runnerEpoch || !this.#idle()) continue;
+    for (const { client } of this.#runnerClients()) {
+      if (!client.runnerEpoch || !this.#idle()) continue;
       if (this.#waitingForPerson(client).length < client.openToolCalls().length) continue;
       const movable = this.#movable(client);
       if (typeof movable === "string") continue;
@@ -176,6 +180,14 @@ export class RunnerHandoff {
       }
     }
     return { turns, threads };
+  }
+
+  #runnerClients(): Leaving[] {
+    return RUNNER_PROVIDERS.flatMap((provider) =>
+      this.#options
+        .clients(provider)
+        .flatMap((client) => (client instanceof BrokerAgentClient ? [{ provider, client }] : [])),
+    );
   }
 
   #idle(): boolean {
@@ -236,9 +248,8 @@ export class RunnerHandoff {
     if (!runner) return left;
     let epoch: string | null = null;
     const leaving: Leaving[] = [];
-    for (const provider of RUNNER_PROVIDERS) {
-      const client = this.#options.client(provider);
-      if (!(client instanceof BrokerAgentClient) || !client.runnerEpoch) continue;
+    for (const { provider, client } of this.#runnerClients()) {
+      if (!client.runnerEpoch) continue;
       const now = turn.exportRunnerTurns(client);
       if (!now) {
         logger.warn("The turns of a provider cannot move to the next app.", { provider });
@@ -246,7 +257,7 @@ export class RunnerHandoff {
       }
       if (now.running.size === 0 && this.#deliveries(client).length === 0 && client.backgroundThreads().length === 0)
         continue;
-      epoch = client.runnerEpoch;
+      epoch ??= client.runnerEpoch;
       leaving.push({ provider, client });
     }
     if (!epoch) return left;
@@ -289,6 +300,7 @@ export class RunnerHandoff {
       sessions.push({
         provider,
         session,
+        ...(client.runnerEpoch && client.runnerEpoch !== epoch ? { epoch: client.runnerEpoch } : {}),
         seq,
         threads,
         waiting: this.#waitingForPerson(client),
@@ -345,11 +357,14 @@ export class RunnerHandoff {
     // With the switch off and no record, the start stays as it was.
     if (!runner && stored === undefined) return [];
     if (stored !== undefined) this.#drop();
-    const found = runner?.found() ?? null;
-    const kept = (record && found?.epoch === record.epoch ? record.sessions : []).flatMap((entry) => {
-      const session = found?.sessions.find((candidate) => candidate.session === entry.session);
+    const found = runner?.found() ?? [];
+    const epochOf = (entry: typeof HandoffSession.Type) => entry.epoch ?? record?.epoch;
+    const kept = (record?.sessions ?? []).flatMap((entry) => {
+      const hello = found.find((candidate) => candidate.epoch === epochOf(entry));
+      const session = hello?.sessions.find((candidate) => candidate.session === entry.session);
       const turns = decodeRunnerTurns(entry.turns);
       const matches =
+        hello !== undefined &&
         turns !== null &&
         runner?.runs(entry.provider) &&
         session?.provider === entry.provider &&
@@ -360,30 +375,36 @@ export class RunnerHandoff {
             (database.readConversationRuntime(thread.agentId, thread.publicThreadId).activeTurnId ?? null) ===
             thread.turnId,
         );
-      return matches ? [{ entry, session, turns }] : [];
+      // The older runner first: its client drains, and the next one takes the other session.
+      return matches ? [{ entry, session, turns, epoch: hello.epoch, order: found.indexOf(hello) }] : [];
     });
+    kept.sort((a, b) => a.order - b.order);
     if (stored !== undefined && kept.length < (record?.sessions.length ?? 1))
       logger.warn("The turns of the runner cannot be adopted.");
-    if (!runner || !found || !record || kept.length === 0) {
+    if (!runner || !record || kept.length === 0) {
       if (runner) yield* runner.discard();
       return [];
     }
-    // Two CLIs must never run one chat, so each other session ends now.
+    // Two CLIs must never run one chat, so each other runner and session ends now.
+    yield* runner.discard(new Set(kept.map((each) => each.epoch)));
     const taken = new Set(kept.map((each) => each.entry.session));
-    for (const other of found.sessions) if (!taken.has(other.session)) yield* runner.stopSession(other.session);
+    for (const other of runner.found().flatMap((hello) => hello.sessions))
+      if (!taken.has(other.session)) yield* runner.stopSession(other.session);
     for (const [call, answer] of record.answers) this.#answers.set(call, answer);
     this.#waiting = new Set(kept.flatMap(({ entry }) => entry.waiting.map((id) => `${entry.session}:${id}`)));
-    for (const { entry, session, turns } of kept) {
+    for (const { entry, session, turns, epoch } of kept) {
       const turnIds = new Set(entry.threads.flatMap((thread) => (thread.turnId === null ? [] : [thread.turnId])));
-      this.#pending.set(entry.provider, turnIds);
+      this.#pending.set(entry.session, turnIds);
       runner.adopt({
         provider: entry.provider,
         session: entry.session,
+        epoch,
+        openThreads: entry.threads.map((thread) => thread.externalThreadId),
         seq: entry.seq,
         background: session.background,
         unknownTurns: session.turns.filter((each) => !each.completed && !turnIds.has(each.turnId)),
         attached: (client) => {
-          this.#pending.delete(entry.provider);
+          this.#pending.delete(entry.session);
           for (const thread of entry.threads) {
             conversation.bindThread(thread.externalThreadId, thread.agentId, thread.publicThreadId);
             conversation.ensureSnapshot(thread.agentId, thread.publicThreadId);
@@ -407,10 +428,11 @@ export class RunnerHandoff {
   readonly abandonUnused = Effect.fn("RunnerHandoff.abandonUnused")(function* (this: RunnerHandoff) {
     const { runner } = this.#options;
     if (!runner || runner.adopting().length === 0) return;
+    const unused = yield* runner.abandon();
+    if (unused.length === 0) return;
     logger.warn("No provider took over the turns of the runner.");
-    yield* runner.abandon();
-    const turnIds = new Set([...this.#pending.values()].flatMap((ids) => [...ids]));
-    this.#pending.clear();
+    const turnIds = new Set(unused.flatMap(({ session }) => [...(this.#pending.get(session) ?? [])]));
+    for (const { session } of unused) this.#pending.delete(session);
     this.#options.abandoned(turnIds, null);
   });
 

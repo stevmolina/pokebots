@@ -40,7 +40,7 @@ import { matchingSourceKeys, sourceText } from "@pokebots/i18n/source";
 import { createOpenBotLogger, redactText } from "@pokebots/logging";
 import { classifyFailure } from "@pokebots/telemetry";
 import { classifyUserError } from "@pokebots/user-errors";
-import { Deferred, Effect, Exit, Fiber, Result, Schema, Scope, Semaphore } from "effect";
+import { Cause, Deferred, Effect, Exit, Fiber, Result, Schema, Scope, Semaphore } from "effect";
 import { isOpenCodeInternalFailure, OPENCODE_INTERNAL_FAILURE } from "./../acp-flavor-opencode";
 import { googleSignInByOpenBot, startAcpAuthentication } from "./../acp-sign-in";
 import {
@@ -101,6 +101,7 @@ import {
 import { ProviderTempDiskSpaceError } from "../provider-temp";
 import { startProviderTerminalLogin } from "../provider-terminal-login";
 import { recordRestartActivity } from "../restart-activity";
+import { BrokerAgentClient } from "../runner-client/broker-agent-client";
 import { RemoteSessionClient, RunnerAwayError } from "../session-runner/remote-session-client";
 import { RUNNER_IDLE_CLOSED_MESSAGE, type SessionRunnerPort } from "../session-runner/session-runner-port";
 import { shortenDiagnostic } from "./../stderr-diagnostics";
@@ -189,6 +190,8 @@ const PROVIDER_IDLE_RELEASE_MS = 10 * 60_000;
  */
 const PROVIDER_UNASSIGNED_RELEASE_MS = 60_000;
 const PROVIDER_IDLE_CHECK_MS = 60_000;
+/** How often the app looks for work that can leave a runner of an earlier build. */
+const RUNNER_DRAIN_POLL_MS = 500;
 /**
  * How many of the other providers start at the same time at launch. One at a time lets one CLI that
  * does not answer hold all the others for its full timeout.
@@ -422,6 +425,8 @@ export interface ProviderHooks {
   isStopping(): boolean;
   /** Only the delivery that checks whether to replace the process can exclude its own start. */
   isProviderBusy(provider: AgentProvider, exceptDeliveryId?: string): boolean;
+  /** True while a delivery or an event of this client is still in work. */
+  isClientBusy?(client: AgentClient): boolean;
   /** True while a turn of this agent runs or starts on the given provider. */
   isAgentBusy(agentId: string, provider: AgentProvider): boolean;
   /** True while an agent is set to this provider, so a turn on it can come at any time. */
@@ -521,6 +526,13 @@ export class ProviderRuntime implements ProviderPort {
   readonly #bundledExecutables: BundledProviderExecutables;
   readonly #credentials: ProviderClientContext;
   readonly #clients = new Map<AgentProvider, AgentClient>();
+  /**
+   * The client of a provider that still lives in a runner of an earlier build, with its turns. New
+   * work goes to the client in `#clients`, except the work of an agent that this one is busy with.
+   */
+  readonly #draining = new Map<AgentProvider, BrokerAgentClient>();
+  #drainCheck: NodeJS.Timeout | null = null;
+  #drainingRunners = false;
   /** By process slot (`processSlot`). See `ConfinedClient`. */
   readonly #confined = new Map<string, ConfinedClient>();
   readonly #confinedStarts = new Map<string, Deferred.Deferred<AgentClient, ProviderOperationFailed>>();
@@ -1777,6 +1789,7 @@ export class ProviderRuntime implements ProviderPort {
     );
     this.#idleCheck.unref?.();
     this.#watchSignInFiles();
+    if (this.#credentials.providerRunner) this.#watchRunners();
     // All providers together start a process each, and a version check before it, in the same second.
     // That made a slow computer stop responding after launch. The provider that chat uses goes first
     // and alone, so chat is ready when it answers. The others follow, a few at a time.
@@ -1831,6 +1844,105 @@ export class ProviderRuntime implements ProviderPort {
       if (this.#providerStarts.get(provider) === completion) this.#providerStarts.delete(provider);
     yield* exit;
   }).bind(this);
+
+  /** Moves the providers out of a runner of an earlier build, as soon as their work permits. */
+  #watchRunners(): void {
+    this.#drainCheck ??= setInterval(() => {
+      if (this.#drainingRunners) return;
+      this.#drainingRunners = true;
+      Effect.runFork(
+        this.#drainRunners().pipe(
+          Effect.catchCause((cause) =>
+            Effect.sync(() => logger.warn("A runner did not drain.", { message: redactText(String(Cause.squash(cause))) })),
+          ),
+          Effect.ensuring(Effect.sync(() => (this.#drainingRunners = false))),
+          Effect.forkIn(this.#scope),
+        ),
+      );
+    }, RUNNER_DRAIN_POLL_MS);
+    this.#drainCheck.unref?.();
+  }
+
+  readonly #drainRunners = Effect.fn("ProviderRuntime.drainRunners")(function* (this: ProviderRuntime) {
+    const runner = this.#credentials.providerRunner;
+    if (!runner || this.#hooks.isStopping() || this.#status.phase !== "ready") return;
+    const busy = (client: AgentClient) => this.#hooks.isClientBusy?.(client) === true;
+    for (const [provider, client] of this.#draining) {
+      if (!client.quiet() || busy(client)) continue;
+      this.#draining.delete(provider);
+      this.#conversation.unloadClientThreads(client);
+      yield* client.stop().pipe(Effect.ignore);
+      yield* this.#hooks.onClientStopped(client);
+      logger.info("A provider left the runner of an earlier build.", { provider });
+    }
+    for (const [provider, client] of [...this.#clients]) {
+      if (!(client instanceof BrokerAgentClient) || !client.stale) continue;
+      if (
+        this.#providerStarts.has(provider) ||
+        this.#providerConnectionCommands.has(provider) ||
+        this.#cliLogin.has(provider) ||
+        this.isReplacingCli(provider) ||
+        (provider === "codex" && this.#codexLogin.pending)
+      )
+        continue;
+      if (client.perChat) {
+        if (this.#draining.has(provider)) continue;
+        this.#draining.set(provider, client);
+        // As a released provider: its next client starts now, and the status stays as it is.
+        this.#clients.delete(provider);
+        this.#released.add(provider);
+        logger.info("New work of a provider goes to the runner of this build.", { provider });
+        // A CLI with no work does not stay in the earlier runner.
+        yield* client.releaseIdleThreads?.().pipe(Effect.ignore) ?? Effect.void;
+        yield* this.ensureProvider(provider).pipe(Effect.ignore);
+        continue;
+      }
+      // One process for all chats, which holds each session that it loaded: it moves when it is idle.
+      if (!client.quiet() || busy(client) || this.#providerInUse(provider)) continue;
+      if (yield* this.#holdsBackgroundTerminal(client)) continue;
+      if (this.#clients.get(provider) !== client || !client.quiet() || this.#providerInUse(provider)) continue;
+      logger.info("Moved a provider out of the runner of an earlier build.", { provider });
+      yield* this.#releaseClient(provider, client);
+    }
+    yield* runner.retire();
+  }, Effect.uninterruptible);
+
+  /** True when a chat of this process has a terminal that the end of the process would stop. */
+  readonly #holdsBackgroundTerminal = Effect.fn("ProviderRuntime.holdsBackgroundTerminal")(function* (
+    this: ProviderRuntime,
+    client: AgentClient,
+  ) {
+    for (const threadId of this.#conversation.clientThreads(client)) {
+      const held = yield* Effect.result(client.holdsBackgroundWork?.(threadId) ?? Effect.succeed(false));
+      if (Result.isSuccess(held) && held.success) return true;
+    }
+    return false;
+  });
+
+  /** The clients of a provider whose turns a restart can leave in a runner: a draining one first. */
+  runnerClients(provider: AgentProvider): AgentClient[] {
+    return [this.#draining.get(provider), this.#clients.get(provider)].flatMap((client) => client ?? []);
+  }
+
+  /**
+   * The draining client, when it works for this agent: its turn goes there, so no chat has a CLI in
+   * two runners. Else the sessions of the agent leave that client before the next one loads them.
+   */
+  readonly #drainingClientFor = Effect.fn("ProviderRuntime.drainingClientFor")(function* (
+    this: ProviderRuntime,
+    agentId: string,
+    provider: AgentProvider,
+  ) {
+    const draining = this.#draining.get(provider);
+    if (!draining) return null;
+    const own = (threadId: string) => this.#conversation.agentForThread(threadId) === agentId;
+    if (draining.busyThreads().some(own)) return draining;
+    for (const threadId of this.#conversation.clientThreads(draining).filter(own)) {
+      this.#conversation.unloadThread(threadId);
+      yield* draining.releaseThread(threadId, true).pipe(Effect.ignore);
+    }
+    return null;
+  });
 
   /**
    * A provider found signed out at start keeps no client, and nothing else asks it again. A user who
@@ -3206,6 +3318,8 @@ export class ProviderRuntime implements ProviderPort {
     const placement = sessionPlacementOf(agent);
     if (placement) return yield* this.#ensureRunnerClient(agent, placement);
     const provider = providerForAgent(agent);
+    const draining = yield* this.#drainingClientFor(agent.id, provider);
+    if (draining) return draining;
     const shared = this.#clients.get(provider);
     // Checked again after the replacement check, which waits for the process.
     if (
@@ -3531,6 +3645,22 @@ export class ProviderRuntime implements ProviderPort {
     return true;
   }
 
+  /** A draining runner was lost: only its turns go the usual way. */
+  #handleDrainingExit(client: AgentClient, error: Error): boolean {
+    if (this.#draining.get(client.provider) !== client) return false;
+    this.#draining.delete(client.provider);
+    if (this.#hooks.isStopping()) return true;
+    const agentIds = this.#conversation
+      .clientThreads(client)
+      .flatMap((threadId) => this.#conversation.agentForThread(threadId) ?? []);
+    Effect.runFork(client.stop().pipe(Effect.ignore, Effect.forkIn(this.#scope)));
+    this.#conversation.unloadClientThreads(client);
+    for (const agentId of new Set(agentIds))
+      Effect.runFork(this.#hooks.onAgentClientLost(agentId, client).pipe(Effect.forkIn(this.#scope)));
+    this.#emitProviderError(client.provider, "exited", new Error(this.#redactMcp(error.message)));
+    return true;
+  }
+
   /**
    * True while a managed runtime is installed and its previous client is replaced, and while a
    * restart the user asked for, or an update, waits for the provider's turns to end.
@@ -3779,11 +3909,15 @@ export class ProviderRuntime implements ProviderPort {
     const stopCliLogins = this.#cliLogin.dispose();
     this.#providerConnectionCommands.clear();
     yield* stopCliLogins;
-    const clients = [
+    if (this.#drainCheck) clearInterval(this.#drainCheck);
+    this.#drainCheck = null;
+    const clients: AgentClient[] = [
+      ...this.#draining.values(),
       ...this.#clients.values(),
       ...[...this.#confined.values()].map((confined) => confined.client),
       ...(loginClient ? [loginClient] : []),
     ];
+    this.#draining.clear();
     this.#clients.clear();
     this.#confined.clear();
     yield* Scope.close(this.#scope, Exit.void);
@@ -4145,7 +4279,7 @@ export class ProviderRuntime implements ProviderPort {
                   ? "codex"
                   : provider;
               const primaryAccount = this.#accounts.get(primaryProvider);
-              this.#conversation.clearLoadedThreads();
+              this.#conversation.clearLoadedThreads(this.runnerClients(provider));
               this.#setStatus({
                 phase: "ready",
                 cliVersion: this.#cli.get(primaryProvider)?.version ?? null,
@@ -5088,10 +5222,11 @@ export class ProviderRuntime implements ProviderPort {
     const error = this.#withExitDetail(exit);
     if (this.#handleRunnerExit(client, error)) return;
     if (this.#handleConfinedExit(client, error)) return;
+    if (this.#handleDrainingExit(client, error)) return;
     if (this.#clients.get(client.provider) !== client || this.#hooks.isStopping()) return;
     this.#clients.delete(client.provider);
     Effect.runFork(client.stop().pipe(Effect.ignore, Effect.forkIn(this.#scope)));
-    this.#conversation.clearLoadedThreads();
+    this.#conversation.clearLoadedThreads([...this.#draining.values()]);
     this.#hooks.onProviderLost(client);
     this.#exitRecovery.add(client.provider);
     this.#emitProviderError(client.provider, "exited", error);

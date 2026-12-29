@@ -1112,11 +1112,15 @@ async function otherProtocol(test: Case, next: Build): Promise<Result> {
   return { resumed: true };
 }
 
-/** A bundle of the same code with the next protocol version. A host holds no protocol range. */
+/**
+ * A bundle of the same code with the next protocol version that speaks no older one. A host holds no
+ * protocol range, and a broker bundle no oldest peer.
+ */
 function withNextProtocol(source: string, target: string): void {
   const version = RUNNER_PROTOCOL + 1;
   const next = readFileSync(source, "utf8")
     .replace(new RegExp(`^var RUNNER_PROTOCOL = ${RUNNER_PROTOCOL}(?=[,;])`, "mu"), `var RUNNER_PROTOCOL = ${version}`)
+    .replace(/^var RUNNER_PROTOCOL_OLDEST_PEER = \d+(?=[,;])/mu, `var RUNNER_PROTOCOL_OLDEST_PEER = ${version}`)
     .replace(/^var RUNNER_PROTOCOL_RANGE = \[\d+, \d+\]/mu, `var RUNNER_PROTOCOL_RANGE = [${version}, ${version}]`);
   assert.match(next, new RegExp(`^var RUNNER_PROTOCOL = ${version}[,;]`, "mu"), "The protocol constant.");
   writeFileSync(target, next);

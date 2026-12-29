@@ -15,7 +15,7 @@ export interface RunnerFiles {
   readonly socketPath: string;
   readonly token: string;
   /** Writes `runner.json`, which tells a host where the socket is. Call it when the socket listens. */
-  publish(details: { pid: number; build: string; protocol: number }): void;
+  publish(details: { pid: number; build: string; protocol: number; startedAt: number }): void;
   /** Closes the socket to other users. */
   protectSocket(): void;
   remove(): void;
