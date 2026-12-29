@@ -9,6 +9,7 @@ apps/
   mobile/            Expo React Native client for remote team hosts
   mobile-updates/    Cloudflare Worker that gives the mobile app its over-the-air updates from private R2 storage
   site-router/       Cloudflare Worker that serves published sites from private R2 storage
+  update-publisher/  Cloudflare Worker that lets GitHub Actions write update files to R2 with its job token
   slack-app/         Slack CLI projects with the OpenBot Slack app manifests (production, development)
   status/            Public status page on GitHub Pages, and the check and webhook scripts of its workflow
   telegram-app/      BotFather settings of the OpenBot Telegram bot (no code)

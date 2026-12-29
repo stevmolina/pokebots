@@ -272,6 +272,18 @@
         "vite": "catalog:",
       },
     },
+    "apps/update-publisher": {
+      "name": "@pokebots/update-publisher",
+      "version": "0.0.0",
+      "dependencies": {
+        "effect": "catalog:",
+      },
+      "devDependencies": {
+        "@cloudflare/workers-types": "catalog:",
+        "typescript": "catalog:",
+        "wrangler": "catalog:",
+      },
+    },
     "packages/brand": {
       "name": "@pokebots/brand",
       "version": "0.0.0",
@@ -1373,6 +1385,8 @@
     "@pokebots/telemetry": ["@pokebots/telemetry@workspace:packages/telemetry"],
 
     "@pokebots/ui": ["@pokebots/ui@workspace:packages/ui"],
+
+    "@pokebots/update-publisher": ["@pokebots/update-publisher@workspace:apps/update-publisher"],
 
     "@pokebots/user-errors": ["@pokebots/user-errors@workspace:packages/user-errors"],
 

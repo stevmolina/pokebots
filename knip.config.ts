@@ -143,6 +143,10 @@ const config: KnipConfig = {
     "apps/site-router": {
       project: ["src/**/*.ts"],
     },
+    "apps/update-publisher": {
+      entry: ["scripts/*.ts"],
+      project: ["src/**/*.ts", "scripts/**/*.ts"],
+    },
     "apps/mobile-updates": {
       entry: ["scripts/*.ts"],
       project: ["src/**/*.ts", "scripts/**/*.ts"],

@@ -1,0 +1,33 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "pokebots-update-publisher",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-08-18",
+  "workers_dev": false,
+  "preview_urls": false,
+  "routes": [
+    {
+      "pattern": "publish.pokebots.xyz",
+      "custom_domain": true
+    }
+  ],
+  // The Worker logs the name of the claim that failed. Invocation logs record request headers, and
+  // each request has a token in a header, so they stay off.
+  "observability": {
+    "enabled": true,
+    "logs": {
+      "invocation_logs": false
+    }
+  },
+  // Only a test replaces this, to use a local key server. No request can change it.
+  "vars": {
+    "JWKS_URL": "https://token.actions.githubusercontent.com/.well-known/jwks"
+  },
+  "r2_buckets": [
+    {
+      "binding": "UPDATES",
+      "bucket_name": "pokebots-updates",
+      "preview_bucket_name": "pokebots-updates-test"
+    }
+  ]
+}
