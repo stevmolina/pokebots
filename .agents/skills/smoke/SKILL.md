@@ -106,7 +106,8 @@ cannot show it, or when the user asks for PR evidence. Then use
 - For the browser client, use the preview or Chrome DevTools tools on the
   URL that the stack reports.
   For web client proof screenshots, use `bun run dev:web-shot` (signed in, session reused; needs a host from `bun run dev:test-client`).
-- For the iOS app, use a cloud iPhone (the `limrun-ios` skill). Use the device
+- For the phone app, test on Android first and on a cloud iPhone last (the order is in
+  `apps/mobile/AGENTS.md`). For the iPhone, use the `limrun-ios` skill. Use the device
   tools and a local simulator only for the exceptions that skill lists. Take a
   simulator screenshot only when the result is visual.
 - For a restart check, stop only the stack you started with

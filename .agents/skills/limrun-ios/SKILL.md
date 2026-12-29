@@ -1,6 +1,6 @@
 ---
 name: limrun-ios
-description: Default way to test the Pokebots native iOS app, on a Limrun cloud iPhone with one command. Use for any iOS check, screenshot or recording of the native app or the Expo dev client, before a local simulator.
+description: Default way to test the Pokebots native iOS app, on a Limrun cloud iPhone with one command. Use it last, after the free Android check, for any iOS check, screenshot or recording of the native app or the Expo dev client, before a local simulator.
 ---
 
 # Limrun iOS session
@@ -9,6 +9,10 @@ One command starts a cloud iPhone with the dev client, local Metro, and
 Fast Refresh. Edit JS, see it on screen in seconds, stop with one command.
 
 ## Cloud first
+
+A rented iPhone is the last step, not the first. Finish and fix the change on the cheaper
+devices, then do one short pass here. The order is in
+[`apps/mobile/AGENTS.md`](../../../apps/mobile/AGENTS.md).
 
 Use a cloud iPhone for every iOS check. Each session gets its own phone, so
 agents do not wait for each other. Use a local simulator only when:
