@@ -55,6 +55,7 @@ export const messages = {
   "mobile.app.update.status.available": "يتوفر تحديث",
   "mobile.app.update.status.downloading": "جارٍ التنزيل {percent}٪",
   "mobile.app.update.status.failed": "فشل التحديث",
+  "mobile.app.update.status.scheduled": "بانتظار التثبيت",
   "mobile.app.update.status.updating": "جارٍ التحديث",
   "mobile.app.update.status.restarting": "تتم إعادة التشغيل للتحديث، نحو دقيقة",
   "mobile.app.update.status.restartingLeft": "إعادة التشغيل، بقي حوالي {seconds} ثانية",

@@ -42,6 +42,7 @@ export const messages = {
   "sidebar.updates.status.installing": "Kuruluyor",
   "sidebar.updates.status.failed": "Güncelleme başarısız",
   "sidebar.updates.status.retrying": "Başarısız. Yakında yeniden denenecek",
+  "sidebar.updates.status.scheduled": "Yüklenmeyi bekliyor",
   "sidebar.updates.status.updating": "Güncelleniyor",
   "sidebar.updates.status.restarting": "Güncelleme için yeniden başlatılıyor, yaklaşık bir dakika",
   "sidebar.updates.status.restartingLeft": "Yeniden başlatılıyor, yaklaşık {seconds} sn kaldı",

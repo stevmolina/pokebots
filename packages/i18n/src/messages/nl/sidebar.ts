@@ -42,6 +42,7 @@ export const messages = {
   "sidebar.updates.status.installing": "Installeren",
   "sidebar.updates.status.failed": "Update mislukt",
   "sidebar.updates.status.retrying": "Mislukt. Nieuwe poging volgt",
+  "sidebar.updates.status.scheduled": "Wacht op installatie",
   "sidebar.updates.status.updating": "Bezig met bijwerken",
   "sidebar.updates.status.restarting": "Start opnieuw om bij te werken, ongeveer een minuut",
   "sidebar.updates.status.restartingLeft": "Opnieuw starten, nog ongeveer {seconds} s",

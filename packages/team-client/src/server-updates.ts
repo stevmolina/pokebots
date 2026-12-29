@@ -9,8 +9,11 @@ import type {
 import { sourceText } from "@pokebots/i18n/source";
 
 export interface RunningServerUpdate {
-  /** `restarting`: the server is away for the restart, so it cannot answer. */
-  state: "updating" | "restarting";
+  /**
+   * `scheduled`: the update is ready and the host waits for a quiet time, so nothing runs yet.
+   * `restarting`: the server is away for the restart, so it cannot answer.
+   */
+  state: "scheduled" | "updating" | "restarting";
   step: HostUpdateStep | null;
   /** An integer from 0 to 100 while the step is `download`, or null. */
   percent: number | null;
@@ -37,8 +40,17 @@ export function runningServerUpdate(input: {
   }
   const phase = status?.phase === "downloading" ? "download" : status?.phase === "installing" ? "restart" : null;
   const step = progress?.step ?? phase;
+  if (step === null && status && updateScheduled(status))
+    return { state: "scheduled", step: null, percent: null, secondsLeft: null };
   const percent = step === "download" ? (progress?.percent ?? status?.progress ?? null) : null;
   return { state: "updating", step, percent, secondsLeft: null };
+}
+
+/** True while the host only holds a ready update for a quiet time. A click with `timed` starts it now. */
+function updateScheduled({ phase, restart }: HostUpdateStatus): boolean {
+  if (phase !== "ready" || restart?.mode !== "when-idle") return false;
+  // An older host names no step for its backup copy, only this reason.
+  return restart.waitingFor.length > 0 && !restart.waitingFor.includes("backup");
 }
 
 /** Why a server cannot be updated from a client: the host's own answer, or null. */

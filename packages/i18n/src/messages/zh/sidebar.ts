@@ -42,6 +42,7 @@ export const messages = {
   "sidebar.updates.status.installing": "正在安装",
   "sidebar.updates.status.failed": "更新失败",
   "sidebar.updates.status.retrying": "更新失败，即将重试",
+  "sidebar.updates.status.scheduled": "等待安装",
   "sidebar.updates.status.updating": "正在更新",
   "sidebar.updates.status.restarting": "正在重启以更新，约一分钟",
   "sidebar.updates.status.restartingLeft": "正在重启，约剩 {seconds} 秒",

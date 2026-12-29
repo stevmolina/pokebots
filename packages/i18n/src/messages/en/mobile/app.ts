@@ -57,6 +57,7 @@ export const messages = defineMessages("mobile.app", {
   "mobile.app.update.status.available": "Update available",
   "mobile.app.update.status.downloading": "Downloading {percent}%",
   "mobile.app.update.status.failed": "Update failed",
+  "mobile.app.update.status.scheduled": "Waiting to install",
   "mobile.app.update.status.updating": "Updating",
   "mobile.app.update.status.restarting": "Restarting to update, about a minute",
   "mobile.app.update.status.restartingLeft": "Restarting, about {seconds} s left",

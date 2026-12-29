@@ -45,6 +45,7 @@ export const messages = {
   "sidebar.updates.status.installing": "Instalando",
   "sidebar.updates.status.failed": "Falha na atualização",
   "sidebar.updates.status.retrying": "Falha. Nova tentativa em breve",
+  "sidebar.updates.status.scheduled": "Aguardando para instalar",
   "sidebar.updates.status.updating": "Atualizando",
   "sidebar.updates.status.restarting": "Reiniciando para atualizar, cerca de um minuto",
   "sidebar.updates.status.restartingLeft": "Reiniciando, faltam cerca de {seconds} s",

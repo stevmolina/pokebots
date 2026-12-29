@@ -55,6 +55,7 @@ export const messages = {
   "mobile.app.update.status.available": "Update verfügbar",
   "mobile.app.update.status.downloading": "Download {percent} %",
   "mobile.app.update.status.failed": "Update fehlgeschlagen",
+  "mobile.app.update.status.scheduled": "Wartet auf die Installation",
   "mobile.app.update.status.updating": "Wird aktualisiert",
   "mobile.app.update.status.restarting": "Neustart für das Update, etwa eine Minute",
   "mobile.app.update.status.restartingLeft": "Neustart, noch etwa {seconds} s",

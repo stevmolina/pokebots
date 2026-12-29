@@ -364,6 +364,35 @@ try {
     return asked;
   });
 
+  // The host holds that update for a quiet time. The backup copy is a step of the update.
+  await control("away", {
+    status: { phase: "ready", restart: { mode: "when-idle", requestedBy: "Sam", waitingFor: ["backup"] } },
+  });
+  await phone.refresh();
+  const copying = rows(phone).away;
+  await control("away", {
+    status: { phase: "ready", restart: { mode: "when-idle", requestedBy: "Sam", waitingFor: ["other"] } },
+  });
+  await until(phone, "scheduled", () => rows(phone).away?.state === "scheduled");
+  const waits = rows(phone).away;
+  const manager = servers.get("away");
+  assert(manager);
+  servers.set("away", { ...manager, canManage: false });
+  app.show();
+  const memberWaits = rows(phone).away;
+  servers.set("away", manager);
+  app.show();
+  await phone.update("away");
+  await until(phone, "started now", () => rows(phone).away?.state === "updating");
+  const started = await calls("away");
+  check("a server that only waits says so, and the button of an admin starts the update now", () => {
+    assert.equal(copying?.state, "updating");
+    assert.equal(waits?.startable, true);
+    assert.deepEqual([memberWaits?.state, memberWaits?.startable], ["scheduled", false]);
+    assert.deepEqual(started, ["start:when-idle", "start:timed"]);
+    return { copying, waits, memberWaits, started };
+  });
+
   // A server that the user removes takes its request with it.
   assert(app.saved().broken);
   servers.delete("broken");

@@ -14,6 +14,7 @@ import { useText } from "../../text";
  * - `restartRequired`: the app did not answer the installer. Retry checks the same build.
  * - `failed`: the last try failed; the action tries again.
  * - `retrying`: the last try failed on the network and tries again on its own; the action tries now.
+ * - `scheduled`: a server holds a ready update for a quiet time; the action starts it now.
  * - `updating`: a server updates; the row names the step, and the action shows its progress.
  * - `restarting`: the server restarts into an update and is away for a moment.
  * - `refused`: the server does not take updates from here; no action.
@@ -31,6 +32,7 @@ export type SidebarUpdateState =
   | "restartRequired"
   | "failed"
   | "retrying"
+  | "scheduled"
   | "updating"
   | "restarting"
   | "refused"
@@ -82,6 +84,7 @@ const STATUS_KEY = {
   restartRequired: "error.update.restartRequired",
   failed: "sidebar.updates.status.failed",
   retrying: "sidebar.updates.status.retrying",
+  scheduled: "sidebar.updates.status.scheduled",
   updating: "sidebar.updates.status.updating",
   restarting: "sidebar.updates.status.restarting",
   refused: "sidebar.updates.status.refused",
@@ -97,6 +100,7 @@ const ACTION_KEY: Partial<Record<SidebarUpdateState, AppTextKey>> = {
   failed: "sidebar.updates.action.retry",
   restartRequired: "sidebar.updates.action.retry",
   retrying: "sidebar.updates.action.retry",
+  scheduled: "sidebar.updates.action.update",
   updating: "sidebar.updates.action.show",
   restarting: "sidebar.updates.action.show",
 };
@@ -114,7 +118,14 @@ const BLOCKED_STATES = new Set<SidebarUpdateState>(["refused", "denied"]);
 const BUSY_STATES = new Set<SidebarUpdateState>(["preparing", "installing"]);
 const RUNNING_STATES = new Set<SidebarUpdateState>(["preparing", "installing", "updating", "restarting"]);
 const FAILURE_STATES = new Set<SidebarUpdateState>(["failed", "retrying", "restartRequired"]);
-const ACTIONABLE_STATES = new Set<SidebarUpdateState>(["available", "ready", "failed", "retrying", "restartRequired"]);
+const ACTIONABLE_STATES = new Set<SidebarUpdateState>([
+  "available",
+  "ready",
+  "failed",
+  "retrying",
+  "restartRequired",
+  "scheduled",
+]);
 
 /** True when a target can be started or retried from Update all. */
 export function isActionableUpdateState(state: SidebarUpdateState): boolean {
@@ -242,6 +253,7 @@ export function SidebarUpdates(
       return t("sidebar.updates.status.updating");
     }
     if (allWaiting()) return t("status.update.waitingForWork");
+    if (items.every((item) => item.state === "scheduled")) return t("sidebar.updates.status.scheduled");
     if (items.every((item) => item.state === "offline")) return t("sidebar.updates.status.offline");
     if (allFailed()) {
       if (items.length === 1 && first?.state === "restartRequired") return t("error.update.restartRequired");

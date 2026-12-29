@@ -55,6 +55,7 @@ export const messages = {
   "mobile.app.update.status.available": "Доступно обновление",
   "mobile.app.update.status.downloading": "Загрузка {percent}%",
   "mobile.app.update.status.failed": "Ошибка обновления",
+  "mobile.app.update.status.scheduled": "Ожидает установки",
   "mobile.app.update.status.updating": "Обновление",
   "mobile.app.update.status.restarting": "Перезапуск для обновления, около минуты",
   "mobile.app.update.status.restartingLeft": "Перезапуск, осталось около {seconds} с",

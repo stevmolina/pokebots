@@ -55,6 +55,7 @@ export const messages = {
   "mobile.app.update.status.available": "업데이트 가능",
   "mobile.app.update.status.downloading": "다운로드 중 {percent}%",
   "mobile.app.update.status.failed": "업데이트 실패",
+  "mobile.app.update.status.scheduled": "설치 대기 중",
   "mobile.app.update.status.updating": "업데이트 중",
   "mobile.app.update.status.restarting": "업데이트를 위해 다시 시작하는 중, 약 1분",
   "mobile.app.update.status.restartingLeft": "다시 시작 중, 약 {seconds}초 남음",

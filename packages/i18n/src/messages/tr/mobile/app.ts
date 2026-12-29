@@ -55,6 +55,7 @@ export const messages = {
   "mobile.app.update.status.available": "Güncelleme var",
   "mobile.app.update.status.downloading": "İndiriliyor %{percent}",
   "mobile.app.update.status.failed": "Güncelleme başarısız",
+  "mobile.app.update.status.scheduled": "Yüklenmeyi bekliyor",
   "mobile.app.update.status.updating": "Güncelleniyor",
   "mobile.app.update.status.restarting": "Güncelleme için yeniden başlatılıyor, yaklaşık bir dakika",
   "mobile.app.update.status.restartingLeft": "Yeniden başlatılıyor, yaklaşık {seconds} sn kaldı",

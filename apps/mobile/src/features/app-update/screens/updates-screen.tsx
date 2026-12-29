@@ -20,6 +20,7 @@ const REFRESH_MS = 15_000;
 
 const STATUS_KEYS = {
   available: "mobile.app.update.status.available",
+  scheduled: "mobile.app.update.status.scheduled",
   updating: "mobile.app.update.status.updating",
   restarting: "mobile.app.update.status.restarting",
   updated: "mobile.app.update.status.updated",
@@ -48,7 +49,6 @@ function statusText({ t }: MobileText, { state, step, percent, secondsLeft }: Ph
   return t(STATUS_KEYS[state]);
 }
 
-const actionable = (row: PhoneUpdateRow) => row.state === "available" || row.state === "failed";
 const busy = (row: PhoneUpdateRow) => row.state === "updating" || row.state === "restarting";
 
 /** Each server that the user can update, this app, and "Update all". */
@@ -68,7 +68,7 @@ export function UpdatesScreen() {
     return () => clearInterval(timer);
   }, [updates]);
 
-  const actionableCount = rows.filter(actionable).length + (appUpdate ? 1 : 0);
+  const actionableCount = rows.filter((row) => row.startable).length + (appUpdate ? 1 : 0);
 
   function action(label: string, name: string, run: () => Promise<void>) {
     return (
@@ -118,7 +118,7 @@ export function UpdatesScreen() {
       {rows.length > 0 ? (
         <SettingsSection title={t("mobile.app.update.servers")}>
           {rows.map((row) => {
-            const update = actionable(row) && updates;
+            const update = row.startable && updates;
             return (
               <SettingsRow
                 key={row.id}

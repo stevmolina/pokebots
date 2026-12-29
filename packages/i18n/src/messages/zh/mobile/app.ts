@@ -56,6 +56,7 @@ export const messages = {
   "mobile.app.update.status.available": "有可用更新",
   "mobile.app.update.status.downloading": "正在下载 {percent}%",
   "mobile.app.update.status.failed": "更新失败",
+  "mobile.app.update.status.scheduled": "等待安装",
   "mobile.app.update.status.updating": "正在更新",
   "mobile.app.update.status.restarting": "正在重启以更新，约一分钟",
   "mobile.app.update.status.restartingLeft": "正在重启，约剩 {seconds} 秒",

@@ -199,7 +199,16 @@ export function serverUpdateBadge(serverId: string): { version: string; running:
 export interface ServerUpdateRow {
   serverId: string;
   name: string;
-  state: "available" | "updating" | "restarting" | "updated" | "failed" | "refused" | "denied" | "current";
+  state:
+    | "available"
+    | "scheduled"
+    | "updating"
+    | "restarting"
+    | "updated"
+    | "failed"
+    | "refused"
+    | "denied"
+    | "current";
   /** The step, percent and time left of a running update. */
   step?: HostUpdateStep | null;
   percent?: number | null;
@@ -309,10 +318,10 @@ async function startServerUpdate(serverId: string, mode: UpdateRestartRequest = 
 /**
  * The Update button of one server in the Updates list. It works as "Update all" does: agents get a short
  * time and continue after the restart, with no question first. A member's update waits for idle agents.
- * A running update, or one that did not start, opens its dialog.
+ * An update that waits for idle agents starts now. A running update, or one that did not start, opens its dialog.
  */
 export async function updateListedServer(row: ServerUpdateRow, canAdminister: boolean): Promise<void> {
-  const ready = row.state === "available" || row.state === "failed";
+  const ready = row.state === "available" || row.state === "failed" || row.state === "scheduled";
   if (ready && (await startServerUpdate(row.serverId, canAdminister ? "timed" : "when-idle"))) return;
   await showServerUpdate(row.serverId);
 }

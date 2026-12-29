@@ -42,6 +42,7 @@ export const messages = {
   "sidebar.updates.status.installing": "설치 중",
   "sidebar.updates.status.failed": "업데이트 실패",
   "sidebar.updates.status.retrying": "실패했습니다. 곧 다시 시도합니다",
+  "sidebar.updates.status.scheduled": "설치 대기 중",
   "sidebar.updates.status.updating": "업데이트 중",
   "sidebar.updates.status.restarting": "업데이트를 위해 다시 시작하는 중, 약 1분",
   "sidebar.updates.status.restartingLeft": "다시 시작 중, 약 {seconds}초 남음",

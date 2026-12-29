@@ -57,6 +57,7 @@ export const messages = {
   "sidebar.updates.status.installing": "Установка",
   "sidebar.updates.status.failed": "Ошибка обновления",
   "sidebar.updates.status.retrying": "Ошибка. Скоро повторим попытку",
+  "sidebar.updates.status.scheduled": "Ожидает установки",
   "sidebar.updates.status.updating": "Обновление",
   "sidebar.updates.status.restarting": "Перезапуск для обновления, около минуты",
   "sidebar.updates.status.restartingLeft": "Перезапуск, осталось около {seconds} с",
