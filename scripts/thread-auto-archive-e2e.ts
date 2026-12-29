@@ -309,6 +309,7 @@ interface Report {
     settingRoute?: { default: string; memberRefused: number; invalid: number; saved: boolean };
     mergedPullRequestArchives?: { archived: string; githubCalls: number; cachedSecondSweep: boolean };
     idleArchives?: { archived: number; busyStaysOpen: boolean };
+    statusReads?: { awaitedScans: number; queueReads: number; refreshedAfterCancel: boolean };
     skippedScans?: { recent: number; settled: number };
     restore?: boolean;
     makeRoom?: { limit: number; archivedOldestIdle: string };
@@ -559,6 +560,46 @@ try {
   await settled(agent.id, [idleOne.id, idleTwo.id, merged.id, open.id, mixed.id], "idle");
   await settled(agent.id, [busy.id], "running");
   for (const task of [idleOne, idleTwo, merged, open, mixed]) await markRead(agent.id, task.id);
+
+  // A single status read spans both the worker and its teammate. Only the queued task needs its queue.
+  const queued = await runCauseEffect(
+    mailbox.enqueue({
+      sender: { kind: "user" },
+      recipientAgentIds: [agent.id],
+      taskId: idleOne.id,
+      text: "Queued request",
+    }),
+  );
+  const delivery = queued.deliveries[0];
+  assert.ok(delivery);
+  const readAwaited = mailbox.awaitedThreadRequests.bind(mailbox);
+  const readQueue = mailbox.taskQueue.bind(mailbox);
+  let awaitedScans = 0;
+  let queueReads = 0;
+  mailbox.awaitedThreadRequests = () => {
+    awaitedScans++;
+    return readAwaited();
+  };
+  mailbox.taskQueue = (agentId, taskId) => {
+    queueReads++;
+    return readQueue(agentId, taskId);
+  };
+  try {
+    const facts = agents.threadSettlementFacts();
+    const status = (id: string | undefined) => facts.find((fact) => fact.threadId === id)?.status;
+    assert.equal(status(busy.id), "busy");
+    assert.equal(status(protectedTasks.get("awaited reply")), "busy");
+    assert.equal(status(idleOne.id), "busy");
+    assert.equal(status(idleTwo.id), "completed");
+    assert.equal(awaitedScans, 1);
+    assert.equal(queueReads, 1);
+  } finally {
+    mailbox.awaitedThreadRequests = readAwaited;
+    mailbox.taskQueue = readQueue;
+    await runCauseEffect(mailbox.cancel(agent.id, delivery.id));
+  }
+  assert.equal(agents.threadSettlementFacts().find((fact) => fact.threadId === idleOne.id)?.status, "completed");
+  report.checks.statusReads = { awaitedScans, queueReads, refreshedAfterCancel: true };
 
   // Pull request rule only: the thread whose one pull request is merged is archived.
   await runCauseEffect(threadAutoArchive.set({ idleDays: 0, mergedPullRequests: true }));

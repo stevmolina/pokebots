@@ -267,18 +267,21 @@ export class AgentTasks implements TaskLanes {
   }
 
   /**
-   * Every open side thread of this agent as the task list shows it. The task list stops at the newest
-   * `INPUT_LIMITS.agentTasks` threads; this one does not, so a settled thread past it keeps its state.
+   * Read open threads for one synchronous settlement pass. The mailbox covers all agents. Only
+   * threads with an active delivery can have queued messages or a turn starting in the mailbox.
+   * Include threads beyond the task list limit so they keep their settlement state.
    */
-  openTasks(agentId: string): AgentTask[] {
+  openTaskReader(): (agentId: string) => AgentTask[] {
     const awaited = this.#mailbox.awaitedThreadRequests();
-    return this.#store
-      .openTaskIds(agentId)
-      .flatMap((taskId) => this.#store.task(taskId) ?? [])
-      .map((task) => this.#publicTask(task, awaited));
+    const busy = this.#mailbox.busyTaskIds();
+    return (agentId) =>
+      this.#store
+        .openTaskIds(agentId)
+        .flatMap((taskId) => this.#store.task(taskId) ?? [])
+        .map((task) => this.#publicTask(task, awaited, busy.has(task.taskId)));
   }
 
-  /** One open side thread of this agent, as `openTasks` gives it. */
+  /** One open side thread of this agent. */
   openTask(agentId: string, taskId: string): AgentTask | null {
     const task = this.#store.task(taskId);
     return task?.agentId === agentId && task.closedAt === null ? this.#publicTask(task) : null;
@@ -1984,21 +1987,25 @@ export class AgentTasks implements TaskLanes {
     return this.#store.taskForThread(threadId);
   }
 
-  #publicTask(task: AgentThreadRecord, awaited = this.#mailbox.awaitedThreadRequests()): AgentTask {
+  #publicTask(
+    task: AgentThreadRecord,
+    awaited = this.#mailbox.awaitedThreadRequests(),
+    mayHaveDeliveries = true,
+  ): AgentTask {
     const parent = this.#publicParent(this.isInternal(task) ? this.#homeOf(task) : task.parent);
     const snapshot = this.#conversation.loadedExecutionSnapshot(task.threadId);
     const activeTurnId = task.closedAt === null ? (snapshot?.activeTurnId ?? null) : null;
     const progress = this.#progress.get(task.taskId);
     const activeProgress = progress?.turnId === activeTurnId ? progress : undefined;
     const queuedMessages =
-      task.closedAt === null
+      mayHaveDeliveries && task.closedAt === null
         ? this.#mailbox.queuedTaskMessages(task.agentId, task.taskId).map((message) => ({
             deliveryId: message.deliveryId,
             text: labelScreenQuotes(expandAttachmentReferences(message.text)).slice(0, AGENT_TASK_QUEUED_PREVIEW),
             createdAt: message.createdAt,
           }))
         : [];
-    const running = activeTurnId !== null || this.#mailbox.laneActive(task.agentId, task.taskId);
+    const running = activeTurnId !== null || (mayHaveDeliveries && this.#mailbox.laneActive(task.agentId, task.taskId));
     const state =
       task.closedAt !== null ? "closed" : running ? "running" : queuedMessages.length > 0 ? "queued" : "idle";
     const launch = activeTurnId && task.origin === "agent" ? this.#mailbox.launchedTaskDelivery(task.taskId) : null;
@@ -2037,7 +2044,7 @@ export class AgentTasks implements TaskLanes {
       ...(activeTurnId ? { activity: activeProgress?.activity ?? "working" } : {}),
       error: task.outcome === "failed" ? task.error : null,
       queuedMessages,
-      queue: task.closedAt === null ? this.#mailbox.taskQueue(task.agentId, task.taskId) : [],
+      queue: queuedMessages.length > 0 ? this.#mailbox.taskQueue(task.agentId, task.taskId) : [],
       // An answer to an archived thread goes to the agent's own chat, so only an open thread waits.
       awaitedReplies: awaited.flatMap(({ taskId, messageId, recipientAgentId, status }) =>
         (taskId === task.taskId || taskId === task.threadId) && task.closedAt === null

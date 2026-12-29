@@ -459,6 +459,7 @@ import {
 } from "./workspace-paths";
 
 const logger = createOpenBotLogger("agent-service");
+const slowCallLogger = createOpenBotLogger("slow-call");
 
 /** Its lines also go to `main.log`, so a support report can show why channel routing failed (#3041). */
 const routingLogger = createOpenBotLogger("channel-routing");
@@ -8172,7 +8173,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       yield* this.#archivedThreadsFollowUp(agent.id, archivedTasks);
     }
     if (scanMs >= 500)
-      logger.warn("Slow archive eligibility scan.", {
+      slowCallLogger.warn("Slow archive eligibility scan.", {
         durationMs: Math.round(scanMs),
         agents: agents.length,
         candidates: candidateCount,
@@ -8204,8 +8205,10 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     const agents = this.#store
       .list()
       .filter((agent) => !deleting.has(agent.id) && (!agentIds || agentIds.has(agent.id)));
-    // Every open side thread, also past the task list's limit: a settled thread there keeps its state.
-    const snapshots = agents.map((agent) => ({ agent, tasks: this.#tasks.openTasks(agent.id) }));
+    if (agents.length === 0) return [];
+    const openTasks = this.#tasks.openTaskReader();
+    const snapshots = agents.map((agent) => ({ agent, tasks: openTasks(agent.id) }));
+    const tasksReadAt = performance.now();
     // A worker that runs for a chat keeps that chat at work.
     const workingParents = new Set(
       snapshots.flatMap(({ tasks }) => tasks.flatMap((task) => (task.worker ? [task.worker.parentThreadId] : []))),
@@ -8221,6 +8224,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       Math.min(at, personTimes.get(threadSettlementKey(agentId, threadId)) ?? at);
     const time = (value: string | null | undefined) => (value ? Date.parse(value) || 0 : 0);
     const origins = this.#mailbox.settlementOrigins();
+    const workReadAt = performance.now();
     const facts: ChatFacts[] = [];
     for (const { agent, tasks } of snapshots) {
       if (agent.threadId) {
@@ -8280,9 +8284,17 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         });
       }
     }
-    const durationMs = Math.round(performance.now() - startedAt);
+    const finishedAt = performance.now();
+    const durationMs = Math.round(finishedAt - startedAt);
     if (durationMs >= 500)
-      logger.warn("Slow chat status read.", { durationMs, agents: agents.length, chats: facts.length });
+      slowCallLogger.warn("Slow chat status read.", {
+        durationMs,
+        agents: agents.length,
+        chats: facts.length,
+        tasksMs: Math.round(tasksReadAt - startedAt),
+        workMs: Math.round(workReadAt - tasksReadAt),
+        statusMs: Math.round(finishedAt - workReadAt),
+      });
     return facts;
   }
 
