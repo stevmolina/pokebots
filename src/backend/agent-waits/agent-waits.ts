@@ -25,37 +25,30 @@ export function isWaitCheck(delivery: Pick<QueueDelivery, "sender"> | undefined)
 /** Close to the limit, a new wait reminds the agent to close the waits it finished. */
 const NEAR_LIMIT_MARGIN = 3;
 
-const waitOwnerSchema = z
+// The limits are refinements, so they are not in the tool catalog that each model reads.
+const idSchema = z
   .string()
   .trim()
-  .min(1)
-  .max(INPUT_LIMITS.identifier)
-  .describe("Stable id from list_agents. Omit it for your own waits.");
+  .refine((id) => id.length > 0 && id.length <= INPUT_LIMITS.identifier, "Give an id.");
 
 export const awaitEventToolSchema = z.strictObject({
   note: z.string().trim().min(1).max(INPUT_LIMITS.agentWaitNote),
-  routineId: z.string().trim().min(1).max(INPUT_LIMITS.identifier).optional(),
+  routineId: idSchema.optional(),
   job: z
     .strictObject({
-      pid: z.number().int().min(2).describe("Pid of the detached job, such as $! of the whole group with its wake."),
+      pid: z.number().refine((pid) => Number.isSafeInteger(pid) && pid > 1, "Give the pid of the job."),
       logPath: z
         .string()
         .trim()
-        .max(4_096)
-        .refine(isAbsolute, "Give an absolute path.")
-        .optional()
-        .describe("Absolute path of a log that grows while the job works."),
+        .refine((path) => isAbsolute(path) && path.length <= 4_096, "Give an absolute path.")
+        .optional(),
     })
-    .optional()
-    .describe("The local job you wait for. Omit it for CI, SSH and other remote work."),
+    .optional(),
 });
 
-export const closeWaitToolSchema = z.strictObject({
-  waitId: z.string().trim().min(1).max(INPUT_LIMITS.identifier),
-  agentId: waitOwnerSchema.optional(),
-});
+export const closeWaitToolSchema = z.strictObject({ waitId: idSchema, agentId: idSchema.optional() });
 
-export const listWaitsToolSchema = z.strictObject({ agentId: waitOwnerSchema.optional() });
+export const listWaitsToolSchema = z.strictObject({ agentId: idSchema.optional() });
 
 export interface AgentWaitsHooks {
   emit(event: AgentEvent): void;

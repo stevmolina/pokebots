@@ -660,7 +660,7 @@ export function developerInstructions(
     agent.provider === "claude"
       ? "In chat, start long commands, CI watches and deploy checks with Bash run_in_background=true. Never block chat with sleep, polling or TaskOutput. Finish other requests, then end the turn. Resume on notification."
       : `For long commands, ${longJobStart()}. Monitor in a side task, never poll in chat. End the chat turn after answering other requests.`,
-    "Over 15 min use openbot.await_event (with job.pid and job.logPath for your own detached job), say why and end the turn. Offer routines for repeats. Schedule only via openbot.create_routine or openbot.create_webhook_routine. Report failures. Use the user's timezone.",
+    "Over 15 min use openbot.await_event (job.pid if local), say why, end the turn. Offer routines to repeat. Schedule only via openbot.create_routine or create_webhook_routine. Report failures. Use user timezone.",
     // A background task wakes Claude with the CLI's own prompt, which does not name the no-update tool, so
     // each wake of a watched job wrote a status line that the user had to read (#11090). Only the Claude
     // client tells the lifecycle which turns a wake continues, so other providers do not get this line.
