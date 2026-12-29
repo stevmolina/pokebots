@@ -16,8 +16,8 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { extractFile } from "@electron/asar";
 import { createOpenBotLogger } from "@pokebots/logging";
-import { startRunner } from "../src/backend/runner-client/runner-process";
 import lock from "../native-runtime.lock.json";
+import { startRunner } from "../src/backend/runner-client/runner-process";
 
 const logger = createOpenBotLogger("runner-packaged-mac-proof");
 const repo = resolve(import.meta.dirname, "..");
@@ -62,7 +62,9 @@ const report = {
   scriptBytes: script.byteLength,
   bunDownloadBytes: archiveBytes.byteLength,
   startMs,
-  signature: signature.stderr.split("\n").filter((line) => /^(?:Identifier|Signature|CodeDirectory|TeamIdentifier)|allow-jit/u.test(line)),
+  signature: signature.stderr
+    .split("\n")
+    .filter((line) => /^(?:Identifier|Signature|CodeDirectory|TeamIdentifier)|allow-jit/u.test(line)),
 };
 mkdirSync(out, { recursive: true });
 writeFileSync(join(out, "report.json"), `${JSON.stringify(report, null, 2)}\n`);

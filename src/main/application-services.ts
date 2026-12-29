@@ -58,6 +58,7 @@ import { type AgentFolders, createAgentFolders } from "./agent-folders";
 import { type AgentHostSettingsService, createAgentHostSettings } from "./agent-host-settings";
 import { fitImageForAgent } from "./agent-image-fit";
 import { type AgentInstructionsFiles, createAgentInstructionsFiles } from "./agent-instructions-files";
+import { type AgentRunnerSupport, agentRunnerSupport, RUNNER_SCRIPT } from "./agent-runner-support";
 import { AttachmentPreviews } from "./attachment-previews";
 import {
   type BrowserProfileService,

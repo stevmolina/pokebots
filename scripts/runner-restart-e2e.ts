@@ -679,7 +679,10 @@ async function stream(test: Case, restarts: number): Promise<Result> {
   // The runner runs from the copies, so an update can replace the app, and the old copy is gone.
   const running = execFileSync("ps", ["-ww", "-o", "command=", "-p", String(test.runnerPid())]).toString();
   const [bun = "", , , script = ""] = running.trim().split(" ");
-  assert.ok([bun, script].every((path) => path.startsWith(join(test.folder, "installed"))), running);
+  assert.ok(
+    [bun, script].every((path) => path.startsWith(join(test.folder, "installed"))),
+    running,
+  );
   assert.equal(existsSync(stale), false, "The copy that no runner uses is gone.");
   await until("an automatic update that does not wait", async () => (await heldBy(host)).length === 0);
   for (const [index, gate] of gates.entries()) {
@@ -1077,7 +1080,10 @@ async function otherProtocol(test: Case, next: Build): Promise<Result> {
   await until("the end of the old CLI", () => !alive(cli));
   assert.equal(oldRunner !== null && alive(oldRunner), false, "The old runner ended.");
   assert.equal(state.text.at(-1), "ok");
-  assert.ok(test.output.some((line) => line.includes("another protocol")), "The log says why.");
+  assert.ok(
+    test.output.some((line) => line.includes("another protocol")),
+    "The log says why.",
+  );
   await host.quit();
   assertRecordGone(test.folder);
   return { resumed: true };

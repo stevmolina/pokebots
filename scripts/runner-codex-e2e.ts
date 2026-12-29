@@ -605,7 +605,10 @@ try {
   const secrets = [HOST_SECRET, PROVIDER_SECRET];
   const holds = (text: string) => secrets.some((secret) => text.includes(secret));
   check("noSecretInArguments", argumentLines.length > 0 && !argumentLines.some(holds));
-  check("noSecretInFiles", !files(root).some((path) => !path.endsWith("/bun") && holds(readFileSync(path).toString("latin1"))));
+  check(
+    "noSecretInFiles",
+    !files(root).some((path) => !path.endsWith("/bun") && holds(readFileSync(path).toString("latin1"))),
+  );
   check("noSecretInRunnerEnvironment", !runnerEnvironments.some(holds));
 } catch (error) {
   report.error = error instanceof Error ? (error.stack ?? error.message) : String(error);

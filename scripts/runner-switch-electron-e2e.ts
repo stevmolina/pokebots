@@ -53,7 +53,8 @@ if (parsed === null) process.exit(0);
 const logger = createOpenBotLogger("runner-switch-electron-e2e", (line) => process.stderr.write(`${line}\n`), "info");
 const wait = (milliseconds: number) => new Promise<void>((done) => setTimeout(done, milliseconds));
 
-if (!parsed.values["no-build"]) execFileSync("bunx", ["electron-vite", "build"], { cwd: PROJECT_ROOT, stdio: "inherit" });
+if (!parsed.values["no-build"])
+  execFileSync("bunx", ["electron-vite", "build"], { cwd: PROJECT_ROOT, stdio: "inherit" });
 
 async function until<T>(what: string, probe: () => Promise<T | null | undefined | false>, timeoutMs = 60_000) {
   const deadline = Date.now() + timeoutMs;
@@ -320,7 +321,9 @@ try {
   );
   assert.equal(ended.status, "completed");
   await wait(1_000);
-  await session.page.locator(".conversation-scroll").evaluate((element) => element.scrollTo({ top: element.scrollHeight }));
+  await session.page
+    .locator(".conversation-scroll")
+    .evaluate((element) => element.scrollTo({ top: element.scrollHeight }));
   await wait(500);
   await session.page.screenshot({ path: join(OUT, "chat-after-update.png") });
   await stop(session);

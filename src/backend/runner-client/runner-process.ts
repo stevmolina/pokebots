@@ -7,7 +7,20 @@
 import { type ChildProcess, execFile, spawn } from "node:child_process";
 import { createHash } from "node:crypto";
 import { watch } from "node:fs";
-import { chmod, copyFile, link, mkdir, open, readdir, readFile, rename, rm, stat, utimes, writeFile } from "node:fs/promises";
+import {
+  chmod,
+  copyFile,
+  link,
+  mkdir,
+  open,
+  readdir,
+  readFile,
+  rename,
+  rm,
+  stat,
+  utimes,
+  writeFile,
+} from "node:fs/promises";
 import { join } from "node:path";
 import { RUNNER_PROTOCOL } from "@pokebots/contracts/runner-protocol";
 import { isDynamicRecord, isNumber, isString } from "@pokebots/contracts/runtime-values";
@@ -173,7 +186,9 @@ async function installRunner(command: RunnerCommand, installRoot: string): Promi
   // `readFile` also reads a script inside `app.asar`.
   const script = await readFile(command.script);
   // The path of the managed Bun names its version, and its install checked its hash.
-  const hash = createHash("sha256").update(script).update(`\0${command.bun}\0${(await stat(command.bun)).size}`);
+  const hash = createHash("sha256")
+    .update(script)
+    .update(`\0${command.bun}\0${(await stat(command.bun)).size}`);
   await privateFolder(installRoot);
   const folder = join(installRoot, hash.digest("hex"));
   await privateFolder(folder);
