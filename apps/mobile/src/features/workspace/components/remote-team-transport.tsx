@@ -14,6 +14,7 @@ import type { RemoteTeamDirectoryClient } from "@pokebots/team-client";
 import { runTeamEffect } from "@pokebots/team-client";
 import { bytesToBase64 } from "@pokebots/team-client/base64";
 import { hashServerId } from "@pokebots/team-client/connection-log";
+import { readDirectPhoneOrigin } from "@pokebots/team-client/direct-phone-resume";
 import {
   createRemoteCommandMailbox,
   type RemoteDownloadProgress,
@@ -459,6 +460,15 @@ export const RemoteTeamTransport = memo(
       // The handle has the method only after the page has registered it.
       const hostHints = bridge.current?.hostHints;
       if (kept && saved && typeof hostHints === "function") hostHints({ hostId: kept.hostId, hints: saved });
+      const hostId = latest.current.props.hostId;
+      const directOrigin = readDirectPhoneOrigin(
+        hostId,
+        process.env.EXPO_PUBLIC_DIRECT_PHONE_RESUME,
+        process.env.EXPO_PUBLIC_DIRECT_PHONE_HOST_ID,
+        process.env.EXPO_PUBLIC_DIRECT_PHONE_ORIGIN,
+      );
+      const setDirectOrigin = bridge.current?.directOrigin;
+      if (directOrigin && typeof setDirectOrigin === "function") setDirectOrigin({ hostId, origin: directOrigin });
       const outstanding = mailbox.outstanding();
       supportLog.add(
         "info",
