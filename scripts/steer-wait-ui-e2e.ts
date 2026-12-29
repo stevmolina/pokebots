@@ -20,6 +20,7 @@ declare global {
     /** The mock server of `steer-wait-ui-fixture.tsx`. */
     steer: {
       /** How many times the client asked which messages wait. */
+      openWait: (open: boolean) => void;
       reads: number;
       sent: SendSteerNowInput[];
       begin: () => void;
@@ -183,6 +184,24 @@ try {
     await line.waitFor({ state: "detached" });
     await page.screenshot({ path: resolve(out, `${name}-after.png`) });
     if (PAUSE_MS) await page.waitForTimeout(PAUSE_MS);
+    if (view === "app") {
+      await page.evaluate(() => window.steer.openWait(true));
+      const menu = page.getByRole("button", { name: "More actions: Check release" });
+      await menu.click({ trial: true });
+      // Redisplay the same pane without closing the wait. Its action must still take the next click.
+      const reachable = await menu.evaluate((button) => {
+        const pane = button.closest<HTMLElement>(".composer-wrap");
+        if (!pane) throw new Error("Missing composer");
+        const box = button.getBoundingClientRect();
+        pane.style.display = "none";
+        pane.getBoundingClientRect();
+        pane.style.removeProperty("display");
+        return button.contains(document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2));
+      });
+      assert.ok(reachable, "An open wait must keep its action available when the pane returns.");
+      await page.evaluate(() => window.steer.openWait(false));
+      await menu.waitFor({ state: "detached" });
+    }
     report.views[name] = { shownAfterMs, box, sent };
     await context.close();
   }
