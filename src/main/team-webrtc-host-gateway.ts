@@ -2,7 +2,9 @@ import { SIGNAL_NO_READY_CLOSE_CODE } from "@pokebots/contracts/signal-protocol/
 import { ticketNamesSignalHome } from "@pokebots/contracts/signal-protocol/ticket";
 import { sourceText } from "@pokebots/i18n/source";
 import { createOpenBotLogger } from "@pokebots/logging";
+import { DirectLeaseTable, readDirectHostSwitch } from "@pokebots/team-client/direct-phone-resume";
 import { Context, Deferred, Effect, Exit, Fiber, Layer, ManagedRuntime, Scope } from "effect";
+import { type DirectPhoneListener, startDirectPhoneListener } from "./direct-phone-listener";
 import { RemoteWorkflowError } from "./remote-service-effects";
 import type { TeamWebRtcBridge } from "./team-webrtc-bridge";
 import { type IncomingConnection, TeamWebRtcHostPeer, type TeamWebRtcHostPeerOptions } from "./team-webrtc-host-peer";
@@ -144,9 +146,20 @@ export class TeamWebRtcHostGateway {
   #signalRecovery: Fiber.Fiber<void> | null = null;
   #stopping: Deferred.Deferred<void, RemoteWorkflowError> | null = null;
   #disposal: Deferred.Deferred<void, RemoteWorkflowError> | null = null;
+  readonly #directLeases: DirectLeaseTable | null;
+  #directListener: DirectPhoneListener | null = null;
 
   constructor(options: TeamWebRtcHostGatewayOptions) {
-    this.#options = options;
+    const directSwitch = readDirectHostSwitch(process.env);
+    const directLeases = directSwitch.enabled ? new DirectLeaseTable() : null;
+    this.#directLeases = directLeases;
+    this.#options = directLeases
+      ? {
+          ...options,
+          directLeases,
+          allowDirect: () => !(options.privateNetwork?.() ?? false),
+        }
+      : options;
     this.#bridge = options.bridge;
     this.#runtime = ManagedRuntime.make(
       HostSignal.layer(
@@ -176,6 +189,20 @@ export class TeamWebRtcHostGateway {
       localApiPort: number;
     },
   ) {
+    const config = readDirectHostSwitch(process.env);
+    if (config.enabled && this.#directLeases && !this.#directListener) {
+      const listener = startDirectPhoneListener({
+        host: config.host,
+        port: config.port,
+        leases: this.#directLeases,
+        sign: (transcript) => this.#options.store.signRemoteAuthentication(transcript),
+        isPrivateNetwork: () => this.#options.privateNetwork?.() ?? false,
+      });
+      this.#directListener = listener;
+      void listener.ready.catch(() => {
+        if (this.#directListener === listener) this.#directListener = null;
+      });
+    }
     this.#hostId = input.hostId;
     this.#signalLostReported = false;
     this.#lastSignalEnd = null;
@@ -222,6 +249,9 @@ export class TeamWebRtcHostGateway {
       this.#signalRenewalRefused = false;
       this.#cancelSignalMove();
       this.#cancelSignalLostReport();
+      this.#directListener?.close();
+      this.#directListener = null;
+      this.#directLeases?.invalidateAll();
       if (this.#connecting) yield* Fiber.interrupt(this.#connecting);
       if (this.#signalRecovery) yield* Fiber.interrupt(this.#signalRecovery);
       yield* this.#clearPeers();
@@ -239,7 +269,14 @@ export class TeamWebRtcHostGateway {
 
   /** Applies a changed network route to the connected host. A later connection reads it itself. */
   readonly applyNetworkRoute = Effect.fn("HostGateway.applyNetworkRoute")(function* (this: TeamWebRtcHostGateway) {
-    if (this.#hostId) yield* this.#bridge.setPrivateNetwork(this.#hostId, this.#options.privateNetwork?.() ?? false);
+    const privateNetwork = this.#options.privateNetwork?.() ?? false;
+    if (this.#hostId) yield* this.#bridge.setPrivateNetwork(this.#hostId, privateNetwork);
+    if (privateNetwork) {
+      this.#directListener?.refuse();
+      this.#directLeases?.invalidateAll();
+    } else {
+      this.#directListener?.allow();
+    }
   }).bind(this);
 
   readonly revokeSession = Effect.fn("HostGateway.revokeSession")((sessionId: string) =>
