@@ -331,6 +331,7 @@ export class DrainScheduler {
    * empty, so the end of the drain schedules them once: the schedule moves to a backup model.
    */
   readonly #requeuedAtLimit = new Set<string>();
+  readonly #finishingLaneHolds = new Map<string, number>();
   readonly #taskRuntimeHolds = new Map<string, number>();
   readonly #settingsHolds = new Map<string, number>();
   readonly #unconfirmedStarts = new Set<NodeJS.Timeout>();
@@ -587,6 +588,7 @@ export class DrainScheduler {
     if (this.#hooks.isDeleting(agentId)) return "deleting";
     if (this.#settingsHolds.has(agentId) || this.holdsTaskRuntime(agentId, taskId)) return "session-settings";
     if (this.#laneTurnActive(lane)) return "active-turn";
+    if (this.#finishingLaneHolds.has(laneKey(lane))) return "turn-finishing";
     if (this.#providerTurnHolds.has(laneKey(lane))) return "provider-turn";
     // The provider has one turn of the agent at a time, so each lane waits for the turn of any other.
     if (
@@ -944,7 +946,7 @@ export class DrainScheduler {
 
   taskRuntimeBusy(agentId: string, taskId: string): boolean {
     const lane = { agentId, taskId };
-    return this.#laneRunning(lane) || this.#compactionHolds(lane);
+    return this.#finishingLaneHolds.has(laneKey(lane)) || this.#laneRunning(lane) || this.#compactionHolds(lane);
   }
 
   holdsTaskRuntime(agentId: string, taskId: string | null): boolean {
@@ -953,6 +955,15 @@ export class DrainScheduler {
 
   holdTaskRuntime(agentId: string, taskId: string): (wake?: boolean) => void {
     return this.#hold(this.#taskRuntimeHolds, laneKey({ agentId, taskId }), agentId);
+  }
+
+  laneFinishing(agentId: string, taskId: string | null): boolean {
+    return this.#finishingLaneHolds.has(laneKey({ agentId, taskId }));
+  }
+
+  /** Holds the queue of this chat until the previous turn finishes saving its answer. */
+  holdFinishingLane(agentId: string, taskId: string | null): () => void {
+    return this.#hold(this.#finishingLaneHolds, laneKey({ agentId, taskId }), agentId);
   }
 
   holdSessionSettings(agentId: string): () => void {
@@ -1222,6 +1233,7 @@ export class DrainScheduler {
     const messagingDelivery = this.#messaging?.ownsDelivery(delivery.id) ?? false;
     const taskId = this.#mailbox.taskIdForDelivery(delivery.id);
     const laneId = this.#mailbox.laneIdForDelivery(delivery.id);
+    const key = laneKey({ agentId: delivery.recipientAgentId, taskId: laneId });
     const drainCallsAtStart = this.#drainCalls.get(delivery.recipientAgentId) ?? 0;
     const ownSession = this.#runsInOwnSession(context);
     // The teammate answers that start in this turn too: only a teammate's answer takes the other
@@ -1392,7 +1404,10 @@ export class DrainScheduler {
         const publicThreadId =
           execution?.threadId ?? (yield* this.#store.ensureThreadId(agent.id).pipe(toDeliveryStartFailed));
         // Checked again below. Here, so a busy thread does not start a session for nothing.
-        if (this.#conversation.ensureSnapshot(agent.id, publicThreadId).activeTurnId) {
+        if (
+          this.#finishingLaneHolds.has(key) ||
+          this.#conversation.ensureSnapshot(agent.id, publicThreadId).activeTurnId
+        ) {
           for (const item of batch) yield* this.#mailbox.restoreQueued(item.delivery.id).pipe(toDeliveryStartFailed);
           this.#mailboxSync.emitQueue(agent.id);
           return;
@@ -1413,7 +1428,7 @@ export class DrainScheduler {
       // cannot see that race, so the delivery goes back to the head of the queue rather than
       // failing: a message to a busy agent always waits. `drainAgent` reschedules it in its
       // `finally`, and `mayDrain` holds it there until the turn ends.
-      if (snapshot.activeTurnId) {
+      if (snapshot.activeTurnId || this.#finishingLaneHolds.has(key)) {
         for (const item of batch) yield* this.#mailbox.restoreQueued(item.delivery.id).pipe(toDeliveryStartFailed);
         this.#mailboxSync.emitQueue(agent.id);
         return;
@@ -1448,7 +1463,7 @@ export class DrainScheduler {
       // The brain wait can last seconds, and the conversation publishes a new snapshot when it changes:
       // read it again, and hold this delivery back when a turn started meanwhile, as the check above does.
       if (asksBrain) snapshot = this.#conversation.ensureSnapshot(agent.id, threadId);
-      if (asksBrain && snapshot.activeTurnId) {
+      if (asksBrain && (snapshot.activeTurnId || this.#finishingLaneHolds.has(key))) {
         for (const item of batch) yield* this.#mailbox.restoreQueued(item.delivery.id).pipe(toDeliveryStartFailed);
         this.#mailboxSync.emitQueue(agent.id);
         return;

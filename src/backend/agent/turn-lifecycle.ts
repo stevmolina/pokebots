@@ -278,6 +278,7 @@ export interface TurnHooks {
   emitError(code: string, error: unknown, agentId?: string, context?: FailureContext, link?: string): void;
   emitRuntimeSnapshot(): void;
   scheduleDrain(agentId: string): void;
+  holdFinishingLane(agentId: string, laneId: string | null): () => void;
   /**
    * Takes a message from another agent into the recipient's running chat turn when the recipient's
    * busy-message mode is "steer". Otherwise the message waits in the queue.
@@ -633,7 +634,7 @@ export class TurnLifecycle {
    */
   readonly #endedTurns = new Set<string>();
   /** Turns whose normal end runs now. A Stop must not settle one of them as an orphan (#2214). */
-  readonly #completingTurns = new Map<string, Deferred.Deferred<void>>();
+  readonly #completingTurns = new Map<string, { settlement: Deferred.Deferred<void>; releaseLane?: () => void }>();
   /**
    * The time of the last provider notification for each agent: a delta, a tool item, a usage
    * update. It is the only clock that moves while a turn works, and it is lost on restart.
@@ -2515,7 +2516,10 @@ export class TurnLifecycle {
       this.#runningTurns.delete(turnId);
       if (running && running.pendingSteers.size > 0) this.#hooks.emit({ type: "steer-waits-changed" });
       this.#markEnded(turnId);
-      this.#completingTurns.set(turnId, Deferred.makeUnsafe<void>());
+      const completion: { settlement: Deferred.Deferred<void>; releaseLane?: () => void } = {
+        settlement: Deferred.makeUnsafe<void>(),
+      };
+      this.#completingTurns.set(turnId, completion);
       const startingSnapshot = this.#subagentTurns.get(agentId)?.has(turnId)
         ? this.#conversation.loadedExecutionSnapshot(this.#conversation.publicThreadId(agentId, threadId))
         : undefined;
@@ -2570,7 +2574,7 @@ export class TurnLifecycle {
       if (association) yield* Deferred.await(association).pipe(Effect.catch(() => Effect.void));
       // A quick report can finish before the turn that started it settles its delivery.
       for (const earlier of new Set(running?.reports.values())) {
-        const settlement = this.#completingTurns.get(earlier);
+        const settlement = this.#completingTurns.get(earlier)?.settlement;
         if (settlement) yield* Deferred.await(settlement);
       }
       const memoryChanges = this.#memories.finishTurn(turnId, status).get(agentId) ?? [];
@@ -2617,6 +2621,8 @@ export class TurnLifecycle {
       // With the provider's id, the agent's own chat was read again from SQLite, and lost the answer
       // that `#holdCodexNoAnswer` made from the turn's narration (#9422).
       const snapshot = this.#conversation.ensureSnapshot(agentId, publicThreadId);
+      // The snapshot can look idle before the answer and its files are saved.
+      completion.releaseLane = this.#hooks.holdFinishingLane(agentId, this.#laneForThread(agentId, threadId));
       // A routine run in its own session ends in the chat's snapshot, where a later turn can still
       // run, such as one the provider started itself. That turn stays active. Cleared, the queue saw an
       // idle chat and asked the busy provider for a turn again and again. An id of a turn that no
@@ -2813,7 +2819,6 @@ export class TurnLifecycle {
             this.#backgroundLaunches.delete(snapshot.threadId);
         }
         yield* this.#usageLimits.reached(agentId, resetsAt, model, this.#limitedRuntime(agentId, threadId));
-        this.#hooks.scheduleDrain(agentId);
         return;
       }
       if (requeue) {
@@ -2828,7 +2833,6 @@ export class TurnLifecycle {
         );
         // After the requeue, so a routine set to skip finds its run back in the queue.
         yield* this.#usageLimits.reached(agentId, resetsAt, model, this.#limitedRuntime(agentId, threadId));
-        this.#hooks.scheduleDrain(agentId);
         return;
       }
       if (failover && (failedOver || runsAgainHere) && failedKey !== null) {
@@ -2850,7 +2854,6 @@ export class TurnLifecycle {
         if (failedOver) this.#markFailed(agentId, model, failover);
         // After the requeue, as for a refused session: the turn runs again on a new session.
         if (failingSession) yield* this.#dropFailingSession(agentId, threadId, running.client.provider);
-        this.#hooks.scheduleDrain(agentId);
         return;
       }
       // A thread turn that does not run again still makes the agent leave the failing model before its next turn (#5220).
@@ -3246,34 +3249,36 @@ export class TurnLifecycle {
         yield* this.#hooks.conversationTurnEnded(agentId, sideThreadId, counts, memoryCommitted);
       }
       if (shouldCompact) yield* this.#compaction.request(agentId, threadId);
-      else this.#hooks.scheduleDrain(agentId);
     },
     Effect.uninterruptible,
     (completion, agentId, threadId, turnId, status, _carriesOn) =>
-      // The turn is already out of `#runningTurns`, so a step above that fails must not leave its
-      // deliveries running: nothing else would end them, and the agent's queue would wait (#2214).
-      // Nor a compaction that it reserved and did not ask for: its hold has no deadline (#4960).
-      completion.pipe(
-        Effect.onError((cause) =>
-          Effect.andThen(
-            Effect.sync(() => this.#compaction.dropReservation(agentId, threadId, turnId)),
-            Cause.hasInterruptsOnly(cause)
-              ? Effect.void
-              : this.settleOrphanedTurn(agentId, threadId, turnId, status === "failed" ? "failed" : "interrupted"),
+      Effect.suspend(() => {
+        if (this.isCompleting(turnId)) return Effect.void;
+        // The turn is already out of `#runningTurns`, so a step above that fails must not leave its
+        // deliveries running: nothing else would end them, and the agent's queue would wait (#2214).
+        // Nor a compaction that it reserved and did not ask for: its hold has no deadline (#4960).
+        return completion.pipe(
+          Effect.onError((cause) =>
+            Effect.andThen(
+              Effect.sync(() => this.#compaction.dropReservation(agentId, threadId, turnId)),
+              Cause.hasInterruptsOnly(cause)
+                ? Effect.void
+                : this.settleOrphanedTurn(agentId, threadId, turnId, status === "failed" ? "failed" : "interrupted"),
+            ),
           ),
-        ),
-        Effect.ensuring(
-          Effect.andThen(
-            Effect.sync(() => {
-              const settlement = this.#completingTurns.get(turnId);
-              if (settlement) Deferred.doneUnsafe(settlement, Effect.void);
+          Effect.ensuring(
+            Effect.gen({ self: this }, function* () {
+              const completion = this.#completingTurns.get(turnId);
+              if (completion) Deferred.doneUnsafe(completion.settlement, Effect.void);
               this.#completingTurns.delete(turnId);
               this.#quietChannelTurns.delete(turnId);
+              yield* this.#hooks
+                .closeRoutineSession(threadId, this.#archivableRoutineSessions.delete(threadId))
+                .pipe(Effect.ensuring(Effect.sync(() => completion?.releaseLane?.())));
             }),
-            () => this.#hooks.closeRoutineSession(threadId, this.#archivableRoutineSessions.delete(threadId)),
           ),
-        ),
-      ),
+        );
+      }),
   );
 
   /**
@@ -3460,7 +3465,6 @@ export class TurnLifecycle {
     for (const { delivery } of deliveries) this.#refusedRetries.add(delivery.id);
     yield* this.#requeueTurn(agentId, threadId, turnId, snapshot, deliveries);
     yield* this.#hooks.dropRefusedSession(agentId, threadId);
-    this.#hooks.scheduleDrain(agentId);
   }, Effect.uninterruptible);
 
   /** Queues refused or unfinished deliveries, retaining the continuation across provider switches and restarts. */

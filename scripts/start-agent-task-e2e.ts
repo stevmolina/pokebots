@@ -430,6 +430,8 @@ read.on("line", (line) => {
       if (turn) {
         waiting.delete(message.id);
         log({ tag: turn.tag, threadId: turn.threadId, turnId: turn.turnId, result: message.result });
+        if (turn.tag === "attaching-parent")
+          return finish(turn.threadId, turn.turnId, join(workspaces.get(turn.threadId), "parent-output.txt"));
         if (turn.tag === "waiting-parent") {
           write({ method: "turn/plan/updated", params: { threadId: turn.threadId, turnId: turn.turnId,
             plan: [{ step: "Review the worker result", status: "pending" }] } });
@@ -1011,6 +1013,60 @@ try {
   assert.equal(directStop.text, sourceText("status.agent.agentTaskStopped"));
   assert.equal(mailbox.getDelivery(directStop.id), null);
   report.checks.userStopDoesNotWakeParent = true;
+
+  // A worker result can arrive while the launching turn saves a file in its answer.
+  const answerFile = "parent-output.txt";
+  await writeFile(join(caller.workspacePath, answerFile), "Synthetic answer");
+  const stage = mailbox.stageGeneratedAttachments;
+  let saving = false;
+  const release = Promise.withResolvers<void>();
+  mailbox.stageGeneratedAttachments = (input) => {
+    if (input.ownerThreadId !== side.threadId) return stage(input);
+    saving = true;
+    return Effect.andThen(
+      Effect.promise(() => release.promise),
+      stage(input),
+    );
+  };
+  try {
+    await start("attaching-parent", "HOLD ATTACHMENT", target.id, side.id);
+    await fixtureLog("ATTACHMENT");
+    await waitFor("the parent to save its file", async () => (saving ? true : undefined));
+    await writeFile(join(root, "release-ATTACHMENT"), "");
+    const reply = await resultIn("RESULT ATTACHMENT", side.id);
+    // The main chat still works while the side chat finishes its turn.
+    await send(caller.id, "RUN OTHER-LANE");
+    await fixtureLog("OTHER-LANE");
+    assert.equal(mailbox.getDelivery(reply.id)?.delivery.status, "queued", "Worker reply started during file save");
+    release.resolve();
+    await waitFor("the side chat to process its queued result", async () =>
+      mailbox.getDelivery(reply.id)?.delivery.status === "completed" ? true : undefined,
+    );
+    const finished = await waitFor("the parent to finish the reply", async () => {
+      const current = await chat(caller.id, side.id);
+      return current.activeTurnId === null &&
+        current.messages.some(
+          ({ turnId, text }) =>
+            turnId === mailbox.getDelivery(reply.id)?.delivery.turnId && text === "I checked the worker result.",
+        )
+        ? current
+        : undefined;
+    });
+    assert.ok(finished.threadId);
+    for (const snapshot of [finished, database.readConversation(caller.id, finished.threadId)]) {
+      assert.equal(snapshot.activeTurnId, null);
+      assert.ok(snapshot.messages.some((message) => message.attachments?.some((file) => file.name === answerFile)));
+      assert.equal(snapshot.messages.filter(({ id }) => id === reply.id).length, 1);
+    }
+    assert.equal(
+      (await fixtureEntries()).filter(({ tag, text }) => tag === "WAKE" && text?.includes("RESULT ATTACHMENT")).length,
+      1,
+    );
+    report.checks.workerResultWaitsForAnswerFile = true;
+  } finally {
+    release.resolve();
+    mailbox.stageGeneratedAttachments = stage;
+  }
 
   await start("parent-stop", "HOLD AFTER-STOP", target.id, side.id);
   await fixtureLog("AFTER-STOP");
