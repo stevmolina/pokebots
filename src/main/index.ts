@@ -653,8 +653,6 @@ const WM_ENDSESSION = 0x0016;
   const quitAfterSignal = () => {
     // Before `app.quit()`: the same signal can stop the Computer Use driver first.
     quitStarted = true;
-    // Only the first stop: after the teardown, a new checkpoint would have no work in it.
-    if (!shutdownStarted && updateKeepsAgents()) services?.resumeAgentsAfterRestart(true);
     quitFor("signal");
   };
   process.once("SIGINT", quitAfterSignal);
@@ -2572,6 +2570,10 @@ app.on("before-quit", (event) => {
   // The quit that follows the teardown.
   if (shutdownDone) return;
   event.preventDefault();
+  // The stop of an update of a server with a keeper (`keeper-mode.ts`). Electron can take SIGTERM
+  // itself, so it is checked here, where each quit arrives. Only the first one: after the teardown,
+  // a new checkpoint would have no work in it.
+  if (!shutdownStarted && updateKeepsAgents()) services?.resumeAgentsAfterRestart(true);
   // A second request while the teardown runs. Outside macOS, the close of the last window sends one
   // through `window-all-closed` right after the first. Electron would end the process on it at
   // once, in the middle of the teardown, and the next start would count an unclean exit.

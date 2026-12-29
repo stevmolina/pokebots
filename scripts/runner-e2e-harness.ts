@@ -183,6 +183,7 @@ export async function hostProcess(folder: string, script: string, provider: Prov
   const { openProviderRunner } = await import("../src/backend/runner-client/provider-runner");
   const { openAgentResume, writeAgentResume } = await import("../src/main/agent-resume-file");
   const { openLoopbackListener } = await import("../src/backend/runner-client/runner-front");
+  const { openRunnerKeeper } = await import("../src/backend/runner-client/runner-keeper");
 
   const say = (value: unknown) => process.stdout.write(`${MARK}${JSON.stringify(value)}\n`);
   const unused = () => Effect.die(new Error("Not used by this check."));
@@ -240,17 +241,21 @@ export async function hostProcess(folder: string, script: string, provider: Prov
     addEntered: unused,
   };
 
+  // As the app of a Docker server with a keeper (`scripts/keeper-e2e.ts`).
+  const keeper = process.env.TEST_KEEPER_DIR;
   const runner = await Effect.runPromise(
     openProviderRunner({
+      ...(keeper ? { server: true, keeper: openRunnerKeeper(keeper) } : {}),
       environment: { POKEBOTS_RUNNER: provider },
       flags: process.env.TEST_RUNNER_FLAGS?.split(" ") ?? [],
       dir: join(folder, "runner"),
-      installRoot: join(folder, "installed"),
+      installRoot: process.env.TEST_INSTALL_ROOT ?? join(folder, "installed"),
       build: "e2e",
       command: { bun: process.execPath, script },
     }),
   );
-  assert.ok(runner, "The runner is on.");
+  // With a keeper that does not answer there is no runner, and the providers run in the app.
+  assert.ok(runner || keeper, "The runner is on.");
   const database = new OpenBotDatabase(userData);
   const store = new AgentStore(userData, home, database);
   const mailbox = new MailboxStore(userData, store.sharedRoot, store.database);
@@ -264,7 +269,7 @@ export async function hostProcess(folder: string, script: string, provider: Prov
     vaultItems,
     credentials: {
       ...NO_PROVIDER_CREDENTIALS,
-      providerRunner: runner,
+      providerRunner: runner ?? undefined,
       // Read when the sign-in proxy starts to listen.
       mcpOAuthProxySettings: {
         read: () => {
@@ -378,7 +383,7 @@ export async function hostProcess(folder: string, script: string, provider: Prov
         name: "github",
         port: existsSync(portFile) ? Number(readFileSync(portFile, "utf8")) : null,
         secret: () => PROXY_SECRET,
-        fronts: runner.fronts,
+        fronts: runner?.fronts,
         handle: async (request, response) => {
           if (request.url === "/hold") {
             process.stderr.write(`${PROXY_HOLDS}\n`);
@@ -407,13 +412,13 @@ export async function hostProcess(folder: string, script: string, provider: Prov
       await stopped;
       // As the app: its proxies stop before the runner does.
       await proxy?.close();
-      await Effect.runPromise(runner.close());
+      if (runner) await Effect.runPromise(runner.close());
       database.close();
     },
     quit: async () => {
       await runCauseEffect(agents.stop());
       await proxy?.close();
-      await Effect.runPromise(runner.close());
+      if (runner) await Effect.runPromise(runner.close());
       database.close();
     },
   };

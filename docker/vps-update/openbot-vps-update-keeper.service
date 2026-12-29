@@ -1,0 +1,10 @@
+# With KEEPER=1: starts the app container when Docker could not, because its keeper was not running
+# yet, such as after a restart of the host. Docker does not try such a start again.
+[Unit]
+Description=Start the Pokebots VPS container after its keeper
+After=docker.service
+Requires=docker.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/openbot-vps-update resume

@@ -1921,8 +1921,16 @@ without confinement support.
 The setting **Keep agents running during updates** (Settings > Updates, off by default) or
 `POKEBOTS_RUNNER` (a list of `codex`, `claude` and `opencode`) puts each client of these providers, or of
 a listed provider, in `pokebots-runner` (`src/runner/`), a process of its own. The variable wins over the setting. A change of the setting applies at the next start of the app.
-The runner is always off on Windows and on a server: an update of a server stops the service or the
-container, and the runner with it (`src/main/agent-runner-support.ts`).
+The runner is always off on Windows. It is off on a server too, because an update stops the service or
+the container, and the runner with it. The exception is a Docker server with a keeper.
+
+A keeper is a second container that owns the network and PID namespaces of the app container
+([docker.md](../docker.md#agents-that-run-through-an-update), `docker/vps-update/compose.keeper.yaml`).
+The app writes one request line into a FIFO on the data volume (`runner-keeper.ts`), and
+`scripts/hosting/openbot-keeper` starts the copy of Bun and the script after it checks the build hash.
+The app container then stops and the runner stays. With no keeper that reads the FIFO, the providers
+run in the app. The script of the host writes `status/keep-agents` before its stop, and `before-quit`
+then hands the turns over as for a desktop update (`src/main/keeper-mode.ts`).
 
 The app carries one bundled script, `out/main/pokebots-runner.js` (`bun run build:pokebots-runner`,
 also run by each `electron-vite` build), so a Mac small update and a server image update get it with

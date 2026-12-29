@@ -576,7 +576,7 @@ runner_alive() {
   local id found=0
   id=$(keeper_id)
   [ -n "$id" ] && [ "$("$DOCKER" inspect --format '{{.State.Running}}' "$id" 2>/dev/null || true)" = true ] || return 1
-  "$DOCKER" exec "$id" pgrep -f '[p]okebots-runner\.js' >/dev/null 2>&1 8>&- 9>&- || found=$?
+  "$DOCKER" exec "$id" pgrep -f '[p]okebots-runner\.js --dir=' >/dev/null 2>&1 8>&- 9>&- || found=$?
   [ "$found" != 1 ]
 }
 
@@ -600,8 +600,9 @@ refresh_keeper() {
   "$DOCKER" tag "$1" "$KEEPER_TAG"
 }
 
-# After a restart of the host, Docker can start the app before the keeper, and then does not try
-# again. A container that a person stopped has no error.
+# After a restart of the host, or when the keeper dies, Docker can start the app before the keeper,
+# and then does not try again. A container that a person stopped has no error. The keeper timer runs
+# this.
 start_after_keeper() {
   keeper_on && [ ! -e "$HOST/open-install" ] && ! container_running || return 0
   [ -n "$("$DOCKER" inspect --format '{{.State.Error}}' "$CONTAINER_NAME" 2>/dev/null || true)" ] || return 0
@@ -1528,7 +1529,8 @@ setup() {
   done
   here=$(dirname "$(readlink -f "$0")")
   local units=(openbot-vps-update.path openbot-vps-update.service openbot-vps-update-install.path
-    openbot-vps-update-install.service openbot-vps-update-stage.service openbot-vps-update-stage.timer)
+    openbot-vps-update-install.service openbot-vps-update-stage.service openbot-vps-update-stage.timer
+    openbot-vps-update-keeper.service openbot-vps-update-keeper.timer)
   for unit in "${units[@]}" compose.update.yaml; do
     [ -f "$here/$unit" ] || fail "$here/$unit is missing. Run setup from the docker/vps-update folder."
   done
@@ -1615,6 +1617,11 @@ setup() {
 
   systemctl daemon-reload
   systemctl enable --now openbot-vps-update.path openbot-vps-update-install.path openbot-vps-update-stage.timer
+  if keeper_on; then
+    systemctl enable --now openbot-vps-update-keeper.timer
+  else
+    systemctl disable --now openbot-vps-update-keeper.timer >/dev/null 2>&1 || true
+  fi
   # A running path unit keeps the files it watched before. Restart it, so that it also watches
   # `update-prepare`, and only then tell the app that this host prepares.
   systemctl restart openbot-vps-update.path openbot-vps-update-install.path
