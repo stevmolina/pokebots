@@ -62,6 +62,7 @@ import type { ChannelService } from "../backend/channel-service";
 import type { TeamChatStore } from "../backend/team-chat-store";
 import type { AgentAccessStore } from "./agent-access-store";
 import { type AgentNotificationLevelStore, OWNER_NOTIFICATION_KEY } from "./agent-notification-level-store";
+import { markBoot } from "./boot-marks";
 import { BrowserViewGateway } from "./browser-view-gateway";
 import {
   isFinalClientError,
@@ -2316,6 +2317,7 @@ export class HostService extends EventEmitter<HostEvents> {
 
   #setStatus(patch: Partial<HostStatus>): void {
     this.#status = { ...this.#status, ...patch };
+    if (this.#status.phase === "online") markBoot("online");
     this.emit("changed", this.getStatus());
   }
 

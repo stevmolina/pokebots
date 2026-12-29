@@ -53,6 +53,7 @@ import type { AgentDuplicationFailed } from "../../backend/agent/duplication-gat
 import { ForbiddenAttentionAnswer, InactiveAttentionRequest } from "../../backend/agent/inactive-attention-request";
 import type { ChannelService } from "../../backend/channel-service";
 import { runCauseEffect } from "../../backend/effect-boundary";
+import { markBoot } from "../boot-marks";
 import { parseSidebarLayoutAction } from "../ipc/agent-inputs";
 import type { ModelVisibility } from "../model-visibility";
 import type { TeamApiAgents, TeamApiLibraryFolders, TeamApiOptions, TeamApiSidebarLayout } from "./dependencies";
@@ -244,6 +245,7 @@ export async function routeAgents(
     const conversationReads = Object.fromEntries(
       Object.entries(allReads).filter(([agentId]) => !invisible.has(agentId)),
     );
+    markBoot("first-agent-list");
     return json(200, {
       status,
       modelSources,
@@ -300,7 +302,9 @@ export async function routeAgents(
     );
   }
   if (method === "GET" && url.pathname === TEAM_API_ROUTES.agents.all) {
-    return json(200, agents.listAgents());
+    const outcome = json(200, agents.listAgents());
+    markBoot("first-agent-list");
+    return outcome;
   }
   if (method === "GET" && url.pathname === TEAM_API_ROUTES.agents.conversationReads) {
     return json(200, agents.listConversationReads(member.id, markerExclusionsForCapabilities(capabilities)));

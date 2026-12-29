@@ -41,6 +41,9 @@ mkdir -p "$XDG_RUNTIME_DIR"
 chmod 0700 "$XDG_RUNTIME_DIR"
 rm -f "$XDG_RUNTIME_DIR/control.sock"
 
+# The database goes into the page cache while D-Bus, the display and Electron start.
+"${BASH_SOURCE[0]%/*}/openbot-read-ahead" "$HOME/.config/OpenBot/openbot.db" || true
+
 # D-Bus and the virtual display run in the background, and OpenBot replaces this script. tini then
 # gives the stop signal to OpenBot only and waits for it: OpenBot stops its agents and closes the
 # database. A wrapper such as xvfb-run would stop at once, and Docker would kill OpenBot with it.
