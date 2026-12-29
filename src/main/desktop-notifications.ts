@@ -11,9 +11,9 @@ import type { NotificationPreferenceStore } from "./notification-preference-stor
 
 /**
  * Whether the desktop notifies about a server's event while its window does not have focus. The
- * owner's phone stays quiet only for an event that this returns true for, so each event reaches one
- * device. The level that the user chose for the agent replaces the server level. The agent switch
- * that applies to every member applies after this, on both.
+ * level that the user chose for the agent replaces the server level. The agent switch that applies
+ * to every member applies after this, on both. A phone is not kept quiet by this: each registered
+ * phone is told as well.
  */
 export function desktopShowsAgentEvent(
   event: AgentEvent,

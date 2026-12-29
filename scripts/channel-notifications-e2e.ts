@@ -202,7 +202,7 @@ const report: { passed: boolean; unverified: string[]; steps: Step[] } = {
   passed: false,
   unverified: [
     "A remote host's channel list. This check reads the local host; the forwarder reads a remote list through the same decoder that the Team API steps use.",
-    "Phone push. A channel reply sends no phone notification, as before channels were deprecated.",
+    "Phone push of a channel reply. scripts/host-message-notifications-e2e.ts covers that send.",
     "A channel file row. The fixture channel has no file; the scanner reads channel files as it reads chat files.",
     "The channel files of a member who cannot see the channel. The owner sees every channel here.",
   ],

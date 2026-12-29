@@ -1,7 +1,6 @@
-// Checks that a member's phone stays quiet while the computer of the member's desktop app has input,
-// also in another app, and notifies again when the computer has had no input for the away time.
-// Before computer-activity-v1, only a send, an answer or typing in the desktop app kept the phone
-// quiet, so a member who worked in another app on the same computer got each event on the phone too.
+// Checks that input on the computer of a member's desktop app does not keep that member's phone
+// quiet, and that the host still says whether the member has a phone. The desktop uses that answer
+// to wait before it reports again to a host that has no phone. Activity is not use of a hosted server.
 //
 // A real `TeamApiServer` on loopback serves `computer-activity-v1` with a real phone notification
 // service, wired as `HostService` wires it, with an away time of 2 seconds as `OPENBOT_DEV_AWAY_SECONDS`
@@ -392,13 +391,13 @@ try {
     return result;
   });
 
-  await step("Input on the computer keeps the owner's phone quiet, and the host knows the phone", async () => {
+  await step("Input on the computer still reaches the owner's phone, and the host knows the phone", async () => {
     idleSeconds = 0;
     const sends = await checkActivity();
     assert.equal(sends, 1, "The desktop did not tell the host.");
     assert.equal(answers.at(-1), true, "The host did not say that it notifies a phone of the member.");
     const result = await phonesFor("turn-during-input");
-    assert.equal(result.owner, false, "The owner's phone got a notification while the computer had input.");
+    assert.equal(result.owner, true, "The owner's phone stayed quiet while the computer had input.");
     return { sends, ...result };
   });
 

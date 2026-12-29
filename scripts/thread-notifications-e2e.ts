@@ -493,8 +493,11 @@ try {
   await step("a failed side thread turn notifies, and a turn of the agent's own chat still does", async () => {
     const from = sent.length;
     events.emit("event", sideTurn("side-turn-failed", "failed"));
+    // The own chat is unread. A chat the member already read sends nothing.
+    state.unread = 1;
     events.emit("event", turn(MAIN_THREAD, "main-turn"));
     const said = await sendsUntilPrompt(from, OLD_PHONE, 3);
+    state.unread = 0;
     assert.deepEqual(said, [
       `${NEW_PHONE} failed ${SIDE_THREAD}`,
       `${NEW_PHONE} reply ${MAIN_THREAD}`,
@@ -508,6 +511,8 @@ try {
     const from = sent.length;
     events.emit("event", sideTurn("side-turn-2"));
     events.emit("event", routineTurn("routine-turn-2"));
+    // The own chat is unread, so both phones still get that reply.
+    state.unread = 1;
     events.emit("event", turn(MAIN_THREAD, "main-turn-2"));
     // A question of the side thread waits for the person, so it still comes.
     events.emit("event", prompt(40, SIDE_THREAD));
@@ -530,6 +535,7 @@ try {
       `${OLD_PHONE} reply ${MAIN_THREAD}`,
       `${OLD_PHONE} reply ${ROUTINE_THREAD}`,
     ]);
+    state.unread = 0;
     return { said, questions };
   });
 

@@ -74,7 +74,8 @@ parts to other agents thus notifies once, at its end. The desktop reads the agen
 notification only when a reply is new, and it reads no channel list for a server whose replies
 cannot notify. The title of a prompt, an approval or
 a takeover on a channel thread names the agent and the channel (`notification.channelTitle`), and a
-click opens the channel. The phone gets no channel reply notification. For a phone that sends
+click opens the channel. A phone gets the same channel reply: the host seals the channel ID and the thread
+of the replying agent, and a tap opens that channel. For a phone that sends
 `channel-attention-v1`, the host names the channel in the title of a prompt, an approval or a
 takeover on a channel thread (`PushNotificationService` reads `HostService.channelForThread`), and a
 tap opens the channel. An older phone gets the agent name as the title, as before.
@@ -89,25 +90,17 @@ tells each host again after each connection and when a choice changes, and remov
 when nothing is left for that host or the user signs out. A level of
 "Nothing" and a mute with no end remove it too. `PushNotificationService` in `src/main` keeps the
 registrations in `openbot-push-notifications-v1.json` in the user data folder, readable only by the
-user, so a phone that does not connect after the host restarts still gets notifications. It sends
-only while the phone is away or its connection is closed. iOS can suspend the app before it says
-that it goes away, and the host sees the lost path about 30 seconds later. So an event that comes
-while the phone looks on screen is kept in memory for 5 minutes (`HELD_EVENT_MS`). When the phone
-says that it is away, or its path fails, and does not come back within 3 seconds, the host sends
-each kept event that the member has not seen: a reply that is still unread in the agent's own chat,
-a failed turn that still shows as failed, or a request that nobody answered. A send that the
-account service, Apple or Google does not take goes again after 10 and 60 seconds. No event goes while the member uses a
-desktop app, which shows the event and asks for input, an approval, or a browser step itself: that
-computer had input in the last 30 seconds (`powerMonitor.getSystemIdleState`), and
-the window of the host's own desktop app has focus or shows the event as a desktop notification, for
-the owner (`desktopShowsAgentEvent`: desktop notifications on, and the mute and the level of this
-computer's server let the event through); or the member sent, answered, or typed from another session in the last 30
-seconds (`TeamApiServer.lastMemberUseElsewhere`, kept in memory); or the computer of the member's
-desktop app had input, in any app, in the last 30 seconds (`computer-activity-v1`, see
-[servers](servers.md#computer-activity)). The time is short because a task can end at any time after
-the member leaves the computer. An unpackaged app reads another time in whole seconds from
-`OPENBOT_DEV_AWAY_SECONDS`, for the host and for the desktop that reports its input, so a check
-need not wait 30 seconds. While the phone shows a Live Activity of
+user, so a phone that does not connect after the host restarts still gets notifications. A
+registered phone can get alerts while the member uses a Mac or another device. A phone that
+advertises `mobile-message-alerts-v1` also gets channel replies and filters foreground alerts by
+conversation. Older phones still receive held alerts when they go away. Browser push retains
+its desktop activity and visibility checks. A reply in the agent's own chat that is already read sends nothing. A
+send that the account service, Apple or Google does not take goes again after 10 and 60 seconds.
+The desktop still stays quiet while its window has focus. Use of a desktop app does not keep the
+phones quiet. `computer-activity-v1` still tells the desktop whether this member has a phone, so a
+host with no phone is not told about input again at once. An unpackaged app reads another idle
+time in whole seconds from `OPENBOT_DEV_AWAY_SECONDS`, for the desktop that reports its input.
+While the phone shows a Live Activity of
 this host that iOS still updates (8 hours from its start, which the phone gives because a host that
 restarted does not know it), and the next view of the activity shows the event, the host sends no
 notification (`LiveActivityPushService.showsEvent`). The view shows one item, so a reply while
@@ -146,11 +139,9 @@ phone registers again. A request for input, an approval or a browser step of a s
 read the choice. The level, the mute, the preview and the Live Activity check apply as for the
 agent's chat, but the Live Activity shows the replies and the failed turn of the agent's own chat
 only, so it never replaces the notification of a side thread turn. The desktop notification and the
-completion sound still use routine thread turns only. So for the turn of another side thread, the
-phone stays quiet only while the member uses OpenBot: the window of the host's desktop app has focus,
-or the member sent, answered, or typed from another session in the last 30 seconds. Input in another
-app on a computer does not count for it, because no desktop then tells about that turn. A host does
-not keep such a turn for a phone that does not take it.
+completion sound still use routine thread turns only. A side thread turn goes to each phone that
+takes it, also while the member uses OpenBot or another app. A host does not send such a turn to a
+phone that does not take it.
 
 The notification data has the thread of the event, not a task id, and the phone does not know the
 thread of an agent's own chat. So the app (`outside-target.ts`, used by `(app)/_layout.tsx`) opens
@@ -625,8 +616,8 @@ The channel header always has the browser button. It opens the browser of the me
 a browser step, else of the lead, else of the first member. In a channel with more than one member,
 the agent in the browser header is a glass button with a menu that switches to the browser of any
 member. The Deleted channels sheet restores a channel (`restore`) for the people who
-can delete one. The phone has no local notifications of channel replies: a host sends a notification
-only while the phone is away (see iPhone notifications). A tap on a notification whose thread is a
+can delete one. The phone gets a channel reply from the host, also while the app is open
+(see iPhone notifications). A tap on a notification whose thread is a
 channel thread opens the channel, when the phone has the channel list of that server.
 
 Mobile channel settings use one native sheet with a nested stack for memories and routines. The
