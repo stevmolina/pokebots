@@ -24,7 +24,7 @@ import { Platform } from "react-native";
 import { MobileConnectionAnalytics } from "@/features/analytics/connection";
 import { mobileAnalytics } from "@/features/analytics/mobile-analytics";
 import { supportLog, supportLogValue } from "@/features/support/model/support-log";
-import { peekConnectionAttempt } from "@/features/workspace/model/connection-attempt";
+import { ConnectionAttempt } from "@/features/workspace/model/connection-attempt";
 import { recordMobileConnection } from "@/features/workspace/model/connection-log-store";
 import { connectionFailureReason, connectionMetrics } from "@/features/workspace/model/connection-metrics";
 import { FOREGROUND_ATTEMPT_MS, finishForegroundAttempt } from "@/features/workspace/model/connection-waits";
@@ -58,6 +58,7 @@ export interface ServerConnectionHandle {
 }
 
 export interface ServerLoadContext {
+  timing: ConnectionAttempt;
   isCurrent(): boolean;
   stage: RemoteConnectionStage;
   connectedAt?: number;
@@ -230,11 +231,17 @@ export const ServerConnection = memo(function ServerConnection({
     let failureReason: MobileConnectionSample["reason"] = "failed";
     let failure: RemoteConnectionFailure | null = null;
     let loggedStatus = "";
-    let context: ServerLoadContext = { stage: "connection", isCurrent: () => false, check: false };
+    let context: ServerLoadContext = {
+      timing: new ConnectionAttempt(),
+      stage: "connection",
+      isCurrent: () => false,
+      check: false,
+    };
     const recovery = createRemoteConnectionRecovery(
       (check) => {
         const attempt = ++generation.current;
         context = {
+          timing: new ConnectionAttempt(),
           stage: "connection",
           isCurrent: () => !disposed && activeRef.current && attempt === generation.current,
           check,
@@ -337,40 +344,23 @@ export const ServerConnection = memo(function ServerConnection({
         client: "mobile",
         serverId: hostId,
         onRecord: (record) => {
-          const facts = peekConnectionAttempt(hostId);
-          const merged =
-            sanitizeConnectionRecord({
-              ...record,
-              stagesMs: { ...facts.stagesMs, ...record.stagesMs },
-              ...(facts.peer ? { peer: facts.peer } : {}),
-              ...(facts.freshRetry ? { freshRetry: true, rescued: facts.rescued } : {}),
-            }) ?? record;
+          const merged = interruption.current
+            ? record
+            : (sanitizeConnectionRecord({ ...record, ...context.timing.snapshot(context.connectedAt) }) ?? record);
           const sample =
             merged.result === "online"
               ? { ...merged, blocked: !cachedAtAttemptStart, cached: cachedAtAttemptStart }
               : merged;
           recordMobileConnection(sample);
           if (!metrics || disposed) return;
-          const reportFacts = {
-            stagesMs: sample.stagesMs,
-            ...(sample.peer ? { peer: sample.peer } : {}),
-            ...(sample.freshRetry ? { freshRetry: true, rescued: sample.rescued === true } : {}),
-          };
           if (interruption.current) {
-            metrics.record(
-              sample,
-              "connection",
-              interruption.current,
-              interruption.current === "resume_reset",
-              reportFacts,
-            );
+            metrics.record(sample, "connection", interruption.current, interruption.current === "resume_reset");
             return;
           }
           const reason =
             record.result === "online" ? "ready" : record.result === "failed" ? failureReason : "background";
-          metrics.record(sample, context.metricsReady ?? context.stage, reason, foregroundReturn, reportFacts);
+          metrics.record(sample, context.metricsReady ?? context.stage, reason, foregroundReturn);
         },
-        stagesMs: () => peekConnectionAttempt(hostId).stagesMs,
         trigger: () =>
           (interruption.current ? interruption.current === "resume_reset" : foregroundReturn)
             ? "foreground_return"

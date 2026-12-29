@@ -54,9 +54,9 @@ export interface ConnectionLogRecord {
    * device-peer log. Absent when this attempt has no connection id: match the records on `at`.
    */
   peer?: string;
-  /** The account service started a second session because the first was slow. */
+  /** The phone tried a second connection to the account service. */
   freshRetry?: boolean;
-  /** That second session is the one this attempt used. */
+  /** The fresh connection supplied the answer. */
   rescued?: boolean;
 }
 

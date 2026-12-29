@@ -39,13 +39,6 @@ export function connectionFailureReason(error: unknown): Reason {
 
 const REPORT_STAGES = ["account", "signal", "ice", "auth", "reads"] as const;
 
-export interface ConnectionReportFacts {
-  stagesMs?: Partial<Record<ConnectionStage, number>>;
-  peer?: string;
-  freshRetry?: boolean;
-  rescued?: boolean;
-}
-
 function reportStages(
   stages: Partial<Record<ConnectionStage, number>> | undefined,
 ): MobileConnectionStageMs | undefined {
@@ -82,11 +75,10 @@ export function connectionMetrics(device: MobileConnectionReport["device"]) {
       stage: MobileConnectionSample["stage"],
       reason: Reason,
       foregroundReturn: boolean,
-      facts?: ConnectionReportFacts,
     ) {
-      const stagesMs = reportStages(facts?.stagesMs);
-      const peer = typeof facts?.peer === "string" && /^[a-f0-9]{8}$/.test(facts.peer) ? facts.peer : undefined;
-      const freshRetry = facts?.freshRetry === true;
+      const stagesMs = reportStages(record.stagesMs);
+      const peer = typeof record.peer === "string" && /^[a-f0-9]{8}$/.test(record.peer) ? record.peer : undefined;
+      const freshRetry = record.freshRetry === true;
       const endedAtMs = Date.parse(record.at);
       samples.push({
         result: record.result,
@@ -100,7 +92,7 @@ export function connectionMetrics(device: MobileConnectionReport["device"]) {
         endedAtMs: Number.isFinite(endedAtMs) && endedAtMs >= 0 ? endedAtMs : 0,
         ...(stagesMs ? { stagesMs } : {}),
         ...(peer ? { peer } : {}),
-        ...(freshRetry ? { freshRetry: true, rescued: facts?.rescued === true } : {}),
+        ...(freshRetry ? { freshRetry: true, rescued: record.rescued === true } : {}),
       });
       if (samples.length > MOBILE_CONNECTION_METRICS_LIMIT) samples.shift();
     },

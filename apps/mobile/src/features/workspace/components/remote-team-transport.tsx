@@ -47,12 +47,7 @@ import type {
   RemoteDesktopRelayEvent,
 } from "@/features/remote-desktop/model/remote-desktop-relay";
 import { supportLog } from "@/features/support/model/support-log";
-import {
-  beginConnectionAttempt,
-  noteAccount,
-  noteFreshRetry,
-  notePeerTiming,
-} from "@/features/workspace/model/connection-attempt";
+import { ConnectionAttempt } from "@/features/workspace/model/connection-attempt";
 import { KEPT_PATH_PROBE_MS } from "@/features/workspace/model/connection-waits";
 import type { PeerHintCache, PeerHints } from "@/features/workspace/model/peer-hints";
 import { InactiveRequestError } from "@/features/workspace/model/pending-approvals";
@@ -68,36 +63,9 @@ import { currentText } from "@/shared/lib/text";
 
 import RemoteTeamBridge, { type RemoteTeamBridgeHandle } from "./remote-team-bridge.dom";
 
-type FreshRetryNotice = (rescued: boolean) => void;
-
-/** The directory method grows an optional hedge callback. The wider type compiles before that argument lands. */
-function sessionStart(directory: RemoteTeamDirectoryClient, hostId: string, onFreshRetry: FreshRetryNotice) {
-  const start: (
-    hostId: string,
-    onFreshRetry?: FreshRetryNotice,
-  ) => ReturnType<RemoteTeamDirectoryClient["startSession"]> = directory.startSession.bind(directory);
-  return start(hostId, onFreshRetry);
-}
-
-function sessionBootstrap(
-  directory: RemoteTeamDirectoryClient,
-  hostId: string,
-  clientPublicKey: string,
-  existingSessionId: string | null,
-  onFreshRetry: FreshRetryNotice,
-) {
-  const create: (
-    hostId: string,
-    clientPublicKey: string,
-    existingSessionId: string | null,
-    onFreshRetry?: FreshRetryNotice,
-  ) => ReturnType<RemoteTeamDirectoryClient["createBootstrap"]> = directory.createBootstrap.bind(directory);
-  return create(hostId, clientPublicKey, existingSessionId, onFreshRetry);
-}
-
 export interface RemoteTeamTransportRef {
   /** `kept`: the authenticated connection from before stays, and its event stream lost no event. */
-  connect(hostId: string, hostPublicKey: string): Promise<{ kept: boolean }>;
+  connect(hostId: string, hostPublicKey: string, attempt: ConnectionAttempt): Promise<{ kept: boolean }>;
   disconnect(): Promise<void>;
   /** The phone moved to another network, such as from Wi-Fi to mobile data. The peer makes a new connection. */
   networkChanged(): void;
@@ -239,6 +207,7 @@ export const RemoteTeamTransport = memo(
     if (!mailboxRef.current) mailboxRef.current = createRemoteCommandMailbox((command) => deliverCommands([command]));
     const mailbox = mailboxRef.current;
     // The server of this transport, for support log lines. Requests do not name it.
+    const currentAttempt = useRef<ConnectionAttempt | null>(null);
     const hostIdRef = useRef<string | null>(null);
     const keptPath = useRef(false);
     useEffect(() => () => mailbox.dispose(), [mailbox]);
@@ -331,12 +300,15 @@ export const RemoteTeamTransport = memo(
     useImperativeHandle(
       ref,
       () => ({
-        connect: async (hostId, hostPublicKey) => {
+        connect: async (hostId, hostPublicKey, attempt) => {
           hostIdRef.current = hostId;
           keptPath.current = false;
-          beginConnectionAttempt(hostId);
+          currentAttempt.current = attempt;
           const result = await enqueue({ type: "connect", hostId, hostPublicKey });
-          if (result.timing) notePeerTiming(hostId, result.timing);
+          if (result.timing) {
+            Object.assign(attempt.stagesMs, result.timing.stagesMs);
+            if (result.timing.peer) attempt.peer = result.timing.peer;
+          }
           if (!result.ok)
             throw referencedError(
               result.error ?? currentText().t("mobile.workspace.error.connectFailed"),
@@ -514,22 +486,21 @@ export const RemoteTeamTransport = memo(
     const earlySession = useRef<{
       hostId: string;
       directory: RemoteTeamDirectoryClient;
-      startedAt: number;
+      timing: ConnectionAttempt;
       sessionId: Promise<string | null>;
     } | null>(null);
     const earlySessionAsked = useRef(false);
     useEffect(() => {
       if (!props.active || earlySessionAsked.current) return;
       earlySessionAsked.current = true;
-      const startedAt = Date.now();
+      const timing = new ConnectionAttempt();
+      timing.accountStartedAt = Date.now();
       const hostId = props.hostId;
       earlySession.current = {
         hostId,
         directory: props.directory,
-        startedAt,
-        sessionId: runTeamEffect(
-          sessionStart(props.directory, hostId, (rescued) => noteFreshRetry(hostId, rescued)),
-        ).catch(() => null),
+        timing,
+        sessionId: runTeamEffect(props.directory.startSession(hostId, timing.retry)).catch(() => null),
       };
     }, [props.active, props.hostId, props.directory]);
     const uploadFile = (ref: string) => {
@@ -561,34 +532,20 @@ export const RemoteTeamTransport = memo(
         const early = earlySession.current;
         earlySession.current = null;
         const usesEarly = existingSessionId === null && early?.hostId === hostId && early.directory === directory;
-        const startedAt = usesEarly ? early.startedAt : Date.now();
-        const onFreshRetry = (rescued: boolean) => noteFreshRetry(hostId, rescued);
-        const finishAccount = () => noteAccount(hostId, Date.now() - startedAt);
+        const attempt = currentAttempt.current;
+        const startedAt = (usesEarly && early.timing.accountStartedAt) || Date.now();
+        if (attempt) attempt.accountStartedAt = startedAt;
+        const earlySessionId = usesEarly ? await early.sessionId : null;
+        if (usesEarly && early.timing.freshRetry) attempt?.retry(early.timing.rescued);
         try {
-          const earlySessionId = usesEarly ? await early.sessionId : null;
-          // A failed early request leaves the bootstrap as it was: it asks for the session itself.
-          if (earlySessionId === null) {
-            const bootstrap = await runTeamEffect(
-              sessionBootstrap(directory, hostId, clientPublicKey, existingSessionId, onFreshRetry),
-            );
-            finishAccount();
-            return bootstrap;
-          }
-          // A session that ended meanwhile gets a new one in `createBootstrap`. As there, a failed
-          // ticket ends the session that the bootstrap asked for.
-          try {
-            const bootstrap = await runTeamEffect(
-              sessionBootstrap(directory, hostId, clientPublicKey, earlySessionId, onFreshRetry),
-            );
-            finishAccount();
-            return bootstrap;
-          } catch (error) {
-            await runTeamEffect(directory.endSession(earlySessionId)).catch(() => undefined);
-            throw error;
-          }
+          return await runTeamEffect(
+            directory.createBootstrap(hostId, clientPublicKey, earlySessionId ?? existingSessionId, attempt?.retry),
+          );
         } catch (error) {
-          finishAccount();
+          if (earlySessionId !== null) await runTeamEffect(directory.endSession(earlySessionId)).catch(() => undefined);
           throw error;
+        } finally {
+          if (attempt) attempt.stagesMs.account ??= Date.now() - startedAt;
         }
       },
       onUploadProgress: async ({ commandId, sent, total }: RemoteUploadProgress) =>

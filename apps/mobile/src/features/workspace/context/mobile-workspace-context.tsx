@@ -269,7 +269,6 @@ import {
   withPhoneSidebarPins,
 } from "@/features/workspace/model/agent-pins";
 import { mainMessageTimes } from "@/features/workspace/model/chats";
-import { noteReads } from "@/features/workspace/model/connection-attempt";
 import { ConnectionWaits } from "@/features/workspace/model/connection-waits";
 import { NO_CONTEXT_STATES, reduceContextStates } from "@/features/workspace/model/context-states";
 import { conversationMessageId, decodeConversationPage } from "@/features/workspace/model/conversation";
@@ -1481,203 +1480,194 @@ export function MobileWorkspaceProvider({ children }: PropsWithChildren) {
       const saved = preferenceStore.read(serverId);
       setPreferences((current) => ({ ...current, [serverId]: saved }));
       context.stage = "connection";
-      const { kept } = await client.connect(serverId, publicKey);
+      const { kept } = await client.connect(serverId, publicKey, context.timing);
       if (!context.isCurrent()) return;
       context.connectedAt = Date.now();
       context.stage = "compatibility";
-      const readsStarted = Date.now();
-      let readsEnd = 0;
-      const markReads = () => {
-        if (readsEnd === 0) readsEnd = Date.now();
-      };
-      try {
-        // A host of protocol 10 answers the first read as protocol 9, so the read can ask again.
-        const compatibilityRead = readTeamHostCompatibility(
-          () => client.request("GET", TEAM_API_ROUTES.compatibility, (value) => value),
-          TEAM_WEB_CLIENT_PROTOCOL,
-        );
-        // At a return, the connection from before the background stays, and its event stream
-        // delivered every event or reset, which asks for a full load. The compatibility read checks
-        // the path; a dead path fails it, and the next attempt loads all.
-        if (context.check && kept) {
-          const { support, negotiated } = await compatibilityRead;
-          if (!context.isCurrent()) return;
-          if (!negotiated.update) noteConnectionReport(context, support.capabilities);
-          markReads();
-          // The background stopped the chat reads that were running, and an open chat reads its page again.
-          loadOpenChats(
-            serverId,
-            agentsRef.current.filter((agent) => agent.serverId === serverId).map((agent) => agent.id),
-            client,
-            context,
-          );
-          return;
-        }
-        // Events sent while the connection was down are lost, so open chats read their page again.
-        conversationStore.markStale();
-        // On a reconnect the capabilities of the last connection are known, and at a start those that
-        // the phone kept, so the workspace reads go out with the compatibility read and do not wait one
-        // more round trip. Apply those results only after the check.
-        const known = serverCapabilities.current.get(serverId) ?? keptCapabilities.current.get(serverId);
-        const loadReads = () =>
-          runTeamEffect(
-            readRefresh.refresh(
-              serverId,
-              () =>
-                Effect.tryPromise(() =>
-                  client.request("GET", TEAM_API_ROUTES.agents.conversationReads, decodeConversationReads),
-                ),
-              applyConversationReads,
-              () => context.isCurrent() && !removedServers.current.has(serverId),
-            ),
-          );
-        const early = known ? { capabilities: known, reads: startWorkspaceReads(client, known) } : null;
-        const { support: compatibility, negotiated } = await compatibilityRead;
+      // A host of protocol 10 answers the first read as protocol 9, so the read can ask again.
+      const compatibilityRead = readTeamHostCompatibility(
+        () => client.request("GET", TEAM_API_ROUTES.compatibility, (value) => value),
+        TEAM_WEB_CLIENT_PROTOCOL,
+      );
+      // At a return, the connection from before the background stays, and its event stream
+      // delivered every event or reset, which asks for a full load. The compatibility read checks
+      // the path; a dead path fails it, and the next attempt loads all.
+      if (context.check && kept) {
+        const { support, negotiated } = await compatibilityRead;
         if (!context.isCurrent()) return;
-        hostBuilds.current.set(serverId, compatibility.appVersion);
-        if (!plannedRestarts.onBuild(serverId, compatibility.appVersion))
-          setServers((current) =>
-            current.map((server) => (server.id === serverId ? { ...server, hostRestart: null } : server)),
-          );
-        else {
-          const memberUpdate = compatibility.capabilities.includes(HOST_MEMBER_UPDATE_CAPABILITY);
-          const role = serversRef.current.find((server) => server.id === serverId)?.role;
-          const adminUpdate =
-            role !== undefined && role !== "member" && compatibility.capabilities.includes(HOST_UPDATE_CAPABILITY);
-          if (memberUpdate || adminUpdate) {
-            const path = memberUpdate ? HOST_MEMBER_UPDATE_ROUTES.status : HOST_UPDATE_ROUTES.status;
-            void client
-              .request("POST", path, decodeHostUpdateStatus, {})
-              .then((status) => {
-                if (context.isCurrent() && !plannedRestarts.onReleaseVersion(serverId, status.currentVersion))
-                  setServers((current) =>
-                    current.map((server) => (server.id === serverId ? { ...server, hostRestart: null } : server)),
-                  );
-              })
-              .catch(() => undefined);
-          }
-        }
-        supportLog.add(
-          "info",
-          "connection",
-          `${serverId} host OpenBot ${compatibility.appVersion}, protocol ${compatibility.protocol.minimum}-${compatibility.protocol.maximum}, capabilities: ${compatibility.capabilities.join(" ")}`,
-        );
-        // The host range is compared with the protocols that this app speaks, so a host that raised its
-        // minimum still connects, and the side that is too old is named.
-        if (negotiated.update === "client_update_required") {
-          throw new Error(sourceText("error.remote.mobileUpdateRequired"));
-        }
-        if (negotiated.update === "host_update_required") {
-          throw new Error(sourceText("error.team.hostUpdateRequired"));
-        }
-        // A server in safe mode answers only with the reason. Each member sees it.
-        if (compatibility.capabilities.includes(SERVER_SAFE_MODE_CAPABILITY)) {
-          const reason = await client
-            .request("GET", SERVER_SAFE_MODE_ROUTES.reason, decodeServerSafeModeReason)
-            .catch(() => null);
-          throw new Error(
-            reason === null
-              ? sourceText("error.team.serverSafeMode")
-              : sourceText(
-                  reason.reason === "newer_database"
-                    ? "error.team.serverSafeModeNewerDatabase"
-                    : "error.team.serverSafeModeStartFailed",
-                  { version: reason.appVersion },
-                ),
-          );
-        }
-        serverCapabilities.current.set(serverId, compatibility.capabilities);
-        channelStore.configure(serverId, compatibility.capabilities);
-        // The pins do not hold the connection. Until the host answers, and when it cannot, the pins of
-        // this phone stay.
-        if (compatibility.capabilities.includes(SIDEBAR_PINS_CAPABILITY))
-          void syncSidebarPins(serverId, (method, path, decode, body) =>
-            client.request(method, path, decode, body),
-          ).catch(() => undefined);
-        // Where the host puts each chat, read at each connect: a change made while the phone was away
-        // shows now. The first read on a host with no states takes this phone's snoozes. A host without
-        // the capability, such as an older one, keeps the phone's own snoozes and "Done".
-        setArchivedSettled(serverId, compatibility.capabilities.includes(THREAD_SETTLEMENT_ARCHIVED_CAPABILITY));
-        if (compatibility.capabilities.includes(THREAD_SETTLEMENT_CAPABILITY))
-          void syncThreadSettlement(serverId, (method, path, decode, body) =>
-            client.request(method, path, decode, body),
-          ).catch(() => undefined);
-        else forgetThreadSettlement(serverId);
-        refreshTaskLists(queryClient, queryScope, serverId);
-        void channelStore.refresh(serverId);
-        if (supportsBrowserView(compatibility.capabilities)) {
-          // The tabs only add the browser button. A host that cannot list them still loads.
-          void client
-            .request("GET", TEAM_API_ROUTES.browser.tabs, decodeMobileBrowserTabs)
-            .then((tabs) => {
-              if (!context.isCurrent()) return;
-              liveState.update("browserTabs", (current) => ({
-                ...current,
-                [serverId]: { tabs, activeTabId: current[serverId]?.activeTabId ?? null },
-              }));
-            })
-            .catch(() => undefined);
-        }
-        // A host that changed its capabilities, such as after an update, gets the reads that they select.
-        const reads =
-          early && sameCapabilities(early.capabilities, compatibility.capabilities)
-            ? early.reads
-            : startWorkspaceReads(client, compatibility.capabilities);
-        context.stage = "agents";
-        const [summaries, hiddenAgents] = await Promise.all([reads.agents, reads.hidden]);
-        if (!context.isCurrent()) return;
-        if (hiddenAgents !== undefined) applyHostHidden(serverId, hiddenAgents);
-        replaceServerAgents(serverId, summaries);
-        markReads();
-
-        // Optional workspace data updates independently of chat history and outgoing messages.
-        void loadReads().catch(() => undefined);
-        void readHostAgentColors(
-          (method, path, decode, body) => client.request(method, path, decode, body),
-          compatibility.capabilities,
-        )
-          .then((colors) => {
-            if (context.isCurrent() && colors !== undefined) {
-              applyHostColors(serverId, colors);
-              persistServer(serverId);
-            }
-          })
-          .catch(() => undefined);
-        const sections = compatibility.capabilities.includes(SIDEBAR_FOLDERS_CAPABILITY)
-          ? client.request("POST", SIDEBAR_FOLDERS_ROUTES.read, decodeSidebarLayout, {})
-          : compatibility.capabilities.includes(SIDEBAR_LAYOUT_CAPABILITY)
-            ? client.request("GET", TEAM_API_ROUTES.sidebarLayout.state, decodeSidebarLayout)
-            : null;
-        if (sections) {
-          void sections.then(
-            (layout) => {
-              if (context.isCurrent()) applySidebarLayout(serverId, layout);
-            },
-            (error: unknown) => {
-              if (!context.isCurrent()) return;
-              const text = currentText();
-              const message = text.errorMessage(error, text.t("mobile.workspace.error.sectionsLoadFailed"));
-              setSidebarByServer((current) => ({
-                ...current,
-                [serverId]: { layout: current[serverId]?.layout ?? null, error: message },
-              }));
-            },
-          );
-        } else {
-          setSidebarByServer((current) => ({ ...current, [serverId]: { layout: null, error: null } }));
-        }
-        // The server is usable now, so the reconnect status does not wait for the open chats.
+        if (!negotiated.update) noteConnectionReport(context, support.capabilities);
+        context.timing.stagesMs.reads = Date.now() - context.connectedAt;
+        // The background stopped the chat reads that were running, and an open chat reads its page again.
         loadOpenChats(
           serverId,
-          summaries.map((agent) => agent.id),
+          agentsRef.current.filter((agent) => agent.serverId === serverId).map((agent) => agent.id),
           client,
           context,
         );
-        noteConnectionReport(context, compatibility.capabilities);
-        context.stage = "connection";
-      } finally {
-        noteReads(serverId, (readsEnd || Date.now()) - readsStarted);
+        return;
       }
+      // Events sent while the connection was down are lost, so open chats read their page again.
+      conversationStore.markStale();
+      // On a reconnect the capabilities of the last connection are known, and at a start those that
+      // the phone kept, so the workspace reads go out with the compatibility read and do not wait one
+      // more round trip. Apply those results only after the check.
+      const known = serverCapabilities.current.get(serverId) ?? keptCapabilities.current.get(serverId);
+      const loadReads = () =>
+        runTeamEffect(
+          readRefresh.refresh(
+            serverId,
+            () =>
+              Effect.tryPromise(() =>
+                client.request("GET", TEAM_API_ROUTES.agents.conversationReads, decodeConversationReads),
+              ),
+            applyConversationReads,
+            () => context.isCurrent() && !removedServers.current.has(serverId),
+          ),
+        );
+      const early = known ? { capabilities: known, reads: startWorkspaceReads(client, known) } : null;
+      const { support: compatibility, negotiated } = await compatibilityRead;
+      if (!context.isCurrent()) return;
+      hostBuilds.current.set(serverId, compatibility.appVersion);
+      if (!plannedRestarts.onBuild(serverId, compatibility.appVersion))
+        setServers((current) =>
+          current.map((server) => (server.id === serverId ? { ...server, hostRestart: null } : server)),
+        );
+      else {
+        const memberUpdate = compatibility.capabilities.includes(HOST_MEMBER_UPDATE_CAPABILITY);
+        const role = serversRef.current.find((server) => server.id === serverId)?.role;
+        const adminUpdate =
+          role !== undefined && role !== "member" && compatibility.capabilities.includes(HOST_UPDATE_CAPABILITY);
+        if (memberUpdate || adminUpdate) {
+          const path = memberUpdate ? HOST_MEMBER_UPDATE_ROUTES.status : HOST_UPDATE_ROUTES.status;
+          void client
+            .request("POST", path, decodeHostUpdateStatus, {})
+            .then((status) => {
+              if (context.isCurrent() && !plannedRestarts.onReleaseVersion(serverId, status.currentVersion))
+                setServers((current) =>
+                  current.map((server) => (server.id === serverId ? { ...server, hostRestart: null } : server)),
+                );
+            })
+            .catch(() => undefined);
+        }
+      }
+      supportLog.add(
+        "info",
+        "connection",
+        `${serverId} host OpenBot ${compatibility.appVersion}, protocol ${compatibility.protocol.minimum}-${compatibility.protocol.maximum}, capabilities: ${compatibility.capabilities.join(" ")}`,
+      );
+      // The host range is compared with the protocols that this app speaks, so a host that raised its
+      // minimum still connects, and the side that is too old is named.
+      if (negotiated.update === "client_update_required") {
+        throw new Error(sourceText("error.remote.mobileUpdateRequired"));
+      }
+      if (negotiated.update === "host_update_required") {
+        throw new Error(sourceText("error.team.hostUpdateRequired"));
+      }
+      // A server in safe mode answers only with the reason. Each member sees it.
+      if (compatibility.capabilities.includes(SERVER_SAFE_MODE_CAPABILITY)) {
+        const reason = await client
+          .request("GET", SERVER_SAFE_MODE_ROUTES.reason, decodeServerSafeModeReason)
+          .catch(() => null);
+        throw new Error(
+          reason === null
+            ? sourceText("error.team.serverSafeMode")
+            : sourceText(
+                reason.reason === "newer_database"
+                  ? "error.team.serverSafeModeNewerDatabase"
+                  : "error.team.serverSafeModeStartFailed",
+                { version: reason.appVersion },
+              ),
+        );
+      }
+      serverCapabilities.current.set(serverId, compatibility.capabilities);
+      channelStore.configure(serverId, compatibility.capabilities);
+      // The pins do not hold the connection. Until the host answers, and when it cannot, the pins of
+      // this phone stay.
+      if (compatibility.capabilities.includes(SIDEBAR_PINS_CAPABILITY))
+        void syncSidebarPins(serverId, (method, path, decode, body) =>
+          client.request(method, path, decode, body),
+        ).catch(() => undefined);
+      // Where the host puts each chat, read at each connect: a change made while the phone was away
+      // shows now. The first read on a host with no states takes this phone's snoozes. A host without
+      // the capability, such as an older one, keeps the phone's own snoozes and "Done".
+      setArchivedSettled(serverId, compatibility.capabilities.includes(THREAD_SETTLEMENT_ARCHIVED_CAPABILITY));
+      if (compatibility.capabilities.includes(THREAD_SETTLEMENT_CAPABILITY))
+        void syncThreadSettlement(serverId, (method, path, decode, body) =>
+          client.request(method, path, decode, body),
+        ).catch(() => undefined);
+      else forgetThreadSettlement(serverId);
+      refreshTaskLists(queryClient, queryScope, serverId);
+      void channelStore.refresh(serverId);
+      if (supportsBrowserView(compatibility.capabilities)) {
+        // The tabs only add the browser button. A host that cannot list them still loads.
+        void client
+          .request("GET", TEAM_API_ROUTES.browser.tabs, decodeMobileBrowserTabs)
+          .then((tabs) => {
+            if (!context.isCurrent()) return;
+            liveState.update("browserTabs", (current) => ({
+              ...current,
+              [serverId]: { tabs, activeTabId: current[serverId]?.activeTabId ?? null },
+            }));
+          })
+          .catch(() => undefined);
+      }
+      // A host that changed its capabilities, such as after an update, gets the reads that they select.
+      const reads =
+        early && sameCapabilities(early.capabilities, compatibility.capabilities)
+          ? early.reads
+          : startWorkspaceReads(client, compatibility.capabilities);
+      context.stage = "agents";
+      const [summaries, hiddenAgents] = await Promise.all([reads.agents, reads.hidden]);
+      if (!context.isCurrent()) return;
+      if (hiddenAgents !== undefined) applyHostHidden(serverId, hiddenAgents);
+      replaceServerAgents(serverId, summaries);
+      context.timing.stagesMs.reads = Date.now() - context.connectedAt;
+
+      // Optional workspace data updates independently of chat history and outgoing messages.
+      void loadReads().catch(() => undefined);
+      void readHostAgentColors(
+        (method, path, decode, body) => client.request(method, path, decode, body),
+        compatibility.capabilities,
+      )
+        .then((colors) => {
+          if (context.isCurrent() && colors !== undefined) {
+            applyHostColors(serverId, colors);
+            persistServer(serverId);
+          }
+        })
+        .catch(() => undefined);
+      const sections = compatibility.capabilities.includes(SIDEBAR_FOLDERS_CAPABILITY)
+        ? client.request("POST", SIDEBAR_FOLDERS_ROUTES.read, decodeSidebarLayout, {})
+        : compatibility.capabilities.includes(SIDEBAR_LAYOUT_CAPABILITY)
+          ? client.request("GET", TEAM_API_ROUTES.sidebarLayout.state, decodeSidebarLayout)
+          : null;
+      if (sections) {
+        void sections.then(
+          (layout) => {
+            if (context.isCurrent()) applySidebarLayout(serverId, layout);
+          },
+          (error: unknown) => {
+            if (!context.isCurrent()) return;
+            const text = currentText();
+            const message = text.errorMessage(error, text.t("mobile.workspace.error.sectionsLoadFailed"));
+            setSidebarByServer((current) => ({
+              ...current,
+              [serverId]: { layout: current[serverId]?.layout ?? null, error: message },
+            }));
+          },
+        );
+      } else {
+        setSidebarByServer((current) => ({ ...current, [serverId]: { layout: null, error: null } }));
+      }
+      // The server is usable now, so the reconnect status does not wait for the open chats.
+      loadOpenChats(
+        serverId,
+        summaries.map((agent) => agent.id),
+        client,
+        context,
+      );
+      noteConnectionReport(context, compatibility.capabilities);
+      context.stage = "connection";
     },
     [
       plannedRestarts,

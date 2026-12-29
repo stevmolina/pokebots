@@ -528,6 +528,10 @@ jobs:
         if: ${{ !cancelled() && matrix.shard == 2 }}
         run: bash .github/scripts/ci-retry.sh "Team API and reverse actions E2E" bun run test:team-protocol-v10
 
+      - name: Check owner access to phone connection reports
+        if: ${{ !cancelled() && matrix.shard == 2 }}
+        run: bash .github/scripts/ci-retry.sh "Team API and reverse actions E2E" bun scripts/queue-wait-status-e2e.ts
+
       - name: Run the Team WebRTC wire parity E2E test
         if: ${{ !cancelled() && matrix.shard == 1 }}
         run: bash .github/scripts/ci-retry.sh "Team API and reverse actions E2E" bun run test:team-webrtc-wire-parity
@@ -1740,7 +1744,9 @@ jobs:
           if-no-files-found: ignore
 
       - name: Check the connection log and relay measurements
-        run: bun scripts/connection-log-e2e.ts
+        run: |
+          bun scripts/connection-log-e2e.ts
+          bun scripts/device-peer-log-e2e.ts
 
       - name: Check mobile recovery on a slow or unresponsive connection
         run: bun scripts/mobile-foreground-budget-e2e.ts

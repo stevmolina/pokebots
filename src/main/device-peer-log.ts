@@ -87,6 +87,7 @@ export type DevicePeerAuthStep =
   | "unexpected-frame";
 
 interface Attempt {
+  peer?: string;
   startedAt: number;
   channelsAt: number | null;
   msSinceOffer: number | null;
@@ -145,6 +146,11 @@ function applyFacts(current: Attempt, notice: DevicePeerNotice): void {
   if (notice.client) current.client = notice.client;
 }
 
+/** Signal gives both ends this id. The host's local peer id is a separate UUID. */
+export function noteDevicePeerConnection(peerId: string, connectionId: string): void {
+  attempt(peerId).peer = shortDevicePeerId(connectionId);
+}
+
 /** A notice from the hidden host window. The bridge has already checked the enums. */
 export function applyDevicePeerNotice(notice: DevicePeerNotice): void {
   if (!notice.peerId) return;
@@ -174,6 +180,7 @@ export function noteDevicePeerAuthenticated(peerId: string): void {
   const msToConnected = current.msSinceOffer === null ? undefined : clampMs(current.msSinceOffer + sinceChannels);
   logger.info("A device peer connected.", {
     id: shortDevicePeerId(peerId),
+    ...(current.peer ? { peer: current.peer } : {}),
     ...(current.client ? { client: current.client } : {}),
     ...(msToConnected === undefined ? {} : { msToConnected }),
     ...(current.localCandidate ? { localCandidate: current.localCandidate } : {}),
@@ -194,6 +201,7 @@ function finish(peerId: string, current: Attempt, notice: DevicePeerNotice): voi
     logger.info("A device peer attempt failed.", {
       id,
       ...auth,
+      ...(current.peer ? { peer: current.peer } : {}),
       ...(current.localCandidate ? { localCandidate: current.localCandidate } : {}),
       ...(current.remoteCandidate ? { remoteCandidate: current.remoteCandidate } : {}),
       stage: current.authStep ? "auth" : (notice.stage ?? "signal"),
@@ -206,6 +214,7 @@ function finish(peerId: string, current: Attempt, notice: DevicePeerNotice): voi
     logger.info("A device peer closed.", {
       id,
       ...auth,
+      ...(current.peer ? { peer: current.peer } : {}),
       lifetimeMs: clampMs(Date.now() - current.authenticatedAt) ?? 0,
       reason,
       iceRestarts: current.iceRestarts,

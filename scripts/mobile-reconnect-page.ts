@@ -593,7 +593,7 @@ function checked(result: RemoteTeamCommandResult, what: string): RemoteTeamComma
 async function connectAndLoad(page: PhonePage): Promise<void> {
   const host = hosts.get(page.hostId);
   if (!host) throw new Error("Unknown host.");
-  checked(
+  const connected = checked(
     await page.peer.execute({
       id: commandId(),
       type: "connect",
@@ -602,6 +602,13 @@ async function connectAndLoad(page: PhonePage): Promise<void> {
     }),
     "connect",
   );
+  const timing = connected.timing;
+  if (!timing?.peer || !/^[a-f0-9]{8}$/.test(timing.peer)) throw new Error("Missing connection hash.");
+  const { signal, ice, auth } = timing.stagesMs;
+  if (page.steps.ticket !== null && (signal === undefined || ice === undefined || auth === undefined))
+    throw new Error("Incomplete timing for a new connection.");
+  if (connected.kept && (signal !== undefined || auth !== undefined))
+    throw new Error("A kept connection repeated old timing.");
   page.steps.connect ??= at();
   const request = (path: string) =>
     page.peer
