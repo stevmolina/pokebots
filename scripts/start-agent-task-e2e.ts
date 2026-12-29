@@ -58,6 +58,7 @@ import type {
   startAgentTaskToolSchema,
   startTaskToolSchema,
   stopAgentTaskToolSchema,
+  workerTakeoverToolSchema,
 } from "../src/backend/agent-tasks/agent-tasks";
 import type { TeamApiBrowser } from "../src/main/team-api/dependencies";
 
@@ -150,8 +151,21 @@ const { OpenBotDatabase } = await import("../src/backend/openbot-database");
 const { SidebarLayoutStore } = await import("../src/backend/sidebar-layout-store");
 
 const unused = () => Effect.die(new Error("Not used by this check."));
+let workerTab: import("@pokebots/contracts/ipc").BrowserTab | undefined;
+let cancelled = 0;
 const agentBrowser: AgentBrowserHost = {
-  listTabs: () => [],
+  listTabs: () => (workerTab ? [workerTab] : []),
+  prepareSecret: () =>
+    Effect.succeed({
+      request: { method: "password" as const, origin: "https://example.test", digits: 6 },
+      agentScriptedOrigin: true,
+      vaultFillable: true,
+      withCode: false,
+      submit: unused,
+      cancel: () => {
+        cancelled++;
+      },
+    }),
   beginTakeover: unused,
   endTakeover: () => {},
   userControlTabFor: () => null,
@@ -351,6 +365,15 @@ read.on("line", (line) => {
       if (mode === "RUN") return setImmediate(() => finish(threadId, turnId, "RESULT " + tag));
       if (mode === "FAIL") return setImmediate(() => finish(threadId, turnId, null, "failed"));
       const file = join(${JSON.stringify(root)}, "release-" + tag);
+      if (tag === "FIRST") afterRelease(file+"-signin",()=>{
+        const id="signin-"+turnId;
+        waiting.set(id,{tag:"signin-result",threadId,turnId});
+        write({id,method:"item/tool/call",params:{threadId,turnId,callId:id,namespace:"openbot",tool:"tool_call",
+          arguments:{name:"openbot_browser.submit_secret",arguments:{
+            tabId:"worker-tab",loginId:"fixture-login",method:"password",digits:6,
+            targets:[{kind:"css",selector:"#password"}],submission:"click",submitTarget:{kind:"css",selector:"#submit"}
+          }}}});
+      });
       if (mode === "ACTIVITY") {
         const notify = (method, fields) => write({ method, params: { threadId, turnId, ...fields } });
         const thought = { type: "reasoning", id: "thought-" + turnId };
@@ -431,6 +454,7 @@ read.on("line", (line) => {
       if (turn) {
         waiting.delete(message.id);
         log({ tag: turn.tag, threadId: turn.threadId, turnId: turn.turnId, result: message.result });
+        if(turn.tag==="signin-result") return;
         if (turn.tag === "attaching-parent")
           return finish(turn.threadId, turn.turnId, join(workspaces.get(turn.threadId), "parent-output.txt"));
         if (turn.tag === "waiting-parent") {
@@ -553,6 +577,7 @@ const agents = new AgentService({
   store,
   mailbox,
   browser: agentBrowser,
+  passwordVault: { connected: () => true, loginsFor: unused, secretFor: unused },
   sidebarLayout,
   preferredProvider: "codex",
   agentComputerKey: () => "host-fixture-key",
@@ -576,6 +601,10 @@ const agents = new AgentService({
   },
   channelRemotePerson: () => true,
   personCanAdminister: (personId) => personId !== codingMemberId || codingMemberAdministers,
+});
+let blocked = false;
+agents.on("event", (event: import("@pokebots/contracts/ipc").AgentEvent) => {
+  if (event.type === "browser-takeover-requested" && event.request.vaultSkip === "agent-script") blocked = true;
 });
 const server = new TeamApiServer({
   store: team,
@@ -664,7 +693,10 @@ async function fixtureLog(tag: string) {
 }
 
 type TaskToolArguments = z.input<
-  typeof startAgentTaskToolSchema | typeof startTaskToolSchema | typeof stopAgentTaskToolSchema
+  | typeof startAgentTaskToolSchema
+  | typeof startTaskToolSchema
+  | typeof stopAgentTaskToolSchema
+  | typeof workerTakeoverToolSchema
 >;
 type MessageToolArguments = { recipientAgentIds: string[]; text: string; newThread?: boolean; taskId?: string };
 const command = (tag: string, tool: string, args: TaskToolArguments | MessageToolArguments | Record<string, string>) =>
@@ -1104,10 +1136,32 @@ try {
   assert.equal((await chat(target.id, first.threadId)).activeTurnId, firstWork.turnId);
   assert.equal((await chat(target.id, second.threadId)).activeTurnId, secondWork.turnId);
   assert.equal((await chat(target.id)).activeTurnId, targetMain.turnId);
+  workerTab = {
+    id: "worker-tab",
+    title: "Sign in",
+    url: "https://example.test",
+    loading: false,
+    ownerAgentId: target.id,
+    ownerThreadId: first.threadId,
+  };
+  await writeFile(join(root, "release-FIRST-signin"), "");
+  await waitFor("scripted origin blocked autofill", async () => blocked || undefined);
   await send(caller.id, command("inspect-owned", "worker_takeover", { threadId: first.threadId }));
   const inspection = (await fixtureLog("inspect-owned")).result;
   assert.equal(inspection?.success, true, JSON.stringify(inspection));
-  assert.deepEqual(JSON.parse(inspection?.contentItems[0]?.text ?? ""), { requests: [] });
+  const { handle } = z
+    .object({ requests: z.tuple([z.strictObject({ handle: z.uuid(), signInBlocked: z.literal(true) })]) })
+    .parse(JSON.parse(inspection.contentItems[0]?.text ?? "")).requests[0];
+  const args = { threadId: first.threadId, withdraw: { handle, alternateCompletionVerified: true as const } };
+  await send(caller.id, command("wrong-owner", "worker_takeover", args), side.id);
+  assert.equal((await fixtureLog("wrong-owner")).result?.success, false);
+  assert.equal(cancelled, 0);
+  await send(caller.id, command("withdraw-owned", "worker_takeover", args));
+  assert.equal((await fixtureLog("withdraw-owned")).result?.success, true);
+  assert.equal(JSON.parse((await fixtureLog("signin-result")).result?.contentItems[0]?.text ?? "").status, "cancelled");
+  assert.equal(cancelled, 1);
+  assert.equal((await chat(target.id, first.threadId)).activeTurnId, firstWork.turnId);
+  workerTab = undefined;
   await send(caller.id, command("inspect-unowned", "worker_takeover", { threadId: second.threadId }));
   assert.equal((await fixtureLog("inspect-unowned")).result?.success, false);
   assert.equal((await chat(target.id, second.threadId)).activeTurnId, secondWork.turnId);
