@@ -616,6 +616,9 @@ export const messages = {
   "settings.updates.autoUpdateProviders.title": "Обновлять провайдеров автоматически",
   "settings.updates.autoUpdateProviders.description":
     "Когда готова новая версия CLI провайдера, загруженного Pokebots, Pokebots устанавливает её. Текущий чат сначала завершается. Ваши собственные CLI не меняются.",
+  "settings.updates.keepAgentsRunning.title": "Не останавливать агентов во время обновлений",
+  "settings.updates.keepAgentsRunning.description":
+    "Ответы Codex и Claude продолжаются, пока Pokebots перезапускается для обновления. Другие провайдеры останавливаются и возобновляются, как раньше. Изменение вступит в силу после перезапуска Pokebots.",
   "settings.updates.idleRestart.title": "Перезапустить Pokebots",
   "settings.updates.idleRestart.relaunchDescription":
     "Pokebots перезапустится, когда ни один агент не работает. Новые запуски регулярных задач до этого ждут.",

@@ -1918,10 +1918,23 @@ without confinement support.
 
 ## The runner process
 
-`POKEBOTS_RUNNER` is a list of `codex` and `claude`. It puts each client of a listed provider in
-`pokebots-runner` (`src/runner/`), a process of its own. The switch is off by default and always off on
-Windows. The app has no packaged runner yet, so a packaged app runs the providers itself. A development
-app runs `scripts/pokebots-runner.ts` with Bun.
+The setting **Keep agents running during updates** (Settings > Updates, off by default) or
+`POKEBOTS_RUNNER` (a list of `codex` and `claude`) puts each Codex and Claude client, or each client of
+a listed provider, in `pokebots-runner` (`src/runner/`), a process of its own. The variable wins over the setting. A change of the setting applies at the next start of the app.
+The runner is always off on Windows and on a server: an update of a server stops the service or the
+container, and the runner with it (`src/main/agent-runner-support.ts`).
+
+The app carries one bundled script, `out/main/pokebots-runner.js` (`bun run build:pokebots-runner`,
+also run by each `electron-vite` build), so a Mac small update and a server image update get it with
+the app code. It runs with the managed Bun of the provider runtimes (`native-runtime.lock.json`), so
+the script adds no native part. The setting downloads that Bun. Until it is there, the providers run
+in the app. Each start copies Bun and the script to `~/.openbot/runner/<hash>/`, so an update can replace the
+app while the runner runs, and removes the copies that no runner uses. A new app that speaks another
+runner protocol stops the earlier runner, logs it and resumes the turns.
+
+While only turns that the runner keeps are running, an update and a restart when idle do not wait for
+them, nor for background work of Claude that the runner keeps (`RunnerHandoff.kept`, the same
+conditions as the hand-over, for each provider on its own). All other work holds them as before.
 
 The host side is `src/backend/runner-client/`. `BrokerAgentClient` stands in for the provider client,
 and a lost socket is the same exit as a CLI that ended. The host sends the context of each client when

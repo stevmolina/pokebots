@@ -155,19 +155,85 @@ export class RunnerHandoff {
   }
 
   /**
+   * What a restart into an update now would leave in the runner, so it does not hold an automatic
+   * update: the running turns, and the chats whose background work runs with no turn. It asks the
+   * same questions as `handOff`, for each provider on its own. A tool call that runs could lose its
+   * answer, so its provider holds the update too.
+   */
+  kept(): { turns: ReadonlySet<string>; threads: ReadonlySet<string> } {
+    const turns = new Set<string>();
+    const threads = new Set<string>();
+    if (!this.#options.runner) return { turns, threads };
+    for (const provider of RUNNER_PROVIDERS) {
+      const client = this.#options.client(provider);
+      if (!(client instanceof BrokerAgentClient) || !client.runnerEpoch || !this.#idle()) continue;
+      if (this.#waitingForPerson(client).length < client.openToolCalls().length) continue;
+      const movable = this.#movable(client);
+      if (typeof movable === "string") continue;
+      for (const thread of movable.threads) {
+        threads.add(thread.externalThreadId);
+        if (thread.turnId !== null) turns.add(thread.turnId);
+      }
+    }
+    return { turns, threads };
+  }
+
+  #idle(): boolean {
+    return this.#options.turn.settled && !this.#options.working();
+  }
+
+  #waitingForPerson(client: BrokerAgentClient): (string | number)[] {
+    return client.openToolCalls().filter((id) => this.#options.attention.waitsForPerson(client, id));
+  }
+
+  #deliveries(client: AgentClient) {
+    const { mailbox, turn } = this.#options;
+    return mailbox
+      .unresolvedDeliveries()
+      .flatMap(({ delivery }) => (turn.deliveryClient(delivery.id, delivery.turnId) === client ? [delivery] : []));
+  }
+
+  /** A start or an end that is half done would be lost: its turn must be known. */
+  #known(client: BrokerAgentClient): boolean {
+    const { turn } = this.#options;
+    return (
+      client.pendingCommands === 0 &&
+      this.#deliveries(client).every(
+        (delivery) => delivery.turnId !== null && turn.turnStartedAt(delivery.turnId) !== null,
+      )
+    );
+  }
+
+  /** The chats of the client that the next app can take over as they are now, or why it cannot. */
+  #movable(client: BrokerAgentClient) {
+    const { turn, conversation } = this.#options;
+    const turns = this.#known(client) ? turn.exportRunnerTurns(client) : null;
+    if (!turns) return "unknown-turns";
+    const running = [...turns.running].map(([turnId, { agentId, threadId }]) => ({
+      agentId,
+      externalThreadId: threadId,
+      turnId,
+    }));
+    const withTurn = new Set(running.map((thread) => thread.externalThreadId));
+    const background = client.backgroundThreads().flatMap((externalThreadId) => {
+      const agentId = conversation.agentForThread(externalThreadId);
+      return agentId && !withTurn.has(externalThreadId) ? [{ agentId, externalThreadId, turnId: null }] : [];
+    });
+    const threads = [...running, ...background];
+    // The session of a routine run is known in memory only.
+    if (threads.some((thread) => conversation.isRoutineSession(thread.externalThreadId))) return "routine-run";
+    return { turns, threads };
+  }
+
+  /**
    * Before the app stops its providers for a restart into an update: leaves the running turns and the
    * background work of the clients in the runner and writes the record. Gives the turns that it left.
    * A client whose turns or work cannot move is stopped as at any end.
    */
   readonly handOff = Effect.fn("RunnerHandoff.handOff")(function* (this: RunnerHandoff) {
-    const { runner, mailbox, turn, attention, conversation, database } = this.#options;
+    const { runner, turn, attention, conversation, database } = this.#options;
     const left = new Set<string>();
     if (!runner) return left;
-    const deliveries = (client: AgentClient) =>
-      mailbox.unresolvedDeliveries().flatMap(({ delivery }) => {
-        const owner = turn.deliveryClient(delivery.id, delivery.turnId);
-        return owner === client ? [delivery] : [];
-      });
     let epoch: string | null = null;
     const leaving: Leaving[] = [];
     for (const provider of RUNNER_PROVIDERS) {
@@ -178,7 +244,7 @@ export class RunnerHandoff {
         logger.warn("The turns of a provider cannot move to the next app.", { provider });
         continue;
       }
-      if (now.running.size === 0 && deliveries(client).length === 0 && client.backgroundThreads().length === 0)
+      if (now.running.size === 0 && this.#deliveries(client).length === 0 && client.backgroundThreads().length === 0)
         continue;
       epoch = client.runnerEpoch;
       leaving.push({ provider, client });
@@ -188,19 +254,13 @@ export class RunnerHandoff {
 
     for (const { client } of leaving) client.prepareRestart((call, result) => this.#keepAnswer(call, result));
     const deadline = performance.now() + DRAIN_LIMIT_MS;
-    const idle = () => turn.settled && !this.#options.working();
-    // A start or an end that is half done would be lost: its turn must be known.
-    const known = ({ client }: Leaving) =>
-      client.pendingCommands === 0 &&
-      deliveries(client).every((delivery) => delivery.turnId !== null && turn.turnStartedAt(delivery.turnId) !== null);
-    const waitsForPerson = (client: BrokerAgentClient) =>
-      client.openToolCalls().filter((id) => attention.waitsForPerson(client, id));
-    const answered = ({ client }: Leaving) => waitsForPerson(client).length === client.openToolCalls().length;
+    const idle = () => this.#idle();
+    const answered = ({ client }: Leaving) => this.#waitingForPerson(client).length === client.openToolCalls().length;
     const wait = (ready: () => boolean) =>
       Effect.promise(async () => {
         while (!ready() && performance.now() < deadline) await sleep(DRAIN_POLL_MS);
       });
-    yield* wait(() => idle() && leaving.every((each) => known(each) && answered(each)));
+    yield* wait(() => idle() && leaving.every((each) => this.#known(each.client) && answered(each)));
     const cut = leaving.flatMap((each) => {
       const read = each.client.cut();
       return read ? [{ ...each, ...read }] : [];
@@ -210,40 +270,29 @@ export class RunnerHandoff {
     const sessions: (typeof HandoffSession.Type)[] = [];
     const moved: BrokerAgentClient[] = [];
     for (const { provider, client, session, seq } of cut) {
-      const turns = idle() && known({ provider, client }) ? turn.exportRunnerTurns(client) : null;
-      if (!turns) {
+      const movable = idle() ? this.#movable(client) : "unknown-turns";
+      if (movable === "unknown-turns") {
         logger.warn("The turns of a provider cannot move to the next app.", { provider });
         continue;
       }
-      const running = [...turns.running].map(([turnId, { agentId, threadId }]) => ({
-        agentId,
-        externalThreadId: threadId,
-        turnId,
-      }));
-      const withTurn = new Set(running.map((thread) => thread.externalThreadId));
-      const background = client.backgroundThreads().flatMap((externalThreadId) => {
-        const agentId = conversation.agentForThread(externalThreadId);
-        return agentId && !withTurn.has(externalThreadId) ? [{ agentId, externalThreadId, turnId: null }] : [];
-      });
-      const threads = [...running, ...background].map(
+      if (movable === "routine-run") {
+        logger.warn("A routine run cannot move to the next app.", { provider });
+        continue;
+      }
+      const threads = movable.threads.map(
         (thread): RunnerThread => ({
           ...thread,
           publicThreadId: conversation.publicThreadId(thread.agentId, thread.externalThreadId),
         }),
       );
       if (threads.length === 0) continue;
-      // The session of a routine run is known in memory only.
-      if (threads.some((thread) => conversation.isRoutineSession(thread.externalThreadId))) {
-        logger.warn("A routine run cannot move to the next app.", { provider });
-        continue;
-      }
       sessions.push({
         provider,
         session,
         seq,
         threads,
-        waiting: waitsForPerson(client),
-        turns: encodeRunnerTurns(turns),
+        waiting: this.#waitingForPerson(client),
+        turns: encodeRunnerTurns(movable.turns),
       });
       moved.push(client);
     }

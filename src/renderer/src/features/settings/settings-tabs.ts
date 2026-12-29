@@ -281,6 +281,10 @@ export const navItems: ReadonlyArray<SettingsNavItem> = [
         titleKey: "settings.updates.autoUpdateProviders.title",
         descriptionKey: "settings.updates.autoUpdateProviders.description",
       },
+      {
+        titleKey: "settings.updates.keepAgentsRunning.title",
+        descriptionKey: "settings.updates.keepAgentsRunning.description",
+      },
       { titleKey: "settings.updates.allowRemote.title", descriptionKey: "settings.updates.allowRemote.description" },
       { titleKey: "settings.updates.managed.title", descriptionKey: "settings.updates.managed.description" },
     ],

@@ -623,6 +623,9 @@ export const messages = {
   "settings.updates.autoUpdateProviders.title": "Mettre à jour les fournisseurs automatiquement",
   "settings.updates.autoUpdateProviders.description":
     "Quand une nouvelle version d'un CLI de fournisseur téléchargé par Pokebots est prête, Pokebots l'installe. Une discussion en cours se termine d'abord. Vos propres CLI ne changent pas.",
+  "settings.updates.keepAgentsRunning.title": "Garder les agents actifs pendant les mises à jour",
+  "settings.updates.keepAgentsRunning.description":
+    "Les réponses de Codex et de Claude continuent pendant que Pokebots redémarre pour une mise à jour. Les autres fournisseurs s’arrêtent et reprennent comme avant. Un changement s’applique après le redémarrage de Pokebots.",
   "settings.updates.idleRestart.title": "Redémarrer Pokebots",
   "settings.updates.idleRestart.relaunchDescription":
     "Pokebots redémarre quand aucun agent ne travaille. Les nouvelles exécutions de routines attendent jusque-là.",

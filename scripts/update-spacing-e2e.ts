@@ -64,6 +64,7 @@ function host(options: { installedAgoMs: number | null; autoInstall?: boolean; n
     allowRemoteUpdates: true,
     autoInstall: options.autoInstall ?? false,
     autoUpdateProviders: false,
+    keepAgentsRunning: false,
   };
   const update = new RequestedUpdate({
     updater,

@@ -6,6 +6,7 @@ import { defineConfig, externalizeDepsPlugin } from "electron-vite";
 import { lazyLanguageCatalogs } from "./packages/i18n/src/vite-plugin";
 import { devWorktree } from "./scripts/dev-worktree-vite-plugin";
 import { buildSequence, ipcContractVersion } from "./scripts/ipc-contract-version";
+import { pokebotsRunnerBundle } from "./scripts/pokebots-runner-vite-plugin";
 import { serviceDefaultsPlugins } from "./scripts/service-defaults";
 import { tailwindPropertyFallbackRemoval } from "./scripts/tailwind-property-fallback";
 
@@ -45,6 +46,7 @@ export default defineConfig({
     // Workspace sources ship as TypeScript and must be bundled for the packaged app.
     plugins: [
       ...serviceDefaults,
+      pokebotsRunnerBundle(projectRoot),
       externalizeDepsPlugin({
         exclude: [
           "@pokebots/brand",

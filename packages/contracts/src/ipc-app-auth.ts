@@ -143,10 +143,17 @@ export interface UpdatePreference {
    * download that the Update button starts. A CLI the user installed and a provider that is off stay.
    */
   autoUpdateProviders: boolean;
+  /**
+   * Keep running Codex answers over a restart into an update (`pokebots-runner`). Null when this
+   * computer or build cannot; Settings then shows no switch. A change applies at the next app start.
+   */
+  keepAgentsRunning: boolean | null;
 }
 
 /** The fields to change. An absent field keeps its stored value. */
-export type UpdatePreferenceChange = Partial<UpdatePreference>;
+export type UpdatePreferenceChange = Partial<Omit<UpdatePreference, "keepAgentsRunning">> & {
+  keepAgentsRunning?: boolean;
+};
 
 /** `now` restarts as soon as the update is ready; `when-idle` waits until no work runs. */
 export const UPDATE_RESTART_MODES = ["when-idle", "now"] as const;

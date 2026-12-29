@@ -574,6 +574,9 @@ export const messages = {
   "settings.updates.autoUpdateProviders.title": "自动更新提供方",
   "settings.updates.autoUpdateProviders.description":
     "当 Pokebots 下载的提供方 CLI 有新版本时，Pokebots 会安装它。进行中的聊天会先完成。您自己的 CLI 保持不变。",
+  "settings.updates.keepAgentsRunning.title": "更新期间保持代理运行",
+  "settings.updates.keepAgentsRunning.description":
+    "Pokebots 为更新而重启时，Codex 和 Claude 的回复会继续生成。其他提供商仍像以前一样停止后恢复。更改在重启 Pokebots 后生效。",
   // Restart OpenBot, or install a downloaded update, when no agent works.
   "settings.updates.idleRestart.title": "重启 Pokebots",
   "settings.updates.idleRestart.relaunchDescription": "助手空闲时 Pokebots 会重启。新的自动化任务会等到那时再运行。",

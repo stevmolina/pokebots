@@ -599,6 +599,9 @@ export const messages = {
   "settings.updates.autoUpdateProviders.title": "プロバイダーを自動的に更新する",
   "settings.updates.autoUpdateProviders.description":
     "Pokebots がダウンロードしたプロバイダー CLI の新しいバージョンが用意できると、Pokebots がインストールします。実行中のチャットは先に終わります。ご自身の CLI は変わりません。",
+  "settings.updates.keepAgentsRunning.title": "更新中もエージェントを実行し続ける",
+  "settings.updates.keepAgentsRunning.description":
+    "Pokebots が更新のために再起動している間も、Codex と Claude の応答は続きます。他のプロバイダーは、これまでどおり停止してから再開します。変更は Pokebots の再起動後に適用されます。",
   "settings.updates.idleRestart.title": "Pokebots を再起動",
   "settings.updates.idleRestart.relaunchDescription":
     "Pokebots は、作業中のエージェントがいなくなったときに再起動します。新しいルーティンの実行はそれまで待機します。",

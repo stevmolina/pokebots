@@ -945,6 +945,7 @@ function registerIpcHandlers({
   analyticsPreferences,
   analyticsInstallId,
   updatePreferenceFile,
+  agentRunner,
   requestedUpdate,
   idleRestart,
   resumeAgentsAfterRestart,
@@ -1229,6 +1230,7 @@ function registerIpcHandlers({
       requestedUpdate,
       idleRestart,
       resumeAgentsAfterRestart,
+      agentRunner,
       usePokebotsUpdateJob: usesPokebotsUpdateJob(app.getPath("exe")),
     }),
     ...notificationIpcHandlers({
@@ -2122,7 +2124,7 @@ if (!hasSingleInstanceLock) {
         let quitPoll: NodeJS.Timeout;
         const pollQuit = () => {
           const pending = pokebotsInstallPending();
-          if (pending && !shutdownStarted && shouldQuitForPokebotsUpdate(built.describeRestartReadiness, inUse)) {
+          if (pending && !shutdownStarted && shouldQuitForPokebotsUpdate(built.describeUpdateReadiness, inUse)) {
             // `before-quit` starts the shutdown before `quit` returns.
             quitIntoUpdate({
               resumeAgentsAfterRestart: built.resumeAgentsAfterRestart,
@@ -2150,7 +2152,7 @@ if (!hasSingleInstanceLock) {
             );
           }
           // An automatic approval that waits shows "ready", so the job decides whether a retry is due.
-          if (!shutdownStarted) retryPokebotsUpdateWhenIdle(built.describeRestartReadiness, inUse);
+          if (!shutdownStarted) retryPokebotsUpdateWhenIdle(built.describeUpdateReadiness, inUse);
           if (
             next.phase === previous.phase &&
             next.availableVersion === previous.availableVersion &&

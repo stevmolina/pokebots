@@ -1,24 +1,41 @@
 /**
- * Starting and ending the `pokebots-runner` process of one profile. The compiled executable runs from
- * a copy named by its hash, so an app update can move the bundle while the runner still runs. A
- * runner that does not stop is killed with its CLIs, so two CLIs never run the same session.
+ * Starting and ending the `pokebots-runner` process of one profile. The runner is one bundled script
+ * that Bun runs. Both run from a copy named by their hash, so an app update can replace the script and
+ * Bun while the runner still runs. A runner that does not stop is killed with its CLIs, so two CLIs
+ * never run the same session.
  */
 import { type ChildProcess, execFile, spawn } from "node:child_process";
 import { createHash } from "node:crypto";
-import { createReadStream, watch } from "node:fs";
-import { chmod, copyFile, mkdir, open, readFile, rename, rm, stat } from "node:fs/promises";
+import { watch } from "node:fs";
+import {
+  chmod,
+  copyFile,
+  link,
+  mkdir,
+  open,
+  readdir,
+  readFile,
+  rename,
+  rm,
+  stat,
+  utimes,
+  writeFile,
+} from "node:fs/promises";
 import { join } from "node:path";
 import { RUNNER_PROTOCOL } from "@pokebots/contracts/runner-protocol";
 import { isDynamicRecord, isNumber, isString } from "@pokebots/contracts/runtime-values";
 import { RunnerConnection, type RunnerEndpoint } from "./runner-connection";
 
-/** How the runner starts: the compiled executable, or a script with Bun in development. */
-export type RunnerCommand = { binary: string } | { bun: string; script: string };
+/** How the runner starts: the Bun that the app manages, and the bundled script of this build. */
+export interface RunnerCommand {
+  readonly bun: string;
+  readonly script: string;
+}
 
 export interface RunnerProcessOptions {
   /** The private folder of the runner of this profile. */
   readonly dir: string;
-  /** Where the copies of the executable live, such as `~/.openbot/runner`. */
+  /** Where the copies of Bun and the script live, such as `~/.openbot/runner`. */
   readonly installRoot: string;
   readonly build: string;
   readonly command: RunnerCommand;
@@ -29,6 +46,8 @@ const START_LIMIT_MS = 10_000;
 const CONNECT_LIMIT_MS = 5_000;
 /** The runner stops its CLIs before it answers, and a CLI gets a grace period. */
 const STOP_LIMIT_MS = 10_000;
+/** A newer copy can be one that another profile starts from at this moment. */
+const UNUSED_COPY_AGE_MS = 10 * 60_000;
 
 /** What the runner gets from the host's environment. The host sends the environment of each CLI. */
 const RUNNER_ENVIRONMENT = ["PATH", "HOME", "TMPDIR", "LANG", "LC_ALL", "USER", "LOGNAME"];
@@ -110,7 +129,11 @@ export async function stopLeftoverRunner(dir: string, build: string): Promise<vo
  * The runner that an earlier app of this folder left, when this app can speak with it. Any other is
  * stopped here, before this app starts a CLI.
  */
-export async function findLeftoverRunner(dir: string, build: string): Promise<RunnerConnection | null> {
+export async function findLeftoverRunner(
+  dir: string,
+  build: string,
+  log: (message: string) => void,
+): Promise<RunnerConnection | null> {
   const endpoint = await readEndpoint(dir);
   if (!endpoint) return null;
   try {
@@ -118,6 +141,7 @@ export async function findLeftoverRunner(dir: string, build: string): Promise<Ru
     const range = connection.hello?.protocolRange;
     if (range && RUNNER_PROTOCOL >= range[0] && RUNNER_PROTOCOL <= range[1]) return connection;
     connection.close();
+    log(`The earlier runner speaks another protocol (${range?.join("-")}, this app ${RUNNER_PROTOCOL}). It stops.`);
   } catch {
     // It did not answer.
   }
@@ -139,26 +163,69 @@ async function privateFolder(dir: string): Promise<void> {
   await chmod(dir, 0o700);
 }
 
-/** The copy of the executable under its hash, made at the first use. */
-async function installRunner(binary: string, installRoot: string): Promise<string> {
-  const hash = createHash("sha256");
-  for await (const chunk of createReadStream(binary)) hash.update(chunk);
+const exists = (path: string): Promise<boolean> =>
+  stat(path).then(
+    () => true,
+    () => false,
+  );
+
+/** Puts a file at `target` in one step. `make` writes it beside the target first. */
+async function place(target: string, make: (next: string) => Promise<unknown>): Promise<void> {
+  if (await exists(target)) return;
+  const next = `${target}.${process.pid}.tmp`;
+  await rm(next, { force: true });
+  await make(next);
+  await rename(next, target);
+}
+
+/**
+ * The copy of Bun and the script under their hash, made at the first use. Bun is a hard link where
+ * the file system permits it, so it takes no more space.
+ */
+async function installRunner(command: RunnerCommand, installRoot: string): Promise<RunnerCommand & { folder: string }> {
+  // `readFile` also reads a script inside `app.asar`.
+  const script = await readFile(command.script);
+  // The path of the managed Bun names its version, and its install checked its hash.
+  const hash = createHash("sha256")
+    .update(script)
+    .update(`\0${command.bun}\0${(await stat(command.bun)).size}`);
   await privateFolder(installRoot);
   const folder = join(installRoot, hash.digest("hex"));
   await privateFolder(folder);
-  const target = join(folder, "pokebots-runner");
-  if (
-    await stat(target).then(
-      () => true,
-      () => false,
-    )
-  )
-    return target;
-  const next = `${target}.${process.pid}.tmp`;
-  await copyFile(binary, next);
-  await chmod(next, 0o700);
-  await rename(next, target);
-  return target;
+  const bun = join(folder, "bun");
+  await place(bun, (next) =>
+    link(command.bun, next).catch(async () => {
+      await copyFile(command.bun, next);
+      await chmod(next, 0o700);
+    }),
+  );
+  const target = join(folder, "pokebots-runner.js");
+  await place(target, (next) => writeFile(next, script, { mode: 0o600 }));
+  const now = new Date();
+  await utimes(folder, now, now);
+  return { bun, script: target, folder };
+}
+
+/** The command lines of all processes, or null when the system did not give them. */
+function commandLines(): Promise<string | null> {
+  return new Promise((done) => {
+    execFile("ps", ["-ww", "-A", "-o", "command="], { maxBuffer: 16 * 1024 * 1024 }, (error, stdout) =>
+      done(error ? null : stdout),
+    );
+  });
+}
+
+/** Removes the copies that no runner of any profile runs from. */
+export async function removeUnusedRunners(installRoot: string, keep?: string): Promise<void> {
+  const names = await readdir(installRoot).catch(() => []);
+  const running = names.length === 0 ? null : await commandLines();
+  if (running === null) return;
+  for (const name of names) {
+    const folder = join(installRoot, name);
+    if (folder === keep || running.includes(`${folder}/`)) continue;
+    const stats = await stat(folder).catch(() => null);
+    if (stats && Date.now() - stats.mtimeMs > UNUSED_COPY_AGE_MS) await rm(folder, { recursive: true, force: true });
+  }
 }
 
 /** Resolves when the new runner published its socket. Rejects when it ends first. */
@@ -197,17 +264,17 @@ export async function startRunner(options: RunnerProcessOptions): Promise<Runner
   await privateFolder(dir);
   await stopLeftoverRunner(dir, build);
   await rm(join(dir, "runner.json"), { force: true });
-  const [file, args] =
-    "binary" in command
-      ? [await installRunner(command.binary, options.installRoot), []]
-      : [command.bun, [command.script]];
+  const copy = await installRunner(command, options.installRoot);
   const environment: NodeJS.ProcessEnv = {};
   for (const name of RUNNER_ENVIRONMENT) if (process.env[name] !== undefined) environment[name] = process.env[name];
   // The runner redacts each line that it writes.
   const log = await open(join(dir, "runner.log"), "w", 0o600);
   let child: ChildProcess;
   try {
-    child = spawn(file, [...args, `--dir=${dir}`, `--build=${build}`, ...(options.flags ?? [])], {
+    // Bun must read no `.env` file and install no package: the script is complete.
+    const args = ["--no-env-file", "--no-install", copy.script, `--dir=${dir}`, `--build=${build}`];
+    child = spawn(copy.bun, [...args, ...(options.flags ?? [])], {
+      cwd: copy.folder,
       detached: true,
       stdio: ["ignore", "ignore", log.fd],
       env: environment,
@@ -217,7 +284,9 @@ export async function startRunner(options: RunnerProcessOptions): Promise<Runner
   }
   child.unref();
   try {
-    return await RunnerConnection.open(await published(child, dir), build, CONNECT_LIMIT_MS);
+    const connection = await RunnerConnection.open(await published(child, dir), build, CONNECT_LIMIT_MS);
+    await removeUnusedRunners(options.installRoot, copy.folder).catch(() => undefined);
+    return connection;
   } catch (error) {
     // No host reached it, so it has no CLI.
     if (child.pid !== undefined && child.exitCode === null) kill(child.pid);

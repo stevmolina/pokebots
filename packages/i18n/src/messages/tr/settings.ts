@@ -598,6 +598,9 @@ export const messages = {
   "settings.updates.autoUpdateProviders.title": "Sağlayıcıları otomatik güncelle",
   "settings.updates.autoUpdateProviders.description":
     "Pokebots'un indirdiği bir sağlayıcı CLI'sinin yeni sürümü hazır olduğunda Pokebots onu yükler. Devam eden bir sohbet önce biter. Kendi CLI'leriniz olduğu gibi kalır.",
+  "settings.updates.keepAgentsRunning.title": "Güncellemeler sırasında ajanları çalışır tut",
+  "settings.updates.keepAgentsRunning.description":
+    "Pokebots güncelleme için yeniden başlarken Codex ve Claude yanıtları devam eder. Diğer sağlayıcılar eskisi gibi durur ve sürdürülür. Değişiklik, Pokebots yeniden başlatılınca geçerli olur.",
   // Ajan çalışmadığında OpenBot'u yeniden başlatın veya indirilmiş bir güncellemeyi yükleyin.
   "settings.updates.idleRestart.title": "Pokebots'u yeniden başlat",
   "settings.updates.idleRestart.relaunchDescription":

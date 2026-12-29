@@ -602,6 +602,9 @@ export const messages = {
   "settings.updates.autoUpdateProviders.title": "Providers automatisch bijwerken",
   "settings.updates.autoUpdateProviders.description":
     "Als een nieuwe versie van een provider-CLI die Pokebots heeft gedownload klaar is, installeert Pokebots die. Een lopende chat eindigt eerst. Je eigen CLI's blijven zoals ze zijn.",
+  "settings.updates.keepAgentsRunning.title": "Agents laten doorwerken tijdens updates",
+  "settings.updates.keepAgentsRunning.description":
+    "Antwoorden van Codex en Claude gaan door terwijl Pokebots opnieuw start voor een update. Andere providers stoppen en hervatten zoals voorheen. Een wijziging geldt nadat je Pokebots opnieuw start.",
   "settings.updates.idleRestart.title": "Pokebots opnieuw starten",
   "settings.updates.idleRestart.relaunchDescription":
     "Pokebots start opnieuw wanneer geen agent werkt. Nieuwe routineruns wachten tot dan.",

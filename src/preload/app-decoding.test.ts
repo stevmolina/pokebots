@@ -375,7 +375,13 @@ const valid: [string, (value: unknown) => unknown, unknown][] = [
   [
     "update preference",
     decodeUpdatePreference,
-    { autoDownload: true, allowRemoteUpdates: true, autoInstall: false, autoUpdateProviders: false },
+    {
+      autoDownload: true,
+      allowRemoteUpdates: true,
+      autoInstall: false,
+      autoUpdateProviders: false,
+      keepAgentsRunning: null,
+    },
   ],
   ["notification preference", decodeNotificationPreference, { desktopNotifications: true, messagePreview: false }],
   [

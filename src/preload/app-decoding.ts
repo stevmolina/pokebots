@@ -536,6 +536,7 @@ export function decodeUpdatePreference(value: unknown): UpdatePreference {
     allowRemoteUpdates: requiredBoolean(preference, "allowRemoteUpdates"),
     autoInstall: requiredBoolean(preference, "autoInstall"),
     autoUpdateProviders: requiredBoolean(preference, "autoUpdateProviders"),
+    keepAgentsRunning: nullableBoolean(preference, "keepAgentsRunning"),
   };
 }
 

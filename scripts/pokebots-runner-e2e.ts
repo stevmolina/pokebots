@@ -1,5 +1,5 @@
 /**
- * The broker of `pokebots-runner` with real processes: the compiled executable, a real Codex client
+ * The broker of `pokebots-runner` with real processes: the bundled script that the app ships, a real Codex client
  * and a fake Codex CLI. The first host is a process of its own that the script kills.
  * No provider account and no network. Report: `.openbot-build/pokebots-runner-e2e/report.json`.
  */
@@ -226,7 +226,7 @@ async function main(): Promise<void> {
   const started = performance.now();
   const output = resolve(import.meta.dirname, "../.openbot-build/pokebots-runner-e2e");
   const root = await mkdtemp(join(tmpdir(), "pokebots-runner-e2e-"));
-  const binary = join(root, "pokebots-runner");
+  const script = join(root, "pokebots-runner.js");
   const cli = join(root, "fake-codex");
   const checks: Record<string, boolean> = {};
   const processes: ChildProcess[] = [];
@@ -239,7 +239,7 @@ async function main(): Promise<void> {
 
   execFileSync(
     process.execPath,
-    ["build", resolve(import.meta.dirname, "pokebots-runner.ts"), "--compile", "--outfile", binary],
+    ["build", resolve(import.meta.dirname, "pokebots-runner.ts"), "--target=bun", "--outfile", script],
     { stdio: "pipe" },
   );
   await writeFile(cli, FAKE_CLI);
@@ -251,7 +251,7 @@ async function main(): Promise<void> {
     await mkdir(home, { recursive: true });
     // The default mode, so that the broker must close the folder to other users.
     await mkdir(dir, { recursive: true });
-    const child = spawn(binary, [`--dir=${dir}`, ...flags], {
+    const child = spawn(process.execPath, [script, `--dir=${dir}`, ...flags], {
       env: { PATH: `${dirname(process.execPath)}:${process.env.PATH ?? ""}`, HOME: home },
       stdio: ["ignore", "ignore", "pipe"],
     });
@@ -446,12 +446,12 @@ async function main(): Promise<void> {
   } finally {
     for (const child of processes) if (child.exitCode === null) child.kill("SIGKILL");
     for (const pid of cliPids) if (alive(pid)) process.kill(pid, "SIGKILL");
-    const binaryBytes = existsSync(binary) ? (await stat(binary)).size : 0;
+    const scriptBytes = existsSync(script) ? (await stat(script)).size : 0;
     await mkdir(output, { recursive: true });
     const seconds = Math.round((performance.now() - started) / 100) / 10;
-    await writeFile(join(output, "report.json"), `${JSON.stringify({ checks, binaryBytes, seconds }, null, 2)}\n`);
+    await writeFile(join(output, "report.json"), `${JSON.stringify({ checks, scriptBytes, seconds }, null, 2)}\n`);
     await rm(root, { recursive: true, force: true });
-    process.stdout.write(`${JSON.stringify({ checks, binaryBytes, seconds })}\n`);
+    process.stdout.write(`${JSON.stringify({ checks, scriptBytes, seconds })}\n`);
   }
 }
 

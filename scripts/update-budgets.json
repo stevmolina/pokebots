@@ -16,18 +16,18 @@
       "report": ".openbot-build/update-size/report.json",
       "path": "outBytes",
       "unit": "bytes",
-      "measured": 22282131,
-      "limit": 23400000,
+      "measured": 23877689,
+      "limit": 25100000,
       "gate": "block"
     },
     {
       "group": "runner",
-      "label": "Runner binary",
+      "label": "Runner script",
       "report": ".openbot-build/runner-restart-e2e/report.json",
       "path": "runnerBytes",
       "unit": "bytes",
-      "measured": 90645984,
-      "limit": 95200000,
+      "measured": 9342136,
+      "limit": 9810000,
       "gate": "block"
     },
     {

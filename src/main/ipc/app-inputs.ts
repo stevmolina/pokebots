@@ -331,7 +331,7 @@ export function parseAppBehaviorPreferenceChange(input: unknown): AppBehaviorPre
 export function parseUpdatePreference(input: unknown): UpdatePreferenceChange {
   return parseSwitches(
     input,
-    ["autoDownload", "allowRemoteUpdates", "autoInstall", "autoUpdateProviders"],
+    ["autoDownload", "allowRemoteUpdates", "autoInstall", "autoUpdateProviders", "keepAgentsRunning"],
     "Update preference is required.",
   );
 }

@@ -1,9 +1,9 @@
 /**
  * `pokebots-runner`: the process that owns provider children, so that an app restart does not end
- * them. The app starts it only with `POKEBOTS_RUNNER`. `bun run build:pokebots-runner`
- * compiles it to one executable.
+ * them. The app starts it only with "Keep agents running during updates" or `POKEBOTS_RUNNER`.
+ * `bun run build:pokebots-runner` bundles it into one script, which the app's managed Bun runs.
  *
- *   pokebots-runner --dir=<private folder> [--build=<id>] [--idle-exit-ms=<n>] …
+ *   bun pokebots-runner.js --dir=<private folder> [--build=<id>] [--idle-exit-ms=<n>] …
  */
 import { type DynamicRecord, isDynamicRecord, isNumber, isString } from "@pokebots/contracts/runtime-values";
 import { Effect } from "effect";

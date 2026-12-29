@@ -248,6 +248,15 @@ export function SettingsUpdatesTab(props: SettingsUpdatesTabProps) {
           label={t("settings.updates.autoUpdateProviders.title")}
           description={t("settings.updates.autoUpdateProviders.description")}
         />
+        <Show when={props.value.keepAgentsRunning !== null}>
+          <SwitchField
+            data-settings-row="settings.updates.keepAgentsRunning.title"
+            checked={props.value.keepAgentsRunning === true}
+            onChange={(checked) => props.onUpdateSetting("keepAgentsRunning", checked)}
+            label={t("settings.updates.keepAgentsRunning.title")}
+            description={t("settings.updates.keepAgentsRunning.description")}
+          />
+        </Show>
       </ItemGroup>
     </SettingsSection>
   );
