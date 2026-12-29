@@ -3050,11 +3050,17 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     return this.#conversation.anyWorkingSnapshot(agentId) !== undefined || this.#mailbox.hasUnfinishedDelivery(agentId);
   }
 
-  hasActiveWork(): string[] {
+  /**
+   * With `besidesRunnerTurns`, the Codex turns that `pokebots-runner` keeps over a restart into an
+   * update do not count, nor the messages that they answer. All other work counts.
+   */
+  hasActiveWork({ besidesRunnerTurns = false } = {}): string[] {
     const reasons: string[] = [];
+    const inRunner = besidesRunnerTurns ? this.#handoff.kept() : null;
+    const kept: ReadonlySet<string> = inRunner?.turns ?? new Set();
     for (const [, snapshot] of this.#conversation.activeSnapshots()) {
       // Side threads can run independently of the main chat and its delivery queue.
-      if (snapshot.activeTurnId) {
+      if (snapshot.activeTurnId && !kept.has(snapshot.activeTurnId)) {
         reasons.push("agent-turn");
         break;
       }
@@ -3063,7 +3069,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     if (
       queuedWorkHoldsRestart(
         this.listAgents().map((agent) => agent.id),
-        { hasUnfinishedDelivery: (agentId) => this.#mailbox.hasUnfinishedDelivery(agentId), limitHeld },
+        { hasUnfinishedDelivery: (agentId) => this.#mailbox.hasUnfinishedDelivery(agentId, kept), limitHeld },
       )
     ) {
       reasons.push("queued-delivery");
@@ -3071,10 +3077,9 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     // A scheduled drain with nothing behind it is a no-op microtask, not work: only an
     // in-flight drain carrying an unfinished delivery or a live turn holds the restart.
     for (const agent of this.listAgents()) {
-      if (
-        this.#drain.taskFor(agent.id) &&
-        (this.#mailbox.hasUnfinishedDelivery(agent.id) || this.#conversation.anyWorkingSnapshot(agent.id)?.activeTurnId)
-      ) {
+      if (!this.#drain.taskFor(agent.id)) continue;
+      const working = this.#conversation.anyWorkingSnapshot(agent.id)?.activeTurnId;
+      if (this.#mailbox.hasUnfinishedDelivery(agent.id, kept) || (working && !kept.has(working))) {
         reasons.push("drain-task");
         break;
       }
@@ -3082,7 +3087,14 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     if (this.#routines.hasActiveRuns(limitHeld) || this.#channelRoutines.hasActiveRuns()) reasons.push("routine-run");
     if (this.channels.hasActiveWork()) reasons.push("channel-work");
     if (this.#providers.activeProcessCount() > 0) reasons.push("provider-process");
-    if (this.#turn.liveSessions().some((session) => session.background && session.turnId === null))
+    if (
+      this.#turn
+        .liveSessions()
+        .some(
+          (session) =>
+            session.background && session.turnId === null && !inRunner?.threads.has(session.providerThreadId),
+        )
+    )
       reasons.push("background-work");
     return reasons;
   }

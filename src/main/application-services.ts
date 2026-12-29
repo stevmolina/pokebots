@@ -37,6 +37,7 @@ import {
   routineResultNoticeEvent,
 } from "../backend/routine-results/routine-results";
 import { openProviderRunner } from "../backend/runner-client/provider-runner";
+import { type AgentRunnerSupport, agentRunnerSupport, RUNNER_SCRIPT } from "./agent-runner-support";
 import { clearFlatBackground } from "../backend/workflows/flat-background";
 import { WorkflowGitHubStore } from "../backend/workflows/workflow-github-store";
 import { WorkflowRunStore } from "../backend/workflows/workflow-run-store";
@@ -952,6 +953,8 @@ export interface ApplicationServices {
   updater: UpdateService;
   /** Point-in-time restart safety for host-managed updates. Nothing holds the instance when empty. */
   describeRestartReadiness: () => RestartReadiness;
+  /** As above, without the turns that `pokebots-runner` keeps over a restart into an update. */
+  describeUpdateReadiness: () => RestartReadiness;
   /** Marks that the next start continues the turns that a quit into an update stops, or takes the mark back. */
   resumeAgentsAfterRestart: (resume: boolean) => void;
   hostUpdateCoordinator: HostUpdateCoordinator;
@@ -967,6 +970,7 @@ export interface ApplicationServices {
   /** The random analytics ID of this install. Null when analytics is not built in or it cannot be saved. */
   analyticsInstallId: string | null;
   updatePreferenceFile: string;
+  agentRunner: AgentRunnerSupport;
   approvalAutomation: ApprovalAutomation;
   agentAdminSettings: AgentAdminSettingsService;
   agentHostSettings: AgentHostSettingsService;
@@ -2856,18 +2860,27 @@ export async function createApplicationServices({
     shrinkFrame: scaleDeviceFrame,
   });
   teardown.push(TEARDOWN_ORDER.shiply, "the Shiply links", () => Effect.runPromise(shiply.stop()));
-  // `POKEBOTS_RUNNER`, off by default: the clients of the listed providers (`codex`, `claude`) then live
-  // in `pokebots-runner`. It stops
-  // at each end of the app, but stays over a restart into an update, so the running turns go on.
+  // "Keep agents running during updates", off by default: the clients of Codex and Claude then live
+  // in `pokebots-runner`. `POKEBOTS_RUNNER` wins over it. The runner stops at each end of the app, but
+  // stays over a restart into an update, so the running turns go on. The switch is local to this
+  // computer: a server in a container or under a service manager stops the runner with its update, so
+  // it offers no switch (`provider-runner.ts`).
+  const runner = agentRunnerSupport({
+    platform: process.platform,
+    server: hostedServer !== null || serverModeEnvironment !== null || localServerChild !== null,
+    script: join(app.getAppPath(), "out", "main", RUNNER_SCRIPT),
+    providerRuntimes,
+  });
   const providerRunner = await Effect.runPromise(
     openProviderRunner({
       dir: join(app.getPath("userData"), "runner"),
       build: app.getVersion(),
-      commands: app.isPackaged
-        ? [{ binary: join(process.resourcesPath, "pokebots-runner") }]
-        : [{ bun: "bun", script: resolve(__dirname, "../../scripts/pokebots-runner.ts") }],
+      enabled: updatePreference.keepAgentsRunning === true,
+      server: runner.server,
+      command: runner.command(),
     }),
   );
+  if (updatePreference.keepAgentsRunning) runner.prepare();
   if (providerRunner) {
     teardown.push(TEARDOWN_ORDER.providerRunner, "the provider runner", () =>
       Effect.runPromise(providerRunner.close()),
@@ -5863,12 +5876,12 @@ export async function createApplicationServices({
       yield* routineResultRuntime.recover();
     }),
   );
-  const describeRestartReadiness = (): RestartReadiness =>
+  const restartReadiness = (besidesRunnerTurns: boolean): RestartReadiness =>
     checkRestartReadiness({
       // A workflow model step lives in this process only; agent steps are queued deliveries. The
       // servers on this computer stop with this process, which installs the update for them too.
       agentWork: [
-        ...service.hasActiveWork(),
+        ...service.hasActiveWork({ besidesRunnerTurns }),
         ...(sessionRunnerClient?.hasActiveWork() ? ["session-runner"] : []),
         ...(sessionRunnerClient?.runsWorkWithoutPause() ? [RUNNER_WORK_WITHOUT_PAUSE] : []),
         ...(workflowRuntime.working() ? ["routine-run"] : []),
@@ -5880,6 +5893,10 @@ export async function createApplicationServices({
       updaterBusy: !updater.getStatus().managedByHost && isUpdateBusyPhase(updater.getStatus().phase),
       initializationPending: !agentInitialization.succeeded,
     });
+  const describeRestartReadiness = (): RestartReadiness => restartReadiness(false);
+  // For a restart into an update of this app, which keeps the turns that the runner holds. A Host
+  // Manager and `server status` keep the full answer.
+  const describeUpdateReadiness = (): RestartReadiness => restartReadiness(true);
   const hostUpdateCoordinator = new HostUpdateCoordinator({
     uid: typeof process.getuid === "function" ? process.getuid() : 0,
     pid: process.pid,
@@ -5909,7 +5926,7 @@ export async function createApplicationServices({
     clientInUse() || (host.connectedClientCount() > 0 && Date.now() - startedAt < CLIENT_USE_WINDOW_MS);
   requestedUpdate = new RequestedUpdate({
     updater,
-    describeReadiness: describeRestartReadiness,
+    describeReadiness: describeUpdateReadiness,
     resumeAgentsAfterRestart,
     preference: updatePreference,
     savePreference: (change) =>
@@ -5938,7 +5955,7 @@ export async function createApplicationServices({
   );
   const idleRestart = new IdleRestart({
     updater,
-    describeReadiness: describeRestartReadiness,
+    describeReadiness: describeUpdateReadiness,
     holdRoutines: () => service.holdRoutines(),
     releaseRoutines: () => service.releaseRoutines(),
     recordHold: (window) => {
@@ -6191,6 +6208,7 @@ export async function createApplicationServices({
     setupFile,
     analyticsPreferences,
     analyticsInstallId,
+    agentRunner: runner,
     updatePreferenceFile,
     approvalAutomation,
     agentAdminSettings,
@@ -6243,6 +6261,7 @@ export async function createApplicationServices({
     idleRestart,
     requiredUpdate,
     describeRestartReadiness,
+    describeUpdateReadiness,
     resumeAgentsAfterRestart,
     sidebarLayout,
     host,

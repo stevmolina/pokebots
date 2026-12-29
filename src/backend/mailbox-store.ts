@@ -4131,10 +4131,12 @@ export class MailboxStore {
    * request can wait behind another agent's channel work for as long as that work runs, and
    * deletion would take its message and files away while it waited.
    */
-  hasUnfinishedDelivery(agentId: string): boolean {
+  /** The deliveries of `exceptTurns` do not count. */
+  hasUnfinishedDelivery(agentId: string, exceptTurns?: ReadonlySet<string>): boolean {
     return this.#state.deliveries.some(
       (delivery) =>
         delivery.recipientAgentId === agentId &&
+        !(delivery.turnId !== null && exceptTurns?.has(delivery.turnId)) &&
         (delivery.status === "queued" || delivery.status === "starting" || delivery.status === "running"),
     );
   }
