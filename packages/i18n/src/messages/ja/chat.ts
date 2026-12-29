@@ -107,6 +107,7 @@ export const messages = {
   "chat.awaiting.titlePartial": "{failed} 件が失敗",
   "chat.awaiting.summaryFailed": "{total} 件中 {failed} 件の返信が失敗",
   "chat.awaiting.state.asked": "依頼済み",
+  "chat.awaiting.state.askedAlone": "返信待ち",
   "chat.awaiting.state.working": "作業中",
   "chat.awaiting.state.replied": "返信済み",
   "chat.awaiting.state.failed": "失敗",

@@ -9,6 +9,8 @@ export const messages = {
   "queue.hold.unnamed": "待機中 - このエージェントは {channel} で作業しています",
   "queue.item.label": "キューのメッセージ {position}: {preview}",
   "queue.item.labelEditing": "キューのメッセージ {position}、編集中: {preview}",
+  "queue.item.botReplied": "{name}からの返信",
+  "queue.item.botMessage": "{name}からのメッセージ",
   "queue.item.editing": "編集中",
   "queue.item.steerLabel": "キューのメッセージ {position} で方向を修正",
   "queue.item.steerTooltip": "メッセージで方向を修正",

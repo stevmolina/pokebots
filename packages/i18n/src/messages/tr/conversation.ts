@@ -146,7 +146,7 @@ export const messages = {
   "conversation.threads.state.failed": "Başarısız",
   "conversation.threads.hold.agentRestarting": "Ajanın yeniden başlaması bekleniyor.",
   "conversation.threads.hold.usageLimit": "Sağlayıcının kullanım sınırının sıfırlanması bekleniyor.",
-  "conversation.threads.hold.serverBusy": "Bekleniyor. Bu bilgisayar meşgul. Yer açılınca başlayacak.",
+  "conversation.threads.hold.serverBusy": "Bu bilgisayarın boşalması bekleniyor.",
   "conversation.threads.hold.agentBusy": "Bu ajanın diğer işlerinin bitmesi bekleniyor.",
   "conversation.threads.hold.oneTurn": "Bekleniyor. Bu ajanın sağlayıcısı aynı anda tek tur çalıştırır.",
   "conversation.sidePanel.closePanel": "Paneli kapat",

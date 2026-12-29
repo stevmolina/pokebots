@@ -157,6 +157,7 @@ export const messages = {
   "chat.awaiting.titlePartial": "Błąd: {failed}",
   "chat.awaiting.summaryFailed": "Błąd odpowiedzi: {failed} z {total}",
   "chat.awaiting.state.asked": "Zapytano",
+  "chat.awaiting.state.askedAlone": "Oczekiwanie na odpowiedź",
   "chat.awaiting.state.working": "Pracuje",
   "chat.awaiting.state.replied": "Odpowiedziano",
   "chat.awaiting.state.failed": "Niepowodzenie",

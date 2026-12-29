@@ -107,6 +107,7 @@ export const messages = {
   "chat.awaiting.titlePartial": "{failed}개 실패",
   "chat.awaiting.summaryFailed": "답변 {total}개 중 {failed}개 실패",
   "chat.awaiting.state.asked": "요청함",
+  "chat.awaiting.state.askedAlone": "답변을 기다리는 중",
   "chat.awaiting.state.working": "작업 중",
   "chat.awaiting.state.replied": "답변함",
   "chat.awaiting.state.failed": "실패",

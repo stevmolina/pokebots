@@ -146,7 +146,7 @@ export const messages = {
   "conversation.threads.state.failed": "Falhou",
   "conversation.threads.hold.agentRestarting": "Aguardando o agente reiniciar.",
   "conversation.threads.hold.usageLimit": "Aguardando a redefinição do limite de uso do provedor.",
-  "conversation.threads.hold.serverBusy": "Em espera. Este computador está ocupado. Começa quando houver espaço.",
+  "conversation.threads.hold.serverBusy": "Aguardando este computador ficar livre.",
   "conversation.threads.hold.agentBusy": "Aguardando outro trabalho deste agente terminar.",
   "conversation.threads.hold.oneTurn": "Em espera. O provedor deste agente executa um turno por vez.",
   "conversation.sidePanel.closePanel": "Fechar painel",

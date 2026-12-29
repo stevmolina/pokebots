@@ -9,6 +9,8 @@ export const messages = {
   "queue.hold.unnamed": "Bekliyor - bu ajan {channel} kanalında çalışıyor",
   "queue.item.label": "Kuyruktaki mesaj {position}: {preview}",
   "queue.item.labelEditing": "Kuyruktaki mesaj {position}, düzenleniyor: {preview}",
+  "queue.item.botReplied": "{name} yanıtladı",
+  "queue.item.botMessage": "{name} mesaj gönderdi",
   "queue.item.editing": "Düzenleniyor",
   "queue.item.steerLabel": "Kuyruktaki mesajı yönlendir {position}",
   "queue.item.steerTooltip": "Mesajı yönlendir",

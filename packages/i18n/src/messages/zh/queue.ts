@@ -9,6 +9,8 @@ export const messages = {
   "queue.hold.unnamed": "等待中 - 该助手正在 {channel} 中工作",
   "queue.item.label": "排队消息 {position}：{preview}",
   "queue.item.labelEditing": "排队消息 {position}，编辑中：{preview}",
+  "queue.item.botReplied": "{name} 已回复",
+  "queue.item.botMessage": "来自 {name} 的消息",
   "queue.item.editing": "编辑中",
   "queue.item.steerLabel": "引导排队消息 {position}",
   "queue.item.steerTooltip": "引导消息",

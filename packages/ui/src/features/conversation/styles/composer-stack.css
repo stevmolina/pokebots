@@ -127,11 +127,6 @@
   padding-block: var(--stack-row-gutter);
 }
 
-/* The avatar is 2px wider than the leading column, so it goes 1px over each side of it. */
-.composer-stack .awaiting-replies-avatar {
-  margin-inline: calc((var(--stack-row-glyph) - var(--pokebots-icon-md)) / 2);
-}
-
 .composer-stack .composer-notice {
   gap: var(--stack-row-gap);
   padding-inline-start: var(--stack-row-inset);

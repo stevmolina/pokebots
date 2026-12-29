@@ -9,6 +9,8 @@ export const messages = {
   "queue.hold.unnamed": "In attesa - questo agente sta lavorando in {channel}",
   "queue.item.label": "Messaggio in coda {position}: {preview}",
   "queue.item.labelEditing": "Messaggio in coda {position}, in modifica: {preview}",
+  "queue.item.botReplied": "Risposta di {name}",
+  "queue.item.botMessage": "Messaggio da {name}",
   "queue.item.editing": "In modifica",
   "queue.item.steerLabel": "Indirizza il messaggio in coda {position}",
   "queue.item.steerTooltip": "Indirizza il messaggio",

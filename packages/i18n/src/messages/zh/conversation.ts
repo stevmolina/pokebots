@@ -143,7 +143,7 @@ export const messages = {
   "conversation.threads.state.failed": "失败",
   "conversation.threads.hold.agentRestarting": "正在等待助手重启。",
   "conversation.threads.hold.usageLimit": "正在等待服务商额度重置。",
-  "conversation.threads.hold.serverBusy": "等待中。这台电脑繁忙。有空余时自动开始。",
+  "conversation.threads.hold.serverBusy": "正在等待这台电脑空闲。",
   "conversation.threads.hold.agentBusy": "正在等待该助手的其他工作结束。",
   "conversation.threads.hold.oneTurn": "等待中。该助手的服务商一次只运行一轮。",
   "conversation.sidePanel.closePanel": "关闭面板",

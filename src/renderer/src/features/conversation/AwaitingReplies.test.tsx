@@ -44,7 +44,7 @@ describe("AwaitingReplies", () => {
     expect(screen.getByText("Implement minimalist waiting card")).toBeTruthy();
     expect(screen.getByText("Pokedev")).toBeTruthy();
     expect(screen.getByText("Reviewing")).toBeTruthy();
-    expect(screen.getByText("2/3")).toBeTruthy();
+    expect(screen.queryByText("2/3")).toBeNull();
     expect(screen.queryByText("Step 2 of 3")).toBeNull();
 
     fireEvent.click(screen.getByRole("button", { name: /Implement minimalist waiting card/ }));
@@ -71,8 +71,8 @@ describe("AwaitingReplies", () => {
     expect(screen.getByText("0/2")).toBeTruthy();
     expect(screen.getByText("Share report")).toBeTruthy();
     expect(screen.getByText("Check links")).toBeTruthy();
-    expect(screen.getByText("2/4")).toBeTruthy();
-    expect(screen.getByText("1/3")).toBeTruthy();
+    expect(screen.queryByText("2/4")).toBeNull();
+    expect(screen.queryByText("1/3")).toBeNull();
   });
 
   it("keeps the header and dismiss button for a settled single reply", () => {
@@ -82,5 +82,20 @@ describe("AwaitingReplies", () => {
     expect(screen.getByText("No replies")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Hide this list" }));
     expect(onDismiss).toHaveBeenCalledOnce();
+  });
+
+  it("says that a lone bot owes a reply, and keeps a reply that is in out of the row", () => {
+    const { unmount } = render(() => <AwaitingReplies items={[makeItem({ state: "asked" })]} />);
+    expect(screen.getByText("Waiting for a reply")).toBeTruthy();
+    unmount();
+
+    const reply = "Status: done Result: https://example.com/pull/23";
+    render(() => (
+      <AwaitingReplies
+        items={[makeItem(), makeItem({ id: "reply-2", state: "replied", preview: reply, continuation: true })]}
+      />
+    ));
+    expect(screen.queryByText(reply)).toBeNull();
+    expect(screen.getByTitle(reply).textContent).toContain("Pokedev");
   });
 });
