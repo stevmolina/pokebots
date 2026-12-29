@@ -101,12 +101,12 @@ jobs:
           else
             echo "docs=false" >> "$GITHUB_OUTPUT"
           fi
-          lane_unless desktop '^(apps/(auth-api|mobile|mobile-updates|site-router|status)|docker|remote)/'
+          lane_unless desktop '^(apps/(auth-api|mobile|mobile-updates|site-router|status|update-publisher)|docker|remote)/'
           lane api '^(apps/(auth-api|site-router)|src/renderer|resources)/|^(apps/mobile/)?CHANGELOG\.md$'
           lane remote '^(remote|scripts)/'
           lane storybook '^(src|apps/(auth-api|status)|\.storybook|resources|marketplace|build)/|^scripts/(sidebar-machine-switch|all-machines-agent-refresh|chat-table-thread|saved-chats|chat-scroll-streaming|show-answers)-'
           lane schema '^(src/backend/|scripts/(released-schema-fixtures\.ts|released-migration-sources\.json)$)'
-          lane surfaces '^(apps/(mobile|mobile-updates|site-router|status)|remote|scripts)/'
+          lane surfaces '^(apps/(mobile|mobile-updates|site-router|status|update-publisher)|remote|scripts)/'
           cat "$GITHUB_OUTPUT"
 
   check:
@@ -1326,6 +1326,9 @@ jobs:
           - name: Typecheck mobile update server
             run: bun run typecheck:updates
 
+          - name: Typecheck update publisher
+            run: bun run typecheck:publisher
+
           - name: Typecheck remote API
             run: bun run typecheck:remote
 
@@ -1378,6 +1381,18 @@ jobs:
       - name: Run the mobile update server E2E test
         if: ${{ !cancelled() }}
         run: bun run test:mobile-ota
+
+      - name: Run the update publisher E2E test
+        if: ${{ !cancelled() }}
+        run: bun run test:update-publisher
+
+      - name: Upload the update publisher E2E report
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: update-publisher-e2e
+          path: .openbot-build/update-publisher-e2e/report.json
+          if-no-files-found: ignore
 
       # The release notes of an update, and the store release steps that must ignore its section.
       # The notes test makes commits in a temporary repository.
