@@ -16,10 +16,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import {
-  REMOTE_TICKET_PROTOCOL_VERSION,
-  type RemoteTicketClaims,
-} from "@pokebots/contracts/signal-protocol/ticket";
+import { REMOTE_TICKET_PROTOCOL_VERSION, type RemoteTicketClaims } from "@pokebots/contracts/signal-protocol/ticket";
 import { createOpenBotLogger } from "@pokebots/logging";
 import { build, serve } from "bun";
 import { Effect, type Layer } from "effect";
@@ -40,6 +37,13 @@ interface SignalSocket {
 interface SignalNeeds {
   readonly signal: "dependencies";
 }
+interface TokenProvider {
+  verifyTicket: (token: string) => Effect.Effect<RemoteTicketClaims, Error>;
+  verifyResumeToken: (token: string) => Effect.Effect<RemoteTicketClaims, Error>;
+  validateClaims: () => Effect.Effect<boolean>;
+  issueResumeToken: (claims: RemoteTicketClaims) => Effect.Effect<string>;
+  iceServers: () => never[];
+}
 interface Signal {
   readonly dependencies: Layer.Layer<SignalNeeds>;
   connect: (socket: SignalSocket) => void;
@@ -47,7 +51,7 @@ interface Signal {
   disconnect: (socket: SignalSocket) => Effect.Effect<unknown, unknown, SignalNeeds>;
   close: () => void;
 }
-const { SignalService }: { SignalService: new (tokens: object, ...limits: number[]) => Signal } = await import(
+const { SignalService }: { SignalService: new (tokens: TokenProvider, ...limits: number[]) => Signal } = await import(
   resolve(ROOT, "remote/api/src/signal-service.ts")
 );
 const { RemoteTokenError }: { RemoteTokenError: new (input: { message: string }) => Error } = await import(
@@ -59,7 +63,11 @@ function readToken(token: string, kind: "ticket" | "resume") {
   return Effect.suspend(() => {
     const value: { kind: string; claims: RemoteTicketClaims } = JSON.parse(token);
     return value.kind === kind
-      ? Effect.succeed({ ...value.claims, protocolMinimum: REMOTE_TICKET_PROTOCOL_VERSION, protocolMaximum: REMOTE_TICKET_PROTOCOL_VERSION })
+      ? Effect.succeed({
+          ...value.claims,
+          protocolMinimum: REMOTE_TICKET_PROTOCOL_VERSION,
+          protocolMaximum: REMOTE_TICKET_PROTOCOL_VERSION,
+        })
       : Effect.fail(new RemoteTokenError({ message: "Other kind" }));
   });
 }
@@ -99,7 +107,9 @@ const server = serve<{ socket: SignalSocket }, never>({
       );
     },
     close(ws) {
-      void Effect.runPromise(signal.disconnect(ws.data.socket).pipe(Effect.provide(signal.dependencies), Effect.ignore));
+      void Effect.runPromise(
+        signal.disconnect(ws.data.socket).pipe(Effect.provide(signal.dependencies), Effect.ignore),
+      );
     },
   },
 });
@@ -202,7 +212,7 @@ interface SessionResult {
   [key: string]: unknown;
 }
 
-let report: Record<string, unknown> = {};
+let report = {};
 try {
   if (measure) {
     report = {

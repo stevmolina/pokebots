@@ -10,10 +10,15 @@ import { once } from "node:events";
 import { mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { join } from "node:path";
+import { createOpenBotLogger, toLogValue } from "@pokebots/logging";
 import { Effect } from "effect";
 import { app, BrowserWindow, protocol } from "electron";
-import { WebSocketServer, type WebSocket as ServerSocket } from "ws";
-import { configureContentSecurityPolicy, configureRendererPermissions, serveApplicationProtocol } from "../src/main/renderer-session";
+import { type WebSocket as ServerSocket, WebSocketServer } from "ws";
+import {
+  configureContentSecurityPolicy,
+  configureRendererPermissions,
+  serveApplicationProtocol,
+} from "../src/main/renderer-session";
 import { TeamWebRtcBridge } from "../src/main/team-webrtc-bridge";
 import { TeamWebRtcClientTransport } from "../src/main/team-webrtc-client-transport";
 import { TeamWebRtcHostGateway } from "../src/main/team-webrtc-host-gateway";
@@ -29,6 +34,7 @@ interface Settings {
 
 const settings: Settings = JSON.parse(process.env.TEAM_BRIDGE_E2E ?? "{}");
 delete process.env.TEAM_BRIDGE_E2E;
+const logger = createOpenBotLogger("team-bridge-process-host");
 
 const HOST_ID = `host-${settings.scenario}-${settings.mode}`;
 const SESSION_ID = `session-${settings.scenario}-${settings.mode}`;
@@ -134,17 +140,19 @@ function normalizer() {
   const names = new Map<string, string>();
   return (text: string) =>
     // The duration of a request is not part of the protocol.
-    text.replace(/(app;dur=|x-pokebots-handler-ms\\?":\\?")[\d.]+/gu, "$1<ms>").replace(
-      /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|-----BEGIN PUBLIC KEY-----.*?-----END PUBLIC KEY-----|\{\\"kind\\":\\"ticket\\"[^}]*\}\}|[A-Za-z0-9_-]{40,}/gu,
-      (value) => {
-        let name = names.get(value);
-        if (!name) {
-          name = `<value-${names.size + 1}>`;
-          names.set(value, name);
-        }
-        return name;
-      },
-    );
+    text
+      .replace(/(app;dur=|x-pokebots-handler-ms\\?":\\?")[\d.]+/gu, "$1<ms>")
+      .replace(
+        /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|-----BEGIN PUBLIC KEY-----.*?-----END PUBLIC KEY-----|\{\\"kind\\":\\"ticket\\"[^}]*\}\}|[A-Za-z0-9_-]{40,}/gu,
+        (value) => {
+          let name = names.get(value);
+          if (!name) {
+            name = `<value-${names.size + 1}>`;
+            names.set(value, name);
+          }
+          return name;
+        },
+      );
 }
 
 interface Frames {
@@ -157,8 +165,12 @@ function recordFrames(bridge: TeamWebRtcBridge): Frames {
   const normalize = normalizer();
   bridge.on("data", (_peerId, channel, data) => {
     const entry =
-      typeof data === "string" ? normalize(data) : `binary ${data.byteLength} ${sha(new Uint8Array(data.slice(-1024)))}`;
-    (frames[channel] ??= []).push(entry);
+      typeof data === "string"
+        ? normalize(data)
+        : `binary ${data.byteLength} ${sha(new Uint8Array(data.slice(-1024)))}`;
+    const list = frames[channel] ?? [];
+    list.push(entry);
+    frames[channel] = list;
   });
   return frames;
 }
@@ -182,25 +194,29 @@ function hostBridge(directory = join(settings.work, "bridge")): TeamWebRtcBridge
 async function startHost(bridge: TeamWebRtcBridge, port: number, keys: { publicKey: string; privateKey: string }) {
   let republishes = 0;
   const start = () =>
-    Effect.runPromise(gateway.start({ hostId: HOST_ID, signalUrl: settings.signalUrl, ticket: ticket("host"), localApiPort: port }));
+    Effect.runPromise(
+      gateway.start({ hostId: HOST_ID, signalUrl: settings.signalUrl, ticket: ticket("host"), localApiPort: port }),
+    );
+  // Only what a host peer reads of the database.
+  const store: ConstructorParameters<typeof TeamWebRtcHostGateway>[0]["store"] = Object.assign(Object.create(null), {
+    openRemoteSession: () => ({ sessionToken: "local-session" }),
+    closeRemoteSession: () => undefined,
+    getMember: () => ({ id: "member-1" }),
+    signRemoteAuthentication: (transcript: string) =>
+      sign(null, Buffer.from(transcript), keys.privateKey).toString("base64url"),
+  });
   const gateway: TeamWebRtcHostGateway = new TeamWebRtcHostGateway({
     bridge,
     appVersion: "1.0.0",
     transferDirectory: join(settings.work, "host-transfers"),
-    store: {
-      openRemoteSession: () => ({ sessionToken: "local-session" }),
-      closeRemoteSession: () => undefined,
-      getMember: () => ({ id: "member-1" }),
-      signRemoteAuthentication: (transcript: string) =>
-        sign(null, Buffer.from(transcript), keys.privateKey).toString("base64url"),
-    } as never,
+    store,
     verifyClientTicket: (value) => Effect.succeed(JSON.parse(value).claims),
     // What the host service does with a lost host peer: it publishes the host again.
     onSignalRecoveryFailure: () => {
       republishes += 1;
       void Effect.runPromise(gateway.stop())
         .then(start)
-        .catch((error: unknown) => console.error("The host did not publish again:", error));
+        .catch((error: unknown) => logger.error("The host did not publish again:", toLogValue(error)));
     },
   });
   await start();
@@ -213,10 +229,13 @@ async function startClient(publicKey: string) {
   const transport = new TeamWebRtcClientTransport({
     bridge,
     listHosts: () => Effect.succeed([]),
-    startSession: (hostId) =>
-      Effect.succeed({ sessionId: SESSION_ID, hostId, expiresAt: Date.now() + 86_400_000 }),
+    startSession: (hostId) => Effect.succeed({ sessionId: SESSION_ID, hostId, expiresAt: Date.now() + 86_400_000 }),
     issueTicket: (_sessionId, clientPublicKey) =>
-      Effect.succeed({ signalUrl: settings.signalUrl, ticket: ticket("client", clientPublicKey) } as never),
+      Effect.succeed({
+        signalUrl: settings.signalUrl,
+        ticket: ticket("client", clientPublicKey),
+        expiresAt: Date.now() + 600_000,
+      }),
     endSession: () => Effect.void,
     createInvite: unused,
     listInvites: unused,
@@ -382,9 +401,13 @@ async function slow() {
     clientConnected = true;
   });
   const hostReady = once(bridge, "signalReady");
-  await Effect.runPromise(bridge.connect({ peerId: HOST_ID, signalUrl: settings.signalUrl, token: ticket("host"), peer: "host" }));
+  await Effect.runPromise(
+    bridge.connect({ peerId: HOST_ID, signalUrl: settings.signalUrl, token: ticket("host"), peer: "host" }),
+  );
   await hostReady;
-  await Effect.runPromise(client.connect({ peerId: HOST_ID, signalUrl: settings.signalUrl, token: ticket("client"), peer: "client" }));
+  await Effect.runPromise(
+    client.connect({ peerId: HOST_ID, signalUrl: settings.signalUrl, token: ticket("client"), peer: "client" }),
+  );
   await until("the two peers connect", () => hostPeer !== "" && clientConnected);
   const received: number[] = [];
   client.on("data", (_peerId, _channel, data) => {
@@ -416,7 +439,11 @@ async function slow() {
     process.kill(renderer, "SIGCONT");
   }
   await until("each accepted frame arrives", () => received.length >= accepted.length);
-  assert.deepEqual(received, accepted.toSorted((a, b) => a - b), "Accepted frames arrive once and in order.");
+  assert.deepEqual(
+    received,
+    accepted.toSorted((a, b) => a - b),
+    "Accepted frames arrive once and in order.",
+  );
   return {
     sent: count,
     accepted: accepted.length,
@@ -539,7 +566,7 @@ app
   .then(
     () => app.exit(0),
     (error: unknown) => {
-      console.error(error);
+      logger.error("The case failed:", toLogValue(error));
       app.exit(1);
     },
   );
