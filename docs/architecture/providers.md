@@ -1936,7 +1936,7 @@ on (`src/backend/agent/runner-handoff.ts`):
    the next host replays no saved event.
 2. `AgentService.initialize` reads and deletes the record before recovery. The record comes from an
    older app, so `runner-turns.ts` defines its shape: a value that does not fit exactly is refused, and
-   a new field of a turn map does not compile without the schema. When the record, the runner, the
+   a new field of an entry of a turn map does not compile without the schema. When the record, the runner, the
    epoch, the session and the active turns of the database match, the chats stay open and the client of
    the app's own sign-in takes the session: it restores the maps, then asks for the later events. In
    all other cases the runner stops first, and the normal resume runs.
