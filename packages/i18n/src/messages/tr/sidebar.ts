@@ -148,6 +148,7 @@ export const messages = {
   "sidebar.waiting.hint.takeover": "Devralmak için seçin",
   "sidebar.thread.reconnecting": "Yeniden bağlanıyor",
   "sidebar.thread.settle": "Kapat",
+  "sidebar.thread.settleAll": "Tümünü kapat",
   "sidebar.thread.settledAll": { one: "{count} sohbet kapatıldı", other: "{count} sohbet kapatıldı" },
   "sidebar.thread.unsettle": "Yeniden aç",
   "sidebar.snooze.menu": "Ertele",

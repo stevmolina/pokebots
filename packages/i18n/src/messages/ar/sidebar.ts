@@ -211,6 +211,7 @@ export const messages = {
   "sidebar.waiting.hint.takeover": "اختر لتولّي التحكم",
   "sidebar.thread.reconnecting": "جارٍ الاتصال",
   "sidebar.thread.settle": "تسوية",
+  "sidebar.thread.settleAll": "تسوية الكل",
   "sidebar.thread.settledAll": {
     zero: "لم تتم تسوية أي دردشات",
     one: "تمت تسوية دردشة واحدة ({count})",
