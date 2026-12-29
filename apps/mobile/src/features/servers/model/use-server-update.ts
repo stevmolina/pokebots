@@ -92,15 +92,3 @@ export function updateBlocked(status: HostUpdateStatus): boolean {
 export function readOnlyRelease(snapshot: ServerUpdateSnapshot): HostReleaseStatus | null {
   return snapshot.release?.method !== "self-update" || updateBlocked(snapshot.status) ? snapshot.release : null;
 }
-
-/** True when the host can install `status.availableVersion`. */
-export function updateAvailable(status: HostUpdateStatus): boolean {
-  return (
-    status.remoteUpdates === "allowed" &&
-    status.availableVersion !== null &&
-    status.availableVersion !== status.currentVersion &&
-    status.phase !== "unsupported" &&
-    status.phase !== "up-to-date" &&
-    status.errorCode !== "install_failed"
-  );
-}

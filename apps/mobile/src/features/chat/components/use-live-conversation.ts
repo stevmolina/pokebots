@@ -26,6 +26,7 @@ import { type ReplyReading, replyVoiceFailureText, streamReply } from "@/feature
 import { speechNative } from "@/features/voice/model/speech-native";
 import { useVoiceSettings } from "@/features/voice/model/voice-settings";
 import { haptics } from "@/shared/lib/haptics";
+import { holdRestart } from "@/shared/lib/restart-hold";
 import { currentText } from "@/shared/lib/text";
 import { type LiveConversationPhase, liveReplyTurn } from "../model/live-conversation";
 import type { OutboxMessage } from "../model/outbox";
@@ -175,7 +176,9 @@ export function useLiveConversation(input: LiveConversationInput): LiveConversat
   useEffect(() => {
     if (!state.open) return;
     activateKeepAwakeAsync(keepAwakeTag).catch(() => {});
+    const releaseRestart = holdRestart();
     return () => {
+      releaseRestart();
       deactivateKeepAwake(keepAwakeTag).catch(() => {});
     };
   }, [state.open, keepAwakeTag]);

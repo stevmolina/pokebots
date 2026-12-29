@@ -28,6 +28,7 @@ import { setQuickActionNavigator } from "@/features/quick-actions/quick-actions-
 import { requestHomeSearch } from "@/features/search/model/home-search-request";
 import { useAppDrawer } from "@/features/servers/components/app-drawer-context";
 import { AppDrawerShell } from "@/features/servers/components/app-drawer-shell";
+import { PhoneUpdatesDriver } from "@/features/servers/model/use-phone-updates";
 import { watchAndroidShares } from "@/features/share/model/android-share-watch";
 import { setShareSheetOpener } from "@/features/share/model/share-sheet-opener";
 import type { ShortcutOpenTarget } from "@/features/shortcuts/model/shortcut-target";
@@ -644,6 +645,18 @@ function AuthenticatedStack() {
         }}
       />
       <Stack.Screen
+        name="updates"
+        // The header comes from the route's `_layout.tsx`: Android draws no header on a formSheet route.
+        options={{
+          contentStyle: { backgroundColor: sheetBackground },
+          headerShown: false,
+          scrollEdgeEffects: { top: "hidden", bottom: "soft" },
+          presentation: "formSheet",
+          sheetAllowedDetents: [0.85],
+          sheetGrabberVisible: true,
+        }}
+      />
+      <Stack.Screen
         name="add-agent"
         // The header comes from the route's `_layout.tsx`: Android draws no header on a formSheet route.
         options={{
@@ -1061,6 +1074,7 @@ export default function AuthenticatedLayout() {
 
   return (
     <MobileWorkspaceProvider key={workspaceKey}>
+      <PhoneUpdatesDriver />
       <HomeOnboardingProvider>
         <OutboxProvider>
           <AgentPinTransitionProvider>

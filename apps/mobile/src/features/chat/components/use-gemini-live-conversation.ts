@@ -15,6 +15,7 @@ import { mobileAnalytics } from "@/features/analytics/mobile-analytics";
 import { speechNative } from "@/features/voice/model/speech-native";
 import { subscribeTeamEvents } from "@/features/workspace/model/live-voice-events";
 import { haptics } from "@/shared/lib/haptics";
+import { holdRestart } from "@/shared/lib/restart-hold";
 import { speechRecognition } from "@/shared/lib/speech-recognition";
 import { currentText } from "@/shared/lib/text";
 import { gptLiveCaption } from "../model/gpt-live-conversation";
@@ -112,7 +113,9 @@ export function useGeminiLiveConversation(input: GeminiLiveConversationInput): G
   useEffect(() => {
     if (!state.open) return;
     activateKeepAwakeAsync(keepAwakeTag).catch(() => {});
+    const releaseRestart = holdRestart();
     return () => {
+      releaseRestart();
       deactivateKeepAwake(keepAwakeTag).catch(() => {});
     };
   }, [state.open, keepAwakeTag]);

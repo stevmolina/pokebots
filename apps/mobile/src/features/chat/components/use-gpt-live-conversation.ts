@@ -16,6 +16,7 @@ import { liveVoiceWebRtc } from "@/features/voice/model/live-voice-webrtc";
 import { speechNative } from "@/features/voice/model/speech-native";
 import { subscribeLiveVoiceEvents } from "@/features/workspace/model/live-voice-events";
 import { haptics } from "@/shared/lib/haptics";
+import { holdRestart } from "@/shared/lib/restart-hold";
 import { currentText } from "@/shared/lib/text";
 import { gptLiveCaption, gptLiveLevel, gptLiveTurn } from "../model/gpt-live-conversation";
 import type { LiveConversationPhase } from "../model/live-conversation";
@@ -100,7 +101,9 @@ export function useGptLiveConversation(input: GptLiveConversationInput): LiveCon
   useEffect(() => {
     if (!state.open) return;
     activateKeepAwakeAsync(keepAwakeTag).catch(() => {});
+    const releaseRestart = holdRestart();
     return () => {
+      releaseRestart();
       deactivateKeepAwake(keepAwakeTag).catch(() => {});
     };
   }, [state.open, keepAwakeTag]);

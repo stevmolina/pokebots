@@ -4,6 +4,7 @@ import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react"
 import { BackHandler, Keyboard } from "react-native";
 import { Easing, ReduceMotion, type SharedValue, useSharedValue, withTiming } from "react-native-reanimated";
 import { speechNative } from "@/features/voice/model/speech-native";
+import { holdRestart } from "@/shared/lib/restart-hold";
 import type { DictationPhase } from "../model/voice-dictation";
 import { useVoiceDictation } from "./use-voice-dictation";
 
@@ -92,7 +93,9 @@ export function useComposerDictation({
   useEffect(() => {
     if (!active) return;
     activateKeepAwakeAsync(keepAwakeTag).catch(() => {});
+    const releaseRestart = holdRestart();
     return () => {
+      releaseRestart();
       deactivateKeepAwake(keepAwakeTag).catch(() => {});
     };
   }, [active, keepAwakeTag]);

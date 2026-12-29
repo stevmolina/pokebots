@@ -40,6 +40,7 @@
     "./team-api-requests": "./src/team-api-requests.ts",
     "./team-admin-requests": "./src/team-admin-requests.ts",
     "./server-updates": "./src/server-updates.ts",
+    "./server-update-requests": "./src/server-update-requests.ts",
     "./marketplace-catalog": "./src/marketplace-catalog.ts",
     "./hosted-server-wake": "./src/hosted-server-wake.ts",
     "./focus-use": "./src/focus-use.ts",

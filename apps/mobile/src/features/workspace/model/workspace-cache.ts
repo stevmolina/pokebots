@@ -13,6 +13,7 @@ import {
 import { isBoolean, isDynamicRecord, isNumber, isString } from "@pokebots/contracts/runtime-values";
 import { optionalServerAppearanceField } from "@pokebots/contracts/team-protocol/host-appearance-v1";
 import type { RemoteTeamHost } from "@pokebots/team-client";
+import { decodeServerUpdateRequests, type ServerUpdateRequests } from "@pokebots/team-client/server-update-requests";
 import * as Crypto from "expo-crypto";
 import * as FileSystem from "expo-file-system/legacy";
 import * as LockedKeychain from "@/shared/lib/locked-keychain";
@@ -60,6 +61,9 @@ export interface WorkspaceCache {
   /** The connection hints of a server (`peer-hints.ts`). `remove` and `retain` delete them with its file. */
   readHints(serverId: string): Promise<PeerHints | null>;
   writeHints(serverId: string, hints: PeerHints): Promise<void>;
+  /** The saved requests of "Update all" (`server-update-requests.ts`). Sign-out deletes them with the folder. */
+  readUpdateRequests(): Promise<ServerUpdateRequests | null>;
+  writeUpdateRequests(requests: ServerUpdateRequests): Promise<void>;
 }
 
 const FORMAT = 1;
@@ -69,6 +73,8 @@ const KEY_NAME = "openbot.mobile.workspace-cache-key.v1";
 const HOSTS_NAME = "~hosts";
 /** The prefix of the hints file of a server. Also with a `~`, so no server file has such a name. */
 const HINTS_PREFIX = "~hints~";
+/** The saved server update requests. It is not a server file name either. */
+const UPDATES_NAME = "~updates";
 /**
  * The escaped JSON of a server file. Base64 adds a third, so the file stays under 4 MB. A server with
  * more keeps its agents and the chats that fit, newest first.
@@ -248,6 +254,13 @@ export function createWorkspaceCache(scope: string): WorkspaceCache | null {
       return result;
     };
   };
+  const updatesPaths = async () => {
+    const folder = `${root}${await account}/`;
+    return { folder, file: `${folder}${UPDATES_NAME}.bin`, next: `${folder}${UPDATES_NAME}.next.bin` };
+  };
+  // Its own binding, so it does not open as the server list.
+  const updatesBinding = async () => asciiBytes(asciiJson([FORMAT, await account, null, "updates"]));
+  const updatesInOrder = ordered();
   const inOrder = ordered();
   const hintsInOrder = ordered();
   const open = <T>(serverId: string | null, decode: (value: unknown) => T, hints = false) =>
@@ -281,6 +294,37 @@ export function createWorkspaceCache(scope: string): WorkspaceCache | null {
   };
 
   return {
+    readUpdateRequests: () =>
+      updatesInOrder(null, async () => {
+        const key = await cacheKey();
+        if (!key) return null;
+        const { file } = await updatesPaths();
+        if (!(await FileSystem.getInfoAsync(file)).exists) return null;
+        try {
+          const sealed = Crypto.AESSealedData.fromCombined(await FileSystem.readAsStringAsync(file));
+          const plain = await Crypto.aesDecryptAsync(sealed, key, {
+            output: "bytes",
+            additionalData: await updatesBinding(),
+          });
+          return decodeServerUpdateRequests(JSON.parse(asciiText(plain)));
+        } catch {
+          await FileSystem.deleteAsync(file, { idempotent: true });
+          return null;
+        }
+      }),
+    writeUpdateRequests: (requests) =>
+      updatesInOrder(null, async () => {
+        const key = await cacheKey();
+        if (!key) return;
+        const sealed = await Crypto.aesEncryptAsync(asciiBytes(asciiJson(requests)), key, {
+          additionalData: await updatesBinding(),
+        });
+        const { folder, file, next } = await updatesPaths();
+        await FileSystem.makeDirectoryAsync(folder, { intermediates: true });
+        await FileSystem.writeAsStringAsync(next, await sealed.combined("base64"));
+        await FileSystem.deleteAsync(file, { idempotent: true });
+        await FileSystem.moveAsync({ from: next, to: file });
+      }),
     read: (serverId) => open(serverId, decodeCachedServer),
     readHosts: () => open(null, decodeCachedHosts),
     readHints: (serverId) =>
@@ -366,9 +410,12 @@ export function createWorkspaceCache(scope: string): WorkspaceCache | null {
       const folder = `${root}${await account}/`;
       if (!(await FileSystem.getInfoAsync(folder)).exists) return;
       const kept = new Set(
-        [HOSTS_NAME, ...serverIds.map(segment), ...serverIds.map((id) => `${HINTS_PREFIX}${segment(id)}`)].flatMap(
-          (name) => [`${name}.bin`, `${name}.next.bin`],
-        ),
+        [
+          HOSTS_NAME,
+          UPDATES_NAME,
+          ...serverIds.map(segment),
+          ...serverIds.map((id) => `${HINTS_PREFIX}${segment(id)}`),
+        ].flatMap((name) => [`${name}.bin`, `${name}.next.bin`]),
       );
       for (const name of await FileSystem.readDirectoryAsync(folder))
         if (!kept.has(name)) await FileSystem.deleteAsync(`${folder}${name}`, { idempotent: true });

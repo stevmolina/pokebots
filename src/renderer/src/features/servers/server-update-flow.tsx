@@ -7,7 +7,14 @@ import type {
   UpdateRestartMode,
   UpdateRestartRequest,
 } from "@pokebots/contracts/ipc";
-import { runningServerUpdate, serverUpdateRefusal, updateErrorRefusal } from "@pokebots/team-client/server-updates";
+import {
+  askServerUpdate,
+  runningServerUpdate,
+  type ServerUpdateAnswer,
+  updateAvailable,
+  updateErrorRefusal,
+  updateInstallable,
+} from "@pokebots/team-client/server-updates";
 import { toast } from "@pokebots/ui";
 import {
   type ServerUpdateApproval,
@@ -98,8 +105,6 @@ const OFFER_POLL_MS = 15_000;
 const RETRY_MS = 5000;
 /** A host that is not back online by then did not restart. */
 const RESTART_LIMIT_MS = 10 * 60_000;
-/** How many times the answer of a check for a new version is read, one second apart. */
-const CHECK_READS = 30;
 
 const [flows, setFlows] = createStore<Record<string, Flow>>({});
 const [openId, setOpenId] = createSignal<string | null>(null);
@@ -143,18 +148,6 @@ export function serverUpdateStatus(serverId: string): HostUpdateStatus | null {
   return flows[serverId]?.status ?? null;
 }
 
-/** True when the host can install `status.availableVersion`, also while it does so. */
-function updatable(status: HostUpdateStatus): boolean {
-  return (
-    status.remoteUpdates === "allowed" &&
-    status.availableVersion !== null &&
-    status.availableVersion !== status.currentVersion &&
-    status.phase !== "unsupported" &&
-    status.phase !== "up-to-date" &&
-    status.errorCode !== "install_failed"
-  );
-}
-
 function note(target: ServerUpdateTarget, status: HostUpdateStatus): void {
   const id = target.serverId;
   const failed =
@@ -171,7 +164,7 @@ function note(target: ServerUpdateTarget, status: HostUpdateStatus): void {
     setChecked((draft) => {
       draft[id] = { name: target.name, failed };
     });
-  const version = updatable(status) ? status.availableVersion : null;
+  const version = updateAvailable(status) ? status.availableVersion : null;
   if (version) known.set(id, { target, status });
   else known.delete(id);
   // A host that takes updates again is no longer the one that refused.
@@ -296,7 +289,7 @@ export async function showServerUpdate(serverId: string): Promise<void> {
   const entry = known.get(serverId);
   if (!entry) return;
   const status = await readStatus(entry.target);
-  if (status && updatable(status) && !runtimes.has(serverId)) begin(entry.target, status);
+  if (status && updateAvailable(status) && !runtimes.has(serverId)) begin(entry.target, status);
 }
 
 /**
@@ -310,7 +303,7 @@ async function startServerUpdate(serverId: string, mode: UpdateRestartRequest = 
     return flow !== undefined && running(flow);
   }
   const status = await readStatus(entry.target);
-  return status !== null && installable(status) && launch(entry.target, status, mode);
+  return status !== null && updateInstallable(status) && launch(entry.target, status, mode);
 }
 
 /**
@@ -324,26 +317,13 @@ export async function updateListedServer(row: ServerUpdateRow, canAdminister: bo
   await showServerUpdate(row.serverId);
 }
 
-/**
- * What a server answered to a request to update:
- * - `started`: the host downloads or restarts, and the notice follows it.
- * - `current`: the host has no newer version now.
- * - `refused`: the host cannot update this way. The Updates list says why.
- * - `unreachable`: no answer, or the host could not look for a new version. Ask again later.
- * - `updated`: the host runs another version than at the first ask, so it installed an update since.
- */
-type ServerUpdateAnswer = "started" | "current" | "refused" | "unreachable" | "updated";
-
 export interface ServerUpdateAsk {
   answer: ServerUpdateAnswer;
   /** The version that the host runs; null when it gave no answer. */
   version: string | null;
 }
 
-/**
- * Asks the host for a new version now and starts it, whatever this session read before. The last read can
- * be hours old, so a server can be out of date with no sign of it here.
- */
+/** Asks the host for a new version now and starts it (`askServerUpdate`), and shows the flow here. */
 export async function requestServerUpdate(
   target: ServerUpdateTarget,
   /** `timed` for a click that asks now; `when-idle` for a request that no person asks for at this moment. */
@@ -357,54 +337,36 @@ export async function requestServerUpdate(
   const upgrades = (status: HostUpdateStatus) => mode === "timed" && status.restart?.mode === "when-idle";
   if (flow && running(flow) && !(stageOf(flow) === "waiting" && upgrades(flow.status)))
     return { answer: "started", version: flow.status.currentVersion };
-  let version: string | null = null;
-  const answer = (value: ServerUpdateAnswer): ServerUpdateAsk => ({ answer: value, version });
-  const refuse = (detail: string, state: "failed" | "refused" | "denied" = "refused"): ServerUpdateAsk => {
-    setOutcome(id, { name: target.name, state, detail });
-    return answer("refused");
-  };
-  try {
-    let status = await target.calls.getUpdateStatus(id);
-    version = status.currentVersion;
-    if (since !== undefined && version !== since) return answer("updated");
-    // A second request would replace the restart that the host has scheduled, also with a later one.
-    if (mode === "when-idle" && status.restart) return answer("started");
-    const { t } = currentText();
-    const refusal = serverUpdateRefusal(status);
-    if (refusal === "unsupported") return refuse(t("server.update.unsupportedTitle", { name: target.name }));
-    if (refusal) return refuse(t(refusal === "managed" ? "server.update.managedTitle" : "server.update.disabledTitle"));
-    if (!installable(status) && status.phase !== "checking") status = await target.calls.checkForUpdate(id);
-    for (let reads = 0; status.phase === "checking" && reads < CHECK_READS; reads += 1) {
-      await new Promise((done) => setTimeout(done, POLL_MS));
-      status = await target.calls.getUpdateStatus(id);
-    }
-    note(target, status);
-    if (installable(status)) {
-      if (await launch(target, status, mode)) return answer("started");
-      flush();
-      // A start that the host or the user's role refused gets the same answer again, so it is not repeated.
-      const outcome = untrack(() => outcomes[id]?.state);
-      return answer(outcome === "refused" || outcome === "denied" ? "refused" : "unreachable");
-    }
-    if (status.errorCode === "install_failed")
-      return refuse(t("server.update.status.installFailed", { name: target.name }), "failed");
-    if (upgrades(status)) {
-      await target.calls.startUpdate(mode, id);
-      return answer("started");
-    }
-    return answer(status.phase === "up-to-date" ? "current" : "unreachable");
-  } catch (error) {
-    const refusal = updateErrorRefusal(error);
+  const { answer, version, reason } = await askServerUpdate(
+    {
+      getStatus: () => target.calls.getUpdateStatus(id),
+      check: () => target.calls.checkForUpdate(id),
+      start: (restart) => target.calls.startUpdate(restart, id),
+      observe: (status) => note(target, status),
+      launch: async (status) => {
+        if (await launch(target, status, mode)) return "started";
+        flush();
+        // A start that the host or the user's role refused gets the same answer again, so it is not repeated.
+        const outcome = untrack(() => outcomes[id]?.state);
+        return outcome === "refused" || outcome === "denied" ? "refused" : "unreachable";
+      },
+    },
+    mode,
+    since,
+  );
+  if (reason) {
     const { errorMessage, t } = currentText();
-    if (refusal) return refuse(errorMessage(error, t("server.settings.actionFailed")), refusal);
-    // A host that restarts or goes offline cannot answer.
-    return answer("unreachable");
+    const [state, detail]: [ServerUpdateOutcome["state"], string] =
+      reason.kind === "denied" || reason.kind === "refused"
+        ? [reason.kind, errorMessage(reason.error, t("server.settings.actionFailed"))]
+        : reason.kind === "install_failed"
+          ? ["failed", t("server.update.status.installFailed", { name: target.name })]
+          : reason.kind === "unsupported"
+            ? ["refused", t("server.update.unsupportedTitle", { name: target.name })]
+            : ["refused", t(reason.kind === "managed" ? "server.update.managedTitle" : "server.update.disabledTitle")];
+    setOutcome(id, { name: target.name, state, detail });
   }
-}
-
-/** True when a start installs a version. A host whose backup copy failed keeps the version and tries again. */
-function installable(status: HostUpdateStatus): boolean {
-  return updatable(status.phase === "ready" ? { ...status, errorCode: null } : status);
+  return { answer, version };
 }
 
 async function launch(target: ServerUpdateTarget, status: HostUpdateStatus, mode: UpdateRestartRequest) {

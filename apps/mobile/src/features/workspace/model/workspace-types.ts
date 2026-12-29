@@ -91,6 +91,7 @@ import type {
   HostSetMessagingEnabledInput,
   HostSkillLearning,
   HostTimezoneSettings,
+  HostUpdateProgress,
   HostUpdateSettingsChange,
   HostUpdateStatus,
   InstallAgentTemplateInput,
@@ -848,6 +849,8 @@ export interface MobileWorkspaceContextValue {
   /** True when the host serves `host-provider-update-v1` and this user owns or administers it. */
   canManageServerProviderUpdates: (serverId: string) => boolean;
   loadServerUpdate: (serverId: string, access: ServerUpdateAccess) => Promise<HostUpdateStatus>;
+  /** The step of the running update, or null for a host without `host-update-progress-v1`. */
+  loadServerUpdateProgress: (serverId: string) => Promise<HostUpdateProgress | null>;
   /** The host starts the check and answers at once. Read the status again for the outcome. */
   checkServerUpdate: (serverId: string, access: ServerUpdateAccess) => Promise<HostUpdateStatus>;
   /**

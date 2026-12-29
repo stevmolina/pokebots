@@ -1,6 +1,7 @@
 import type { HostUpdateSettingsChange, HostUpdateStatus, UpdateRestartMode } from "@pokebots/contracts/ipc";
 import { releaseBuild } from "@pokebots/contracts/release-version";
 import type { MobileTextKey } from "@pokebots/i18n/mobile";
+import { updateAvailable } from "@pokebots/team-client/server-updates";
 import { useLocalSearchParams } from "expo-router";
 import { Spinner, Typography } from "heroui-native";
 import { useEffect, useRef, useState } from "react";
@@ -18,7 +19,6 @@ import { useAgentAccessLevels } from "@/features/servers/model/use-server-roles"
 import {
   readOnlyRelease,
   type ServerUpdateSnapshot,
-  updateAvailable,
   updateBlocked,
   updateRunning,
   useServerUpdate,
