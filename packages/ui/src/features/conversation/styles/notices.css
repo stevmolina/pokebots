@@ -146,6 +146,7 @@
 .connect-card-logo {
   width: var(--pokebots-icon-md);
   height: var(--pokebots-icon-md);
+  fill: currentcolor;
 }
 
 .connect-card-check {
