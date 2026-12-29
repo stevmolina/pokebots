@@ -32,7 +32,7 @@ import {
 } from "./headless-runner-transport";
 import { SessionRunnerClient, type SessionRunnerClientOptions } from "./session-runner-client";
 
-import { machineExcludedFromAuto, type SessionRunnerMetricsDeps } from "./session-runner-metrics";
+import type { SessionRunnerMetricsDeps } from "./session-runner-metrics";
 
 const logger = createOpenBotLogger("headless-runner");
 
@@ -160,7 +160,6 @@ function createRunnerProviders(dir: string, stopping: { current: boolean }): Run
  */
 export async function startHeadlessRunner(options: HeadlessRunnerOptions): Promise<HeadlessRunner> {
   const dir = ensureRunnerDir(options.dir);
-  const manualOnly = await machineExcludedFromAuto();
   // Exact-match masking in every later log line: the token is random text that no rule can see.
   registerSecretValue(options.token);
   const homeUrl = resolveHomeUrl(options.homeUrl);
@@ -268,8 +267,7 @@ export async function startHeadlessRunner(options: HeadlessRunnerOptions): Promi
       expire();
       const epoch = link;
       if (path === SESSION_RUNNER_V2_ROUTES.desktopState && "available" in body) {
-        // Excluded machines still support explicit placement.
-        const state = { ...body, kind: options.kind, ...(manualOnly ? { load: undefined } : {}) };
+        const state = { ...body, kind: options.kind };
         if (body.available) {
           latestState = state;
           if (!linkUp || stopped.current) return Effect.void;

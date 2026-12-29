@@ -542,7 +542,7 @@ import {
 } from "./session-configuration";
 import { readOrCreateRunnerId, SessionRunnerClient } from "./session-runner-client";
 import { SessionRunnerHost } from "./session-runner-host";
-import { machineExcludedFromAuto } from "./session-runner-metrics";
+import { isOvhMachine } from "./session-runner-metrics";
 import { readSetupState, writeSetupState } from "./setup-store";
 import { createShiplyHost, SHIPLY_LOCAL_MEMBER, type ShiplyHost } from "./shiply-host";
 import { OWNER_PIN_KEY, SidebarPinStore } from "./sidebar-pin-store";
@@ -2554,9 +2554,8 @@ export async function createApplicationServices({
   });
   teardown.push(TEARDOWN_ORDER.remoteComputers, "members' computers", () => runCauseEffect(remoteComputers.stop()));
   // The host end of `session-runner-v1`: members' own computers that run sessions of their agents.
-  const isPersonalVps = await machineExcludedFromAuto();
+  const isPersonalVps = await isOvhMachine();
   const sessionRunners = new SessionRunnerHost({
-    autoHomeExcluded: isPersonalVps,
     storePath: join(app.getPath("userData"), "session-runners-v1.json"),
     autoHomeServer: hostedServer !== null || serverModeEnvironment !== null,
     autoHomeName: (): string => devServerName ?? host.getStatus().serverName ?? "",

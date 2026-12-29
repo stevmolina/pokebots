@@ -135,8 +135,10 @@ try {
 
   await pair("strict", "strict");
   await pair("desktop", "owner-server", "desktop");
-  await pair("oVh-backup");
-  check("strict, desktop and OVH are manual only", ready(null));
+  check("strict and desktop are manual only", ready(null));
+  await pair("OVH-Personal-VPS");
+  check("a quieter trusted OVH server can run the chat", ready("OVH-Personal-VPS"));
+  await store.revokeRunner("OVH-Personal-VPS");
   await pair("east");
   check("quieter trusted server", ready("east"));
   check("home only work stays home", ready(null), { homeOnly: true });
@@ -241,17 +243,17 @@ try {
   now += 121_000;
   host.touchRunner("east");
   homeName = "OVH";
-  homeReady = true;
+  homeReady = false;
   check("poll does not renew load", offline);
   assert.equal(host.startRoom("east"), Number.POSITIVE_INFINITY);
   report("east");
-  check("fresh report, OVH home excluded", ready("east"));
+  check("fresh report, home provider unavailable", ready("east"));
   report("east", { load: { ...load, cpuPercent: 95 } });
   check("all pressured", busy);
-  homeName = "Personal server";
+  homeReady = true;
   await restart();
   report("east", { load: { ...load, cpuPercent: 95 } });
-  check("loaded runner leaves the healthy home", ready(null));
+  check("loaded runner leaves the healthy OVH home", ready(null));
   machine = { ...machine, cpuPercent: 95 };
   await restart();
   report("east", { load: { ...load, cpuPercent: 95 } });
