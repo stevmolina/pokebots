@@ -10,7 +10,7 @@ import { join } from "node:path";
 import { openRunnerKeeper, type RunnerKeeper } from "../backend/runner-client/runner-keeper";
 
 /** Root on the host writes it (`openbot-vps-update`), and removes it after the stop. */
-export const KEEP_AGENTS_MARKER = "/var/lib/openbot-update/status/keep-agents";
+const KEEP_AGENTS_MARKER = "/var/lib/openbot-update/status/keep-agents";
 /** A marker of a killed script stays. It must not turn a later stop into an update. */
 const MARKER_LIMIT_MS = 10 * 60_000;
 

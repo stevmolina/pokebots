@@ -269,7 +269,7 @@ export async function hostProcess(folder: string, script: string, provider: Prov
     vaultItems,
     credentials: {
       ...NO_PROVIDER_CREDENTIALS,
-      providerRunner: runner ?? undefined,
+      ...(runner ? { providerRunner: runner } : {}),
       // Read when the sign-in proxy starts to listen.
       mcpOAuthProxySettings: {
         read: () => {

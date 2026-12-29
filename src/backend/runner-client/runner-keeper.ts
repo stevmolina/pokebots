@@ -9,7 +9,7 @@ import { constants } from "node:fs";
 import { open } from "node:fs/promises";
 import { join } from "node:path";
 
-export interface RunnerStartRequest {
+interface RunnerStartRequest {
   /** The private folder of the runner. */
   readonly dir: string;
   readonly build: string;
