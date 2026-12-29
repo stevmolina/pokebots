@@ -1,0 +1,34 @@
+#!/bin/bash
+# Unlocks the keyring of the data folder and prints GNOME_KEYRING_CONTROL. The caller holds the
+# owner lock of the data folder, and a D-Bus session runs. openbot-container calls it, and the app of
+# a standby container calls it after the grant (src/main/server-standby.ts).
+set -euo pipefail
+umask 077
+
+fail() {
+  echo "$*" >&2
+  exit 1
+}
+
+# Each data volume makes its own keyring password on its first start. The password only lets the
+# daemon open the keyring without a person; the file is 0600. A keyring with no password file is not
+# new: a new password cannot open it, so the start stops.
+state="$HOME/.config/openbot-container"
+keyrings="$HOME/.local/share/keyrings"
+mkdir -p "$state" "$keyrings"
+if [ ! -s "$state/keyring-password" ] && [ -e "$keyrings/login.keyring" ]; then
+  fail "The keyring exists, but its password file $state/keyring-password is missing."
+fi
+if [ ! -s "$state/keyring-password" ]; then
+  temporary=$(mktemp "$state/keyring-password.XXXXXX")
+  head -c 32 /dev/urandom | base64 | tr -d '\n' >"$temporary"
+  mv -f "$temporary" "$state/keyring-password"
+fi
+# libsecret stores in the `default` collection, so the alias points to the `login` keyring that the
+# daemon unlocks.
+printf login >"$keyrings/default"
+unlocked=$(gnome-keyring-daemon --unlock --components=secrets <"$state/keyring-password")
+eval "$unlocked"
+started=$(gnome-keyring-daemon --start --components=secrets)
+eval "$started"
+printf '%s\n' "${GNOME_KEYRING_CONTROL:-}"
