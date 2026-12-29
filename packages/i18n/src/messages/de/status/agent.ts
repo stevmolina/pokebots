@@ -124,6 +124,8 @@ export const messages = {
     "Die Verbindung brach ab, während der Agent seinen Kontext komprimierte. Der Agent macht weiter.",
   "status.agent.updateWorkNotResumed":
     "Das Update hat Hintergrundarbeit angehalten, die nicht von selbst weitergelaufen ist. Sende eine Nachricht, um sie fortzusetzen.",
+  "status.agent.crashWorkNotResumed":
+    "Pokebots wurde unerwartet beendet, und die laufende Arbeit wurde nicht von selbst fortgesetzt. Sende eine Nachricht, um sie fortzusetzen.",
   "status.agent.providerExitContinues":
     "Der Agent hat aufgehört, bevor seine Antwort fertig war. Der Agent macht weiter.",
   "status.agent.updateRestartContinues":

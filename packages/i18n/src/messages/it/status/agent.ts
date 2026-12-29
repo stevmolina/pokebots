@@ -125,6 +125,8 @@ export const messages = {
     "La connessione si è interrotta mentre l'agente compattava il contesto. L'agente continua.",
   "status.agent.updateWorkNotResumed":
     "L’aggiornamento ha fermato un lavoro in background che non è ripreso da solo. Invia un messaggio per riprenderlo.",
+  "status.agent.crashWorkNotResumed":
+    "Pokebots si è arrestato in modo imprevisto e il lavoro in corso non è ripreso da solo. Invia un messaggio per continuarlo.",
   "status.agent.providerExitContinues": "L'agente si è fermato prima di finire la risposta. L'agente continua.",
   "status.agent.updateRestartContinues": "Pokebots si è riavviato per installare un aggiornamento. L'agente continua.",
   "status.agent.branchTitle": "Chat ramificata",

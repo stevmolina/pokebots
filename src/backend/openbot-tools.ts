@@ -636,19 +636,19 @@ export const OPENBOT_TOOL_DEFINITIONS: readonly OpenBotToolDefinition[] = [
   {
     name: AWAIT_EVENT_TOOL,
     description:
-      "For waits over 15 minutes, open a visible wait. Your next routine or a script naming waitId resumes the request with your note. Set routineId to restrict wakeups. Tell the user and end your turn. Close when finished.",
+      "For waits over 15 minutes, open a visible wait. Your next routine or a script naming waitId resumes the request with your note. Set routineId to restrict wakeups. For a detached job on this computer, set job.pid and growing job.logPath: Pokebots wakes you if it dies or stalls. Tell the user and end your turn. Close when done.",
     shape: awaitEventToolSchema.shape,
   },
   {
     name: CLOSE_WAIT_TOOL,
     description:
-      "Close an open wait when its request is done, or when it can no longer be done. Leave it open to wait for the next run again. Give agentId to close a finished wait of another local agent.",
+      "Close a wait when its request is done or impossible. To wait for the next run, leave it open. With agentId, close another local agent's finished wait.",
     shape: closeWaitToolSchema.shape,
   },
   {
     name: LIST_WAITS_TOOL,
     description:
-      "List your open waits, or another local agent's when you give agentId: waitId, note, openedAt, routineId (null: any of its routines wakes it), and wokenAt. Use it to find and close waits whose request is done. Read-only.",
+      "List your open waits, or with agentId another local agent's: waitId, note, openedAt, routineId (null: any routine wakes it), wokenAt. Read-only.",
     shape: listWaitsToolSchema.shape,
   },
   ...AGENT_COMPUTER_TOOL_DEFINITIONS,

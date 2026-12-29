@@ -118,6 +118,8 @@ export const messages = {
   "status.agent.compactionContinues": "Ajan bağlamını sıkıştırırken bağlantı kesildi. Ajan devam ediyor.",
   "status.agent.updateWorkNotResumed":
     "Güncelleme, kendiliğinden devam etmeyen bir arka plan işini durdurdu. Devam ettirmek için bir mesaj gönderin.",
+  "status.agent.crashWorkNotResumed":
+    "Pokebots beklenmedik şekilde durdu ve o sırada süren iş kendiliğinden devam etmedi. Devam etmesi için bir mesaj gönderin.",
   "status.agent.providerExitContinues": "Ajan yanıtını bitirmeden durdu. Ajan devam ediyor.",
   "status.agent.updateRestartContinues": "Pokebots bir güncelleme yüklemek için yeniden başladı. Ajan devam ediyor.",
   "status.agent.branchTitle": "Dallandırılmış sohbet",

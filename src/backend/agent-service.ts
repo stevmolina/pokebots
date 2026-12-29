@@ -395,6 +395,7 @@ import {
 } from "./agent-threads/session-placement";
 import { AgentWaitStore } from "./agent-waits/agent-wait-store";
 import { AgentWaits } from "./agent-waits/agent-waits";
+import { WaitCheckins, type WaitCheckTimes } from "./agent-waits/wait-checkins";
 import { automationRunCommand } from "./automation-command";
 import { channelSync, toChannelOperationError } from "./channel-effects";
 import { type ChannelImageFile, ChannelImages } from "./channel-images";
@@ -507,6 +508,8 @@ export interface AgentServiceOptions {
   mailbox: MailboxStore;
   browser: AgentBrowserHost;
   requestTimeoutMs?: number;
+  /** When the host checks open waits. Tests make it short. */
+  waitCheckTimes?: Partial<WaitCheckTimes>;
   /**
    * How long a provider takes to start a context compaction before OpenBot stops it. A started
    * compaction runs ten times as long. Tests make it short.
@@ -828,6 +831,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
   readonly #instructionChanges = new InstructionsChanges();
   readonly #memoryReview: MemoryReview;
   readonly #waits: AgentWaits;
+  readonly #waitCheckins: WaitCheckins;
   /** The side threads with an unfinished plan that the last snapshot named, by agent. */
   readonly #planWaits = new Map<string, string>();
   /** The chats with internal work at the last sent snapshot, as `#planWaitsChanged` compares them. */
@@ -1223,8 +1227,23 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       () => this.#initialized && !this.#stopping,
       (code, error) => this.#emitError(code, error),
     );
+    const waitStore = new AgentWaitStore({ database: store.database });
+    this.#waitCheckins = new WaitCheckins({
+      store: waitStore,
+      mailbox,
+      ...(options.waitCheckTimes ? { times: options.waitCheckTimes } : {}),
+      knowsAgent: (agentId) => this.#store.get(agentId) !== undefined && this.#routines.mayDrain(agentId),
+      // The run has no routine: its name is what the agent waits for, and it ends quiet as a scheduled run.
+      wake: ({ runId, title, ...wake }) =>
+        this.#routines.enqueueHandoff({
+          run: { id: runId, routineId: "wait-check", routineName: title, scheduledFor: new Date().toISOString() },
+          ...wake,
+        }),
+      changed: (agentId) => this.#emit({ type: "waits-changed", snapshot: this.#waits.list(agentId) }),
+      failed: (error, agentId) => this.#emitError("wait_check_failed", error, agentId),
+    });
     this.#waits = new AgentWaits({
-      store: new AgentWaitStore({ database: store.database }),
+      store: waitStore,
       mailbox,
       hooks: {
         emit: (event) => {
@@ -3103,6 +3122,8 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         )
     )
       reasons.push("background-work");
+    // A detached job of an open wait, which no provider session shows.
+    else if (this.#waitCheckins.hasLiveJob()) reasons.push("background-work");
     return reasons;
   }
 
@@ -6514,6 +6535,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     yield* lifecycleStep("arm routines", () => {
       this.#channelRoutines.reconcileAll();
       this.#routineTimer.arm();
+      this.#waitCheckins.start();
     });
     Effect.runFork(this.#backfillTaskTitles().pipe(Effect.forkIn(this.#scope)));
   }).bind(this);
@@ -7224,6 +7246,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     this.#initialized = false;
     yield* this.#liveVoice.dispose();
     this.#routineTimer.dispose();
+    this.#waitCheckins.stop();
     yield* this.#memoryHold.dispose();
     this.#hostedSites.dispose();
     this.#compaction.dispose();

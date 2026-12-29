@@ -121,6 +121,8 @@ export const messages = {
   "status.agent.compactionContinues": "Соединение прервалось, пока агент сжимал контекст. Агент продолжает.",
   "status.agent.updateWorkNotResumed":
     "Обновление остановило фоновую работу, которая не продолжилась сама. Отправьте сообщение, чтобы продолжить её.",
+  "status.agent.crashWorkNotResumed":
+    "Pokebots неожиданно остановился, и выполнявшаяся работа не продолжилась сама. Отправьте сообщение, чтобы продолжить её.",
   "status.agent.providerExitContinues": "Агент остановился, не закончив ответ. Агент продолжает.",
   "status.agent.updateRestartContinues": "Pokebots перезапустился, чтобы установить обновление. Агент продолжает.",
   "status.agent.branchTitle": "Ответвлённый чат",

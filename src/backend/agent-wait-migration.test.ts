@@ -116,7 +116,7 @@ describe("agent wait migration", () => {
         ...THREAD_EVENT_COMPACTION_TABLES_AFTER_MIGRATION,
         projection_pinned_thread_messages: [],
       });
-      expect(db.prepare("SELECT MAX(version) AS version FROM schema_migrations").get()).toEqual({ version: 71 });
+      expect(db.prepare("SELECT MAX(version) AS version FROM schema_migrations").get()).toEqual({ version: 72 });
       expect(db.prepare("PRAGMA foreign_keys").get()).toEqual({ foreign_keys: 1 });
       expect(db.prepare("PRAGMA foreign_key_check").all()).toEqual([]);
       expect(db.prepare("PRAGMA integrity_check").get()).toEqual({ integrity_check: "ok" });
@@ -174,9 +174,9 @@ describe("agent wait migration", () => {
   it("rejects newer and incomplete migration histories before it creates the table", () => {
     const db = databaseAtWithSeed(33);
     const before = contents(db);
-    db.exec("INSERT INTO schema_migrations VALUES(72, 'now')");
+    db.exec("INSERT INTO schema_migrations VALUES(73, 'now')");
     expect(() => migrateOpenBotDatabase(db)).toThrow("newer than this application supports");
-    db.exec("DELETE FROM schema_migrations WHERE version=72; DELETE FROM schema_migrations WHERE version=20");
+    db.exec("DELETE FROM schema_migrations WHERE version=73; DELETE FROM schema_migrations WHERE version=20");
     expect(() => migrateOpenBotDatabase(db)).toThrow("missing version 20");
     expect(contents(db)).toEqual(before);
     expect(waitTables(db)).toEqual([]);
@@ -201,3 +201,82 @@ function databaseAtWithSeed(version: number): DatabaseSync {
   seed(db);
   return db;
 }
+
+// Failure modes of version 72: an open wait is lost or changed; an old wait counts as checked or as a wait
+// with a job; a failed upgrade leaves a column or the marker; a retry or a second start changes a row.
+describe("agent wait check migration", () => {
+  const CHECK_COLUMNS = {
+    job_pid: null,
+    job_started_at: null,
+    job_log_path: null,
+    job_log_size: null,
+    job_ended_at: null,
+    job_finding: null,
+    next_check_at: null,
+    checked_at: null,
+    check_key: null,
+  };
+
+  function databaseWithWaits(version: number): DatabaseSync {
+    const db = databaseAtWithSeed(version);
+    const insert = db.prepare(`INSERT INTO agent_waits (wait_id, agent_id, request_delivery_id, request_text, note,
+      routine_id, created_at, woken_at, wake_delivery_id) VALUES (?, 'chief', ?, ?, ?, ?, '2026-12-29', ?, ?)`);
+    insert.run("wait-new", "delivery-1", 'Ship it. 界"\\', "The build", "routine-1", null, null);
+    insert.run("wait-woken", "delivery-2", "Watch the CI.", "CI", null, "2026-12-30", "delivery-3");
+    return db;
+  }
+
+  const withChecks = (tables: Contents): Contents => ({
+    ...tables,
+    agent_waits: (tables.agent_waits ?? []).map((row) => ({ ...row, ...CHECK_COLUMNS })),
+  });
+
+  const columns = (db: DatabaseSync) =>
+    db
+      .prepare("PRAGMA table_info(agent_waits)")
+      .all()
+      .map((column) => String(column.name));
+
+  // `agent_waits` has the same columns in each schema from 34 to 71.
+  it.each(Array.from({ length: 38 }, (_, index) => index + 34))("keeps each open wait of schema %i", (version) => {
+    const db = databaseWithWaits(version);
+    if (version < 71) migrateUpTo(db, 71);
+    const before = contents(db);
+    expect(before.agent_waits).toHaveLength(2);
+    migrateOpenBotDatabase(db);
+    expect(contents(db)).toEqual(withChecks(before));
+    expect(db.prepare("PRAGMA foreign_key_check").all()).toEqual([]);
+    expect(db.prepare("PRAGMA integrity_check").get()).toEqual({ integrity_check: "ok" });
+  });
+
+  it("rolls back the columns and the marker after a late failure, then retries, and a later start changes nothing", () => {
+    const db = databaseWithWaits(71);
+    const before = contents(db);
+    const columnsBefore = columns(db);
+    db.exec(`CREATE TEMP TRIGGER fail_marker BEFORE INSERT ON schema_migrations WHEN new.version=72
+      BEGIN SELECT RAISE(ABORT, 'late failure'); END;`);
+    expect(() => migrateOpenBotDatabase(db)).toThrow("migration to version 72 failed");
+    expect(contents(db)).toEqual(before);
+    expect(columns(db)).toEqual(columnsBefore);
+    expect(db.prepare("SELECT version FROM schema_migrations WHERE version=72").all()).toEqual([]);
+    expect(db.prepare("PRAGMA foreign_keys").get()).toEqual({ foreign_keys: 1 });
+    db.exec("DROP TRIGGER fail_marker");
+    migrateOpenBotDatabase(db);
+    expect(contents(db)).toEqual(withChecks(before));
+    db.prepare("UPDATE agent_waits SET job_pid=7, job_started_at='boot:1' WHERE wait_id='wait-new'").run();
+    const upgraded = contents(db);
+    migrateOpenBotDatabase(db);
+    expect(contents(db)).toEqual(upgraded);
+  });
+
+  it("rejects newer and incomplete histories before it adds the columns", () => {
+    const db = databaseWithWaits(71);
+    const before = contents(db);
+    db.exec("INSERT INTO schema_migrations VALUES(73, 'now')");
+    expect(() => migrateOpenBotDatabase(db)).toThrow("newer than this application supports");
+    db.exec("DELETE FROM schema_migrations WHERE version=73; DELETE FROM schema_migrations WHERE version=47");
+    expect(() => migrateOpenBotDatabase(db)).toThrow("missing version 47");
+    expect(contents(db)).toEqual(before);
+    expect(columns(db)).not.toContain("job_pid");
+  });
+});

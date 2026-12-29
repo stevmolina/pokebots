@@ -349,7 +349,12 @@ export class BootRecovery {
     });
     if (typeof target === "boolean") return target;
     yield* this.#mailbox
-      .requeueForRestart(target.id, target.turnId, { key, work: entry.work, background: true })
+      .requeueForRestart(target.id, target.turnId, {
+        key,
+        work: entry.work,
+        background: true,
+        ...(entry.crashed ? { crashed: true } : {}),
+      })
       .pipe(toBootRecoveryFailed);
     yield* recoveryStep(() => {
       const snapshot = structuredClone(this.#conversation.ensureSnapshot(target.agent.id, entry.threadId));
@@ -371,7 +376,7 @@ export class BootRecovery {
   });
 
   /** A line in the chat: work that the update stopped does not continue by itself. */
-  #showNotResumed(entry: Pick<RestartEntry, "id" | "agentId" | "threadId" | "turnId">): void {
+  #showNotResumed(entry: Pick<RestartEntry, "id" | "agentId" | "threadId" | "turnId" | "crashed">): void {
     if (!this.#store.list().some((agent) => agent.id === entry.agentId)) return;
     const snapshot = structuredClone(this.#conversation.ensureSnapshot(entry.agentId, entry.threadId));
     const line: ConversationMessage = {
@@ -381,7 +386,7 @@ export class BootRecovery {
       status: "completed",
       createdAt: new Date().toISOString(),
       itemType: PLAN_CONTINUATION_ITEM_TYPE,
-      text: sourceText("status.agent.updateWorkNotResumed"),
+      text: sourceText(entry.crashed ? "status.agent.crashWorkNotResumed" : "status.agent.updateWorkNotResumed"),
     };
     if (snapshot.messages.some((message) => message.id === line.id)) return;
     snapshot.messages.push(line);
@@ -505,7 +510,13 @@ export class BootRecovery {
     }
     const entry = [...this.#restartEntries.values()].find((item) => item.deliveryIds.includes(delivery.id));
     yield* this.#mailbox
-      .requeueForRestart(delivery.id, turnId, entry ? { key: restartKey(entry.id), work: entry.work } : {})
+      .requeueForRestart(
+        delivery.id,
+        turnId,
+        entry
+          ? { key: restartKey(entry.id), work: entry.work, ...(entry.crashed ? { crashed: true as const } : {}) }
+          : {},
+      )
       .pipe(toBootRecoveryFailed);
     yield* recoveryStep(() => {
       const snapshot = structuredClone(this.#conversation.ensureSnapshot(agent.id, threadId));
@@ -751,7 +762,7 @@ export class BootRecovery {
     });
   }
 
-  /** `resume`: a restart into an update stopped the turns and background work, so they continue. */
+  /** `resume`: a restart into an update, or a crash, stopped the turns and background work, so they continue. */
   recoverPersistedTurns(resume?: AgentResume, adopted: readonly RunnerThread[] = []): void {
     // `pokebots-runner` still runs these turns, so they stay open and nothing continues them.
     for (const thread of adopted) this.#adoptedThreads.add(thread.publicThreadId);
@@ -804,6 +815,7 @@ export class BootRecovery {
           agentId: agent.id,
           threadId: agent.threadId,
           turnId,
+          ...(resume.crashed ? { crashed: true as const } : {}),
         });
       }
     }
@@ -851,6 +863,7 @@ export class BootRecovery {
           turnId: delivery.turnId,
           deliveryIds: [],
           work: [],
+          ...(resume.crashed ? { crashed: true as const } : {}),
         };
         if (!entry.deliveryIds.includes(delivery.id)) entry.deliveryIds.push(delivery.id);
         byThread.set(key, entry);
@@ -886,7 +899,7 @@ export class BootRecovery {
           }
           subagent.status = "stopped";
           subagent.endedAt ??= new Date().toISOString();
-          subagent.error = sourceText("error.agent.subagentStoppedByUpdate");
+          if (!entry.crashed) subagent.error = sourceText("error.agent.subagentStoppedByUpdate");
           edited = true;
         }
         return edited ? [next] : [];

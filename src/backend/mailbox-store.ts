@@ -216,6 +216,8 @@ interface PlanContinuationMarker {
   work?: StoppedWork[];
   /** With `restarted`: the turn had ended, and only its background work stopped. */
   background?: true;
+  /** With `restarted`: the app crashed or was killed. Absent for a restart into an update. */
+  crashed?: true;
 }
 
 interface StoredDelivery {
@@ -4040,7 +4042,7 @@ export class MailboxStore {
     this: MailboxStore,
     deliveryId: string,
     turnId: string,
-    options: { key?: string; work?: readonly StoppedWork[]; background?: true } = {},
+    options: { key?: string; work?: readonly StoppedWork[]; background?: true; crashed?: true } = {},
   ): Effect.fn.Return<void, StoredStateFailure> {
     try {
       const delivery = this.#state.deliveries.find((candidate) => candidate.id === deliveryId);
@@ -4064,6 +4066,7 @@ export class MailboxStore {
           restarted: true,
           ...(work?.length ? { work } : {}),
           ...(options.background ? { background: true as const } : {}),
+          ...(options.crashed ? { crashed: true as const } : {}),
         },
       });
     } catch (cause) {

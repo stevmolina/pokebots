@@ -1,37 +1,54 @@
+import { isAbsolute } from "node:path";
 import { INPUT_LIMITS } from "@pokebots/contracts/input-limits";
-import type { AgentEvent, AgentWait, AgentWaitsSnapshot } from "@pokebots/contracts/ipc";
+import type { AgentEvent, AgentWait, AgentWaitsSnapshot, QueueDelivery, RoutineRun } from "@pokebots/contracts/ipc";
 import { sourceText } from "@pokebots/i18n/source";
+import { Effect } from "effect";
 import { z } from "zod";
 import { type OpenBotToolResponse, openBotToolFailure, openBotToolResult } from "../agent/routine-tools";
 import type { MailboxStore } from "../mailbox-store";
 import type { DynamicToolCallParams } from "../protocol";
-import { AgentWaitError, AgentWaitLimitError, type AgentWaitStore } from "./agent-wait-store";
+import { AgentWaitError, type AgentWaitJob, AgentWaitLimitError, type AgentWaitStore } from "./agent-wait-store";
+import { readProcess } from "./job-process";
 
 export const AWAIT_EVENT_TOOL = "await_event";
 export const CLOSE_WAIT_TOOL = "close_wait";
 export const LIST_WAITS_TOOL = "list_waits";
 
+/** The start of the run id of a check-in, which has no routine and no run record. */
+export const WAIT_CHECK_RUN_PREFIX = "wait-check:";
+
+/** Whether the host queued this delivery to check open waits (`wait-checkins.ts`). */
+export function isWaitCheck(delivery: Pick<QueueDelivery, "sender"> | undefined): boolean {
+  return delivery?.sender.kind === "routine" && delivery.sender.runId.startsWith(WAIT_CHECK_RUN_PREFIX);
+}
+
 /** Close to the limit, a new wait reminds the agent to close the waits it finished. */
 const NEAR_LIMIT_MARGIN = 3;
 
-const waitOwnerSchema = z
+// The limits are refinements, so they are not in the tool catalog that each model reads.
+const idSchema = z
   .string()
   .trim()
-  .min(1)
-  .max(INPUT_LIMITS.identifier)
-  .describe("Stable id from list_agents. Omit it for your own waits.");
+  .refine((id) => id.length > 0 && id.length <= INPUT_LIMITS.identifier, "Give an id.");
 
 export const awaitEventToolSchema = z.strictObject({
   note: z.string().trim().min(1).max(INPUT_LIMITS.agentWaitNote),
-  routineId: z.string().trim().min(1).max(INPUT_LIMITS.identifier).optional(),
+  routineId: idSchema.optional(),
+  job: z
+    .strictObject({
+      pid: z.number().refine((pid) => Number.isSafeInteger(pid) && pid > 1, "Give the pid of the job."),
+      logPath: z
+        .string()
+        .trim()
+        .refine((path) => isAbsolute(path) && path.length <= 4_096, "Give an absolute path.")
+        .optional(),
+    })
+    .optional(),
 });
 
-export const closeWaitToolSchema = z.strictObject({
-  waitId: z.string().trim().min(1).max(INPUT_LIMITS.identifier),
-  agentId: waitOwnerSchema.optional(),
-});
+export const closeWaitToolSchema = z.strictObject({ waitId: idSchema, agentId: idSchema.optional() });
 
-export const listWaitsToolSchema = z.strictObject({ agentId: waitOwnerSchema.optional() });
+export const listWaitsToolSchema = z.strictObject({ agentId: idSchema.optional() });
 
 export interface AgentWaitsHooks {
   emit(event: AgentEvent): void;
@@ -54,7 +71,12 @@ export interface AgentWaitCaller {
   agentId: string;
   /** A channel or messaging turn: its messages are not in the agent's own chat. */
   inExecutionThread: boolean;
+  /** The session runs on another computer, so its pids say nothing here. */
+  onRunner?: boolean;
 }
+
+/** The job of an `await_event` call, or the reason that the host cannot follow it. */
+export type AwaitedJob = AgentWaitJob | { refused: string } | null;
 
 /**
  * Open waits: work an agent stopped because it waits for something outside the turn. The agent
@@ -115,14 +137,19 @@ export class AgentWaits {
    * names a wait wakes only that wait. Any other run wakes every wait of its agent that has no
    * routine or has this routine. A wait whose last wake has not ended yet stays with that run.
    */
-  wakeForRun(run: { agentId: string; routineId: string }, deliveryId: string, waitId: string | null): void {
+  wakeForRun(
+    run: { agentId: string; routineId: string; source?: RoutineRun["source"] },
+    deliveryId: string,
+    waitId: string | null,
+  ): void {
     const named = waitId ? this.#store.get(run.agentId, waitId) : null;
     const candidates = waitId ? (named ? [named] : []) : this.#store.forRoutineRun(run.agentId, run.routineId);
     const woken = candidates
       .filter((wait) => !wait.wakeDeliveryId || !this.#isPending(wait.wakeDeliveryId))
       .map((wait) => wait.id);
     if (woken.length === 0) return;
-    this.#store.markWoken(run.agentId, woken, deliveryId);
+    const byEvent = run.source === "script" || run.source === "webhook";
+    this.#store.markWoken(run.agentId, woken, deliveryId, byEvent);
     this.#changed(run.agentId);
   }
 
@@ -136,10 +163,36 @@ export class AgentWaits {
     return this.#store.wokenBy(deliveryId);
   }
 
+  /** Reads the job that an `await_event` call names, for `handleTool`. Null when the call names none. */
+  readonly readJob = Effect.fn("AgentWaits.readJob")(function* (
+    params: DynamicToolCallParams,
+    caller: Pick<AgentWaitCaller, "onRunner">,
+  ): Effect.fn.Return<AwaitedJob> {
+    const job =
+      params.tool === AWAIT_EVENT_TOOL ? awaitEventToolSchema.safeParse(params.arguments).data?.job : undefined;
+    if (!job) return null;
+    if (caller.onRunner)
+      return {
+        refused: "This session runs on another computer, so Pokebots cannot check its pids. Call it without job.",
+      };
+    const reading = yield* readProcess(job.pid);
+    if (reading.state === "ended")
+      return {
+        refused: `No process with pid ${job.pid} runs on this computer. When the job already ended, use its result now. For a job on another computer, call it without job.`,
+      };
+    // A process whose start time cannot be read could be another one later, so the wait has no job.
+    if (reading.state === "unknown") return null;
+    return { pid: job.pid, startedAt: reading.startedAt, logPath: job.logPath ?? null };
+  });
+
   /** Answers `await_event`, `close_wait` and `list_waits`; null for every other tool. */
-  handleTool(params: DynamicToolCallParams, caller: AgentWaitCaller): OpenBotToolResponse | null {
+  handleTool(
+    params: DynamicToolCallParams,
+    caller: AgentWaitCaller,
+    job: AwaitedJob = null,
+  ): OpenBotToolResponse | null {
     try {
-      if (params.tool === AWAIT_EVENT_TOOL) return this.#awaitEvent(params, caller);
+      if (params.tool === AWAIT_EVENT_TOOL) return this.#awaitEvent(params, caller, job);
       if (params.tool === CLOSE_WAIT_TOOL) return this.#closeWait(params, caller);
       if (params.tool === LIST_WAITS_TOOL) return this.#listWaits(params, caller);
       return null;
@@ -149,19 +202,31 @@ export class AgentWaits {
     }
   }
 
-  #awaitEvent(params: DynamicToolCallParams, caller: AgentWaitCaller): OpenBotToolResponse {
+  #awaitEvent(params: DynamicToolCallParams, caller: AgentWaitCaller, job: AwaitedJob): OpenBotToolResponse {
     const parsed = awaitEventToolSchema.safeParse(params.arguments);
-    if (!parsed.success) return openBotToolFailure(sourceText("error.backend.agentWaitNoteRequired"));
+    if (!parsed.success)
+      return openBotToolFailure(
+        parsed.error.issues.some((issue) => issue.path[0] === "job")
+          ? z.prettifyError(parsed.error)
+          : sourceText("error.backend.agentWaitNoteRequired"),
+      );
     const { note, routineId } = parsed.data;
     if (caller.inExecutionThread) return openBotToolFailure(sourceText("error.backend.agentWaitOwnChatOnly"));
     const deliveries = this.#mailbox.findDeliveriesByTurn(caller.agentId, params.turnId);
     // A run that continues waits keeps them: leaving a wait open waits for the next run again.
     const continued = deliveries.flatMap((context) => this.#store.wokenBy(context.delivery.id));
-    if (continued.length > 0)
+    if (continued.length > 0) {
+      const [only] = continued;
+      // The agent started the job again, so the wait it continues follows the new process.
+      const followed = job && !("refused" in job) && continued.length === 1 && only ? job : null;
+      if (job && "refused" in job) return openBotToolFailure(job.refused);
+      if (followed && only) this.#store.followJob(only.id, followed);
       return openBotToolResult({
         waitIds: continued.map((wait) => wait.id),
         note: "This run continues these open waits. To wait again, leave them open and end your turn. Open a new wait only for a different request.",
+        ...(followed ? { followsPid: followed.pid } : {}),
       });
+    }
     // The user's message comes first; a routine run that waits serves its own instruction.
     const request =
       deliveries.findLast((context) => context.delivery.sender.kind === "user") ?? deliveries.at(0) ?? null;
@@ -170,6 +235,7 @@ export class AgentWaits {
       return openBotToolFailure(sourceText("error.backend.agentWaitRoutineGone"));
     if (!this.#hooks.hasRoutine(caller.agentId))
       return openBotToolFailure(sourceText("error.backend.agentWaitNoRoutine"));
+    if (job && "refused" in job) return openBotToolFailure(job.refused);
     let wait: AgentWait;
     try {
       wait = this.#store.open({
@@ -178,6 +244,7 @@ export class AgentWaits {
         requestText: request.delivery.text,
         note,
         routineId: routineId ?? null,
+        job,
       });
     } catch (error) {
       if (!(error instanceof AgentWaitLimitError)) throw error;
@@ -206,6 +273,9 @@ export class AgentWaits {
             nearLimit: `You are close to the limit of open waits. Call openbot.${LIST_WAITS_TOOL} and close the waits whose request is done.`,
           }
         : {}),
+      checks: job
+        ? `Pokebots checks pid ${job.pid} by itself and wakes you when it ends with no wake${job.logPath ? " or its log stops growing" : ""}.`
+        : "Pokebots cannot check this event by itself: from 30 minutes on it wakes you to check it.",
       wakes: wait.routineId
         ? `The next run of routine ${wait.routineId} wakes this wait, or a script event that names it.`
         : "The next run of any of your routines wakes this wait, or a script event that names it.",

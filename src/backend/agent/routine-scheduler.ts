@@ -28,7 +28,7 @@ import { collapseMissedOccurrences, RoutineInputError } from "@pokebots/team-cli
 import { Deferred, Effect, Schema } from "effect";
 import { AgentRoutineStore } from "../agent-routine-store";
 import type { AgentStore } from "../agent-store";
-import type { AgentWaits } from "../agent-waits/agent-waits";
+import { type AgentWaits, isWaitCheck } from "../agent-waits/agent-waits";
 import { causeHelpers } from "../effect-boundary";
 import { HeartbeatSourceStore } from "../heartbeat-source-store";
 import type { MailboxStore } from "../mailbox-store";
@@ -310,6 +310,7 @@ export class RoutineScheduler implements RoutineDueSource {
    * report. Not a Test run: the person who started it waits for the result.
    */
   quietRunForDelivery(deliveryId: string): boolean {
+    if (isWaitCheck(this.#mailbox.getDelivery(deliveryId)?.delivery)) return true;
     const run = this.#routines.runForDelivery(deliveryId);
     return run !== null && quietRoutineRun(run);
   }
@@ -1153,8 +1154,11 @@ export class RoutineScheduler implements RoutineDueSource {
       /** Files of this host that the message carries as copies, such as the pictures of a workflow's image steps. */
       sourcePaths?: readonly string[];
       idempotencyKey: string;
+      /** The side thread that takes the message. An archived one leaves it to the agent's own chat. */
+      taskId?: string | null;
     },
   ) {
+    const thread = yield* routineStep(() => (input.taskId ? this.#hooks.openThread(input.taskId) : null));
     const agent = yield* routineStep(() => {
       const found = this.#hooks.listAgents().find((candidate) => candidate.id === input.agentId);
       if (!found) throw new Error(sourceText("error.agent.unknown", { id: input.agentId }));
@@ -1164,6 +1168,7 @@ export class RoutineScheduler implements RoutineDueSource {
     yield* routineStep(validateRecipient);
     const receipt = yield* this.#mailbox
       .enqueue({
+        ...(thread ? { taskId: thread.taskId } : {}),
         sender: {
           kind: "routine",
           routineId: input.run.routineId,
@@ -1183,10 +1188,12 @@ export class RoutineScheduler implements RoutineDueSource {
     if (!deliveryId)
       return yield* new RoutineOperationFailed({ cause: new Error("Unable to create the routine handoff delivery.") });
     yield* routineStep(() => {
-      const snapshot = this.#conversation.ensureSnapshot(agent.id, agent.threadId);
-      this.#hooks.syncMailboxMessages(snapshot);
-      this.#hooks.emit({ type: "agents-changed", agents: this.#hooks.listAgents() });
-      this.#conversation.emitConversation(snapshot);
+      if (!thread) {
+        const snapshot = this.#conversation.ensureSnapshot(agent.id, agent.threadId);
+        this.#hooks.syncMailboxMessages(snapshot);
+        this.#hooks.emit({ type: "agents-changed", agents: this.#hooks.listAgents() });
+        this.#conversation.emitConversation(snapshot);
+      }
       this.#hooks.emitQueue(agent.id);
       this.#hooks.scheduleDrain(agent.id);
     });

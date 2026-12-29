@@ -118,6 +118,8 @@ export const messages = {
   "status.agent.compactionContinues": "A conexão parou enquanto o agente compactava o contexto. O agente continua.",
   "status.agent.updateWorkNotResumed":
     "A atualização parou um trabalho em segundo plano que não continuou sozinho. Envie uma mensagem para continuá-lo.",
+  "status.agent.crashWorkNotResumed":
+    "O Pokebots parou inesperadamente, e o trabalho em andamento não continuou sozinho. Envie uma mensagem para continuar.",
   "status.agent.providerExitContinues": "O agente parou antes de terminar a resposta. O agente continua.",
   "status.agent.updateRestartContinues": "O Pokebots foi reiniciado para instalar uma atualização. O agente continua.",
   "status.agent.branchTitle": "Chat ramificado",

@@ -36,6 +36,8 @@ export interface RestartEntry extends RestartThread {
   at: string;
   /** How many starts read this entry. */
   attempts: number;
+  /** The app crashed or was killed. Absent for a restart into an update. */
+  crashed?: true;
 }
 
 /** The checkpoint as one start reads it. */
@@ -47,6 +49,8 @@ export interface AgentResume {
   fresh: boolean;
   /** Too many starts read it: nothing continues. */
   exhausted: boolean;
+  /** The app crashed or was killed, so a turn that no entry names stopped with it too. */
+  crashed?: true;
   entries: RestartEntry[];
   /** Stores the entries that still wait. */
   save(entries: readonly RestartEntry[]): void;
