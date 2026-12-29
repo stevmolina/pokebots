@@ -14,6 +14,19 @@ function isPendingInvite(invite: RemoteTeamInvite, now: number): boolean {
   return (invite.permanent || !invite.usedAt) && !invite.revokedAt && invite.expiresAt > now;
 }
 
+export function useMemberDirectory(serverId: string) {
+  const { servers, teamDirectory } = useMobileWorkspace();
+  const queryScope = useQueryScope();
+  const server = servers.find((candidate) => candidate.id === serverId);
+  return useQuery({
+    queryKey: queryKeys.serverMembers(queryScope, serverId),
+    enabled: Boolean(server),
+    retry: false,
+    gcTime: 0,
+    queryFn: () => runTeamEffect(teamDirectory.listMembers(serverId)),
+  });
+}
+
 /**
  * The members and invitations of one server, as the Members, Invite and Member pages of the server
  * sheet show them. The pages use the same queries, so a change on one page shows on the others.
@@ -24,13 +37,7 @@ export function useServerMembers(serverId: string) {
   const server = servers.find((candidate) => candidate.id === serverId);
   const canManage = canAdministerServer(server?.role);
   const locked = useRef(false);
-  const members = useQuery({
-    queryKey: queryKeys.serverMembers(queryScope, serverId),
-    enabled: Boolean(server),
-    retry: false,
-    gcTime: 0,
-    queryFn: () => runTeamEffect(teamDirectory.listMembers(serverId)),
-  });
+  const members = useMemberDirectory(serverId);
   const invites = useQuery({
     queryKey: queryKeys.serverInvites(queryScope, serverId),
     enabled: canManage,

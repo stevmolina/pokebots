@@ -102,6 +102,7 @@ function hostErrorMessage(body: unknown): string | null {
  * sentence. Any other 404 means this server has no member conversation.
  */
 export function directFailure(status: number, body: unknown): DirectFailure {
+  if (status === 403) return { kind: "access", message: sourceText("error.host.teamAccessUnavailable") };
   const message = hostErrorMessage(body);
   if (
     message === sourceText("error.team.directMessageSelf") ||
@@ -257,9 +258,41 @@ export function withDirectMessage(
   return { ...page, messages, revision: Math.max(page.revision, message.sequence) };
 }
 
+export function matchesDirectPage(page: DirectConversationPage, selfId: string, otherId: string): boolean {
+  return (
+    page.otherMemberId === otherId &&
+    page.messages.every(
+      (item) =>
+        item.threadId === page.threadId && samePair([item.senderMemberId, item.recipientMemberId], selfId, otherId),
+    )
+  );
+}
+
+/** The host marks every earlier message too. Never skip a missing page or an unseen incoming row. */
+export function visibleDirectSequence(
+  page: DirectConversationPage,
+  selfId: string,
+  visible: ReadonlySet<string>,
+  marked: number,
+): number {
+  let through = Math.max(marked, page.readState?.throughSequence ?? 0);
+  const first = page.readState?.firstUnreadMessageId;
+  if (first && !page.messages.some((item) => item.id === first)) return through;
+  for (const item of page.messages) {
+    if (item.sequence <= through || item.recipientMemberId !== selfId) continue;
+    if (!visible.has(item.id)) break;
+    through = item.sequence;
+  }
+  return through;
+}
+
 /** Puts an older page in front of the current one and keeps the older page's cursor. */
-export function withOlderPage(current: DirectConversationPage, older: DirectConversationPage): DirectConversationPage {
-  if (older.threadId !== current.threadId || older.otherMemberId !== current.otherMemberId) return current;
+export function withOlderPage(
+  current: DirectConversationPage,
+  older: DirectConversationPage,
+  selfId: string,
+): DirectConversationPage {
+  if (older.threadId !== current.threadId || !matchesDirectPage(older, selfId, current.otherMemberId)) return current;
   const seen = new Set(current.messages.map((message) => message.id));
   const prefix = older.messages.filter((message) => !seen.has(message.id));
   return {

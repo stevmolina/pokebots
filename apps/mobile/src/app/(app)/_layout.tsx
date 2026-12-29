@@ -10,7 +10,7 @@ import { useCSSVariable } from "uniwind";
 import { AgentPinTransitionProvider } from "@/features/agents/components/agent-pin-transition";
 import { ChatListPaneProvider } from "@/features/agents/components/chat-list-pane-context";
 import { ConnectedScreen } from "@/features/agents/screens/connected-screen";
-import { whenUnlocked } from "@/features/app-lock/model/app-lock";
+import { useAppLock, whenUnlocked } from "@/features/app-lock/model/app-lock";
 import { useMobileSession, useQueryScope } from "@/features/auth/context/mobile-session-context";
 import { AudioWaveformHost } from "@/features/chat/components/audio-waveform-host";
 import { MermaidRendererHost } from "@/features/chat/components/mermaid-renderer-host";
@@ -178,17 +178,19 @@ function AuthenticatedStack() {
     },
     [closeDrawer, shownServer],
   );
-  /**
-   * Open the conversation on the server that sent the alert.
-   */
+  /** Ignore earlier lookups after another notification opens. */
+  const outsideOpens = useRef(0);
   const showDirect = useCallback(
     (memberId: string, host: string) => {
+      const order = ++outsideOpens.current;
       whenUnlocked(() => {
+        if (outsideOpens.current !== order) return;
         closeDrawer();
         const current = directShown.current;
         if (current?.memberId === memberId && current.serverId === host) return;
         if (router.canDismiss()) router.dismissAll();
-        workspace().selectServer(host);
+        const directory = workspace();
+        if (directory.servers.some((server) => server.id === host)) directory.selectServer(host);
         router.push({
           pathname: "/direct/[memberId]",
           params: { memberId, serverId: host },
@@ -281,8 +283,6 @@ function AuthenticatedStack() {
     }),
     [workspace, queryClient],
   );
-  /** The last conversation opened from outside. An earlier one that still waits opens nothing. */
-  const outsideOpens = useRef(0);
   useEffect(
     () => () => {
       outsideOpens.current += 1;
@@ -388,8 +388,10 @@ function AuthenticatedStack() {
     ),
     () => (channelServer ? channelStore.peek(channelServer)?.listed === true : false),
   );
+  const unlocked = useAppLock((state) => state.status === "ready" && !state.locked && !state.covered);
   const onScreen = useCallback(
     (target: NotificationTarget) => {
+      if (!unlocked) return false;
       if (target.serverId && visibleServer !== target.serverId) return false;
       if (target.directMemberId) {
         const current = directShown.current;
@@ -408,15 +410,17 @@ function AuthenticatedStack() {
       }
       return current?.agentId === target.agentId && current.taskId === null;
     },
-    [targetSources, channelStore, openChannelId, visibleServer],
+    [targetSources, channelStore, openChannelId, visibleServer, unlocked],
   );
-  const shownKey = directShown.current
-    ? `direct:${directShown.current.serverId ?? ""}:${directShown.current.memberId}`
-    : openChannelId
-      ? `channel:${visibleServer}:${openChannelId}:${listed}`
-      : shown.current
-        ? `${visibleServer}:${shown.current.agentId}:${shown.current.taskId ?? ""}:${listed}`
-        : null;
+  const shownKey = !unlocked
+    ? null
+    : directShown.current
+      ? `direct:${directShown.current.serverId ?? ""}:${directShown.current.memberId}`
+      : openChannelId
+        ? `channel:${visibleServer}:${openChannelId}:${listed}`
+        : shown.current
+          ? `${visibleServer}:${shown.current.agentId}:${shown.current.taskId ?? ""}:${listed}`
+          : null;
   useNotificationTaps(
     (target) => {
       if (target.directMemberId) {
