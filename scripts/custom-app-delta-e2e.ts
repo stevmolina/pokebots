@@ -153,6 +153,7 @@ function tamper(commit: string, change: (payload: Payload) => void, privateKey: 
   writeFileSync(file, JSON.stringify({ ...envelope, payload: bytes.toString("base64"), signature }));
 }
 
+let failNextFile = false;
 let requests: { path: string; bytes: number }[] = [];
 const server = createServer((request, response) => {
   const path = (request.url ?? "/").slice(1);
@@ -163,6 +164,11 @@ const server = createServer((request, response) => {
   }
   const bytes = readFileSync(file);
   requests.push({ path, bytes: bytes.byteLength });
+  if (failNextFile && path.startsWith("files/")) {
+    failNextFile = false;
+    response.writeHead(503).end();
+    return;
+  }
   response.end(bytes);
 });
 await new Promise<void>((done) => server.listen(0, "127.0.0.1", done));
@@ -358,6 +364,18 @@ try {
     assert.equal(result.files, 5);
     assert(result.fileBytes < 2_000);
     assertApp(installed, first, installedCommit);
+    return numbers(result);
+  });
+
+  await check("a failed file download retries once and still makes a verified offer", async () => {
+    await reset(first, installedCommit, 1);
+    await publish(changed, 2, mainChange);
+    failNextFile = true;
+    const result = await run();
+    assert.equal(result.files, 6);
+    assert.equal(read("staged-commit"), changed, result.log);
+    assert.deepEqual(result.events, []);
+    assertApp(offer, mainChange, changed);
     return numbers(result);
   });
 

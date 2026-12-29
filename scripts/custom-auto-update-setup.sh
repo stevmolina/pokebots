@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Installs the launchd job that keeps "/Applications/Pokebots.app" on the newest `origin/main`.
 #
-#   scripts/custom-auto-update-setup.sh             install or update the job (runs every 5 minutes)
+#   scripts/custom-auto-update-setup.sh             install or update the job (runs every 25 seconds)
 #   scripts/custom-auto-update-setup.sh --run-now   start one run now (installs the job when it is missing)
 #   scripts/custom-auto-update-setup.sh --status    show the job, the last status and the log tail
 #   scripts/custom-auto-update-setup.sh --remove    remove the job

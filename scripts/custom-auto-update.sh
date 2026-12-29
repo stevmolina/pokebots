@@ -62,7 +62,9 @@ main() {
   setup_path
   take_lock || exit 0
   say "Run started (pid $$)."
+  rm -f "$state/phase"
   recover_stale_status
+  migrate_interval || say "Could not update the launch interval."
   touch "$state/manual-updates"
 
   # The app's Retry: build a failed commit again now, without waiting for the backoff.
@@ -107,7 +109,6 @@ main() {
     return 0
   fi
   refresh_own_copy_from_main
-  migrate_interval || say "Could not update the launch interval."
   if [[ "$retry_now" == 1 ]]; then rm -f "$state/retry-requested" "$state/retry"; fi
 
   # Keep the offered build while it is still the newest app change. An offer that main has passed is
@@ -442,7 +443,7 @@ migrate_interval() {
 
 # HTTPS with the GitHub CLI token, so the job does not need an SSH agent.
 fetch_main() {
-  git -C "$source_repo" -c credential.helper= -c 'credential.helper=!gh auth git-credential' \
+  git -C "$source_repo" -c http.lowSpeedLimit=1 -c http.lowSpeedTime=5 -c credential.helper= -c 'credential.helper=!gh auth git-credential' \
     fetch -q https://github.com/stevmolina/pokebots.git '+refs/heads/main:refs/remotes/origin/main'
 }
 
@@ -534,11 +535,17 @@ gh() {
       const idle = setTimeout(() => child.kill("SIGKILL"), 30000);
       setInterval(() => {
         let size = 0;
-        for (const dir of [process.env.TMPDIR, folder]) {
-          for (const name of fs.readdirSync(dir)) {
-            const file = fs.lstatSync(dir + "/" + name, { throwIfNoEntry: false });
-            if (file?.isFile()) size += file.size;
+        // The artifact contains one tarball. Its extraction runs after gh exits.
+        try {
+          for (const dir of [process.env.TMPDIR, folder]) {
+            for (const name of fs.readdirSync(dir)) {
+              const file = fs.lstatSync(dir + "/" + name, { throwIfNoEntry: false });
+              if (file?.isFile()) size += file.size;
+            }
           }
+        } catch {
+          child.kill("SIGKILL");
+          return;
         }
         if (size > high) idle.refresh();
         high = Math.max(size, high);
@@ -551,6 +558,8 @@ download_app() {
   local run="$1" name="$2" folder="$3" attempt deadline
   for attempt in 1 2; do
     deadline=$download_end
+    # Reserve the last five seconds for a retry even when the artifact arrived late.
+    if ((attempt == 1)); then deadline=$((deadline - 5)); fi
     ((deadline > SECONDS)) || break
     phase "download-$attempt"
     rm -rf "$folder"

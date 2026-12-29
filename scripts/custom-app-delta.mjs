@@ -101,12 +101,14 @@ const downloadDeadline = Number(process.env.POKEBOTS_DOWNLOAD_UNTIL ?? Infinity)
 
 async function get(url, limit) {
   const pathname = new URL(url).pathname;
+  const until = Math.min(downloadDeadline, Date.now() + 120_000);
   for (let attempt = 0; attempt < 2; attempt++) {
-    const remaining = downloadDeadline - Date.now();
+    const available = until - Date.now();
+    const remaining = attempt === 0 ? available - Math.min(5_000, available / 2) : available;
     if (remaining <= 0) break;
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), 30_000);
-    const deadline = Number.isFinite(remaining) ? setTimeout(() => controller.abort(), remaining) : undefined;
+    const deadline = setTimeout(() => controller.abort(), remaining);
     try {
       const response = await fetch(url, {
         headers: { "User-Agent": "pokebots-update" },

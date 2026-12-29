@@ -108,6 +108,12 @@ case_ "no download: this Mac builds" 2 "download download" "7 completed success 
   download_app 7 fake "$root/download" && exit 1
   elapsed=$((SECONDS - start))
   echo "Blocked download with retry: ${elapsed}s"
-  [[ "$(grep -c '^run$' "$CALLS")" == 2 && "$elapsed" -ge 59 && "$elapsed" -le 63 ]]
+  [[ "$(grep -c '^run$' "$CALLS")" == 2 && "$elapsed" -ge 59 && "$elapsed" -le 63 ]] || exit 1
+  # Only seven seconds left. The first attempt must leave time for the second.
+  printf '%s\n' '#!/bin/sh' 'echo late >>"$CALLS"' '[ "$(grep -c late "$CALLS")" = 2 ] || exec sleep 120' >"$root/bin/gh"
+  download_end=$((SECONDS + 7))
+  download_app 7 fake "$root/download" || exit 1
+  [[ "$(grep -c late "$CALLS")" == 2 ]] || exit 1
+  echo "ok  a late download retains a retry"
 ) || failed=1
 exit "$failed"
