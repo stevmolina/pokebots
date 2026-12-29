@@ -218,6 +218,8 @@ export const messages = {
   "error.agent.runnerUnknown": "Ce serveur ne connaît pas cette machine.",
   "error.agent.runnerNoProvider":
     "{machine} ne peut pas exécuter {provider}. Choisissez un autre modèle ou une autre machine.",
+  "error.agent.runnerSignInExpired":
+    "La connexion à {provider} sur {machine} a expiré. Reconnectez-vous sur cet ordinateur pour continuer.",
   "error.agent.runnerRefused": "L’ordinateur n’a pas exécuté cette session : {reason}",
   "error.agent.workPushFailed": "Impossible d’enregistrer le travail de cette session dans git : {reason}",
 } as const satisfies PartialTranslation<typeof source>;

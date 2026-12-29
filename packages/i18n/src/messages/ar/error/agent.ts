@@ -196,6 +196,8 @@ export const messages = {
     "لا يمكن لأي جهاز تشغيل هذا بالوضع التلقائي. تحقّق من تسجيل الدخول إلى المزوّد، أو اختر جهازًا. تبقى الملفات المحلية على الجهاز الأصلي.",
   "error.agent.runnerUnknown": "هذا الخادم لا يعرف ذلك الجهاز.",
   "error.agent.runnerNoProvider": "لا يمكن لـ {machine} تشغيل {provider}. اختر نموذجًا آخر أو جهازًا آخر.",
+  "error.agent.runnerSignInExpired":
+    "انتهت صلاحية تسجيل الدخول إلى {provider} على {machine}. سجّل الدخول مرة أخرى على ذلك الكمبيوتر للمتابعة.",
   "error.agent.runnerRefused": "لم يشغّل الكمبيوتر هذه الجلسة: {reason}",
   "error.agent.workPushFailed": "تعذر حفظ عمل هذه الجلسة في git: {reason}",
 } as const satisfies PartialTranslation<typeof source>;

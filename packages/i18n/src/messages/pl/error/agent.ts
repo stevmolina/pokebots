@@ -205,6 +205,8 @@ export const messages = {
     "Żadne urządzenie nie może tego uruchomić automatycznie. Sprawdź logowanie u dostawcy lub wybierz urządzenie. Pliki lokalne pozostają na pierwotnym urządzeniu.",
   "error.agent.runnerUnknown": "Ten serwer nie zna tej maszyny.",
   "error.agent.runnerNoProvider": "{machine} nie może uruchomić {provider}. Wybierz inny model lub inną maszynę.",
+  "error.agent.runnerSignInExpired":
+    "Logowanie do {provider} na {machine} wygasło. Zaloguj się ponownie na tym komputerze, aby kontynuować.",
   "error.agent.runnerRefused": "Komputer nie uruchomił tej sesji: {reason}",
   "error.agent.workPushFailed": "Nie udało się zapisać pracy tej sesji w git: {reason}",
 } as const satisfies PartialTranslation<typeof source>;

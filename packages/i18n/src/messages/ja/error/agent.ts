@@ -217,6 +217,7 @@ export const messages = {
     "自動で実行できるマシンがありません。プロバイダーにサインインしているか確認するか、マシンを選択してください。ローカルファイルは元のマシンに残ります。",
   "error.agent.runnerUnknown": "このサーバーはそのマシンを認識していません。",
   "error.agent.runnerNoProvider": "{machine}では{provider}を実行できません。別のモデルか別のマシンを選んでください。",
+  "error.agent.runnerSignInExpired": "{machine}での{provider}のサインインの有効期限が切れました。続けるには、そのコンピューターでもう一度サインインしてください。",
   "error.agent.runnerRefused": "コンピューターがこのセッションを実行しませんでした: {reason}",
   "error.agent.workPushFailed": "このセッションの作業を git に保存できませんでした: {reason}",
 } as const satisfies PartialTranslation<typeof source>;

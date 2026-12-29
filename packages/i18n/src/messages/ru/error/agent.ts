@@ -204,6 +204,8 @@ export const messages = {
     "Ни одно устройство не может выполнить это автоматически. Проверьте вход у провайдера или выберите устройство. Локальные файлы останутся на исходном устройстве.",
   "error.agent.runnerUnknown": "Этот сервер не знает такой машины.",
   "error.agent.runnerNoProvider": "{machine} не может запустить {provider}. Выберите другую модель или другую машину.",
+  "error.agent.runnerSignInExpired":
+    "Срок входа в {provider} на {machine} истёк. Войдите снова на этом компьютере, чтобы продолжить.",
   "error.agent.runnerRefused": "Компьютер не запустил этот сеанс: {reason}",
   "error.agent.workPushFailed": "Не удалось сохранить работу этого сеанса в git: {reason}",
 } as const satisfies PartialTranslation<typeof source>;

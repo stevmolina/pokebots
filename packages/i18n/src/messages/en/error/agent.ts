@@ -214,6 +214,8 @@ export const messages = defineMessages("error.agent", {
     "No machine can run this with Auto. Check that the provider is signed in, or choose a machine. Local files stay on their original machine.",
   "error.agent.runnerUnknown": "This server does not know that machine.",
   "error.agent.runnerNoProvider": "{machine} cannot run {provider}. Choose another model or another machine.",
+  "error.agent.runnerSignInExpired":
+    "The {provider} sign-in on {machine} expired. Sign in again on that computer to continue.",
   "error.agent.runnerRefused": "The computer did not run this session: {reason}",
   "error.agent.workPushFailed": "Could not save the work of this session to git: {reason}",
 });

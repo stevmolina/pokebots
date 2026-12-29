@@ -224,6 +224,8 @@ export const messages = {
   "error.agent.runnerUnknown": "Deze server kent die machine niet.",
   "error.agent.runnerNoProvider":
     "{machine} kan {provider} niet uitvoeren. Kies een ander model of een andere machine.",
+  "error.agent.runnerSignInExpired":
+    "De aanmelding bij {provider} op {machine} is verlopen. Meld je opnieuw aan op die computer om door te gaan.",
   "error.agent.runnerRefused": "De computer heeft deze sessie niet uitgevoerd: {reason}",
   "error.agent.workPushFailed": "Het werk van deze sessie kon niet naar git worden opgeslagen: {reason}",
 } as const satisfies PartialTranslation<typeof source>;

@@ -196,6 +196,7 @@ export const messages = {
     "אין מחשב שיכול להריץ את זה בבחירה אוטומטית. יש לבדוק שיש התחברות לספק, או לבחור מחשב. הקבצים המקומיים נשארים במחשב המקורי.",
   "error.agent.runnerUnknown": "השרת הזה לא מכיר את המחשב הזה.",
   "error.agent.runnerNoProvider": "{machine} לא יכול להריץ את {provider}. יש לבחור מודל אחר או מחשב אחר.",
+  "error.agent.runnerSignInExpired": "תוקף הכניסה אל {provider} ב-{machine} פג. יש להיכנס שוב במחשב הזה כדי להמשיך.",
   "error.agent.runnerRefused": "המחשב לא הריץ את השיחה הזו: {reason}",
   "error.agent.workPushFailed": "לא ניתן לשמור את העבודה של השיחה הזו ב-git: {reason}",
 } as const satisfies PartialTranslation<typeof source>;
