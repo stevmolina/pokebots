@@ -120,6 +120,16 @@ if (typeof performance.mark !== "function") {
   Object.defineProperty(performance, "mark", { configurable: true, value: () => undefined });
 }
 
+// jsdom closes the window when a test worker ends. A frame that late app code asks for after that reads the
+// document that is gone, and vitest then fails the whole run although each test passed. The files of one
+// worker share the window, so only the first one puts this in place.
+const requestFrame = globalThis.requestAnimationFrame;
+if (requestFrame.name !== "requestFrameOfOpenWindow") {
+  globalThis.requestAnimationFrame = function requestFrameOfOpenWindow(callback) {
+    return globalThis.document ? requestFrame(callback) : 0;
+  };
+}
+
 afterEach(() => {
   cleanup();
   TestResizeObserver.instances.clear();
