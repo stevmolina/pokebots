@@ -450,7 +450,6 @@ export function QueuePanel(props: QueuePanelProps) {
                         "agent-queue-item-steering": delivery.status === "starting",
                         "agent-queue-item-editing": editing,
                         "agent-queue-item-has-attachment": Boolean(firstAttachment) && !bot(),
-                        "agent-queue-item-bot": Boolean(bot()),
                       },
                     ]}
                     style={{ "--queue-drag-step": dragStep(delivery.id) }}

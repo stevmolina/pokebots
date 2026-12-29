@@ -7,7 +7,7 @@ import { AgentAvatar } from "../agents/AgentAvatar";
 import type { SidebarAgentWait } from "../sidebar/sidebar-agent-states";
 import { SIDEBAR_WAIT_ACTION, SIDEBAR_WAIT_TITLE, sidebarUsageResetTime } from "../sidebar/sidebar-filtering";
 import { type BackgroundWorker, type BackgroundWorkerState, BackgroundWorkers } from "./BackgroundWorkers";
-import { createTaskListPlayState, TaskListHeader, TaskMark, type TaskMarkState } from "./TaskList";
+import { createTaskListPlayState, TaskListHeader, type TaskMarkState } from "./TaskList";
 
 export type AwaitingReplyState = "asked" | "working" | "replied" | "failed";
 
@@ -221,6 +221,10 @@ function AwaitingReplyList(props: AwaitingReplyListProps) {
   /** The question or the command of a wait, else the line the row has. */
   const preview = (item: AwaitingReplyItem): string | undefined =>
     (item.wait?.kind === "waiting" ? item.wait.detail : null) ?? item.preview ?? item.taskTitle;
+  /** A reply that is in needs no text here: the agent reads it next, and the chat then shows it. */
+  const rowText = (item: AwaitingReplyItem) => (item.state === "replied" ? undefined : preview(item));
+  /** A second request to the same agent leaves the name out only when its own text tells the two apart. */
+  const namesAgent = (item: AwaitingReplyItem) => !item.continuation || !rowText(item);
   const openAction = (item: AwaitingReplyItem) => {
     const wait = item.wait;
     const agentId = item.agent?.id;
@@ -339,8 +343,9 @@ function AwaitingReplyList(props: AwaitingReplyListProps) {
                       data-state={markState(item())}
                       data-wait={item().wait ? "" : undefined}
                       style={{ "--task-list-index": index() }}
+                      title={item().state === "replied" ? preview(item()) : undefined}
                     >
-                      <Show when={!item().continuation}>
+                      <Show when={namesAgent(item())}>
                         <AgentAvatar
                           agent={item().agent}
                           seed={item().agent ? undefined : item().name}
@@ -348,21 +353,15 @@ function AwaitingReplyList(props: AwaitingReplyListProps) {
                         />
                       </Show>
                       <span class="awaiting-replies-text">
-                        <span id={`${rowId}-name`} class={item().continuation ? "sr-only" : "awaiting-replies-name"}>
+                        <span id={`${rowId}-name`} class={namesAgent(item()) ? "awaiting-replies-name" : "sr-only"}>
                           {item().name}
                         </span>
-                        <Show when={preview(item())}>
+                        <Show when={rowText(item())}>
                           {(text) => <span class="awaiting-replies-preview">{text()}</span>}
                         </Show>
                       </span>
                       <span class="awaiting-replies-state">
-                        <Show when={item().detail}>
-                          {(detail) => <span class="awaiting-replies-detail">{detail()}</span>}
-                        </Show>
                         <span class="awaiting-replies-state-label">{stateLabel(item())}</span>
-                        <span class="task-list-item-mark" aria-hidden="true">
-                          <TaskMark state={markState(item())} />
-                        </span>
                       </span>
                       {renderActions(item, rowId)}
                       <Show when={item().workers}>{(workers) => <BackgroundWorkers items={workers()} embedded />}</Show>

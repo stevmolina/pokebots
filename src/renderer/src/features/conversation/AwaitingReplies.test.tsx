@@ -71,7 +71,7 @@ describe("AwaitingReplies", () => {
     expect(screen.getByText("0/2")).toBeTruthy();
     expect(screen.getByText("Share report")).toBeTruthy();
     expect(screen.getByText("Check links")).toBeTruthy();
-    expect(screen.getByText("2/4")).toBeTruthy();
+    expect(screen.queryByText("2/4")).toBeNull();
     expect(screen.getByText("1/3")).toBeTruthy();
   });
 
@@ -82,5 +82,20 @@ describe("AwaitingReplies", () => {
     expect(screen.getByText("No replies")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Hide this list" }));
     expect(onDismiss).toHaveBeenCalledOnce();
+  });
+
+  it("says that a lone bot owes a reply, and keeps a reply that is in out of the row", () => {
+    const { unmount } = render(() => <AwaitingReplies items={[makeItem({ state: "asked" })]} />);
+    expect(screen.getByText("Waiting for a reply")).toBeTruthy();
+    unmount();
+
+    const reply = "Status: done Result: https://example.com/pull/23";
+    render(() => (
+      <AwaitingReplies
+        items={[makeItem(), makeItem({ id: "reply-2", state: "replied", preview: reply, continuation: true })]}
+      />
+    ));
+    expect(screen.queryByText(reply)).toBeNull();
+    expect(screen.getByTitle(reply).textContent).toContain("Pokedev");
   });
 });

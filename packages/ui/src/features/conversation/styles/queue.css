@@ -139,18 +139,20 @@
   grid-template-columns: 14px 24px minmax(0, 1fr) auto;
 }
 
-/* A bot's face stands in the column that the face of a working bot has in the card above. */
-.agent-queue-item-bot {
-  grid-template-columns: 36px minmax(0, 1fr) auto;
-  gap: 10px;
+/* With a bot's face in the list, each row gives its first column the width of a face, so the texts line up. */
+.agent-queue-panel-list:has(.agent-queue-bot) .agent-queue-item {
+  grid-template-columns: 24px minmax(0, 1fr) auto;
+}
+
+.agent-queue-panel-list:has(.agent-queue-bot) .agent-queue-item-has-attachment {
+  grid-template-columns: 24px 24px minmax(0, 1fr) auto;
 }
 
 .agent-queue-bot {
-  --agent-avatar-optical-offset: calc(24px * -0.14);
+  --agent-avatar-optical-offset: 0px;
 
   width: 24px;
   height: 24px;
-  justify-self: center;
 }
 
 .agent-queue-icon {

@@ -70,7 +70,8 @@
 }
 
 .awaiting-replies-avatar {
-  --agent-avatar-optical-offset: calc(var(--awaiting-avatar-size) * -0.14);
+  /* The text next to the face is centred, so the face is too. */
+  --agent-avatar-optical-offset: 0px;
 
   width: var(--awaiting-avatar-size);
   height: var(--awaiting-avatar-size);
