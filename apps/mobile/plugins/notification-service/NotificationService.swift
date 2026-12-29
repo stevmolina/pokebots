@@ -33,19 +33,26 @@ final class NotificationService: UNNotificationServiceExtension {
       content.title = notification.title
       content.body = notification.body
       if let serverName = notification.serverName { content.subtitle = serverName }
-      // iOS groups the notifications of one chat.
-      content.threadIdentifier = "\(notification.serverId)/\(notification.agentId)"
+      // iOS groups the notifications of one chat. A direct message groups by the other member.
+      if let memberId = notification.directMemberId, !memberId.isEmpty {
+        content.threadIdentifier = "\(notification.serverId)/direct/\(memberId)"
+      } else {
+        content.threadIdentifier = "\(notification.serverId)/\(notification.agentId)"
+      }
       // `expo-notifications` gives the app this dictionary as the notification data.
-      let data: [String: Any] = [
+      var data: [String: Any] = [
         "serverId": notification.serverId,
         "agentId": notification.agentId,
         "threadId": notification.threadId as Any? ?? NSNull(),
         "kind": notification.kind,
       ]
+      if let memberId = notification.directMemberId, !memberId.isEmpty {
+        data["directMemberId"] = memberId
+      }
       userInfo["body"] = data
       content.userInfo = userInfo
-      // The agent picture takes the place of the app icon. Without a picture, iOS shows the content as before.
-      if let sender = AgentSender.content(content, for: notification) {
+      // The agent picture takes the place of the app icon. A direct message has no agent picture.
+      if notification.directMemberId == nil, let sender = AgentSender.content(content, for: notification) {
         contentHandler(sender)
         self.contentHandler = nil
         return
@@ -128,6 +135,8 @@ struct OpenedNotification {
   let body: String
   /// Set when the phone has more than one server, so the notification says which one it is.
   let serverName: String?
+  /// The other member of a direct message. Absent for an agent notification.
+  let directMemberId: String?
 }
 
 enum SealedNotification {
@@ -168,6 +177,7 @@ enum SealedNotification {
         let title = json["title"] as? String,
         let text = json["body"] as? String
       else { return nil }
+      let memberId = json["directMemberId"] as? String
       return OpenedNotification(
         serverId: server.serverId,
         agentId: agentId,
@@ -175,7 +185,8 @@ enum SealedNotification {
         kind: kind,
         title: title,
         body: text,
-        serverName: servers.count > 1 ? server.name : nil
+        serverName: servers.count > 1 ? server.name : nil,
+        directMemberId: (memberId?.isEmpty == false) ? memberId : nil
       )
     }
     return nil

@@ -2875,6 +2875,8 @@
   "mobile.chat.dictation.elevenLabsQuota": ["nl"],
   "mobile.chat.dictation.elevenLabsTerms": ["nl"],
   "mobile.chat.dictation.modelLoadFailed": ["nl"],
+  "mobile.chat.direct.limit": ["ar", "de", "es", "fr", "he", "it", "ja", "ko", "nl", "pl", "pt", "ru", "tr", "zh"],
+  "mobile.chat.direct.title": ["ar", "de", "es", "fr", "he", "it", "ja", "ko", "nl", "pl", "pt", "ru", "tr", "zh"],
   "mobile.chat.header.moreSessions": ["ar", "de", "es", "fr", "he", "it", "ja", "ko", "nl", "pl", "ru", "tr", "zh"],
   "mobile.chat.liveVoice.elevenLabsKeyInvalid": ["nl"],
   "mobile.chat.liveVoice.elevenLabsPermission": ["nl"],

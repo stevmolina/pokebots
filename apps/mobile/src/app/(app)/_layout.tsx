@@ -111,14 +111,18 @@ function AuthenticatedStack() {
     taskId: openTaskId,
     channelId,
     serverId,
+    memberId: openMemberId,
   } = useGlobalSearchParams<{
     agentId?: string;
     taskId?: string;
     channelId?: string;
     serverId?: string;
+    memberId?: string;
   }>();
   /** The chat or the side thread on the screen. `taskId` is null for an agent's own chat. */
   const shown = useRef<{ serverId: string | undefined; agentId: string; taskId: string | null } | null>(null);
+  /** The member and server of the visible conversation. */
+  const directShown = useRef<{ serverId: string | undefined; memberId: string } | null>(null);
   const screen = segments.at(-2);
   shown.current =
     typeof openAgentId !== "string"
@@ -128,6 +132,8 @@ function AuthenticatedStack() {
         : screen === "task" && typeof openTaskId === "string"
           ? { serverId, agentId: openAgentId, taskId: openTaskId }
           : null;
+  directShown.current =
+    screen === "direct" && typeof openMemberId === "string" ? { serverId, memberId: openMemberId } : null;
   const shownServer = useCallback(() => {
     const current = shown.current;
     return current?.serverId ?? workspace().agents.find((agent) => agent.id === current?.agentId)?.serverId;
@@ -171,6 +177,25 @@ function AuthenticatedStack() {
       router.push({ pathname: "/task/[taskId]", params: { serverId, agentId, taskId } });
     },
     [closeDrawer, shownServer],
+  );
+  /**
+   * Open the conversation on the server that sent the alert.
+   */
+  const showDirect = useCallback(
+    (memberId: string, host: string) => {
+      whenUnlocked(() => {
+        closeDrawer();
+        const current = directShown.current;
+        if (current?.memberId === memberId && current.serverId === host) return;
+        if (router.canDismiss()) router.dismissAll();
+        workspace().selectServer(host);
+        router.push({
+          pathname: "/direct/[memberId]",
+          params: { memberId, serverId: host },
+        });
+      });
+    },
+    [closeDrawer, workspace],
   );
   /** Opens a chat, or the chat list for `null`, from outside the app. */
   const openFromOutside = useCallback(
@@ -366,12 +391,18 @@ function AuthenticatedStack() {
   const onScreen = useCallback(
     (target: NotificationTarget) => {
       if (target.serverId && visibleServer !== target.serverId) return false;
+      if (target.directMemberId) {
+        const current = directShown.current;
+        return (
+          current?.memberId === target.directMemberId && (!target.serverId || current.serverId === target.serverId)
+        );
+      }
       const current = shown.current;
       const side = knownSideThread(target, targetSources);
       if (side) return current?.agentId === target.agentId && current.taskId === side.taskId;
       if (target.serverId && target.threadId) {
         const state = channelStore.peek(target.serverId);
-        if (!state?.listed) return false;
+        if (!state?.listed) return !!target.channelId && openChannelId === target.channelId;
         const channel = channelForThread(state.channels, target.threadId);
         if (channel) return openChannelId === channel.id;
       }
@@ -379,12 +410,24 @@ function AuthenticatedStack() {
     },
     [targetSources, channelStore, openChannelId, visibleServer],
   );
-  const shownKey = openChannelId
-    ? `channel:${visibleServer}:${openChannelId}:${listed}`
-    : shown.current
-      ? `${visibleServer}:${shown.current.agentId}:${shown.current.taskId ?? ""}:${listed}`
-      : null;
-  useNotificationTaps(openTarget, onScreen, shownKey);
+  const shownKey = directShown.current
+    ? `direct:${directShown.current.serverId ?? ""}:${directShown.current.memberId}`
+    : openChannelId
+      ? `channel:${visibleServer}:${openChannelId}:${listed}`
+      : shown.current
+        ? `${visibleServer}:${shown.current.agentId}:${shown.current.taskId ?? ""}:${listed}`
+        : null;
+  useNotificationTaps(
+    (target) => {
+      if (target.directMemberId) {
+        if (target.serverId) showDirect(target.directMemberId, target.serverId);
+        return;
+      }
+      openTarget(target);
+    },
+    onScreen,
+    shownKey,
+  );
 
   return (
     <Stack
@@ -414,6 +457,15 @@ function AuthenticatedStack() {
           gestureEnabled: false,
           headerShown: false,
           contentStyle: { backgroundColor: "transparent" },
+        }}
+      />
+      <Stack.Screen
+        name="direct/[memberId]"
+        options={{
+          animation: pushAnimation,
+          contentStyle: { backgroundColor: background },
+          title: t("mobile.chat.direct.title"),
+          headerShown: true,
         }}
       />
       <Stack.Screen
