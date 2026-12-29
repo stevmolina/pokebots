@@ -116,6 +116,7 @@ import { INSTANCE_TRANSFER_CODECS } from "./instance-transfer-v1";
 import { INTEGRATION_STATUS_CODECS } from "./integration-status-v1";
 import { LIBRARY_FOLDERS_CODECS } from "./library-folders-v1";
 import { LIVE_ACTIVITY_PUSH_CODECS } from "./live-activity-push-v1";
+import { LIVE_VOICE_DRAFT_CODECS } from "./live-voice-draft-v1";
 import { LIVE_VOICE_THREAD_CODECS } from "./live-voice-thread-v1";
 import { LIVE_VOICE_CODECS } from "./live-voice-v1";
 import { LOCAL_SERVERS_CODECS } from "./local-servers-v1";
@@ -401,6 +402,7 @@ const CODECS: ReadonlyMap<string, OptionalRouteCodec> = new Map([
   ...AGENT_THREAD_PAGES_CODECS,
   ...SIDE_QUESTION_CODECS,
   ...LIVE_VOICE_CODECS,
+  ...LIVE_VOICE_DRAFT_CODECS,
   ...LIVE_VOICE_THREAD_CODECS,
   ...AGENT_THREAD_RUNTIME_CODECS,
   ...AGENT_THREAD_PENDING_RUNTIME_CODECS,

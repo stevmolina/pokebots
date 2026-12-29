@@ -593,6 +593,7 @@ export function WorkspaceConversation(props: {
     const agent = activeAgent();
     if (!agent || !agentTasks.available()) return undefined;
     return conversationThreads({
+      drafts: conversationController.threadDrafts(),
       // Read when a list shows, after the visits below exist.
       visits: { visits: (scope) => chatVisits.visits(scope) },
       serverId: activeServerId(),

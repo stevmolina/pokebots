@@ -369,6 +369,7 @@
     "./team-protocol/provider-detection-v1": "./src/team-protocol/provider-detection-v1.ts",
     "./team-protocol/live-voice-v1": "./src/team-protocol/live-voice-v1.ts",
     "./team-protocol/gemini-live-v1": "./src/team-protocol/gemini-live-v1.ts",
+    "./team-protocol/live-voice-draft-v1": "./src/team-protocol/live-voice-draft-v1.ts",
     "./team-protocol/live-voice-thread-v1": "./src/team-protocol/live-voice-thread-v1.ts",
     "./team-protocol/agent-thread-account-v1": "./src/team-protocol/agent-thread-account-v1.ts",
     "./team-protocol/agent-thread-pending-runtime-v1": "./src/team-protocol/agent-thread-pending-runtime-v1.ts",

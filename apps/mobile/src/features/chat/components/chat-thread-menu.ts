@@ -23,8 +23,7 @@ export interface ChatThreadMenu {
 }
 
 /**
- * The sessions of an agent, from its name in the chat header: a sheet with the main session first,
- * the other sessions, a new session, all sessions and the agent's info. `activeId` is the session on
+ * The sessions of an agent, from its name in the chat header: a sheet with recent sessions, a new session, all sessions and the agent's info. `activeId` is the session on
  * the screen: `MAIN_THREAD_ID` in the agent's chat, `DRAFT_THREAD_ID`, or a task id. Undefined on a
  * host without `agent-tasks-v1`; the agent's name then opens the agent's info, as before.
  */

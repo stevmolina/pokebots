@@ -36,6 +36,13 @@ import {
   MANAGED_LIVE_TASK_CAPABILITY,
 } from "@pokebots/contracts/team-protocol/gemini-live-v1";
 import {
+  decodeVoiceDraft,
+  decodeVoiceDraftInput,
+  LIVE_VOICE_DRAFT_CAPABILITY,
+  LIVE_VOICE_DRAFT_ROUTE,
+  voiceDraftBody,
+} from "@pokebots/contracts/team-protocol/live-voice-draft-v1";
+import {
   LIVE_VOICE_THREAD_CAPABILITY,
   LIVE_VOICE_THREAD_ROUTES,
 } from "@pokebots/contracts/team-protocol/live-voice-thread-v1";
@@ -106,6 +113,7 @@ export interface VoiceIpcDependencies {
     AgentService,
     | "listAgents"
     | "prepareVoiceRecording"
+    | "reserveVoiceThread"
     | "startLiveVoice"
     | "stopLiveVoice"
     | "sendGeminiVoiceRequest"
@@ -368,6 +376,19 @@ export function voiceIpcHandlers({
       // Codex live voice: Codex App Server answers the renderer's WebRTC offer with the user's own
       // Codex sign-in, or a joined server's Codex answers it with that server's sign-in. Main never sees
       // the audio or the credentials.
+      reserveLiveThread: scopedHandler(decodeVoiceDraftInput, {
+        local: (input) => service.reserveVoiceThread(input, null),
+        remote: (input, serverId) => {
+          if (!remoteServers.supportsCapability(serverId, LIVE_VOICE_DRAFT_CAPABILITY))
+            throw new Error(sourceText("error.team.liveVoiceUnsupported"));
+          return runCauseEffect(
+            remoteServers.request(serverId, LIVE_VOICE_DRAFT_ROUTE, decodeVoiceDraft, {
+              method: "POST",
+              body: voiceDraftBody(input),
+            }),
+          );
+        },
+      }),
       startLive: eventPayloadHandler(
         agentRequest(parseVoiceLiveStart),
         async (event, { serverId, payload: input }): Promise<VoiceLiveSession> => {

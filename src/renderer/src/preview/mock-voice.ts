@@ -297,6 +297,7 @@ export function createMockVoice(options: MockVoiceOptions, { emit, schedule }: M
     },
     // The preview has no Codex App Server: a peer in this page answers the offer, and the transcript
     // shows what a live session sends. No audio plays.
+    reserveLiveThread: async () => crypto.randomUUID(),
     startLive: async ({ sdp }) => {
       const answerer = new RTCPeerConnection();
       await answerer.setRemoteDescription({ type: "offer", sdp });

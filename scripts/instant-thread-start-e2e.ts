@@ -754,9 +754,12 @@ await scenario("a refusal is not sent again, and Edit gives the text back", asyn
   assert.equal(send?.state, "failed");
   assert.equal(send?.error, "This thread cannot start now.");
   assert.equal(app.session()?.status.kind, "failed");
+  const parked = draftKey("draft");
+  app.composer.setText(parked, "another draft");
   app.composer.editPendingSend(app.key(), send?.clientMessageId ?? "");
   await frame();
-  assert.equal(app.key(), draftKey("draft"), "the thread is a new thread again");
+  assert.ok(app.key().startsWith(draftKey("search:")), "Edit opens an isolated draft for this agent");
+  assert.equal(app.composer.draft(parked).text, "another draft");
   assert.equal(app.composer.draft(app.key()).text, "one");
   await app.send();
   last(app.host.starts).answer();

@@ -42,7 +42,7 @@ export interface AgentChat extends ChatSectionItem {
   wait: MobileAgentWaitReason | undefined;
   /** The end of the snooze of the chat, while it lasts. */
   snoozedUntil: number | undefined;
-  /** The host gave no message time for this own chat yet, so `changedAt` is the time of the bot profile. */
+  /** The host gave no message time for this own chat yet, so its message time is zero. */
   undated: boolean;
   /** The chat has a row in the sections of home. A bot with no conversation has none. */
   listed: boolean;
@@ -183,16 +183,7 @@ export function agentChats(agents: readonly MobileAgent[], facts: ChatFacts): Pl
       wait: facts.queueWait?.(agent, THREAD_SETTLEMENT_MAIN_THREAD_ID),
       failed: facts.failed?.(agent),
     });
-    add(
-      agent,
-      null,
-      run.phase,
-      ownWait,
-      messageAt ?? time(agent.updatedAt),
-      own?.activity,
-      messageAt === undefined,
-      run.queue,
-    );
+    add(agent, null, run.phase, ownWait, messageAt ?? 0, own?.activity, messageAt === undefined, run.queue);
     for (const task of facts.tasks(agent)) {
       if (isInternalTask(task)) continue;
       // The host did not say yet what this thread is for. The list reads again, and no row flashes.

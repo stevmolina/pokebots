@@ -4,6 +4,7 @@ import {
   type ChatState,
   chatListSections,
   chatState,
+  newestChatActivityFirst,
 } from "@pokebots/team-client/chat-state";
 import type { ThreadHeaderProps, ThreadItem } from "./thread-types";
 
@@ -64,4 +65,13 @@ export function sessionChats(
 /** The states that ask the user to look at a chat: it waits for the user, or it has output to read. */
 export function asksForUser(state: ChatState): boolean {
   return state === "needsYou" || state === "doneUnread";
+}
+
+/** Keep the state for settle and restore, without moving a chat because its state changed. */
+export function recentSessions(
+  props: Pick<ThreadHeaderProps, "sessions" | "archived" | "settlement" | "visits">,
+  now: number,
+) {
+  const { working, done, settled } = sessionChats(props, now);
+  return [...working, ...done, ...settled].sort(newestChatActivityFirst);
 }

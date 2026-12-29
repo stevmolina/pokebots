@@ -259,6 +259,7 @@ import { teamHttpCodec } from "@pokebots/contracts/team-protocol/http-codecs";
 import { INTEGRATION_STATUS_CAPABILITY } from "@pokebots/contracts/team-protocol/integration-status-v1";
 import { LIBRARY_FOLDERS_EVENTS_CAPABILITY } from "@pokebots/contracts/team-protocol/library-folders-events-v1";
 import { LIBRARY_FOLDERS_CAPABILITY } from "@pokebots/contracts/team-protocol/library-folders-v1";
+import { LIVE_VOICE_DRAFT_CAPABILITY } from "@pokebots/contracts/team-protocol/live-voice-draft-v1";
 import { LIVE_VOICE_THREAD_CAPABILITY } from "@pokebots/contracts/team-protocol/live-voice-thread-v1";
 import { LIVE_VOICE_CAPABILITY } from "@pokebots/contracts/team-protocol/live-voice-v1";
 import { MAC_APPS_LIMIT_CAPABILITY } from "@pokebots/contracts/team-protocol/mac-apps-limit-v1";
@@ -1955,6 +1956,8 @@ export class TeamApiServer {
           agents: this.#options.agents,
           hiddenAgentIds: hidden,
           sessions: this.#liveVoiceSessions,
+          canRunOn: (memberId, agentId, machine) =>
+            this.#options.sessionRunners?.machines(memberId, agentId).some((item) => item.id === machine) === true,
           hasEventConnection: (teamSessionId, memberId) =>
             [...this.#eventClients].some(
               ([client, connection]) =>
@@ -3611,6 +3614,8 @@ export class TeamApiServer {
         if (capability === MCP_SERVERS_CAPABILITY) return this.#options.mcpServers !== undefined;
         if (capability === ATTACHMENT_PREVIEW_CAPABILITY) return this.#options.attachmentPreviews !== undefined;
         if (capability === ATTACHMENT_POSTER_CAPABILITY) return this.#options.attachmentPosters !== undefined;
+        if (capability === LIVE_VOICE_DRAFT_CAPABILITY)
+          return this.#options.liveVoice?.reserveVoiceThread !== undefined;
         if (capability === MANAGED_LIVE_TASK_CAPABILITY) return this.#options.liveVoice?.gemini !== undefined;
         if (capability === GEMINI_LIVE_CAPABILITY)
           return this.#options.liveVoice?.gemini !== undefined && geminiLiveEnabled();

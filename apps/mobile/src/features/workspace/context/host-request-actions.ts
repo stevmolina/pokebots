@@ -230,6 +230,13 @@ import {
   LIBRARY_FOLDERS_CAPABILITY,
   LIBRARY_FOLDERS_ROUTES,
 } from "@pokebots/contracts/team-protocol/library-folders-v1";
+import {
+  decodeVoiceDraft,
+  LIVE_VOICE_DRAFT_CAPABILITY,
+  LIVE_VOICE_DRAFT_ROUTE,
+  voiceDraftBody,
+} from "@pokebots/contracts/team-protocol/live-voice-draft-v1";
+import { LIVE_VOICE_THREAD_CAPABILITY } from "@pokebots/contracts/team-protocol/live-voice-thread-v1";
 import { LIVE_VOICE_CAPABILITY } from "@pokebots/contracts/team-protocol/live-voice-v1";
 import {
   MACHINE_RESOURCES_CAPABILITY,
@@ -489,6 +496,7 @@ import {
   stageInstanceTransfer,
   startAgentTask,
   startLiveVoice,
+  startLiveVoiceThread,
   stopLiveVoice,
   type TeamApiRequest,
   TeamRequestError,
@@ -633,6 +641,7 @@ type HostRequestActions = Pick<
   | "setAgentProviderAccount"
   | "startNewChat"
   | "startLiveVoice"
+  | "reserveLiveThread"
   | "stopLiveVoice"
   | "geminiLiveRequests"
   | "compactContext"
@@ -905,7 +914,9 @@ export function createHostRequestChecks(
     canRetryMessage: (serverId) => has(serverId, TEAM_MESSAGE_CLIENT_ID_CAPABILITY),
     canDeleteMessages: (serverId) => has(serverId, MESSAGE_DELETE_CAPABILITY),
     canMarkUnreadFrom: (serverId) => has(serverId, CONVERSATION_UNREAD_FROM_CAPABILITY),
-    canUseLiveVoice: (serverId) => has(serverId, LIVE_VOICE_CAPABILITY),
+    canUseLiveVoice: (serverId, thread) =>
+      has(serverId, LIVE_VOICE_CAPABILITY) && (!thread || has(serverId, LIVE_VOICE_THREAD_CAPABILITY)),
+    canReserveLiveThread: (serverId) => has(serverId, LIVE_VOICE_DRAFT_CAPABILITY),
     canUseGeminiLive: (serverId, managed) =>
       has(serverId, managed ? MANAGED_LIVE_TASK_CAPABILITY : GEMINI_LIVE_CAPABILITY),
     attachmentSupport: (serverId) => {
@@ -2083,10 +2094,19 @@ export function createHostRequestActions({
       requireCapability(capabilities, serverId, CONTEXT_RESET_CAPABILITY, "mobile.agent.newChat.unsupported");
       await runTeamRequest(clearAgentContext(teamApi(serverId), agentId));
     },
-    startLiveVoice: async (input, serverId) =>
-      runTeamRequest(
-        startLiveVoice(capabilityApi(serverId, LIVE_VOICE_CAPABILITY, "mobile.chat.liveVoice.gptUnsupported"), input),
+    reserveLiveThread: (input, serverId) =>
+      capabilityApi(serverId, LIVE_VOICE_DRAFT_CAPABILITY, "mobile.chat.liveVoice.gptUnsupported")(
+        "POST",
+        LIVE_VOICE_DRAFT_ROUTE,
+        decodeVoiceDraft,
+        voiceDraftBody(input),
       ),
+    startLiveVoice: async (input, serverId) => {
+      const api = capabilityApi(serverId, LIVE_VOICE_CAPABILITY, "mobile.chat.liveVoice.gptUnsupported");
+      if (input.taskId === undefined) return runTeamRequest(startLiveVoice(api, input));
+      requireCapability(capabilities, serverId, LIVE_VOICE_THREAD_CAPABILITY, "mobile.chat.liveVoice.gptUnsupported");
+      return runTeamRequest(startLiveVoiceThread(api, { ...input, taskId: input.taskId }));
+    },
     geminiLiveRequests: (serverId, managed) =>
       geminiLiveHostRequests(
         capabilityApi(

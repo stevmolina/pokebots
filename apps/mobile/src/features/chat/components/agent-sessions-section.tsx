@@ -57,7 +57,7 @@ export function AgentChatSwitcher({
   const [localSearch, setLocalSearch] = useState("");
   const query = search ?? localSearch;
   const chats = useChatsOf(agent);
-  const items = useChatListItems(chats, query, (chat) => chatTitle(chat, t), pages);
+  const items = useChatListItems(chats, query, (chat) => chatTitle(chat, t), pages, true);
   return (
     <View className="gap-1">
       {search === undefined ? <ChatListSearch value={localSearch} onChange={setLocalSearch} /> : null}

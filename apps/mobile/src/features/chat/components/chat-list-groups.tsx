@@ -3,6 +3,7 @@ import {
   type ChatListRow,
   chatListSections,
   chatListText,
+  newestChatActivityFirst,
   SETTLED_PAGE_SIZE,
 } from "@pokebots/team-client/chat-state";
 import { Typography } from "heroui-native";
@@ -91,6 +92,7 @@ export function useChatListItems<T extends AgentChat>(
   search: string,
   searchText: (chat: T) => string,
   pages: ChatListPages,
+  chronological = false,
 ): ChatListItem<T>[] {
   const visits = useChatVisits((state) => state.visits);
   const closed = useClosedSections((state) => state.closed);
@@ -100,16 +102,12 @@ export function useChatListItems<T extends AgentChat>(
   const limit = pages.pages * SETTLED_PAGE_SIZE;
   const items: ChatListItem<T>[] = [];
   let hasMore = false;
-  if (query) {
-    let found = 0;
-    for (const section of CHAT_LIST_SECTIONS) {
-      for (const row of sections[section]) {
-        if (!searchText(row.chat).toLocaleLowerCase().includes(query)) continue;
-        found += 1;
-        if (found <= limit) items.push({ kind: "chat", key: row.chat.key, chat: rowChat(row, section) });
-      }
-    }
-    hasMore = found > limit;
+  if (query || chronological) {
+    const found = CHAT_LIST_SECTIONS.flatMap((section) => sections[section].map((row) => rowChat(row, section)))
+      .filter((chat) => !query || searchText(chat).toLocaleLowerCase().includes(query))
+      .sort(newestChatActivityFirst);
+    for (const chat of found.slice(0, limit)) items.push({ kind: "chat", key: chat.key, chat });
+    hasMore = found.length > limit;
   } else {
     for (const section of CHAT_LIST_SECTIONS) {
       const rows = sections[section];

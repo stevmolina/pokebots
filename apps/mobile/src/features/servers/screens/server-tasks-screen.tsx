@@ -211,6 +211,7 @@ function ThreadList({
     search,
     (chat) => [chatTitle(chat, t), chat.agent.name, serverName(chat.agent.serverId)].filter(Boolean).join(" "),
     pages,
+    Boolean(singleAgentId),
   );
 
   const renderSideChat = (chat: TaskChat) => (

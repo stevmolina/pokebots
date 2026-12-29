@@ -1165,6 +1165,7 @@ const openbotApi: OpenBotDesktopApi = {
     probeServer: decodeVoiceServerProbe,
     setServer: decodeVoiceServerSettings,
     serverSettings: decodeVoiceServerSettings,
+    reserveLiveThread: decodeGeminiLiveAskId,
     startLive: decodeVoiceLiveSession,
     stopLive: decodeVoid,
     liveEvent: decodeVoiceLiveEvent,

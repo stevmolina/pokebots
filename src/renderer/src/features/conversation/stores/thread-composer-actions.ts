@@ -43,7 +43,9 @@ export interface ThreadComposerProps {
   channel?: Pick<NonNullable<ConversationProps["channel"]>, "id" | "threads" | "attachmentsHidden"> | undefined;
   server?: Pick<NonNullable<ConversationProps["server"]>, "id" | "kind" | "compatibility"> | undefined;
   defaultBusyMessageMode?: ConversationProps["defaultBusyMessageMode"];
-  threads?: Pick<ConversationThreads, "open" | "starting" | "starts" | "acceptsFiles" | "acceptsReplies"> | undefined;
+  threads?:
+    | Pick<ConversationThreads, "open" | "viewId" | "starting" | "starts" | "acceptsFiles" | "acceptsReplies">
+    | undefined;
   runtime?: ConversationProps["runtime"];
 }
 
@@ -129,7 +131,7 @@ export function createThreadComposerActions(deps: ThreadComposerActionsDeps) {
     const target = currentConversationTarget(deps.props);
     const threads = deps.props.threads;
     return target && threads && threads.open !== undefined
-      ? threadDraftKey(target, threads.open?.id ?? threads.starting?.id ?? DRAFT_THREAD_ID)
+      ? threadDraftKey(target, threads.open?.id ?? threads.starting?.id ?? threads.viewId ?? DRAFT_THREAD_ID)
       : undefined;
   }
 
@@ -609,8 +611,8 @@ export function createThreadComposerActions(deps: ThreadComposerActionsDeps) {
     const target = currentConversationTarget(deps.props);
     if (!threads?.starting || !threads.starts || !target || deps.pendingSends?.hasUnsent(key) !== false) return;
     if (key !== threadDraftKey(target, threads.starting.id)) return;
-    threads.starts.cancel(threads.starting.id);
-    moveDraft(key, threadDraftKey(target, DRAFT_THREAD_ID));
+    const restored = threads.starts.cancel(threads.starting.id);
+    if (restored) moveDraft(key, threadDraftKey(target, restored));
   }
 
   function threadDelivery(
@@ -845,6 +847,7 @@ export function createThreadComposerActions(deps: ThreadComposerActionsDeps) {
 
   return {
     openDraftKey,
+    moveDraft,
     /** The draft that a key names now: the draft of a thread that starts moves to its task. */
     currentKey,
     importing,

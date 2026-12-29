@@ -1,4 +1,15 @@
-import { isCodexLiveVoice, type VoiceLiveEvent, type VoiceLiveSession } from "@pokebots/contracts/ipc";
+import { AUTO_MACHINE_ID, isCodexLiveVoice, type VoiceLiveEvent, type VoiceLiveSession } from "@pokebots/contracts/ipc";
+import { AGENT_THREAD_ACCOUNT_CAPABILITY } from "@pokebots/contracts/team-protocol/agent-thread-account-v1";
+import {
+  AGENT_THREAD_AUTO_CAPABILITY,
+  AGENT_THREAD_PLACEMENT_CAPABILITY,
+} from "@pokebots/contracts/team-protocol/agent-thread-placement-v1";
+import { AGENT_THREAD_RUNTIME_CAPABILITY } from "@pokebots/contracts/team-protocol/agent-thread-runtime-v1";
+import {
+  decodeVoiceDraftInput,
+  LIVE_VOICE_DRAFT_CAPABILITY,
+  LIVE_VOICE_DRAFT_ROUTE,
+} from "@pokebots/contracts/team-protocol/live-voice-draft-v1";
 import {
   decodeLiveVoiceThreadStartRequest,
   LIVE_VOICE_THREAD_CAPABILITY,
@@ -19,7 +30,7 @@ import { runCauseEffect } from "../../backend/effect-boundary";
 import type { TeamApiAgents, TeamApiLiveVoice } from "./dependencies";
 import { HttpError } from "./http-error";
 import type { RouteOutcome, TeamApiRequestContext } from "./request-context";
-import { memberSender, readJson, requireAgentLevel } from "./request-helpers";
+import { memberSender, readJson, requireAdmin, requireAgentLevel } from "./request-helpers";
 
 /** The member, the agent and the logical session that started each live voice session of a member. */
 export class TeamLiveVoiceSessions {
@@ -88,6 +99,7 @@ export interface LiveVoiceRouteOptions {
   hiddenAgentIds: ReadonlySet<string>;
   sessions: TeamLiveVoiceSessions;
   /** True while the member has an open `live-voice-v1` event connection in the logical session, which carries the transcript. */
+  canRunOn?: (memberId: string, agentId: string, machine: string) => boolean;
   hasEventConnection(teamSessionId: string, memberId: string): boolean;
 }
 
@@ -103,6 +115,32 @@ export async function routeLiveVoice(
   options: LiveVoiceRouteOptions,
 ): Promise<RouteOutcome> {
   const { method, url, capabilities, request, json, member, sessionId } = context;
+  if (method === "POST" && url.pathname === LIVE_VOICE_DRAFT_ROUTE) {
+    if (!capabilities.has(LIVE_VOICE_DRAFT_CAPABILITY) || !options.liveVoice?.reserveVoiceThread) return "unmatched";
+    const body = await readJson(request);
+    let input: ReturnType<typeof decodeVoiceDraftInput>;
+    try {
+      input = decodeVoiceDraftInput(body);
+    } catch {
+      throw new HttpError(400, sourceText("error.team.requestFailed"));
+    }
+    const { agentId, runtime, runOn } = input;
+    if (options.hiddenAgentIds.has(agentId) || !options.agents.listAgents().some((agent) => agent.id === agentId))
+      throw new HttpError(404, sourceText("error.team.agentNotFound"));
+    requireAgentLevel(context, agentId, "chat");
+    // Apply the same restrictions as a typed first message.
+    if (runtime?.providerAccountId) requireAdmin(member);
+    if (
+      (runtime && !capabilities.has(AGENT_THREAD_RUNTIME_CAPABILITY)) ||
+      (runtime?.providerAccountId && !capabilities.has(AGENT_THREAD_ACCOUNT_CAPABILITY)) ||
+      (runOn && !capabilities.has(AGENT_THREAD_PLACEMENT_CAPABILITY)) ||
+      (runOn === AUTO_MACHINE_ID && !capabilities.has(AGENT_THREAD_AUTO_CAPABILITY))
+    )
+      throw new HttpError(400, sourceText("error.backend.threadRemoteUnsupported"));
+    if (runOn && runOn !== AUTO_MACHINE_ID && !options.canRunOn?.(member.id, agentId, runOn))
+      throw new HttpError(409, sourceText("error.agent.runnerNotAllowed"));
+    return json(200, { taskId: options.liveVoice.reserveVoiceThread(input, member.id) });
+  }
   const threadStart = url.pathname === LIVE_VOICE_THREAD_ROUTES.start;
   if (
     method !== "POST" ||

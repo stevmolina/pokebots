@@ -21,3 +21,16 @@ export function isUnstartedSession(taskId: string | null | undefined): boolean {
 export function createLocalSessionId(randomId: () => string): string {
   return `local-${randomId()}`;
 }
+
+/** A search result starts a separate visit on both the phone and the tablet detail pane. */
+export function searchedChatRoute(
+  agent: { id: string; serverId: string },
+  tasks: boolean,
+  messageId: string | undefined,
+  randomId: () => string,
+) {
+  const params = { agentId: agent.id, serverId: agent.serverId };
+  if (messageId || !tasks)
+    return { pathname: "/chat/[agentId]" as const, params: { ...params, ...(messageId ? { messageId } : {}) } };
+  return { pathname: "/task/[taskId]" as const, params: { ...params, taskId: createLocalSessionId(randomId) } };
+}

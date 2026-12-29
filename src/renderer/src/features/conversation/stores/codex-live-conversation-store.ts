@@ -206,18 +206,23 @@ export function createCodexLiveConversation(deps: {
     try {
       context = new AudioContext();
       microphoneMeter = meter(microphone);
-      peer = new RTCPeerConnection();
+      const connection = new RTCPeerConnection();
+      peer = connection;
       for (const track of microphone.getAudioTracks()) peer.addTrack(track, microphone);
       peer.addEventListener("track", (event) => {
         const [stream] = event.streams;
-        if (!stream) return;
+        if (!stream || disposed || peer !== connection) return;
         reply.srcObject = stream;
         replyMeter = meter(stream);
       });
       channel = peer.createDataChannel(EVENTS_CHANNEL);
-      channel.addEventListener("message", (event) => onModelEvent(event.data));
+      channel.addEventListener("message", (event) => {
+        if (!disposed && peer === connection) onModelEvent(event.data);
+      });
       const offer = await peer.createOffer();
-      await peer.setLocalDescription(offer);
+      if (disposed || peer !== connection) return;
+      await connection.setLocalDescription(offer);
+      if (disposed || peer !== connection) return;
       if (!offer.sdp) throw new Error(currentText().t("conversation.voice.error"));
       starting = true;
       endedEarly.clear();
@@ -229,7 +234,7 @@ export function createCodexLiveConversation(deps: {
         .finally(() => {
           starting = false;
         });
-      if (disposed) {
+      if (disposed || peer !== connection) {
         void port.stopLive({ sessionId: session.sessionId }).catch(() => undefined);
         return;
       }
@@ -241,6 +246,7 @@ export function createCodexLiveConversation(deps: {
       endedEarly.clear();
       sessionId = session.sessionId;
       await peer.setRemoteDescription({ type: "answer", sdp: session.sdp });
+      if (disposed || peer !== connection) return;
       startMeter();
       setStep("listening");
     } catch (error) {

@@ -189,7 +189,7 @@ export interface LiveVoiceOwner {
 export interface LiveVoiceHooks {
   agent(agentId: string): AgentSummary;
   /** Throws when `taskId` is not a side thread of the agent that takes messages. */
-  thread(agentId: string, taskId: string): void;
+  thread(agentId: string, taskId: string, memberId: string | null): void;
   /** A new Codex process that is not started yet. It runs no agent: it only connects the voice. */
   relay(agent: AgentSummary): Effect.Effect<LiveVoiceRelay, { readonly cause: unknown }>;
   /**
@@ -201,6 +201,7 @@ export interface LiveVoiceHooks {
     taskId: string | null,
     text: string,
     sender: ConversationMessageSender | undefined,
+    memberId: string | null,
   ): Effect.Effect<string, { readonly cause: unknown }>;
   /** The reply to a delivery, or null while the agent still works on it. */
   reply(agentId: string, deliveryId: string): LiveVoiceReply | null;
@@ -220,6 +221,7 @@ export interface LiveVoiceHooks {
 
 interface LiveSession {
   readonly id: string;
+  stopping?: boolean;
   readonly agentId: string;
   /** The side thread that takes the spoken requests, or null for the agent's own chat. */
   readonly taskId: string | null;
@@ -285,9 +287,10 @@ export class LiveVoice {
     taskId: string | null,
     text: string,
     sender: ConversationMessageSender | undefined,
+    memberId: string | null = null,
   ) {
-    if (taskId !== null) yield* liveStep(() => this.#hooks.thread(agentId, taskId));
-    return yield* this.#hooks.send(agentId, taskId, text, sender).pipe(toLiveVoiceFailed);
+    if (taskId !== null) yield* liveStep(() => this.#hooks.thread(agentId, taskId, memberId));
+    return yield* this.#hooks.send(agentId, taskId, text, sender, memberId).pipe(toLiveVoiceFailed);
   });
 
   geminiReply(agentId: string, deliveryId: string): string | null {
@@ -309,17 +312,17 @@ export class LiveVoice {
   ) {
     const agent = yield* liveStep(() => this.#hooks.agent(input.agentId));
     const taskId = input.taskId ?? null;
-    if (taskId !== null) yield* liveStep(() => this.#hooks.thread(agent.id, taskId));
+    if (taskId !== null) yield* liveStep(() => this.#hooks.thread(agent.id, taskId, owner?.memberId ?? null));
     // One line without quotes, so that the name cannot change the rule around it.
     const name = this.#hooks
       .redact(agent.name.replace(/["\s]+/g, " ").trim())
       .slice(0, VOICE_NAME_LIMIT)
       .trim();
     const key = owner?.memberId ?? null;
-    for (const session of [...this.#sessions.values()])
-      if ((session.owner?.memberId ?? null) === key) yield* this.#stopSession(session);
     const start = (this.#starts.get(key) ?? 0) + 1;
     this.#starts.set(key, start);
+    for (const session of [...this.#sessions.values()])
+      if ((session.owner?.memberId ?? null) === key) yield* this.#stopSession(session);
     const relay = yield* this.#hooks.relay(agent).pipe(toLiveVoiceFailed);
     const cwd = yield* makeToollessDirectory().pipe(toLiveVoiceFailed);
     const session: LiveSession = {
@@ -344,6 +347,7 @@ export class LiveVoice {
     relay.client.once("exit", session.onExit);
 
     const sdp = yield* Effect.gen({ self: this }, function* () {
+      if (start !== this.#starts.get(key)) return yield* liveFailure(sourceText("error.voice.live.disconnected"));
       yield* startToolless(relay.client).pipe(toLiveVoiceFailed);
       const config = yield* toollessConfig(relay.client).pipe(toLiveVoiceFailed);
       const thread = yield* relay.client
@@ -390,7 +394,7 @@ export class LiveVoice {
         )
         .pipe(toLiveVoiceFailed);
       const threadId = getString(getRecord(thread, "thread"), "id");
-      if (!threadId || start !== this.#starts.get(key))
+      if (!threadId || session.stopping || start !== this.#starts.get(key))
         return yield* liveFailure(sourceText("error.voice.live.disconnected"));
       session.threadId = threadId;
       yield* relay.client
@@ -424,6 +428,8 @@ export class LiveVoice {
           decodeRecordResponse,
         )
         .pipe(toLiveVoiceFailed);
+      if (session.stopping || !this.#sessions.has(session.id) || start !== this.#starts.get(key))
+        return yield* liveFailure(sourceText("error.voice.live.disconnected"));
       return answer;
     }).pipe(
       Effect.mapError((failure) => this.#startFailure(failure)),
@@ -450,10 +456,14 @@ export class LiveVoice {
    */
   observe(event: AgentEvent): void {
     if (this.#sessions.size === 0) return;
+    if (event.type === "thread-turn-completed") {
+      if (!event.routine) this.observe(event.turn);
+      return;
+    }
     if (event.type === "queue-changed" || event.type === "turn-completed") this.#answerSettled();
     if (event.type !== "turn-completed" || event.status !== "completed" || event.quiet || event.continues) return;
     for (const session of this.#sessions.values()) {
-      if (session.agentId !== event.agentId || !session.threadId) continue;
+      if (session.stopping || session.agentId !== event.agentId || !session.threadId) continue;
       if (session.answeredTurns.delete(event.turnId)) continue;
       const answer = this.#hooks.answer(event.agentId, session.taskId, event.threadId, event.turnId);
       if (answer) this.#say(session, this.#speech(session.agentId, answer));
@@ -462,12 +472,14 @@ export class LiveVoice {
 
   /** Ends every session and waits until each relay process stops. */
   readonly dispose = Effect.fn("LiveVoice.dispose")(function* (this: LiveVoice) {
+    this.#starts.clear();
     for (const session of [...this.#sessions.values()]) this.#end(session, null);
     yield* Fiber.joinAll([...this.#closing]);
   });
 
   #notification(session: LiveSession, notification: AppServerNotification): void {
-    if (!this.#sessions.has(session.id) || !notification.method.startsWith("thread/realtime/")) return;
+    if (session.stopping || !this.#sessions.has(session.id) || !notification.method.startsWith("thread/realtime/"))
+      return;
     const params = notification.params;
     if (getString(params, "threadId") !== session.threadId) return;
     switch (notification.method) {
@@ -503,6 +515,7 @@ export class LiveVoice {
 
   /** The relay thread has no approvals and one tool, so the only request it can make is `ask_agent`. */
   #request(session: LiveSession, request: AppServerRequest): void {
+    if (!this.#sessions.has(session.id) || !session.threadId || session.stopping || request.signal?.aborted) return;
     const params = request.params;
     if (
       request.method !== "item/tool/call" ||
@@ -522,7 +535,17 @@ export class LiveVoice {
     // Read before the send: a message to an idle agent can wait in the queue for a moment too.
     const waits = this.#hooks.busy(session.agentId, session.taskId);
     Effect.runFork(
-      this.#hooks.send(session.agentId, session.taskId, text, session.owner?.sender).pipe(
+      Effect.suspend(() =>
+        session.stopping || request.signal?.aborted || !this.#sessions.has(session.id)
+          ? Effect.interrupt
+          : this.#hooks.send(
+              session.agentId,
+              session.taskId,
+              text,
+              session.owner?.sender,
+              session.owner?.memberId ?? null,
+            ),
+      ).pipe(
         Effect.match({
           onFailure: (failure) =>
             this.#respond(session, request.id, {
@@ -530,7 +553,7 @@ export class LiveVoice {
               text: failure.cause instanceof Error ? failure.cause.message : String(failure.cause),
             }),
           onSuccess: (deliveryId) => {
-            if (!this.#sessions.has(session.id)) return;
+            if (session.stopping || !this.#sessions.has(session.id)) return;
             // Codex stops waiting when the relay turn ends. The voice says the answer when it comes.
             const ask: PendingAsk = { session, requestId: request.signal?.aborted ? null : request.id, deliveryId };
             this.#asks.add(ask);
@@ -566,7 +589,7 @@ export class LiveVoice {
 
   /** Each result goes to OpenAI, so it loses the configured secrets first. */
   #respond(session: LiveSession, requestId: AppServerRequest["id"], reply: LiveVoiceReply): void {
-    if (!this.#sessions.has(session.id)) return;
+    if (session.stopping || !this.#sessions.has(session.id)) return;
     session.client.respond(requestId, toolResult({ ...reply, text: this.#hooks.redact(reply.text) }));
   }
 
@@ -596,7 +619,7 @@ export class LiveVoice {
     const say = text.pipe(
       Effect.flatMap((speech) => {
         const threadId = session.threadId;
-        if (!speech || !threadId || !this.#sessions.has(session.id)) return Effect.void;
+        if (session.stopping || !speech || !threadId || !this.#sessions.has(session.id)) return Effect.void;
         return session.client
           .request("thread/realtime/appendSpeech", { threadId, text: speech }, decodeRecordResponse)
           .pipe(
@@ -647,6 +670,7 @@ export class LiveVoice {
 
   readonly #stopSession = Effect.fn("LiveVoice.stopSession")(function* (this: LiveVoice, session: LiveSession) {
     if (!this.#sessions.has(session.id)) return;
+    session.stopping = true;
     const threadId = session.threadId;
     if (threadId)
       yield* session.client

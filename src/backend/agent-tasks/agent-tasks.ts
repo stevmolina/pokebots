@@ -569,7 +569,7 @@ export class AgentTasks implements TaskLanes {
   }
 
   /** The title is the first line of the message that starts the task. */
-  create(agentId: string, text: string, origin: AgentThreadOrigin) {
+  create(agentId: string, text: string, origin: AgentThreadOrigin, reservedId?: string) {
     return this.#admissions.withPermit(
       Effect.gen({ self: this }, function* () {
         const title = yield* storedSync(() => {
@@ -578,7 +578,7 @@ export class AgentTasks implements TaskLanes {
           return resolved;
         });
         yield* this.#requireRoom(agentId);
-        return yield* storedSync(() => this.#create(agentId, title, origin));
+        return yield* storedSync(() => this.#create(agentId, title, origin, false, undefined, reservedId));
       }),
     );
   }
@@ -589,9 +589,10 @@ export class AgentTasks implements TaskLanes {
     origin: AgentThreadOrigin,
     ownerOnly = false,
     link?: AgentThreadLink,
+    reservedId?: string,
   ): AgentThreadRecord {
     const titleSource = origin === "agent" ? "agent" : "auto";
-    const task = this.#store.create({ agentId, origin, title, titleSource, ownerOnly, link });
+    const task = this.#store.create({ agentId, origin, title, titleSource, ownerOnly, link, reservedId });
     this.#conversation.registerTaskThread(agentId, task.threadId);
     this.#hooks.agentActivityChanged?.(agentId);
     return task;

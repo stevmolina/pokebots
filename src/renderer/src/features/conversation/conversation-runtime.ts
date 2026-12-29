@@ -12,6 +12,7 @@ import type {
   TestRoutineInput,
   WithdrawFeedbackResult,
 } from "@pokebots/contracts/ipc";
+import type { VoiceDraftInput } from "@pokebots/contracts/team-protocol/live-voice-draft-v1";
 import type { PullInput, PullResult } from "@pokebots/contracts/team-protocol/pulls-v1";
 import type { GeminiLivePort } from "@pokebots/team-client/gemini-live-call";
 import type { createManagedVoiceClient } from "@pokebots/team-client/managed-voice";
@@ -111,6 +112,7 @@ export interface ConversationRuntime {
    * The connected host takes live voice for a side thread (`live-voice-thread-v1`). Without it, a side
    * thread has no live voice: an older host would send the speech to the agent's own chat.
    */
+  reserveLiveThread?: ((input: VoiceDraftInput) => Promise<string>) | undefined;
   liveVoiceThreads?: boolean | undefined;
   /** The marketplace skills catalog that gives the agent's skills their descriptions and icons. */
   skillCatalog?: SkillCatalogCalls | undefined;

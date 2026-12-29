@@ -38,8 +38,10 @@ import {
 import type { SidebarAgentState, SidebarWaitReason } from "@pokebots/ui/features/sidebar/sidebar-types";
 import { createEffect, createMemo, createSignal, untrack } from "solid-js";
 import type { AgentTasks } from "../agent-tasks/agent-tasks-state";
+import { threadDraftKey } from "../conversation/conversation-keys";
 import type {
   BrowserTakeoverRequest,
+  ComposerDraft,
   ConversationBranchSource,
   ConversationThreads,
   PromptAnswerOptions,
@@ -65,6 +67,7 @@ export interface ConversationThreadsInput {
   mainChat: () => MainChatActivity;
   tasks: AgentTasks;
   tabs: AgentThreadTabsState;
+  drafts?: Readonly<Record<string, ComposerDraft>>;
   /** The approvals that wait on the server. A side thread's turn waits for the one of its own thread. */
   approvals: readonly AgentApproval[];
   /** The questions that wait on the server. A side thread's turn waits for the one of its own thread. */
@@ -182,6 +185,7 @@ export function createChatVisits(
 
 /** The agent's own chat for its row: the caller reads it from its turns, because it has no task. */
 export interface MainChatActivity {
+  updatedAt?: string;
   activity?: ThreadItem["activity"];
   status: ThreadStatus;
   phase: ChatPhase;
@@ -278,6 +282,24 @@ export function conversationThreads(input: ConversationThreadsInput): Conversati
     busy: (task) => tasks.sendingToTask(task.id),
   };
   const lists = threadLists(listInput);
+  const draftId = activeId === DRAFT_THREAD_ID ? tabs.draftId(agentId) : undefined;
+  const prefix = threadDraftKey({ serverId: input.serverId ?? "local", agentId }, "");
+  // Only drafts with unsent work belong in history. A search visit has its own composer.
+  const parked = new Set<string>();
+  for (const [key, draft] of Object.entries(input.drafts ?? {})) {
+    if (!key.startsWith(prefix) || (!draft.text.trim() && !draft.attachments.length)) continue;
+    const id = key.slice(prefix.length);
+    if (id === draftId || (id !== DRAFT_THREAD_ID && !id.startsWith("search:"))) continue;
+    const rowId = id === DRAFT_THREAD_ID ? "search:original" : id;
+    parked.add(rowId);
+    lists.sessions.push({
+      id: rowId,
+      kind: "draft",
+      title: draft.text.trim().slice(0, 100) || input.newThreadTitle,
+      updatedAt: "",
+      status: { kind: "idle" },
+    });
+  }
   // A saved frame can describe the last step. It cannot say that the step is still running.
   if (input.reconnecting) {
     for (const session of lists.sessions) session.reconnecting = true;
@@ -480,7 +502,10 @@ export function conversationThreads(input: ConversationThreadsInput): Conversati
     activityKey: (id) => JSON.stringify([input.serverId, agentId, id]),
     activeId,
     canStartNew: true,
-    onOpen: (id) => tabs.open(agentId, id),
+    onOpen: (id) => {
+      if (parked.has(id)) tabs.startNew(agentId, id === "search:original" ? DRAFT_THREAD_ID : id);
+      else tabs.open(agentId, id);
+    },
     onNew: () => tabs.startNew(agentId),
     onArchive: (id) => void tabs.archive(agentId, id),
     onStop: (id) => tasks.stopTask(agentId, id),
@@ -494,6 +519,7 @@ export function conversationThreads(input: ConversationThreadsInput): Conversati
       : undefined,
   };
   return {
+    draftRunOn: open === null ? tabs.draftRunOn(agentId) : undefined,
     background: chats.filter((task) => task.state === "running" || task.state === "queued"),
     header,
     side: {
@@ -517,7 +543,7 @@ export function conversationThreads(input: ConversationThreadsInput): Conversati
             cancel: (startId) => tabs.cancelStart(agentId, startId),
           }
         : undefined,
-    viewId: open ? tabs.viewId(agentId, open.id) : starting?.id,
+    viewId: open ? tabs.viewId(agentId, open.id) : (starting?.id ?? draftId),
     tasks: list,
     limit: snapshot?.limit ?? 1,
     running: list.filter(isAgentTaskActive).length,

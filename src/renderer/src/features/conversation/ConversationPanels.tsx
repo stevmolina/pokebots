@@ -102,7 +102,7 @@ function VoiceConversationPane(pill: VoicePillPresence) {
   const controller = useConversationController();
   const { props, voiceTarget } = useConversationViewScope();
   const target = untrack(voiceTarget);
-  if (!target) return null;
+  if (!target || !untrack(() => controller.voiceSessions.active(target))) return null;
   const running = untrack(() => controller.voiceSessions.running(target));
   const runtimeLive = untrack(() => props.runtime?.liveVoice);
   const gemini = untrack(() => props.runtime?.geminiLive);
@@ -111,7 +111,7 @@ function VoiceConversationPane(pill: VoicePillPresence) {
       <VoiceConversation target={target} kind="gemini-live" gemini={gemini} open={pill.open} onClosed={pill.onClosed} />
     );
   }
-  if (runtimeLive) {
+  if (runtimeLive && (!target.taskId || untrack(() => props.runtime?.liveVoiceThreads))) {
     const liveKind = running === "transcribed" ? running : "codex-live";
     return (
       <VoiceConversation target={target} kind={liveKind} port={runtimeLive} open={pill.open} onClosed={pill.onClosed} />
@@ -121,6 +121,7 @@ function VoiceConversationPane(pill: VoicePillPresence) {
   // it, so its agents transcribe. In a side thread the host also needs `live-voice-thread-v1`: an older
   // host would send the speech to the agent's own chat, so the thread transcribes on this computer.
   // Without a ChatGPT sign-in of that server's Codex, the voice transcribes.
+  if (props.runtime) return null;
   const codex = untrack(
     () =>
       managedVoiceChoice("desktop") !== "local" &&
@@ -197,7 +198,12 @@ function VoiceConversation(
   const serverId = untrack(() => props.server?.id ?? LOCAL_SERVER_ID);
   const kind = untrack(() => paneProps.kind);
   const { port, gemini } = untrack(() => ({ port: paneProps.port, gemini: paneProps.gemini }));
-  // The conversation outlives this pill: another chat keeps it, and End stops it.
+  if (!untrack(() => controller.voiceSessions.active(target))) return null;
+  // A reserved id has no transcribed chat yet. A failed settings read cannot redirect it.
+  if (kind === "transcribed" && target.taskId && !untrack(() => props.threads?.side.thread(target.taskId ?? ""))) {
+    controller.voiceSessions.stop(target);
+    return null;
+  }
   const conversation = controller.voiceSessions.open(target, kind, () => {
     if (kind === "gemini-live" && gemini) return createGeminiLiveConversation(gemini, target);
     return kind === "codex-live"
@@ -209,6 +215,7 @@ function VoiceConversation(
         })
       : startVoiceConversation(target);
   });
+  if (!conversation) return null;
   // Codex live voice speaks at the speed of the realtime model, so it has no speed button.
   const transcribed = kind === "transcribed";
   const replySpeed = () => (transcribed ? speechSpeed() : undefined);
@@ -239,7 +246,7 @@ function VoiceConversation(
           error={conversation.error()}
           onToggleMute={conversation.toggleMute}
           onInterrupt={conversation.interrupt}
-          onEnd={endVoiceConversation}
+          onEnd={() => endVoiceConversation(target)}
           speed={replySpeed()}
           onCycleSpeed={cycleSpeed}
           open={paneProps.open}
@@ -357,7 +364,7 @@ export function ConversationPanels(panelProps: { onOpenUsage?: ((trigger: HTMLBu
   // Each side thread has its own pill, so a pill for another thread does not stay in view.
   const chatAgentKey = () => {
     const target = voiceTarget();
-    return target ? `${props.server?.id ?? "local"}:${voiceTargetKey(target)}` : null;
+    return target ? voiceTargetKey(target) : null;
   };
   // A channel cannot send the turns of a conversation. Elsewhere the pill stays while the conversation
   // is on, also when its access ends, so End stays in view.

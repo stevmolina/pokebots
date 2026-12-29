@@ -1,6 +1,7 @@
 import type { GlobalSearchPage } from "@pokebots/ui/components/GlobalSearch";
 import type { SearchPaletteMode } from "@pokebots/ui/components/search-palette-mode";
 import type { AgentMessage } from "@pokebots/ui/data";
+import { MAIN_THREAD_ID } from "@pokebots/ui/features/conversation/threads/thread-types";
 import { currentText } from "@pokebots/ui/text";
 import { createEffect, createSignal, onSettled, untrack } from "solid-js";
 import { desktopAnalytics } from "./analytics";
@@ -208,7 +209,7 @@ const Navigation = createSimpleContext({
         return;
       }
       // The other window reads the chat when it opens. This one does not mark its messages read.
-      if (!selectAgent(agentId) && platform.chatWindow) return;
+      if (!selectAgent(agentId, MAIN_THREAD_ID) && platform.chatWindow) return;
       void openAgentMessage(agentId, messageId);
     }
 

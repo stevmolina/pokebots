@@ -218,6 +218,7 @@ import type {
 import type { RoomsRequest, RoomsResult } from "@pokebots/contracts/rooms";
 import type { AttachmentPoster } from "@pokebots/contracts/team-protocol/attachment-poster-v1";
 import type { ServerAppearance } from "@pokebots/contracts/team-protocol/host-appearance-v1";
+import type { VoiceDraftInput } from "@pokebots/contracts/team-protocol/live-voice-draft-v1";
 import type { LiveVoiceSessionResponse, LiveVoiceStartRequest } from "@pokebots/contracts/team-protocol/live-voice-v1";
 import type { IntegrationProfile } from "@pokebots/contracts/team-protocol/pokebots-integrations-v1";
 import type { PullInput, PullResult } from "@pokebots/contracts/team-protocol/pulls-v1";
@@ -1169,7 +1170,9 @@ export interface MobileWorkspaceContextValue {
   browseAgentFolders: (agentId: string, path: string | null, serverId: string) => Promise<AgentFolderBrowse>;
   startNewChat: (agentId: string, serverId: string) => Promise<void>;
   /** True when the host advertises `live-voice-v1`: a member can talk with an agent by GPT live voice. */
-  canUseLiveVoice: (serverId: string) => boolean;
+  canUseLiveVoice: (serverId: string, thread?: boolean) => boolean;
+  canReserveLiveThread: (serverId: string) => boolean;
+  reserveLiveThread: (input: VoiceDraftInput, serverId: string) => Promise<string>;
   /** The server serves Gemini 4 Live (`gemini-live-v1`): its host has a Gemini key and the switch on. */
   canUseGeminiLive: (serverId: string, managed?: boolean) => boolean;
   /** The token, task and reply requests of a Gemini 4 Live call to one server with `canUseGeminiLive`. */
@@ -1178,7 +1181,10 @@ export interface MobileWorkspaceContextValue {
     managed?: boolean,
   ) => Pick<GeminiLivePort, "token" | "ask" | "reply" | "vocabulary">;
   /** Starts GPT live voice with the WebRTC offer of the phone's peer. Only a host with `canUseLiveVoice` takes it. */
-  startLiveVoice: (input: LiveVoiceStartRequest, serverId: string) => Promise<LiveVoiceSessionResponse>;
+  startLiveVoice: (
+    input: LiveVoiceStartRequest & { taskId?: string },
+    serverId: string,
+  ) => Promise<LiveVoiceSessionResponse>;
   stopLiveVoice: (sessionId: string, serverId: string) => Promise<void>;
   /** True when the host advertises `context-compact-v1`. Any member who can send messages can compact. */
   canCompactContext: (serverId: string) => boolean;
@@ -1499,6 +1505,7 @@ export type MobileWorkspaceCapabilityCheck =
   | "canDeleteMessages"
   | "canMarkUnreadFrom"
   | "canUseLiveVoice"
+  | "canReserveLiveThread"
   | "canUseGeminiLive"
   | "attachmentSupport"
   | "canStartNewChat"

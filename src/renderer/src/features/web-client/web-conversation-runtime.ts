@@ -23,6 +23,13 @@ import {
   FEEDBACK_WITHDRAW_ROUTES,
 } from "@pokebots/contracts/team-protocol/feedback-withdraw-v1";
 import { GEMINI_LIVE_CAPABILITY, MANAGED_LIVE_TASK_CAPABILITY } from "@pokebots/contracts/team-protocol/gemini-live-v1";
+import {
+  decodeVoiceDraft,
+  LIVE_VOICE_DRAFT_CAPABILITY,
+  LIVE_VOICE_DRAFT_ROUTE,
+  type VoiceDraftInput,
+  voiceDraftBody,
+} from "@pokebots/contracts/team-protocol/live-voice-draft-v1";
 import { LIVE_VOICE_THREAD_CAPABILITY } from "@pokebots/contracts/team-protocol/live-voice-thread-v1";
 import { LIVE_VOICE_CAPABILITY } from "@pokebots/contracts/team-protocol/live-voice-v1";
 import {
@@ -490,6 +497,11 @@ export function createWebConversationRuntime(
       )
         return undefined;
       return webLiveVoicePort(adminRequest, onHostEvent);
+    },
+    get reserveLiveThread() {
+      if (!adminRequest || !hasCapability?.(LIVE_VOICE_DRAFT_CAPABILITY)) return undefined;
+      const call = adminRequest();
+      return (input: VoiceDraftInput) => call("POST", LIVE_VOICE_DRAFT_ROUTE, decodeVoiceDraft, voiceDraftBody(input));
     },
     get liveVoiceThreads() {
       return hasCapability?.(LIVE_VOICE_THREAD_CAPABILITY) === true;

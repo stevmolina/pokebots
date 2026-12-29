@@ -74,10 +74,7 @@ export function threadBusy(status: ThreadStatus): boolean {
  */
 export interface ThreadHeaderProps {
   activityKey?: ((id: string) => string) | undefined;
-  /**
-   * Every session that is not archived: the main session first, then the agent's own chat and the side
-   * threads that changed last. A new session that has no message shows while it is the main session.
-   */
+  /** Open sessions in order of last activity. */
   sessions: readonly ThreadItem[];
   archived: readonly ThreadItem[];
   /** The main session: the one on screen. */

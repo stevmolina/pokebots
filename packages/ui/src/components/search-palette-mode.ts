@@ -120,11 +120,11 @@ function sessionTime(session: SearchPaletteSession): number {
   return Date.parse(session.updatedAt) || 0;
 }
 
-/** Newest first. Sessions with the same time keep their order. */
+/** Newest first. Break ties by session id across refreshes. */
 function newestFirst(sessions: readonly SearchPaletteSession[]): SearchPaletteSession[] {
   return sessions
-    .map((session, index) => ({ session, index, time: sessionTime(session) }))
-    .sort((left, right) => right.time - left.time || left.index - right.index)
+    .map((session) => ({ session, time: sessionTime(session) }))
+    .sort((left, right) => right.time - left.time || sessionKey(left.session).localeCompare(sessionKey(right.session)))
     .map(({ session }) => session);
 }
 

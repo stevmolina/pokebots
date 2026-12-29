@@ -633,6 +633,7 @@ export interface ConversationMessagePins {
  * main thread. Each action applies to the open thread.
  */
 export interface ConversationThreads {
+  draftRunOn?: string | null | undefined;
   /** Active tasks, including background tasks without an open tab. */
   background?: readonly AgentTask[];
   header: ThreadHeaderProps;
@@ -784,7 +785,7 @@ export interface ThreadStarts {
   /** The thread takes the id of its task. Move its messages and its draft in the same step. */
   finish: (startId: string) => void;
   /** The user took the first message back: the thread is a new thread again. */
-  cancel: (startId: string) => void;
+  cancel: (startId: string) => string | undefined;
 }
 
 /** A model choice for a thread. An account sets it, null gives the choice back to the agent, and none keeps it. */
