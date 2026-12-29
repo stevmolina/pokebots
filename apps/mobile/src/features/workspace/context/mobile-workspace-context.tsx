@@ -199,6 +199,7 @@ import { trackWorkspaceActions } from "@/features/analytics/workspace-actions";
 import { useMobileSession } from "@/features/auth/context/mobile-session-context";
 import { decodeMobileBrowserTabs } from "@/features/browser/model/browser-tabs";
 import { MobileChannelStore } from "@/features/channels/model/channel-store";
+import { useBackgroundSendServers } from "@/features/chat/model/background-send";
 import { deleteServerDrafts } from "@/features/chat/model/composer-drafts";
 import { forgetHostPosters } from "@/features/chat/model/host-video-posters";
 import { deleteServerSideQuestions } from "@/features/chat/model/side-questions";
@@ -471,6 +472,7 @@ export function MobileWorkspaceProvider({ children }: PropsWithChildren) {
   const loadGeneration = useRef(0);
   const directoryGeneration = useRef(0);
   const foreground = useAppForeground();
+  const backgroundSendServers = useBackgroundSendServers();
   const [servers, setServers] = useState<MobileServer[]>([]);
   const hostBuilds = useRef(new Map<string, string>());
   const plannedRestarts = useMemo(
@@ -3195,7 +3197,7 @@ export function MobileWorkspaceProvider({ children }: PropsWithChildren) {
               owner={server.role === "owner"}
               hostId={server.id}
               publicKey={server.publicKey}
-              active={foreground}
+              active={foreground || backgroundSendServers.has(server.id)}
               directory={directory}
               peerHints={peerHints}
               register={registerConnection}

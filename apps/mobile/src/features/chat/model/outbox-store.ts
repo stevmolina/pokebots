@@ -577,7 +577,12 @@ export class OutboxStore {
       });
     } else if (error instanceof OutboxRepeatUnsafeError || !outboxRetrySafe(message, this.now())) {
       this.update(clientMessageId, { state: "failed", repeatSafe: false, error: null });
-    } else if (connection !== undefined && reference === "http/503/remote_disconnected") {
+    } else if (
+      connection !== undefined &&
+      (reference === "http/503/remote_disconnected" ||
+        (message.firstAttemptAt === null &&
+          (reference === "timeout/upload" || reference === "timeout/upload/backpressure")))
+    ) {
       // If a new connection already arrived, pump can resume right away with the same id.
       this.disconnected.set(clientMessageId, connection);
       this.update(clientMessageId, { state: "waiting", error: null });

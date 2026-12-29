@@ -6,6 +6,7 @@ import {
   TEAM_PROTOCOL_V2_MAX_FILE_BYTES,
 } from "@pokebots/contracts/team-protocol/v2";
 import { sourceText } from "@pokebots/i18n/source";
+import { errorReference } from "@pokebots/user-errors/reference";
 import { Deferred, Effect, Schema } from "effect";
 import { base64ToBytes } from "./base64";
 
@@ -22,14 +23,16 @@ function frameBuffer(chunk: Uint8Array): ArrayBuffer {
 
 export class FileTransferError extends Schema.TaggedError<FileTransferError>()("FileTransferError", {
   message: Schema.String,
+  reference: Schema.optional(Schema.NullOr(Schema.String)),
 }) {}
 
 export function fileTransferError(error: unknown): FileTransferError {
-  return error instanceof FileTransferError
-    ? error
-    : new FileTransferError({
-        message: error instanceof Error ? error.message : String(error),
-      });
+  if (error instanceof FileTransferError) return error;
+  const reference = errorReference(error);
+  return new FileTransferError({
+    message: error instanceof Error ? error.message : String(error),
+    ...(reference ? { reference } : {}),
+  });
 }
 
 // Native/DOM bridge copies Base64 strings. Keep its working set below the host's larger file limit.
@@ -99,7 +102,10 @@ export function createRemoteFileSender<E, R>(
     // A file of up to about 15 MB has one minute; a larger one has the time 256 KB/s needs.
     const timer = setTimeout(
       () => {
-        transfer.error = new Error(sourceText("error.remote.uploadTimeout"));
+        transfer.error = new FileTransferError({
+          message: sourceText("error.remote.uploadTimeout"),
+          reference: "timeout/upload",
+        });
         reject(transfer.error);
       },
       Math.max(60_000, source.size / MINIMUM_UPLOAD_RATE),
@@ -212,7 +218,11 @@ export function createRemoteFileSender<E, R>(
     },
     cancel() {
       for (const transfer of pending.values()) {
-        transfer.error = new Error(sourceText("error.remote.attachmentConnectionClosed"));
+        // Closing the peer drops an in-flight upload; tag it as a disconnect so the mobile outbox resumes it.
+        transfer.error = new FileTransferError({
+          message: sourceText("error.remote.attachmentConnectionClosed"),
+          reference: "http/503/remote_disconnected",
+        });
         transfer.reject(transfer.error);
       }
       pending.clear();

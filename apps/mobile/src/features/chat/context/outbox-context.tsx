@@ -27,6 +27,7 @@ import { addStartedTask } from "@/features/workspace/model/task-cache";
 import { withUploadCancel } from "@/features/workspace/model/upload-cancels";
 import type { MobileWorkspaceContextValue } from "@/features/workspace/model/workspace-types";
 import { currentText } from "@/shared/lib/text";
+import { pendingSendServers, setBackgroundSendServers } from "../model/background-send";
 import { draftMachineId, draftRunOn, setDraftRunOn } from "../model/draft-run-on";
 import { draftThreadRuntime, setDraftThreadRuntime } from "../model/draft-thread-runtime";
 import { type OutboxMessage, queuedTaskRunOn } from "../model/outbox";
@@ -109,9 +110,19 @@ export function OutboxProvider({ children }: PropsWithChildren) {
   );
   const online = useMemo(() => new Set(onlineKey ? onlineKey.split("\n") : []), [onlineKey]);
   useEffect(() => {
+    const syncChat = () => setBackgroundSendServers("chat", pendingSendServers(stores.chat.snapshot()));
+    const syncTask = () => setBackgroundSendServers("task", pendingSendServers(stores.task.snapshot()));
+    const unsubChat = stores.chat.subscribe(syncChat);
+    const unsubTask = stores.task.subscribe(syncTask);
+    syncChat();
+    syncTask();
     void stores.chat.load();
     void stores.task.load();
     return () => {
+      unsubChat();
+      unsubTask();
+      setBackgroundSendServers("chat", NO_SERVERS);
+      setBackgroundSendServers("task", NO_SERVERS);
       stores.chat.setOnline(NO_SERVERS);
       stores.task.setOnline(NO_SERVERS);
     };
