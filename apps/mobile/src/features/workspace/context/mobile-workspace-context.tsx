@@ -219,6 +219,7 @@ import { useChatListView } from "@/features/settings/model/chat-list-view";
 import { setSyncedNotificationLevels } from "@/features/settings/model/notification-levels";
 import { ShareExtensionSync } from "@/features/share/share-extension-sync";
 import { ShortcutsSync } from "@/features/shortcuts/shortcuts-sync";
+import { useStatusWidget } from "@/features/status-widget/use-status-widget";
 import { fetch } from "@/features/support/model/logged-fetch";
 import { supportLog } from "@/features/support/model/support-log";
 import { forgetPhoneFeedback, shownPhoneFeedback } from "@/features/support/model/support-log-capture";
@@ -949,6 +950,7 @@ export function MobileWorkspaceProvider({ children }: PropsWithChildren) {
     supportsPush: supportsLiveActivityPush,
     sideThreadOfTurn,
   });
+  useStatusWidget({ servers, agents: directoryAgents, liveState });
   // An iPhone and an Android phone register through capabilities of their own.
   const supportsPushNotifications = useCallback(
     (serverId: string) =>
