@@ -26,7 +26,6 @@ export const messages = {
   "mobile.app.route.memoryChanges": "Recuerdo",
   "mobile.app.route.messageOptions": "Opciones del mensaje",
   "mobile.app.route.editMessage": "Editar mensaje",
-  "mobile.app.route.serverOptions": "Opciones del servidor",
   "mobile.app.route.members": "Miembros",
   "mobile.app.route.hostedServerPlans": "Servidor en la nube",
   "mobile.app.route.hostedServerSetup": "Configuración",

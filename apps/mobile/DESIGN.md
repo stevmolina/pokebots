@@ -89,8 +89,15 @@ button or a sheet. It is an in-content glass surface: `GlassView` with Liquid Gl
 `default` capsule without it or with Reduce Transparency. The field rides on the keyboard. When it
 takes focus, the results come in over the list (220 ms, opacity and 8 pt up; opacity only with
 reduced motion), a close button comes in beside the field, and the drawer pan stops. Close, Android
-Back, or a result closes them in 160 ms. With no query the results show shortcuts and the agents of
-the server; a query shows the same sections as before, with `BlurSwap` between states.
+Back, or a result closes them in 160 ms.
+
+The close button is a round X after the field. The filter chips stay at the top and the results scroll
+under them and under the field. Each result is one full row with the measures of a chat row on home: a
+44 pt face, the name, and its kind in gray at the end. A row has a second line only when it tells more:
+a message, a file, or the text that the query matched when the name does not match. With no query, All
+lists every agent, then the channels, with no headings. The chats that need the person and the "Go to"
+shortcuts come under them. A typed name also finds a "Go to" place as a row. `BlurSwap` runs between
+states.
 
 ### Marketplace search
 

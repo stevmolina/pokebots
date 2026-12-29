@@ -26,7 +26,6 @@ export const messages = {
   "mobile.app.route.memoryChanges": "记忆",
   "mobile.app.route.messageOptions": "消息选项",
   "mobile.app.route.editMessage": "编辑消息",
-  "mobile.app.route.serverOptions": "服务器选项",
   "mobile.app.route.members": "成员",
   "mobile.app.route.hostedServerPlans": "云服务器",
   "mobile.app.route.hostedServerSetup": "配置",

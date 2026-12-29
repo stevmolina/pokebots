@@ -12,11 +12,14 @@ import FileText from "lucide-react-native/icons/file-text";
 import Info from "lucide-react-native/icons/info";
 import Languages from "lucide-react-native/icons/languages";
 import LifeBuoy from "lucide-react-native/icons/life-buoy";
+import ListChecks from "lucide-react-native/icons/list-checks";
 import MessagesSquare from "lucide-react-native/icons/messages-square";
 import MonitorSmartphone from "lucide-react-native/icons/monitor-smartphone";
 import Palette from "lucide-react-native/icons/palette";
+import Plus from "lucide-react-native/icons/plus";
 import Radio from "lucide-react-native/icons/radio";
 import Server from "lucide-react-native/icons/server";
+import Settings from "lucide-react-native/icons/settings";
 import ShieldCheck from "lucide-react-native/icons/shield-check";
 import Sparkles from "lucide-react-native/icons/sparkles";
 import Trash2 from "lucide-react-native/icons/trash";
@@ -30,6 +33,7 @@ import { BloubAvatar } from "@/features/agents/components/bloub-avatar";
 import { openChatFromPane, useChatListPane } from "@/features/agents/components/chat-list-pane-context";
 import { ChannelAvatar } from "@/features/channels/components/channel-avatar";
 import { showsAsImage } from "@/features/chat/components/attachment-preview";
+import { previewBatch4, previewSize, previewType } from "@/features/design-preview/model/preview-tokens";
 import {
   type MobileSearchResult,
   type MobileSearchSettingId,
@@ -42,7 +46,17 @@ import { haptics } from "@/shared/lib/haptics";
 import { useText } from "@/shared/lib/text";
 import { typeScale } from "@/shared/lib/type-scale";
 
-const AVATAR_SIZE = 44;
+const AVATAR_SIZE = previewBatch4.searchAvatar;
+
+/**
+ * The line under a name that the query found by something else, such as an agent found by its title.
+ * A row found by its name shows the name alone, as the list does before the user types.
+ */
+function matchedDetail(name: string, details: readonly string[], query: string): string | undefined {
+  const found = (text: string) => mobileSearchMatchParts(text, query).some((part) => part.match);
+  if (!query.trim() || found(name)) return undefined;
+  return details.find(found) ?? details.find((detail) => detail !== "");
+}
 
 /** Shows the runs of `text` that match the query in the primary color, as the desktop search does. */
 function Highlighted({ text, query }: { text: string; query: string }) {
@@ -81,8 +95,14 @@ function SearchRow({
   return (
     <Pressable
       accessibilityRole="button"
-      className="min-h-16 flex-row items-center gap-3 px-5 py-2"
-      style={({ pressed }) => ({ opacity: pressed ? 0.58 : 1 })}
+      className="flex-row items-center py-2"
+      // The measures of a chat row on home, so a face does not change size or place in search.
+      style={({ pressed }) => ({
+        minHeight: previewBatch4.searchRowHeight,
+        gap: previewSize.rowTextGap,
+        paddingHorizontal: previewSize.rowAvatarInset,
+        opacity: pressed ? 0.58 : 1,
+      })}
       onPress={() => {
         void haptics.impact("soft");
         onPress();
@@ -91,11 +111,12 @@ function SearchRow({
       {leading}
       <View className="min-w-0 flex-1 gap-0.5">
         <View className="flex-row items-center gap-2">
-          <Typography.Paragraph className="font-semibold min-w-0 flex-1" numberOfLines={1} style={typeScale.rowTitle}>
+          <Typography.Paragraph className="min-w-0 flex-1" numberOfLines={2} style={previewType.rowTitle}>
             {title}
           </Typography.Paragraph>
           {trailing ? (
-            <Typography.Paragraph className="text-muted" style={typeScale.caption}>
+            // A long server name gives way to the name of the result.
+            <Typography.Paragraph className="max-w-[45%] text-muted" numberOfLines={1} style={typeScale.caption}>
               {trailing}
             </Typography.Paragraph>
           ) : null}
@@ -153,6 +174,9 @@ const SETTING_ICON = {
   serverMembers: UsersRound,
   serverRoutines: CalendarClock,
   serverUsage: ChartArea,
+  settingsHome: Settings,
+  chats: ListChecks,
+  addAgent: Plus,
 } as const satisfies Record<MobileSearchSettingId, LucideIcon>;
 
 /** Opens a settings page in its sheet. The sheet stack puts its first page under it, for the back button. */
@@ -194,6 +218,12 @@ function openSetting(id: MobileSearchSettingId, serverId: string) {
       return router.push({ pathname: "/server-routines", params: { serverId } });
     case "serverUsage":
       return router.push({ pathname: "/server-usage", params: { serverId } });
+    case "settingsHome":
+      return router.push("/settings");
+    case "chats":
+      return router.push("/server-tasks");
+    case "addAgent":
+      return router.push("/add-agent");
   }
 }
 
@@ -220,7 +250,7 @@ export function MobileSearchResultRow({
   serverId: string;
   /** The agents of the server, by ID, for the member avatars of a channel. */
   agents: ReadonlyMap<string, MobileAgent>;
-  /** The name of each server, when the phone has more than one: an agent result names its server. */
+  /** The name of each server, when the phone has more than one: an agent of another server names it. */
   serverNames?: ReadonlyMap<string, string> | null;
   /** Runs before a result opens what it names, and closes the search. */
   onLeave: () => void;
@@ -247,12 +277,12 @@ export function MobileSearchResultRow({
   switch (result.kind) {
     case "agent": {
       const { agent } = result;
-      const serverName = serverNames?.get(agent.serverId);
+      const serverName = agent.serverId === serverId ? undefined : serverNames?.get(agent.serverId);
       return (
         <SearchRow
           leading={<AgentAvatar agent={agent} />}
           title={agent.name}
-          detail={agent.title.trim() || agent.preview}
+          detail={matchedDetail(agent.name, [agent.title.trim(), agent.preview], query)}
           trailing={[kindLabel ?? agent.updatedLabel, serverName].filter(Boolean).join(" · ")}
           query={query}
           onPress={() => {
@@ -270,7 +300,11 @@ export function MobileSearchResultRow({
         <SearchRow
           leading={<ChannelAvatar channel={channel} agents={agents} size={AVATAR_SIZE} serverId={serverId} />}
           title={channel.name}
-          detail={last ? t("mobile.search.authorText", { author: last.authorName, text: last.text }) : channel.title}
+          detail={matchedDetail(
+            channel.name,
+            [channel.title, last ? t("mobile.search.authorText", { author: last.authorName, text: last.text }) : ""],
+            query,
+          )}
           trailing={kindLabel ?? formatUpdatedAt(last?.at ?? null, format)}
           query={query}
           onPress={() => {
@@ -324,7 +358,7 @@ export function MobileSearchResultRow({
           leading={<RowIcon icon={SETTING_ICON[setting.id]} />}
           title={setting.title}
           detail={setting.detail}
-          trailing={kindLabel}
+          trailing={setting.goTo ? t("mobile.search.goTo") : kindLabel}
           query={query}
           onPress={() => {
             onLeave();

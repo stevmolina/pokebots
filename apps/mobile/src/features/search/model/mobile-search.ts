@@ -42,13 +42,19 @@ export type MobileSearchSettingId =
   | "serverOptions"
   | "serverMembers"
   | "serverRoutines"
-  | "serverUsage";
+  | "serverUsage"
+  // The places of "Go to" that no page above opens.
+  | "settingsHome"
+  | "chats"
+  | "addAgent";
 
 export interface MobileSearchSetting {
   id: MobileSearchSettingId;
   title: string;
   /** Where the page is: the app settings or the server name. */
   detail: string;
+  /** A place to go to and not a settings page: only All finds it, and only once the user types. */
+  goTo?: boolean;
 }
 
 export type MobileSearchResult =
@@ -112,6 +118,8 @@ export interface MobileSearchView {
 
 // All shows a preview of each kind, as on desktop, but fewer rows for the phone screen.
 const ALL_SECTION_LIMIT = 3;
+// Search is first a way to an agent, so All shows more of them.
+const ALL_AGENT_LIMIT = 8;
 // The pages the screen reads by itself while they hold only hidden agents' matches. After them, the
 // user asks for more: a hidden agent with many matches must not cause a long run of requests.
 const READ_ON_PAGE_LIMIT = 3;
@@ -212,9 +220,17 @@ export function mobileSearchView({
   const channelResults = channels
     .filter((channel) => matches(normalized, [channel.name, channel.title]))
     .map((channel): MobileSearchResult => ({ kind: "channel", id: `channel:${channel.id}`, channel }));
-  const settingResults = settings
-    .filter((setting) => matches(normalized, [setting.title, setting.detail]))
-    .map((setting): MobileSearchResult => ({ kind: "setting", id: `setting:${setting.id}`, setting }));
+  // The pages whose name matches go before the pages that only have the place in common, so
+  // "settings" finds Settings before one of its pages.
+  const matchedSettings = settings.filter(
+    (setting) =>
+      (!setting.goTo || (filter === "all" && normalized !== "")) &&
+      matches(normalized, [setting.title, setting.detail]),
+  );
+  const settingResults = [
+    ...matchedSettings.filter((setting) => matches(normalized, [setting.title])),
+    ...matchedSettings.filter((setting) => !matches(normalized, [setting.title])),
+  ].map((setting): MobileSearchResult => ({ kind: "setting", id: `setting:${setting.id}`, setting }));
   const routineOwner = (owner: RoutineCalendarOwner) => {
     if (owner.kind === "agent") {
       const agent = agentsById.get(owner.agentId);
@@ -258,10 +274,15 @@ export function mobileSearchView({
     results,
     more: false,
   });
-  const preview = (key: MobileSearchSectionKey, results: MobileSearchResult[], hasMore = false) => ({
+  const preview = (
+    key: MobileSearchSectionKey,
+    results: MobileSearchResult[],
+    hasMore = false,
+    limit = ALL_SECTION_LIMIT,
+  ) => ({
     key,
-    results: results.slice(0, ALL_SECTION_LIMIT),
-    more: results.length > ALL_SECTION_LIMIT || hasMore,
+    results: results.slice(0, limit),
+    more: results.length > limit || hasMore,
   });
   let sections: MobileSearchSection[] = [];
   let loading = false;
@@ -298,7 +319,7 @@ export function mobileSearchView({
       // Before the user types, All lists the agents and the channels, as on desktop.
       sections = normalized
         ? [
-            preview("agents", agentResults),
+            preview("agents", agentResults, false, ALL_AGENT_LIMIT),
             preview("channels", channelResults),
             preview("messages", messageResults, messageState.hasMore),
             preview("files", fileResults, fileState.hasMore),
