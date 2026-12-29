@@ -1,13 +1,12 @@
 /**
- * The switch `POKEBOTS_RUNNER`, a list of `codex` and `claude`: owns the `pokebots-runner` of this
- * profile and gives the clients of those providers that live in it. Off by default, and always off on
- * Windows.
+ * The switch "Keep agents running during updates", or `POKEBOTS_RUNNER`, a list of `codex` and
+ * `claude` that wins over it: owns the `pokebots-runner` of this profile and gives the clients of
+ * those providers that live in it. Off by default, and always off on Windows and on a server.
  *
  * A restart into an update leaves the runner alive (`keepForRestart`). The next app finds it at its
  * start (`found`) and takes its sessions over (`adopt`) or stops it (`discard`), before it starts a
  * CLI of its own.
  */
-import { existsSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { createOpenBotLogger, redactText } from "@pokebots/logging";
@@ -15,7 +14,13 @@ import { Effect } from "effect";
 import type { AgentClient } from "../agent-client";
 import { BrokerAgentClient, type RunnerSpawn } from "./broker-agent-client";
 import { RUNNER_PROVIDERS, type RunnerConnection, type RunnerHello, type RunnerProvider } from "./runner-connection";
-import { findLeftoverRunner, type RunnerCommand, startRunner, stopLeftoverRunner } from "./runner-process";
+import {
+  findLeftoverRunner,
+  type RunnerCommand,
+  removeUnusedRunners,
+  startRunner,
+  stopLeftoverRunner,
+} from "./runner-process";
 
 /** A session of the runner that the next client takes over, and what the app does when it does. */
 export interface RunnerAdoption {
@@ -62,8 +67,16 @@ export interface ProviderRunnerOptions {
   readonly dir: string;
   readonly installRoot?: string;
   readonly build: string;
-  /** Where the runner can be. The first that exists is used. */
-  readonly commands: readonly RunnerCommand[];
+  /** The switch of Settings. */
+  readonly enabled?: boolean;
+  /**
+   * A server in a container or under a service manager. Its update stops all processes of the
+   * container or the unit, and the runner with them, so the runner gives nothing there yet. It stays
+   * off, also with the switch on.
+   */
+  readonly server?: boolean;
+  /** Null when this computer has no Bun for the runner yet, or the build has no script. */
+  readonly command: RunnerCommand | null;
   /** More arguments of the runner, such as shorter leases for a test. */
   readonly flags?: readonly string[];
   readonly log?: (message: string) => void;
@@ -78,16 +91,17 @@ export const openProviderRunner = Effect.fn("ProviderRunner.open")(function* (op
   const environment = options.environment ?? process.env;
   const log = options.log ?? ((message: string) => logger.warn(message));
   if ((options.platform ?? process.platform) === "win32") return null;
-  const listed = (environment.POKEBOTS_RUNNER ?? "").split(",");
-  const providers = new Set(RUNNER_PROVIDERS.filter((provider) => listed.includes(provider)));
-  const command = providers.size
-    ? options.commands.find((candidate) => existsSync("binary" in candidate ? candidate.binary : candidate.script))
-    : undefined;
-  if (providers.size && !command) log("The runner is not there. The providers run in the app.");
+  const variable = environment.POKEBOTS_RUNNER;
+  const listed = variable === undefined ? (options.enabled ? RUNNER_PROVIDERS : []) : variable.split(",");
+  const providers = new Set(options.server ? [] : RUNNER_PROVIDERS.filter((provider) => listed.includes(provider)));
+  const enabled = providers.size > 0;
+  const { command } = options;
+  const installRoot = options.installRoot ?? join(homedir(), ".openbot", "runner");
   // Also with the switch off: a runner that a crashed host left must not run a session beside this host.
   const left = yield* Effect.tryPromise(async () => {
-    if (command) return findLeftoverRunner(options.dir, options.build);
+    if (enabled) return findLeftoverRunner(options.dir, options.build, log);
     await stopLeftoverRunner(options.dir, options.build);
+    await removeUnusedRunners(installRoot);
     return null;
   }).pipe(
     Effect.catch((error) =>
@@ -97,13 +111,19 @@ export const openProviderRunner = Effect.fn("ProviderRunner.open")(function* (op
       }),
     ),
   );
-  return command ? providerRunner(options, providers, command, log, left) : null;
+  if (!enabled) return null;
+  // A runner that still runs turns is used also while this app has no Bun to start a new one.
+  if (!command && !left) {
+    log("The runner is not there. The providers run in the app.");
+    return null;
+  }
+  return providerRunner({ ...options, installRoot }, providers, command, log, left);
 });
 
 function providerRunner(
-  options: ProviderRunnerOptions,
+  options: ProviderRunnerOptions & { installRoot: string },
   providers: ReadonlySet<RunnerProvider>,
-  command: RunnerCommand,
+  command: RunnerCommand | null,
   log: (message: string) => void,
   left: RunnerConnection | null,
 ) {
@@ -124,9 +144,10 @@ function providerRunner(
   const connection = (): Promise<RunnerConnection> => {
     if (failed || closed) return Promise.reject(new Error("The runner is not used."));
     if (current) return current;
+    if (!command) return Promise.reject(new Error("The runner cannot start again."));
     const next = startRunner({
       dir: options.dir,
-      installRoot: options.installRoot ?? join(homedir(), ".openbot", "runner"),
+      installRoot: options.installRoot,
       build: options.build,
       command,
       flags: options.flags,

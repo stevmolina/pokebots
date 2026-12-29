@@ -1,5 +1,5 @@
 /**
- * `POKEBOTS_RUNNER=codex` and `claude` with the real agent service, the compiled runner and a fake
+ * `POKEBOTS_RUNNER=codex` and `claude` with the real agent service, the bundled runner and a fake
  * CLI of the provider: the same conversation with the switch off and on must give the same transcript
  * and usage, and a runner that is killed in a turn is an exit of the CLI. For Codex also: a runner that is killed in a turn, a runner that is not there or does not start, a
  * runner that an earlier host left, and no secret of the environment in argv or files.
@@ -8,7 +8,7 @@
 import assert from "node:assert/strict";
 import { execFileSync, spawn } from "node:child_process";
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
-import { chmod, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { AGENT_PROVIDERS, type AgentEvent } from "@pokebots/contracts/ipc";
@@ -23,8 +23,8 @@ const root = await mkdtemp(join(tmpdir(), "pokebots-runner-codex-"));
 const home = join(root, "home");
 const fakeCodex = join(root, "codex");
 const fakeClaude = join(root, "claude");
-const binary = join(root, "pokebots-runner");
-const brokenRunner = join(root, "broken-runner");
+const script = join(root, "pokebots-runner.js");
+const brokenRunner = join(root, "broken-runner.js");
 const HOST_SECRET = `e2e-host-secret-${crypto.randomUUID()}`;
 const PROVIDER_SECRET = `e2e-provider-secret-${crypto.randomUUID()}`;
 const DEADLINE_MS = 15_000;
@@ -242,7 +242,7 @@ const seenPids = new Set<number>();
 
 async function startHost(
   name: string,
-  options: { switchOn: boolean; commands: readonly RunnerCommand[]; provider?: Provider },
+  options: { switchOn: boolean; command: RunnerCommand | null; provider?: Provider },
 ) {
   const provider = options.provider ?? "codex";
   const folder = join(root, name);
@@ -269,7 +269,7 @@ async function startHost(
       dir: runnerDir,
       installRoot: join(root, "installed"),
       build: "e2e",
-      commands: options.commands,
+      command: options.command,
       log: (message) => runnerLines.push(message),
     }),
   );
@@ -501,25 +501,24 @@ const open: typeof startHost = async (...args) => {
 try {
   execFileSync(
     process.execPath,
-    ["build", resolve(import.meta.dirname, "pokebots-runner.ts"), "--compile", "--outfile", binary],
+    ["build", resolve(import.meta.dirname, "pokebots-runner.ts"), "--target=bun", "--outfile", script],
     { stdio: "pipe" },
   );
   await writeFile(fakeCodex, FAKE_CODEX, { mode: 0o755 });
   await writeFile(fakeClaude, FAKE_CLAUDE, { mode: 0o755 });
-  await writeFile(brokenRunner, "#!/bin/sh\nexit 1\n");
-  await chmod(brokenRunner, 0o700);
-  const compiled = [{ binary }];
+  await writeFile(brokenRunner, "process.exit(1);\n");
+  const bundled: RunnerCommand = { bun: process.execPath, script };
 
   /** The same conversation with the switch off and on, then a runner that is killed in a turn. */
   const compare = async (provider: Provider) => {
     const named = (name: string) => `${provider}: ${name}`;
-    const off = await open(`${provider}-off`, { switchOn: false, commands: compiled, provider });
+    const off = await open(`${provider}-off`, { switchOn: false, command: bundled, provider });
     check(named("switchOffHasNoRunner"), off.runner === null);
     const offResult = await conversation(off);
     const offParents = parents(off);
     await off.stop();
 
-    const on = await open(`${provider}-on`, { switchOn: true, commands: compiled, provider });
+    const on = await open(`${provider}-on`, { switchOn: true, command: bundled, provider });
     const onResult = await conversation(on);
     report.results[provider] = { off: offResult, on: onResult };
     const onRunner = on.runnerPid();
@@ -527,7 +526,8 @@ try {
     check(named("cliLivesInRunner"), parents(on).size === 1 && parents(on).has(onRunner ?? 0));
     check(named("cliLivesInHostWithSwitchOff"), offParents.size === 1 && offParents.has(process.pid));
     const copies = files(join(root, "installed"));
-    check(named("runnerStartsFromCopy"), copies.length === 1 && copies[0]?.endsWith("/pokebots-runner") === true);
+    const names = copies.map((path) => path.slice(path.lastIndexOf("/") + 1)).sort();
+    check(named("runnerStartsFromCopy"), names.join() === "bun,pokebots-runner.js", copies);
     for (const [key, value] of Object.entries(offResult)) {
       assert.deepStrictEqual(Object.entries(onResult).find(([name]) => name === key)?.[1], value, `${key} differs`);
     }
@@ -570,14 +570,14 @@ try {
   await compare("codex");
   await compare("claude");
 
-  const none = await open("no-binary", { switchOn: true, commands: [{ binary: join(root, "not-there") }] });
+  const none = await open("no-binary", { switchOn: true, command: null });
   await none.create();
   check("noBinaryRunsInHost", none.runner === null && parents(none).has(process.pid));
   check("noBinaryLogsOneLine", none.runnerLines.length === 1, none.runnerLines);
   none.observe();
   await none.stop();
 
-  const broken = await open("broken", { switchOn: true, commands: [{ binary: brokenRunner }] });
+  const broken = await open("broken", { switchOn: true, command: { bun: process.execPath, script: brokenRunner } });
   await broken.create();
   await broken.say("show environment");
   check("failedStartRunsInHost", parents(broken).size === 1 && parents(broken).has(process.pid));
@@ -585,36 +585,27 @@ try {
   broken.observe();
   await broken.stop();
 
-  // A runner that an earlier host left is stopped before the next one starts. It runs as a script.
+  // A runner that an earlier host left is stopped before the next one starts.
   const leftDir = join(root, "left", "runner");
   mkdirSync(leftDir, { recursive: true });
-  const script = resolve(import.meta.dirname, "pokebots-runner.ts");
   const earlier = spawn(process.execPath, [script, `--dir=${leftDir}`], { stdio: "ignore" });
   const earlierExit = new Promise<void>((done) => earlier.once("exit", () => done()));
-  const leftHost = await open("left", { switchOn: false, commands: compiled });
+  const leftHost = await open("left", { switchOn: false, command: bundled });
   // The first call can come before the script published its socket, so the next call finds it.
   await leftHost.until("the earlier runner", () => leftHost.runnerPid() === earlier.pid);
   await leftHost.stop();
-  const again = await open("left", { switchOn: false, commands: compiled });
+  const again = await open("left", { switchOn: false, command: bundled });
   await earlierExit;
   check("leftoverRunnerStopped", !alive(earlier.pid ?? 0));
   await again.stop();
 
-  const development = await open("development", {
-    switchOn: true,
-    commands: [{ bun: process.execPath, script }],
-  });
-  await development.create();
-  check("scriptRunnerWorks", parents(development).has(development.runnerPid() ?? 0));
-  development.observe();
-  await development.stop();
   const leftNopr = await ended(seenPids);
   check("noProcessRemains", leftNopr.length === 0, leftNopr);
 
   const secrets = [HOST_SECRET, PROVIDER_SECRET];
   const holds = (text: string) => secrets.some((secret) => text.includes(secret));
   check("noSecretInArguments", argumentLines.length > 0 && !argumentLines.some(holds));
-  check("noSecretInFiles", !files(root).some((path) => holds(readFileSync(path).toString("latin1"))));
+  check("noSecretInFiles", !files(root).some((path) => !path.endsWith("/bun") && holds(readFileSync(path).toString("latin1"))));
   check("noSecretInRunnerEnvironment", !runnerEnvironments.some(holds));
 } catch (error) {
   report.error = error instanceof Error ? (error.stack ?? error.message) : String(error);

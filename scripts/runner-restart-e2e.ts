@@ -1,9 +1,10 @@
 /**
  * A restart into an update during a turn with `POKEBOTS_RUNNER=codex` or `claude`: the real agent
- * service in separate host processes (one ends, the next starts), the compiled runner and a fake
- * CLI of the provider. The turn must go on in the next host, with no lost text, no second turn, and
- * each tool effect one time. Also the cards that wait for a person, background work, and the cases
- * where the next host cannot adopt the turn. Most cases run for both providers.
+ * service in separate host processes (one ends, the next starts), the runner as the app ships it (Bun
+ * and the bundled script in `out/main`) and a fake CLI of the provider. The turn must go on in the
+ * next host, with no lost text, no second turn, and each tool effect one time. Also the cards that
+ * wait for a person, background work, the cases where the next host cannot adopt the turn, and what
+ * holds an automatic update while the runner has the turns. Most cases run for both providers.
  * No provider account and no network. Report: `.openbot-build/runner-restart-e2e/report.json`.
  */
 import { Database } from "bun:sqlite";
@@ -18,6 +19,7 @@ import {
   readlinkSync,
   realpathSync,
   statSync,
+  utimesSync,
   writeFileSync,
 } from "node:fs";
 import { chmod, mkdtemp, rm, writeFile } from "node:fs/promises";
@@ -168,7 +170,7 @@ require("node:readline").createInterface({ input: process.stdin }).on("line", (l
 // The host process: one app start. It runs one command of the test for each line of stdin.
 // ---------------------------------------------------------------------------------------------------
 
-async function hostProcess(folder: string, binary: string, provider: Provider): Promise<void> {
+async function hostProcess(folder: string, script: string, provider: Provider): Promise<void> {
   const home = join(folder, "home");
   const userData = join(folder, "user-data");
   const resumeFile = join(userData, "agent-resume.json");
@@ -245,7 +247,7 @@ async function hostProcess(folder: string, binary: string, provider: Provider): 
       dir: join(folder, "runner"),
       installRoot: join(folder, "installed"),
       build: "e2e",
-      commands: [{ binary }],
+      command: { bun: process.execPath, script },
     }),
   );
   assert.ok(runner, "The runner is on.");
@@ -307,6 +309,8 @@ async function hostProcess(folder: string, binary: string, provider: Provider): 
           .length,
       };
     },
+    /** What holds a restart, and what holds an automatic update, which keeps the runner's turns. */
+    work: () => ({ all: agents.hasActiveWork(), update: agents.hasActiveWork({ besidesRunnerTurns: true }) }),
     usage: ({ agentId = "" }) => {
       const agent = agents.listAgents().find((candidate) => candidate.id === agentId);
       const { messages } = database.readConversation(agentId, agent?.threadId ?? null);
@@ -477,9 +481,15 @@ function alive(pid: number): boolean {
   }
 }
 
+/** One build of the app: the host and its runner script. */
+interface Build {
+  host: string;
+  script: string;
+}
+
 async function testCase(
   root: string,
-  build: { binary: string; host: string },
+  build: Build,
   clis: Record<Provider, string>,
   name: string,
   provider: Provider,
@@ -504,8 +514,8 @@ async function testCase(
     }
   };
 
-  const start = async () => {
-    const child: ChildProcess = spawn(process.execPath, [build.host, "host", folder, build.binary, provider], {
+  const start = async (app: Build = build) => {
+    const child: ChildProcess = spawn(process.execPath, [app.host, "host", folder, app.script, provider], {
       env: {
         ...process.env,
         HOME: home,
@@ -630,6 +640,14 @@ type Case = Awaited<ReturnType<typeof testCase>>;
 type Host = Awaited<ReturnType<Case["start"]>>;
 type Result = Record<string, number | string | boolean>;
 
+/** What holds an automatic update now; a restart always counts the turns. */
+async function heldBy(host: Host): Promise<string[]> {
+  const work = await host.call("work");
+  assert.ok(isDynamicRecord(work) && Array.isArray(work.all) && Array.isArray(work.update), JSON.stringify(work));
+  assert.ok(work.all.includes("agent-turn"), "A restart sees the turn.");
+  return work.update.filter(isString);
+}
+
 /** The tokens that the database counts for all turns of the chat of the agent. */
 const tokens = async (_test: Case, host: Host, agentId: string) => Number(await host.call("usage", { agentId }));
 
@@ -637,6 +655,10 @@ const tokens = async (_test: Case, host: Host, agentId: string) => Number(await 
 async function stream(test: Case, restarts: number): Promise<Result> {
   const parts = ["Héllo ", "wörld 🌍. ", "Third part. ", "Fourth part."] as const;
   const gates = ["a", "b", "c"];
+  // A copy of an earlier build that no runner uses.
+  const stale = join(test.folder, "installed", "stale");
+  mkdirSync(stale, { recursive: true });
+  utimesSync(stale, new Date(0), new Date(0));
   let host = await test.start();
   const agent = await host.create("Stream");
   await host.call("send", {
@@ -654,6 +676,12 @@ async function stream(test: Case, restarts: number): Promise<Result> {
   });
   let expected = parts[0];
   await test.answer(host, agent, expected);
+  // The runner runs from the copies, so an update can replace the app, and the old copy is gone.
+  const running = execFileSync("ps", ["-ww", "-o", "command=", "-p", String(test.runnerPid())]).toString();
+  const [bun = "", , , script = ""] = running.trim().split(" ");
+  assert.ok([bun, script].every((path) => path.startsWith(join(test.folder, "installed"))), running);
+  assert.equal(existsSync(stale), false, "The copy that no runner uses is gone.");
+  await until("an automatic update that does not wait", async () => (await heldBy(host)).length === 0);
   for (const [index, gate] of gates.entries()) {
     await test.waits(gate);
     if (index < restarts) {
@@ -713,6 +741,7 @@ async function toolCall(test: Case, at: "before" | "after"): Promise<Result> {
   if (at === "after") test.open("before-t");
   await host.call("send", { agentId: agent, text: run(["delta", "start "], ["tool", "t"], ["delta", "end"]) });
   await until("the tool", () => test.toolLog().includes(at === "before" ? "start t" : "effect t"));
+  assert.ok((await heldBy(host)).includes("agent-turn"), "A tool call that runs holds an automatic update.");
   // Before the effect, the tool finishes while the old host stops. After it, the old host ends
   // with the call open, so the answer is lost and the next host must not run the tool again.
   await host.restart(() => {
@@ -741,6 +770,8 @@ async function openApproval(test: Case): Promise<Result> {
   const agent = await host.create("Approval");
   await host.call("send", { agentId: agent, text: run(["delta", "ask "], ["approval"], ["delta", "done"]) });
   await until("the card", async () => (await host.state(agent)).approvals.length === 1);
+  // The card moves to the next app, so it does not hold the update.
+  await until("an automatic update that does not wait", async () => (await heldBy(host)).length === 0);
   await host.restart();
   host = await test.start();
   const [requestId] = await until("the card again", async () => {
@@ -933,6 +964,7 @@ async function queueAndSteer(test: Case): Promise<Result> {
     expectedTurnId: activeTurnId ?? "",
   });
   await host.call("send", { agentId: agent, text: run(["delta", "queued answer"]) });
+  assert.ok((await heldBy(host)).includes("queued-delivery"), "A queued message holds an automatic update.");
   await host.restart();
   host = await test.start();
   test.open("a");
@@ -1030,6 +1062,36 @@ async function killedRunner(test: Case): Promise<Result> {
   return { resumed: true };
 }
 
+/** The next app speaks another protocol: it stops the old runner and the update resume runs. */
+async function otherProtocol(test: Case, next: Build): Promise<Result> {
+  let host = await test.start();
+  const agent = await host.create("Protocol");
+  await host.call("send", { agentId: agent, text: run(["delta", "before "], ["gate", "a"], ["delta", "after"]) });
+  await test.answer(host, agent, "before ");
+  const cli = test.turns().at(-1)?.pid ?? 0;
+  await host.restart();
+  const oldRunner = test.runnerPid();
+  host = await test.start(next);
+  await until("the continuation turn", () => test.turns().length === 3);
+  const state = await test.finished(host, agent);
+  await until("the end of the old CLI", () => !alive(cli));
+  assert.equal(oldRunner !== null && alive(oldRunner), false, "The old runner ended.");
+  assert.equal(state.text.at(-1), "ok");
+  assert.ok(test.output.some((line) => line.includes("another protocol")), "The log says why.");
+  await host.quit();
+  assertRecordGone(test.folder);
+  return { resumed: true };
+}
+
+/** A bundle of the same code with the next protocol version. A host holds no protocol range. */
+function withNextProtocol(source: string, target: string): void {
+  const next = readFileSync(source, "utf8")
+    .replace(/^var RUNNER_PROTOCOL = 1(?=[,;])/mu, "var RUNNER_PROTOCOL = 2")
+    .replace(/^var RUNNER_PROTOCOL_RANGE = \[1, 1\]/mu, "var RUNNER_PROTOCOL_RANGE = [2, 2]");
+  assert.match(next, /^var RUNNER_PROTOCOL = 2[,;]/mu, "The protocol constant.");
+  writeFileSync(target, next);
+}
+
 /** The rows of the record of a restart, in the database of a stopped or running app. */
 function handoffRows(folder: string): number {
   const database = new Database(join(folder, "user-data", "openbot.db"));
@@ -1097,7 +1159,7 @@ async function refusedRecord(test: Case, change: (turn: DynamicRecord) => void):
 async function main(): Promise<void> {
   const root = await mkdtemp(join(tmpdir(), "pokebots-runner-restart-"));
   const clis = { codex: join(root, "codex"), claude: join(root, "claude") };
-  const binary = join(root, "pokebots-runner");
+  const script = resolve(import.meta.dirname, "../out/main/pokebots-runner.js");
   const started = performance.now();
   // One bundle for all hosts: each would else compile the whole service again at its start.
   const host = join(OUT, "host.js");
@@ -1114,15 +1176,17 @@ async function main(): Promise<void> {
     await writeFile(clis.codex, FAKE_CODEX);
     await writeFile(clis.claude, FAKE_CLAUDE);
     for (const cli of Object.values(clis)) await chmod(cli, 0o755);
-    execFileSync(
-      process.execPath,
-      ["build", resolve(import.meta.dirname, "pokebots-runner.ts"), "--compile", "--outfile", binary],
-      { stdio: "pipe" },
-    );
-    report.runnerBytes = statSync(binary).size;
+    execFileSync(process.execPath, ["run", "build:pokebots-runner"], {
+      cwd: resolve(import.meta.dirname, ".."),
+      stdio: "pipe",
+    });
+    report.runnerBytes = statSync(script).size;
     execFileSync(process.execPath, ["build", import.meta.filename, "--target=bun", "--outfile", host], {
       stdio: "pipe",
     });
+    const next: Build = { host: join(OUT, "host-next.js"), script: join(root, "pokebots-runner-next.js") };
+    withNextProtocol(host, next.host);
+    withNextProtocol(script, next.script);
     const both: Record<string, (test: Case) => Promise<Result>> = {
       "stream with no restart": (test) => stream(test, 0),
       "stream over one restart": (test) => stream(test, 1),
@@ -1140,6 +1204,7 @@ async function main(): Promise<void> {
       "killed host": killedHost,
       "killed runner": killedRunner,
       "turn that cannot be sent again": notReplayable,
+      "next app with another protocol": (test) => otherProtocol(test, next),
     };
     const scenarios: [string, Provider, (test: Case) => Promise<Result>][] = [
       ...(["codex", "claude"] as const).flatMap((provider) =>
@@ -1175,7 +1240,7 @@ async function main(): Promise<void> {
         const [name, provider, scenario] = next;
         // A loaded machine can start the next host later than the runner holds a tool call.
         const flags = name.endsWith("cannot be sent again") ? "--turn-limit-bytes=20000" : "--tool-hold-ms=60000";
-        const test = await testCase(root, { binary, host }, clis, name.replaceAll(/[: ]+/gu, "-"), provider, flags);
+        const test = await testCase(root, { host, script }, clis, name.replaceAll(/[: ]+/gu, "-"), provider, flags);
         cases.push(test);
         try {
           report.cases[name] = await scenario(test);
@@ -1238,6 +1303,7 @@ async function main(): Promise<void> {
     }
     await rm(root, { recursive: true, force: true });
     await rm(host, { force: true });
+    await rm(join(OUT, "host-next.js"), { force: true });
   }
   process.stdout.write(`${JSON.stringify(report, null, 2)}\n`);
 }
