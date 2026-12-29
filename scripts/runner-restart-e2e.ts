@@ -746,9 +746,9 @@ function changeRecord(folder: string, change: (turn: DynamicRecord) => void): vo
       .get();
     assert.ok(isDynamicRecord(row) && isString(row.result_json), "The record is there.");
     const record = JSON.parse(row.result_json);
-    const turns = JSON.parse(record.turns);
+    const turns = JSON.parse(record.sessions[0].turns);
     change(turns.running.$map[0][1]);
-    record.turns = JSON.stringify(turns);
+    record.sessions[0].turns = JSON.stringify(turns);
     database
       .query("UPDATE orchestration_command_receipts SET result_json = ? WHERE command_id = 'runner-handoff'")
       .run(JSON.stringify(record));
