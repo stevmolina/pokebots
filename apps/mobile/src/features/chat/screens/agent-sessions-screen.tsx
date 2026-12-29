@@ -116,11 +116,18 @@ export function AgentSessionsScreen() {
           <SettingsSection>
             <SettingsRow
               leading={<ProviderMark provider={agent.provider} size={22} />}
-              value={agent.model ?? providerDisplayName(agent.provider)}
+              value={
+                agent.pendingRuntime
+                  ? `${agent.model ?? providerDisplayName(agent.provider)} → ${agent.pendingRuntime.model}`
+                  : (agent.model ?? providerDisplayName(agent.provider))
+              }
               onPress={() => {
                 void haptics.impact("soft");
                 // A full address: the profile opens under the model list, so Back goes to the profile.
-                router.replace({ pathname: "/agent-info/[agentId]/models", params: { agentId, serverId } });
+                router.replace({
+                  pathname: "/agent-info/[agentId]/models",
+                  params: { agentId, serverId, ...(taskId ? { taskId, scope: "agent" } : {}) },
+                });
               }}
             >
               <Typography.Paragraph>{t("mobile.agent.runtime.model")}</Typography.Paragraph>

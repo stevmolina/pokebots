@@ -26,6 +26,7 @@ import type {
   AgentModelOption,
   AgentNewChatSettings,
   AgentNotificationLevelsSnapshot,
+  AgentPendingRuntime,
   AgentPlanCardSettings,
   AgentProviderId,
   AgentQueueWait,
@@ -317,6 +318,8 @@ export interface MobileAgent {
   foreignProvider?: ForeignProviderId | undefined;
   model?: AgentModelId;
   reasoningEffort?: AgentReasoningEffort;
+  /** A provider, model or effort change queued while this agent finishes active work. */
+  pendingRuntime?: AgentPendingRuntime;
   /** One switch for every member: off stops the host's notifications and Live Activity for the agent. */
   notifications?: boolean;
   /** The agent workspace folder on the host. */

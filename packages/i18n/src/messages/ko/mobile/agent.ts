@@ -331,6 +331,11 @@ export const messages = {
   "mobile.agent.calmModel.undoModelChange": "모델 변경 취소",
   "mobile.agent.calmModel.useAgentModel": "에이전트 모델 사용",
   "mobile.agent.calmModel.threadNote": "이 채팅만 바뀌어요. 에이전트와 다른 채팅은 기존 모델을 유지해요.",
+  "mobile.agent.calmModel.scopeThread": "이 채팅",
+  "mobile.agent.calmModel.scopeAgent": "에이전트 기본값",
+  "mobile.agent.calmModel.agentNote": "에이전트와 새 채팅을 변경해요. 실행 중인 채팅은 현재 모델로 마무리해요.",
+  "mobile.agent.calmModel.agentNextTurnDetail":
+    "{running}이(가) 현재 작업을 마무리해요. 새 채팅은 지금부터 {next}을(를) 사용하고, 완료 후 에이전트도 전환돼요.",
   "mobile.agent.calmModel.noMatches": "검색과 일치하는 모델이 없어요.",
   "mobile.agent.runtime.loadingModels": "모델 불러오는 중…",
   "mobile.agent.runtime.noModels": "이 제공자에서 사용할 수 있는 모델이 없어요.",

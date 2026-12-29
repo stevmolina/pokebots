@@ -18,6 +18,7 @@ import { SHARED_ROOM_DEFAULT_SETTINGS } from "@pokebots/contracts/shared-rooms";
 import { TEAM_API_ROUTES } from "@pokebots/contracts/team-api-routes";
 import { TEAM_APP_VERSION_HEADER, TEAM_PROTOCOL_VERSION_HEADER } from "@pokebots/contracts/team-protocol";
 import { AGENT_ACCESS_ROUTES } from "@pokebots/contracts/team-protocol/agent-access-v1";
+import { AGENT_PENDING_RUNTIME_ROUTES } from "@pokebots/contracts/team-protocol/agent-pending-runtime-v1";
 import { AGENT_TASKS_ROUTES } from "@pokebots/contracts/team-protocol/agent-tasks-v1";
 import {
   AGENT_THREAD_LINEAGE_ROUTES,
@@ -471,6 +472,10 @@ createInterface({ input: process.stdin }).on("line", (line) => {
     if (text.includes("Continue this thread on the new provider."))
       require("node:fs").appendFileSync(${JSON.stringify(fakeLog)}, JSON.stringify({
         tag: "MODEL-HANDOFF-RECEIVED", threadId: params.sessionId, turnId: "acp", model, text,
+      }) + "\\n");
+    if (text.includes("Start new thread on queued agent provider."))
+      require("node:fs").appendFileSync(${JSON.stringify(fakeLog)}, JSON.stringify({
+        tag: "QUEUED-AGENT-NEW-THREAD", threadId: params.sessionId, turnId: "acp", model, text,
       }) + "\\n");
     const answer = text.includes("CHECK ACP HOST RULES")
       ? "ACP received proof rule: " + text.includes(${JSON.stringify(proofMarker)})
@@ -1676,6 +1681,62 @@ try {
   assert.equal(database.activeProviderSession(thread, "codex"), null);
   assert.ok(database.activeProviderSession(thread, "opencode"));
   report.checks.queuedThreadRuntimeHandsOffToAnotherProvider = true;
+
+  // Switching an agent's provider while a task runs queues the change, applies it immediately to new
+  // threads, supports undo while busy, and finishes the handover without dropping the new thread's session.
+  const pendingBot = await create("PendingModelBot");
+  await runCauseEffect(agents.updateAgent({ agentId: pendingBot.id, access: "full" }));
+  const heldPendingTask = await call(AGENT_TASKS_ROUTES.start, 200, ownerToken, {
+    agentId: pendingBot.id,
+    text: "HOLD AGENT-PENDING-RUNNING",
+  });
+  assert.ok(isAgentTask(heldPendingTask));
+  await fixtureLog("AGENT-PENDING-RUNNING");
+  assert.ok(database.activeProviderSession(heldPendingTask.threadId, "codex"));
+  await call(AGENT_PENDING_RUNTIME_ROUTES.update, 200, ownerToken, {
+    agentId: pendingBot.id,
+    provider: "opencode",
+    model: "opencode/big-pickle",
+  });
+  assert.equal(store.get(pendingBot.id)?.provider, "codex");
+  assert.equal(store.get(pendingBot.id)?.pendingRuntime?.provider, "opencode");
+  assert.equal(store.get(pendingBot.id)?.pendingRuntime?.model, "opencode/big-pickle");
+  // Undo while busy clears pendingRuntime without disturbing the running task.
+  await call(AGENT_PENDING_RUNTIME_ROUTES.update, 200, ownerToken, {
+    agentId: pendingBot.id,
+    provider: pendingBot.provider,
+    model: pendingBot.model,
+    reasoningEffort: pendingBot.reasoningEffort,
+  });
+  assert.equal(store.get(pendingBot.id)?.pendingRuntime, undefined);
+  // Queue the switch again and start a new thread while the first task is still held on codex.
+  await call(AGENT_PENDING_RUNTIME_ROUTES.update, 200, ownerToken, {
+    agentId: pendingBot.id,
+    provider: "opencode",
+    model: "opencode/big-pickle",
+  });
+  const freshQueuedTask = await call(AGENT_TASKS_ROUTES.start, 200, ownerToken, {
+    agentId: pendingBot.id,
+    text: "Start new thread on queued agent provider.",
+  });
+  assert.ok(isAgentTask(freshQueuedTask));
+  const newThreadLog = await fixtureLog("QUEUED-AGENT-NEW-THREAD");
+  assert.equal(newThreadLog.model, "opencode/big-pickle");
+  await waitFor("the new thread on queued agent provider to finish", async () => {
+    const current = (await tasks(pendingBot.id, ownerToken)).find((item) => item.id === freshQueuedTask.id);
+    return current?.state === "idle" && current.outcome === "completed" ? current : undefined;
+  });
+  assert.ok(database.activeProviderSession(freshQueuedTask.threadId, "opencode"));
+  // Release the running task: the agent finishes switching and preserves the new thread's opencode session.
+  await writeFile(join(root, "release-AGENT-PENDING-RUNNING"), "");
+  await waitFor("the queued agent provider change to apply after running work finishes", async () => {
+    const current = store.get(pendingBot.id);
+    return current?.provider === "opencode" && current.pendingRuntime === undefined ? current : undefined;
+  });
+  assert.equal(database.activeProviderSession(heldPendingTask.threadId, "codex"), null);
+  assert.ok(database.activeProviderSession(freshQueuedTask.threadId, "opencode"));
+  report.checks.queuedAgentRuntimeAppliesToNewThreadsAndFinishesCleanly = true;
+
   // An action that a bot proposed for another person of a shared room: the owner's card, the task, its result.
   const roomOwner = { id: "test-owner", name: "Owner" };
   const roomId = `channel-${crypto.randomUUID()}`;

@@ -100,6 +100,9 @@ export function AgentCalmProfile({ agent }: { agent: MobileAgent }) {
     retry: false,
   });
   const modelName = agent.model ? models.data?.find((option) => option.id === agent.model)?.name : undefined;
+  const pendingModelName = agent.pendingRuntime
+    ? (models.data?.find((option) => option.id === agent.pendingRuntime?.model)?.name ?? agent.pendingRuntime.model)
+    : undefined;
   const activeRoutines = routines.data?.filter((routine) => routine.active).length;
   const skillCount = skills.data?.length;
   const canDelete = Boolean(host && canAdministerServer(host.role));
@@ -120,8 +123,10 @@ export function AgentCalmProfile({ agent }: { agent: MobileAgent }) {
     sheetStack?.dispatch(StackActions.replace(TASK_ROUTE, { serverId, agentId: agent.id, taskId: id }));
   };
   // The model of the quiet meta line under the name, as the Model row showed it.
-  const modelMeta =
+  const currentModelLabel =
     agent.provider && !agent.foreignProvider ? (modelName ?? agent.model ?? providerDisplayName(agent.provider)) : null;
+  const modelMeta =
+    currentModelLabel && pendingModelName ? `${currentModelLabel} → ${pendingModelName}` : currentModelLabel;
   /** Copies the agent's shareable link, as the old profile row and the sessions sheet do. */
   const copyLink = () => {
     void haptics.notification("success");

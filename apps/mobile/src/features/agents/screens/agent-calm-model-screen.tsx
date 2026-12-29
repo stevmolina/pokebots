@@ -65,12 +65,14 @@ const SEARCH_HEIGHT = 48;
  */
 export function AgentCalmModelScreen() {
   const { t } = useText();
-  // `taskId` opens the sheet from inside a thread (or `DRAFT_THREAD_ID`): it then changes that thread only.
+  // `taskId` opens the sheet from inside a thread (or `DRAFT_THREAD_ID`). `scope` lets the caller start
+  // on the agent default while still allowing a switch to this thread.
   const {
     agentId,
     serverId: serverParam,
     taskId,
-  } = useLocalSearchParams<{ agentId: string; serverId?: string; taskId?: string }>();
+    scope: scopeParam,
+  } = useLocalSearchParams<{ agentId: string; serverId?: string; taskId?: string; scope?: string }>();
   const workspace = useMobileWorkspace();
   const serverId = serverParam ?? workspace.activeServer.id;
   const agent = workspace.agents.find((candidate) => candidate.id === agentId && candidate.serverId === serverId);
@@ -80,10 +82,20 @@ export function AgentCalmModelScreen() {
         <Typography.Paragraph>{t("mobile.agent.edit.gone")}</Typography.Paragraph>
       </SettingsContent>
     );
-  return <CalmModelList agent={agent} taskId={taskId} />;
+  return <CalmModelList agent={agent} taskId={taskId} initialScope={scopeParam === "agent" ? "agent" : "thread"} />;
 }
 
-function CalmModelList({ agent, taskId }: { agent: MobileAgent; taskId?: string | undefined }) {
+type ModelEditScope = "thread" | "agent";
+
+function CalmModelList({
+  agent,
+  taskId,
+  initialScope,
+}: {
+  agent: MobileAgent;
+  taskId?: string | undefined;
+  initialScope: ModelEditScope;
+}) {
   const { t, format, errorMessage } = useText();
   const accent = String(useCSSVariable("--pokebots-accent"));
   const workspace = useMobileWorkspace();
@@ -92,21 +104,30 @@ function CalmModelList({ agent, taskId }: { agent: MobileAgent; taskId?: string 
   const serverId = agent.serverId;
   const host = workspace.servers.find((candidate) => candidate.id === serverId);
   const available = showsOnline(host);
-  // A host with `agent-thread-runtime-v1` lets this thread run on its own model. Without it, or from the
-  // agent's own chat, a pick changes the whole agent, as before.
-  const threadScope = taskId !== undefined && taskId !== "" && workspace.canSetThreadRuntime(serverId);
+  // A host with `agent-thread-runtime-v1` lets a side thread pick its own model, or switch to the
+  // agent default from the same sheet.
+  const canScopeThread = taskId !== undefined && taskId !== "" && workspace.canSetThreadRuntime(serverId);
+  const [scope, setScope] = useState<ModelEditScope>(canScopeThread ? initialScope : "agent");
+  const threadScope = canScopeThread && scope === "thread";
   const isDraft = taskId === DRAFT_THREAD_ID;
   const draftPick = useDraftThreadRuntime(serverId, agent.id);
   const taskList = useQuery({
     queryKey: queryKeys.agentTasks(queryScope, serverId, agent.id),
     queryFn: () => workspace.loadAgentTasks(agent.id, serverId),
-    enabled: available && threadScope && !isDraft,
+    enabled: available && canScopeThread && !isDraft,
     retry: false,
   });
-  const task = threadScope ? taskList.data?.tasks.find((task) => task.id === taskId) : undefined;
+  const task = threadScope ? taskList.data?.tasks.find((item) => item.id === taskId) : undefined;
   const agentRuntime = { provider: agent.provider, model: agent.model, reasoningEffort: agent.reasoningEffort };
-  const currentRuntime = (threadScope && isDraft ? draftPick : task?.runtime) ?? agentRuntime;
-  const run = task?.pendingRuntime === undefined ? currentRuntime : (task.pendingRuntime ?? agentRuntime);
+  const agentEffectiveRuntime = agent.pendingRuntime ?? agentRuntime;
+  const currentRuntime = threadScope
+    ? ((isDraft ? draftPick : task?.runtime) ?? (isDraft ? agentEffectiveRuntime : agentRuntime))
+    : agentRuntime;
+  const run = threadScope
+    ? task?.pendingRuntime === undefined
+      ? currentRuntime
+      : (task.pendingRuntime ?? agentEffectiveRuntime)
+    : agentEffectiveRuntime;
   /** The own choice of this thread for its next turn, or nothing while it follows its agent. */
   const threadRuntime = isDraft ? draftPick : task?.pendingRuntime === undefined ? task?.runtime : task.pendingRuntime;
   const placementScope = available && workspace.canChooseSessionMachine(serverId);
@@ -301,6 +322,33 @@ function CalmModelList({ agent, taskId }: { agent: MobileAgent; taskId?: string 
     }
   }
 
+  async function undoAgentPending(): Promise<void> {
+    if (pending.current || !available || !agent.provider || !agent.model) return;
+    pending.current = true;
+    void haptics.selection();
+    setSaving(true);
+    setError(null);
+    try {
+      await workspace.updateAgent(
+        {
+          agentId: agent.id,
+          provider: agent.provider,
+          model: agent.model,
+          ...(agent.reasoningEffort ? { reasoningEffort: agent.reasoningEffort } : {}),
+          ...(agentAccountId ? { providerAccountId: agentAccountId } : {}),
+        },
+        agent.serverId,
+      );
+      setChip(null);
+    } catch (cause) {
+      setError(errorMessage(cause, t("mobile.agent.edit.failed")));
+      void haptics.notification("error");
+    } finally {
+      pending.current = false;
+      setSaving(false);
+    }
+  }
+
   async function chooseEffort(effort: AgentReasoningEffort): Promise<void> {
     if (saving || !available || effort === run.reasoningEffort) return;
     if (pending.current) return;
@@ -367,8 +415,55 @@ function CalmModelList({ agent, taskId }: { agent: MobileAgent; taskId?: string 
   return (
     <>
       <SettingsContent headerOverlaysContent={false}>
-        {threadScope ? <SettingsNote>{t("mobile.agent.calmModel.threadNote")}</SettingsNote> : null}
-        {task?.pendingRuntime !== undefined ? (
+        {canScopeThread ? (
+          <View className="pb-1">
+            <PreviewChips
+              options={[
+                { id: "thread" as const, label: t("mobile.agent.calmModel.scopeThread") },
+                { id: "agent" as const, label: t("mobile.agent.calmModel.scopeAgent") },
+              ]}
+              value={scope}
+              onChange={(next) => {
+                void haptics.selection();
+                setScope(next);
+                setChip(null);
+                setAccountPick(null);
+                setError(null);
+              }}
+            />
+          </View>
+        ) : null}
+        {threadScope ? (
+          <SettingsNote>{t("mobile.agent.calmModel.threadNote")}</SettingsNote>
+        ) : canScopeThread ? (
+          <SettingsNote>{t("mobile.agent.calmModel.agentNote")}</SettingsNote>
+        ) : null}
+        {!threadScope && agent.pendingRuntime ? (
+          <>
+            <SettingsNote>
+              {t("mobile.agent.calmModel.agentNextTurnDetail", {
+                running: [
+                  agentRuntime.model,
+                  agentRuntime.reasoningEffort && t(EFFORT_LABELS[agentRuntime.reasoningEffort]),
+                ]
+                  .filter(Boolean)
+                  .join(" · "),
+                next: [
+                  agent.pendingRuntime.model,
+                  agent.pendingRuntime.reasoningEffort && t(EFFORT_LABELS[agent.pendingRuntime.reasoningEffort]),
+                ]
+                  .filter(Boolean)
+                  .join(" · "),
+              })}
+            </SettingsNote>
+            <SettingsSection>
+              <SettingsRow disclosure={false} disabled={saving} onPress={() => void undoAgentPending()}>
+                <Typography.Paragraph>{t("mobile.agent.calmModel.undoModelChange")}</Typography.Paragraph>
+              </SettingsRow>
+            </SettingsSection>
+          </>
+        ) : null}
+        {threadScope && task?.pendingRuntime !== undefined ? (
           <>
             <SettingsNote>
               {t("mobile.agent.calmModel.modelNextTurnDetail", {

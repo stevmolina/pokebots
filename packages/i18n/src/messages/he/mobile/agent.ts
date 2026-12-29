@@ -327,6 +327,11 @@ export const messages = {
   "mobile.agent.calmModel.undoModelChange": "ביטול החלפת מודל",
   "mobile.agent.calmModel.useAgentModel": "שימוש במודל של הסוכן",
   "mobile.agent.calmModel.threadNote": "משנה רק את הצ'אט הזה. הסוכן והצ'אטים האחרים שלו שומרים על המודל שלהם.",
+  "mobile.agent.calmModel.scopeThread": "הצ'אט הזה",
+  "mobile.agent.calmModel.scopeAgent": "ברירת המחדל של הסוכן",
+  "mobile.agent.calmModel.agentNote": "משנה את הסוכן וצ'אטים חדשים. צ'אטים פעילים מסיימים במודל הנוכחי שלהם.",
+  "mobile.agent.calmModel.agentNextTurnDetail":
+    "{running} מסיים את העבודה הנוכחית. צ'אטים חדשים כבר משתמשים ב-{next}, והסוכן יעבור לאחר הסיום.",
   "mobile.agent.calmModel.noMatches": "אין מודלים שתואמים לחיפוש.",
   "mobile.agent.runtime.loadingModels": "טוען מודלים…",
   "mobile.agent.runtime.noModels": "אין מודלים זמינים לספק הזה.",

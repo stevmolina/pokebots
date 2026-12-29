@@ -357,6 +357,11 @@ export const messages = {
   "mobile.agent.calmModel.undoModelChange": "Cofnij zmianę modelu",
   "mobile.agent.calmModel.useAgentModel": "Użyj modelu agenta",
   "mobile.agent.calmModel.threadNote": "Zmienia tylko ten czat. Agent i jego pozostałe czaty zachowują swój model.",
+  "mobile.agent.calmModel.scopeThread": "Ten czat",
+  "mobile.agent.calmModel.scopeAgent": "Domyślny dla agenta",
+  "mobile.agent.calmModel.agentNote": "Zmienia agenta i nowe czaty. Trwające czaty kończą na obecnym modelu.",
+  "mobile.agent.calmModel.agentNextTurnDetail":
+    "{running} dokończy bieżące zadanie. Nowe czaty już używają {next}, a agent przełączy się po zakończeniu.",
   "mobile.agent.calmModel.noMatches": "Żaden model nie pasuje do wyszukiwania.",
   "mobile.agent.runtime.loadingModels": "Wczytywanie modeli…",
   "mobile.agent.runtime.noModels": "Brak dostępnych modeli dla tego dostawcy.",

@@ -346,6 +346,12 @@ export const messages = {
   "mobile.agent.calmModel.undoModelChange": "Model değişikliğini geri al",
   "mobile.agent.calmModel.useAgentModel": "Ajanın modelini kullan",
   "mobile.agent.calmModel.threadNote": "Yalnızca bu sohbeti değiştirir. Ajan ve diğer sohbetleri kendi modelini korur.",
+  "mobile.agent.calmModel.scopeThread": "Bu sohbet",
+  "mobile.agent.calmModel.scopeAgent": "Ajan varsayılanı",
+  "mobile.agent.calmModel.agentNote":
+    "Ajanı ve yeni sohbetleri değiştirir. Çalışan sohbetler mevcut modelle tamamlanır.",
+  "mobile.agent.calmModel.agentNextTurnDetail":
+    "{running} mevcut işi tamamlar. Yeni sohbetler şimdiden {next} kullanır ve iş bitince ajan geçer.",
   "mobile.agent.calmModel.noMatches": "Aramanızla eşleşen model yok.",
   "mobile.agent.runtime.loadingModels": "Modeller yükleniyor…",
   "mobile.agent.runtime.noModels": "Bu sağlayıcı için kullanılabilir model yok.",

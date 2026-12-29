@@ -27,6 +27,11 @@ import { AGENT_INSTALL_CAPABILITY } from "@pokebots/contracts/team-protocol/agen
 import { AGENT_INSTRUCTIONS_CAPABILITY } from "@pokebots/contracts/team-protocol/agent-instructions-v1";
 import { AGENT_MEMORY_LIMIT_CAPABILITY } from "@pokebots/contracts/team-protocol/agent-memory-limit-v1";
 import { AGENT_NEW_CHAT_CAPABILITY } from "@pokebots/contracts/team-protocol/agent-new-chat-v1";
+import {
+  AGENT_PENDING_RUNTIME_CAPABILITY,
+  AGENT_PENDING_RUNTIME_ROUTES,
+  pendingRuntimeUpdateBody,
+} from "@pokebots/contracts/team-protocol/agent-pending-runtime-v1";
 import { AGENT_PLAN_CARD_CAPABILITY } from "@pokebots/contracts/team-protocol/agent-plan-card-v1";
 import { AGENT_PUBLISH_CAPABILITY } from "@pokebots/contracts/team-protocol/agent-publish-v1";
 import { AGENT_TASK_LIMIT_CAPABILITY } from "@pokebots/contracts/team-protocol/agent-task-limit-v1";
@@ -2574,7 +2579,39 @@ export function MobileWorkspaceProvider({ children }: PropsWithChildren) {
       updateAgent: async (input: UpdateAgentInput, serverId = activeServerIdRef.current ?? undefined) => {
         if (!serverId || !agentsRef.current.some((agent) => agent.id === input.agentId && agent.serverId === serverId))
           throw new Error(currentText().t("mobile.workspace.error.agentUnavailableOnHost"));
-        const { avatarColor, avatarHue, ...other } = input;
+        const supportsPendingRuntime = hasCapability(
+          serverCapabilities.current,
+          serverId,
+          AGENT_PENDING_RUNTIME_CAPABILITY,
+        );
+        // While the agent works, the released agent route refuses a provider or account change. A host
+        // with `agent-pending-runtime-v1` queues the runtime change on its own route and applies it to
+        // new threads immediately and to the agent once current work finishes.
+        const runtimeChange = supportsPendingRuntime ? pendingRuntimeUpdateBody(input) : null;
+        if (runtimeChange) {
+          await request("POST", AGENT_PENDING_RUNTIME_ROUTES.update, ignoreResponse, runtimeChange, serverId);
+          const summaries = await request("GET", TEAM_API_ROUTES.agents.all, decodeAgentSummaries, undefined, serverId);
+          replaceServerAgents(serverId, summaries);
+          return;
+        }
+        const { avatarColor, avatarHue, provider, model, reasoningEffort, providerAccountId, ...profileFields } = input;
+        const splitRuntime = supportsPendingRuntime
+          ? pendingRuntimeUpdateBody({
+              agentId: input.agentId,
+              ...(provider === undefined ? {} : { provider }),
+              ...(model === undefined ? {} : { model }),
+              ...(reasoningEffort === undefined ? {} : { reasoningEffort }),
+              ...(providerAccountId === undefined ? {} : { providerAccountId }),
+            })
+          : null;
+        const other = splitRuntime
+          ? profileFields
+          : {
+              ...profileFields,
+              ...(provider === undefined ? {} : { provider }),
+              ...(model === undefined ? {} : { model }),
+              ...(reasoningEffort === undefined ? {} : { reasoningEffort }),
+            };
         // On the released route, a hue without a colour also clears the colour.
         const color = avatarColor !== undefined ? avatarColor : avatarHue === undefined ? undefined : null;
         // A host with `agent-colors-v1` keeps the colour, and sets the hue from it. An older host gets
@@ -2601,6 +2638,16 @@ export function MobileWorkspaceProvider({ children }: PropsWithChildren) {
         }
         if (colorRoute && color !== undefined && (color !== null || hostColors.current[serverId]?.[input.agentId]))
           applyHostColors(serverId, await writeHostAgentColor(teamApi(serverId), input.agentId, color));
+        if (splitRuntime) {
+          await request("POST", AGENT_PENDING_RUNTIME_ROUTES.update, ignoreResponse, splitRuntime, serverId);
+          const summaries = await request("GET", TEAM_API_ROUTES.agents.all, decodeAgentSummaries, undefined, serverId);
+          replaceServerAgents(serverId, summaries);
+        } else if (providerAccountId !== undefined) {
+          await hostRequests.actions.setAgentProviderAccount(
+            { agentId: input.agentId, accountId: providerAccountId },
+            serverId,
+          );
+        }
       },
       setAgentAvatar: async (agentId, image, serverId) => {
         if (!agentsRef.current.some((agent) => agent.id === agentId && agent.serverId === serverId))
@@ -2897,6 +2944,7 @@ export function MobileWorkspaceProvider({ children }: PropsWithChildren) {
     pushSidebarPins,
     preferenceStore,
     endStartup,
+    replaceServerAgents,
   ]);
 
   const activeServer = useMemo(
