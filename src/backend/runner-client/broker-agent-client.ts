@@ -336,6 +336,9 @@ export class BrokerAgentClient extends EventEmitter<ClientEvents> {
       this.#end(life);
       // As a CLI that ends: each request that waits fails with the exit.
       life.connection?.reject(life.session, error);
+      // The next start is a new session, so the runner can free the events of this one.
+      life.connection?.command({ type: "client/stop", session: life.session }).catch(() => undefined);
+      life.connection?.detach(life.session);
       this.emit("exit", error);
     }
   }
