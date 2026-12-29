@@ -8938,7 +8938,10 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
    * refuses the move, the provider sessions close so the next turn starts with a history handoff, and the
    * process on the old runner stops. Its work moves through git when its folder is a repository with a
    * remote: the old machine saves it to `pokebots/session-<id>`, and the new machine fetches that branch.
-   * A save that fails refuses the move, so no work is left behind without notice.
+   * A save that fails refuses the move, so no work is left behind without notice. A move away from a
+   * runner that cannot be reached now also refuses the move, with the refusal of that runner: it cannot
+   * save its work or stop its process, so a move would strand its files and could run the session on
+   * two machines. A session that has not run before has no work on the runner and can still move.
    */
   readonly updateSessionPlacement = Effect.fn("AgentService.updateSessionPlacement")(function* (
     this: AgentService,
@@ -9045,10 +9048,24 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     to: string | null,
   ): Effect.fn.Return<SessionPlacementResult, AgentLifecycleFailed> {
     const runners = this.#sessionRunners;
-    if (!runners) return { work: "none", branch: null };
+    if (!runners) {
+      if (from !== null)
+        return yield* new AgentLifecycleFailed({
+          operation: "save session work",
+          cause: new AgentSettingsRefused(sourceText("error.agent.runnerUnknown")),
+        });
+      return { work: "none", branch: null };
+    }
     const branch = `pokebots/session-${session.replace(/[^A-Za-z0-9_-]/gu, "_").slice(0, 100)}`;
-    // An offline runner cannot save its work: its files stay there, and the session moves without them.
-    if (from !== null && runners.refusal(from, agent.id) !== null) return { work: "failed", branch: null };
+    // A runner that cannot be reached now cannot save its work or stop its process. Refuse with the
+    // refusal of that runner, as a failed save does, so its files stay with the session and no second
+    // machine starts the same session.
+    const sourceRefusal = from === null ? null : runners.refusal(from, agent.id);
+    if (sourceRefusal !== null)
+      return yield* new AgentLifecycleFailed({
+        operation: "save session work",
+        cause: new AgentSettingsRefused(sourceRefusal),
+      });
     const pushed = yield* runners
       .pushWork(from, { agentId: agent.id, threadId: session, folder: agent.workspacePath, branch })
       .pipe(Effect.mapError((cause) => new AgentLifecycleFailed({ operation: "save session work", cause })));
