@@ -81,7 +81,7 @@ function withoutIosShareTarget(plugins) {
 
 const POKEBOTS_BUNDLE_ID = "xyz.pokebots.mobile";
 const POKEBOTS_APP_GROUP = "group.xyz.pokebots.mobile";
-const POKEBOTS_WIDGET_BUNDLE = "xyz.pokebots.mobile.widgets";
+const { statusWidgetTarget } = require("./plugins/status-widget-target");
 const POKEBOTS_NOTIFICATION_BUNDLE = "xyz.pokebots.mobile.NotificationService";
 
 /**
@@ -95,10 +95,7 @@ function pokebotsStorePlugins(plugins) {
     ?.map((plugin) => {
       if (!Array.isArray(plugin)) return plugin;
       if (plugin[0] === "expo-widgets") {
-        return [
-          plugin[0],
-          { ...plugin[1], bundleIdentifier: POKEBOTS_WIDGET_BUNDLE, groupIdentifier: POKEBOTS_APP_GROUP },
-        ];
+        return [plugin[0], { ...plugin[1], ...statusWidgetTarget }];
       }
       if (plugin[0] === "./plugins/with-notification-service") {
         return [

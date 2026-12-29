@@ -20,6 +20,11 @@ import type {
   DirectMessage,
   ServerNotificationLevel,
 } from "@pokebots/contracts/ipc";
+import {
+  encodeTeamCapabilitiesV10,
+  TEAM_PROTOCOL_V10_CAPABILITY_LIMIT,
+  teamCapabilitiesForProtocol,
+} from "@pokebots/contracts/team-protocol";
 import { PUSH_NOTIFICATION_DIRECT_CAPABILITY } from "@pokebots/contracts/team-protocol/push-notification-direct-v1";
 import { PUSH_NOTIFICATION_THREADS_CAPABILITY } from "@pokebots/contracts/team-protocol/push-notification-threads-v1";
 import { translateFor } from "@pokebots/i18n";
@@ -28,6 +33,7 @@ import { encodeLiveActivityBytes, LIVE_ACTIVITY_SECRET_BYTES } from "@pokebots/t
 import { type PushNotificationContent, pushNotificationKeys } from "@pokebots/team-client/push-notification-seal";
 import { Effect } from "effect";
 import { openSealedLiveActivity } from "../apps/mobile/src/features/live-activity/model/live-activity-open";
+import { notificationTargetFromData } from "../apps/mobile/src/features/push-notifications/notification-target";
 import { type NotificationRelayRequest, PushNotificationService } from "../src/main/push-notifications";
 
 const OUT = resolve(import.meta.dirname, "../.openbot-build/member-dm-notifications-e2e");
@@ -316,6 +322,39 @@ async function step(name: string, run: () => Promise<unknown>): Promise<void> {
 const directCapabilities = [PUSH_NOTIFICATION_DIRECT_CAPABILITY, PUSH_NOTIFICATION_THREADS_CAPABILITY];
 let passed = false;
 try {
+  await step("protocol 10 names the direct alert and protocol 9 does not", async () => {
+    const current = teamCapabilitiesForProtocol(10);
+    assert.equal(current.includes(PUSH_NOTIFICATION_DIRECT_CAPABILITY), true);
+    const delta = encodeTeamCapabilitiesV10(current);
+    assert.equal(delta.capabilities.includes(PUSH_NOTIFICATION_DIRECT_CAPABILITY), true);
+    assert.ok(delta.capabilities.length <= TEAM_PROTOCOL_V10_CAPABILITY_LIMIT);
+    assert.equal(teamCapabilitiesForProtocol(9).includes(PUSH_NOTIFICATION_DIRECT_CAPABILITY), false);
+    return { delta: delta.capabilities.length, limit: TEAM_PROTOCOL_V10_CAPABILITY_LIMIT };
+  });
+
+  await step("a tap with an empty agent names the member and not an agent", async () => {
+    const direct = notificationTargetFromData({
+      agentId: "",
+      serverId: SERVER,
+      threadId: null,
+      directMemberId: SENDER,
+    });
+    assert.equal(direct?.directMemberId, SENDER);
+    assert.equal(direct?.agentId, "");
+    assert.equal(notificationTargetFromData({ directMemberId: SENDER, agentId: "" }), null);
+    assert.equal(notificationTargetFromData({ directMemberId: SENDER, agentId: AGENT, serverId: SERVER }), null);
+    assert.equal(
+      notificationTargetFromData({ serverId: SERVER, agentId: AGENT, threadId: "thread", channelId: "room" })
+        ?.channelId,
+      "room",
+    );
+    const agent = notificationTargetFromData({ agentId: AGENT, serverId: SERVER, threadId: null });
+    assert.equal(agent?.agentId, AGENT);
+    assert.equal(agent?.directMemberId, undefined);
+    assert.equal(notificationTargetFromData({ agentId: "", serverId: SERVER }), null);
+    return { direct: direct?.directMemberId, agent: agent?.agentId };
+  });
+
   phones.start();
   const shown = redactText(PREVIEW);
   registerPhone(IPHONE, RECIPIENT, directCapabilities, false);

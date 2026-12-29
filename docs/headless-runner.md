@@ -1,6 +1,6 @@
 # Run a thread on another server
 
-The home keeps the agent, messages, settings and tools. A runner starts the provider for a chat or side thread. The runner needs its own Claude, Codex or Antigravity sign-in. For Gemini, install Antigravity, set `OPENBOT_ANTIGRAVITY_PATH` to the absolute path of `agy` in the service environment, sign in as the runner user, then restart the idle runner. A sign-in on the home does not sign in a runner. Only pair machines that you control. The provider can read files and run commands as the runner user.
+The home keeps the agent, messages, settings and tools. A runner starts the provider for a chat or side thread. The runner needs its own sign-in for each provider it offers (Claude, Codex, Muse, Grok or Antigravity). For Gemini, install Antigravity, set `OPENBOT_ANTIGRAVITY_PATH` to the absolute path of `agy` in the service environment, sign in as the runner user, then restart the idle runner. A sign-in on the home does not sign in a runner. Only pair machines that you control. The provider can read files and run commands as the runner user.
 
 The runner keeps active sessions for up to 90 seconds after the last confirmed contact if the connection fails. It sends queued output in order when it reconnects. Revoking access or stopping the runner still ends its sessions. A request that lost its response can have reached the home, so the runner does not send it again.
 
@@ -71,3 +71,12 @@ Under pressure, a runner can close sessions that did nothing for one minute. The
 A machine under pressure can suggest a quieter one. Wait for the current turn to finish, then open the machine menu and select the suggestion to move. On desktop and web, an amber dot on the machine icon marks it. A thread that already runs on a machine does not move automatically.
 
 If the selected runner goes offline, you can cancel the send or move the thread home and send there. A disconnected runner cannot push files. Its local work stays on that machine.
+
+## Explain an Auto decision
+
+On the authority, pipe the server log to `openbot runner explain`. With a source
+checkout, use `bun scripts/openbot-runner.ts explain < server.log`. The command
+reads standard input locally. It shows the time, provider, scores and exclusions.
+A lower score means less pressure. Home wins a tie. Runner numbers refer to the
+positions in the authorized machine list at that time, in name order after Home.
+Do not share the original log. Old logs without placement records have no scores.

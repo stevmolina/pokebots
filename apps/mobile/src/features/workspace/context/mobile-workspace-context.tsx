@@ -222,6 +222,7 @@ import { useChatListView } from "@/features/settings/model/chat-list-view";
 import { setSyncedNotificationLevels } from "@/features/settings/model/notification-levels";
 import { ShareExtensionSync } from "@/features/share/share-extension-sync";
 import { ShortcutsSync } from "@/features/shortcuts/shortcuts-sync";
+import { useStatusWidget } from "@/features/status-widget/use-status-widget";
 import { freshDirectoryFetch } from "@/features/support/model/fresh-directory-fetch";
 import { fetch } from "@/features/support/model/logged-fetch";
 import { supportLog } from "@/features/support/model/support-log";
@@ -1118,6 +1119,7 @@ export function MobileWorkspaceProvider({ children }: PropsWithChildren) {
       }),
     [request, preferenceStore, queryClient, queryScope],
   );
+  useStatusWidget({ servers, agents: directoryAgents, liveState, channelStore });
   useEffect(() => () => channelStore.dispose(), [channelStore]);
   useEffect(() => channelStore.setActive(foreground), [channelStore, foreground]);
   useEffect(() => {
