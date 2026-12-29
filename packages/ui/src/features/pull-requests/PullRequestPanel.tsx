@@ -47,6 +47,7 @@ import {
   GitPullRequest,
   MessageSquare,
   Play,
+  Plus,
   X,
 } from "../../icons";
 import { SlidingTabs } from "../../sliding-tabs";
@@ -245,7 +246,7 @@ function Calm(
     onReview: (event: ReviewEvent) => void;
   },
 ) {
-  const { t, format } = useText();
+  const { t } = useText();
   const age = useAge();
   const [busy, setBusy] = createSignal(false);
   const key = () => pullRequestKey(props.pull);
@@ -289,7 +290,7 @@ function Calm(
         <span>
           {props.pull.base} ← {props.pull.head}
         </span>
-        <span>{t("pulls.files", { count: format.number(props.pull.changedFiles) })}</span>
+        <span>{t("files.count", { count: props.pull.changedFiles })}</span>
         <LineCount additions={props.pull.additions} deletions={props.pull.deletions} />
       </div>
       <div class="pull-calm-actions">
@@ -364,8 +365,8 @@ function Overview(props: DetailProps & FormProps & { checksOpen: boolean; onChec
           >
             <ChevronRight aria-hidden="true" />
             {checkParts(props.pull)
-              .map((part) => `${part.count} ${t(pullLabels[part.state])}`)
-              .join(" · ")}
+              .map((part) => `${t(pullLabels[part.state])} · ${part.count}`)
+              .join("  /  ")}
           </Button>
           <Show when={props.checksOpen}>
             <Checks {...props} />
@@ -590,7 +591,6 @@ function Diff(props: DetailProps & { file: PullRequestFile }) {
                     type="button"
                     variant="ghost"
                     class="pull-line-ask"
-                    tabindex={-1}
                     title={t("pulls.ask")}
                     aria-label={t("pulls.ask")}
                     onClick={() =>
@@ -607,12 +607,11 @@ function Diff(props: DetailProps & { file: PullRequestFile }) {
                     type="button"
                     variant="ghost"
                     class="pull-line-note"
-                    tabindex={-1}
                     title={t("pulls.lineComment")}
                     aria-label={t("pulls.lineComment")}
                     onClick={() => setComment(comment() === index() ? null : index())}
                   >
-                    <MessageSquare aria-hidden="true" />
+                    <Plus aria-hidden="true" />
                   </Button>
                 </Show>
               </div>
@@ -921,6 +920,7 @@ function PullMenu(
 
 function PullMetadata(props: DetailProps & FormProps) {
   const { t } = useText();
+  const [expanded, setExpanded] = createSignal(false);
   const assignable = () =>
     props.source.write?.() !== false && props.pull.state === "open" && props.pull.assignees !== undefined;
   const form = () => {
@@ -950,22 +950,38 @@ function PullMetadata(props: DetailProps & FormProps) {
     <>
       <Show when={people().length && !form()}>
         <div class="pull-meta">
-          <For each={people()}>
-            {(row) => (
-              <Show
-                when={row.open}
-                fallback={
-                  <div>
+          <Show when={people().every((row) => !row.names.length)}>
+            <Button
+              type="button"
+              variant="ghost"
+              class="pull-disclosure"
+              aria-expanded={expanded() ? "true" : "false"}
+              onClick={() => setExpanded(!expanded())}
+            >
+              <ChevronRight aria-hidden="true" />
+              {people()
+                .map((row) => row.label)
+                .join(" · ")}
+            </Button>
+          </Show>
+          <Show when={expanded() || people().some((row) => row.names.length)}>
+            <For each={people()}>
+              {(row) => (
+                <Show
+                  when={row.open}
+                  fallback={
+                    <div>
+                      <MetaLine label={row.label} names={row.names} />
+                    </div>
+                  }
+                >
+                  <Button type="button" variant="ghost" class="pull-meta-row" onClick={() => row.open?.()}>
                     <MetaLine label={row.label} names={row.names} />
-                  </div>
-                }
-              >
-                <Button type="button" variant="ghost" class="pull-meta-row" onClick={() => row.open?.()}>
-                  <MetaLine label={row.label} names={row.names} />
-                </Button>
-              </Show>
-            )}
-          </For>
+                  </Button>
+                </Show>
+              )}
+            </For>
+          </Show>
         </div>
       </Show>
       <Show when={form()} keyed>

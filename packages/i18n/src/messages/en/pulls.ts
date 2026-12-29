@@ -65,7 +65,6 @@ export const messages = defineMessages("pulls", {
   "pulls.unsupported": "Update this server to see pull requests here",
   "pulls.auto": "Merges when checks pass",
   "pulls.skipped": "Skipped",
-  "pulls.files": "{count} files",
   "pulls.search": "Find a file",
   "pulls.unresolved": "Unresolved",
   "pulls.reply": "Reply",

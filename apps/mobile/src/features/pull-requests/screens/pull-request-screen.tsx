@@ -71,6 +71,9 @@ export function PullRequestScreen() {
     unresolved: false,
     note: null,
   });
+  // A list row can unmount during a write or while the person scrolls.
+  const [drafts, setDrafts] = useState<ReadonlyMap<string, string>>(new Map());
+  const draftKey = (row: ChangeRow) => JSON.stringify([serverId, key, pull?.sha, row.key]);
   const [reviewEvent, setReviewEvent] = useState<"APPROVE" | "REQUEST_CHANGES" | "COMMENT">("COMMENT");
 
   // The patches are large, so the phone asks for them only on the Changes page, and again for a new commit.
@@ -108,9 +111,15 @@ export function PullRequestScreen() {
       setQuery: (query: string) => setView((now) => ({ ...now, query })),
       toggleUnresolved: () => setView((now) => ({ ...now, unresolved: !now.unresolved })),
       openNote: (line: string) => setView((now) => ({ ...now, note: now.note === line ? null : line })),
-      review: (action: PullReview) => {
-        if (store) void store.review(key, action);
-      },
+      setDraft: (id: string, value: string, sent?: string) =>
+        setDrafts((previous) => {
+          if (sent !== undefined && previous.get(id) !== sent) return previous;
+          const next = new Map(previous);
+          if (value) next.set(id, value);
+          else next.delete(id);
+          return next;
+        }),
+      review: (action: PullReview) => store?.review(key, action) ?? Promise.resolve(false),
     }),
     [store, key],
   );
@@ -168,6 +177,8 @@ export function PullRequestScreen() {
             seen={view.seen.size}
             query={view.query ?? ""}
             unresolved={view.unresolved ?? false}
+            draftId={draftKey(item)}
+            draft={drafts.get(draftKey(item)) ?? ""}
             reviewEvent={reviewEvent}
             onReviewEvent={setReviewEvent}
             canReview={write && pull.threads !== undefined}

@@ -10,7 +10,7 @@ import GitMerge from "lucide-react-native/icons/git-merge";
 import GitPullRequest from "lucide-react-native/icons/git-pull-request";
 import MessageSquare from "lucide-react-native/icons/message-square";
 import Play from "lucide-react-native/icons/play";
-import { memo, type ReactNode, useState } from "react";
+import { memo, type ReactNode } from "react";
 import { Pressable, ScrollView, Text, View } from "react-native";
 import { useCSSVariable } from "uniwind";
 import { ChatMarkdown, openMessageLink } from "@/features/chat/components/chat-markdown";
@@ -201,7 +201,8 @@ export interface ChangeHandlers {
   setQuery: (query: string) => void;
   toggleUnresolved: () => void;
   openNote: (key: string) => void;
-  review: (action: PullReview) => void;
+  setDraft: (id: string, value: string, sent?: string) => void;
+  review: (action: PullReview) => Promise<boolean>;
 }
 
 export const ChangeItem = memo(function ChangeItem({
@@ -210,6 +211,8 @@ export const ChangeItem = memo(function ChangeItem({
   seen,
   query,
   unresolved,
+  draftId,
+  draft,
   reviewEvent,
   onReviewEvent,
   canReview,
@@ -220,6 +223,8 @@ export const ChangeItem = memo(function ChangeItem({
   seen: number;
   query: string;
   unresolved: boolean;
+  draftId: string;
+  draft: string;
   reviewEvent: "APPROVE" | "REQUEST_CHANGES" | "COMMENT";
   onReviewEvent: (event: "APPROVE" | "REQUEST_CHANGES" | "COMMENT") => void;
   canReview: boolean;
@@ -237,10 +242,16 @@ export const ChangeItem = memo(function ChangeItem({
         onUnresolved={handlers.toggleUnresolved}
       />
     );
-  if (row.kind === "thread") return <ThreadRow thread={row.thread} onReview={handlers.review} canReview={canReview} />;
-  if (row.kind === "note") return <NoteRow row={row} onReview={handlers.review} />;
+  const input = {
+    body: draft,
+    setBody: (text: string) => handlers.setDraft(draftId, text),
+    clearSent: () => handlers.setDraft(draftId, "", draft),
+  };
+  if (row.kind === "thread")
+    return <ThreadRow thread={row.thread} {...input} onReview={handlers.review} canReview={canReview} />;
+  if (row.kind === "note") return <NoteRow row={row} {...input} onReview={handlers.review} />;
   if (row.kind === "review")
-    return <ReviewRow event={reviewEvent} onEvent={onReviewEvent} onReview={handlers.review} />;
+    return <ReviewRow event={reviewEvent} onEvent={onReviewEvent} {...input} onReview={handlers.review} />;
   if (row.kind === "group")
     return (
       <Disclosure
@@ -483,17 +494,21 @@ function Tools({
   );
 }
 
+type ReviewDraft = { body: string; setBody: (value: string) => void; clearSent: () => void };
+
 function ThreadRow({
   thread,
+  body,
+  setBody,
+  clearSent,
   onReview,
   canReview,
-}: {
+}: ReviewDraft & {
   thread: Extract<ChangeRow, { kind: "thread" }>["thread"];
-  onReview: (action: PullReview) => void;
+  onReview: (action: PullReview) => Promise<boolean>;
   canReview: boolean;
 }) {
   const { t, format } = useText();
-  const [reply, setReply] = useState("");
   const root = thread.comments[0]?.id;
   return (
     <View className="mx-5 mb-2 gap-2 rounded-2xl bg-control px-3 py-2">
@@ -521,13 +536,12 @@ function ThreadRow({
             hideLabel
             placeholder={t("pulls.reply")}
             appearance="soft"
-            value={reply}
-            onChangeText={setReply}
-            onSubmitEditing={() => {
-              const body = reply.trim();
-              if (!root || !body) return;
-              onReview({ action: "reply", id: root, body });
-              setReply("");
+            value={body}
+            onChangeText={setBody}
+            onSubmitEditing={async () => {
+              const text = body.trim();
+              if (!root || !text) return;
+              if (await onReview({ action: "reply", id: root, body: text })) clearSent();
             }}
           />
         </>
@@ -538,13 +552,15 @@ function ThreadRow({
 
 function NoteRow({
   row,
+  body,
+  setBody,
+  clearSent,
   onReview,
-}: {
+}: ReviewDraft & {
   row: Extract<ChangeRow, { kind: "note" }>;
-  onReview: (action: PullReview) => void;
+  onReview: (action: PullReview) => Promise<boolean>;
 }) {
   const { t } = useText();
-  const [body, setBody] = useState("");
   const { line } = row;
   if (!line.number || !line.side) return null;
   return (
@@ -556,13 +572,23 @@ function NoteRow({
         value={body}
         multiline
         onChangeText={setBody}
-        onSubmitEditing={() => {
+      />
+      <Pressable
+        accessibilityRole="button"
+        disabled={!body.trim()}
+        className="min-h-11 justify-center"
+        onPress={async () => {
           const text = body.trim();
           if (!text || !line.number || !line.side) return;
-          onReview({ action: "line", path: row.file.path, line: line.number, side: line.side, body: text });
-          setBody("");
+          if (await onReview({ action: "line", path: row.file.path, line: line.number, side: line.side, body: text })) {
+            clearSent();
+          }
         }}
-      />
+      >
+        <Typography.Paragraph className="font-medium" style={typeScale.preview}>
+          {t("pulls.send")}
+        </Typography.Paragraph>
+      </Pressable>
     </View>
   );
 }
@@ -576,14 +602,16 @@ const REVIEW_KINDS = [
 function ReviewRow({
   event,
   onEvent,
+  body,
+  setBody,
+  clearSent,
   onReview,
-}: {
+}: ReviewDraft & {
   event: "APPROVE" | "REQUEST_CHANGES" | "COMMENT";
   onEvent: (event: "APPROVE" | "REQUEST_CHANGES" | "COMMENT") => void;
-  onReview: (action: PullReview) => void;
+  onReview: (action: PullReview) => Promise<boolean>;
 }) {
   const { t } = useText();
-  const [body, setBody] = useState("");
   const ready = event === "APPROVE" || body.trim().length > 0;
   return (
     <View className="gap-2 px-5 py-3">
@@ -615,10 +643,9 @@ function ReviewRow({
         accessibilityState={{ disabled: !ready }}
         disabled={!ready}
         className="min-h-11 justify-center"
-        onPress={() => {
+        onPress={async () => {
           if (!ready) return;
-          onReview({ action: "submit", event, body: body.trim() });
-          setBody("");
+          if (await onReview({ action: "submit", event, body: body.trim() })) clearSent();
         }}
       >
         <Typography.Paragraph className="font-medium" style={typeScale.preview}>

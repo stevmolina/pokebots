@@ -13,7 +13,7 @@ import { typeScale } from "@/shared/lib/type-scale";
 export function checksLine(pull: PullRequest, t: MobileText["t"]): string {
   const parts = checkParts(pull);
   if (!parts.length) return t(pullLabels.passed);
-  return parts.map((part) => `${part.count} ${t(pullLabels[part.state])}`).join(" · ");
+  return parts.map((part) => `${t(pullLabels[part.state])} · ${part.count}`).join("  /  ");
 }
 
 /** The one phrase about a pull request. */

@@ -93,7 +93,7 @@ export function PullRequestVerdict({
           {pull.base} ← {pull.head}
         </Typography.Paragraph>
         <Typography.Paragraph className="text-muted" style={typeScale.preview}>
-          {t("pulls.files", { count: format.number(pull.changedFiles) })}
+          {t("mobile.agent.files.fileCount", { count: pull.changedFiles })}
         </Typography.Paragraph>
         <LineCount additions={pull.additions} deletions={pull.deletions} />
       </View>

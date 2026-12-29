@@ -59,9 +59,10 @@ function records(v: unknown) {
   if (!isDynamicRecord(v) || !Array.isArray(v.nodes)) return [];
   return v.nodes.filter(isDynamicRecord);
 }
-function actionRun(url: unknown, state: string): number | undefined {
+function actionRun(url: unknown, state: string, repository: string): number | undefined {
   if (state !== "failed" || typeof url !== "string") return undefined;
-  const match = /\/actions\/runs\/(\d+)/.exec(url);
+  if (!url.toLowerCase().startsWith(`https://github.com/${repository}/actions/runs/`)) return undefined;
+  const match = /\/actions\/runs\/(\d+)(?:\/|$)/.exec(url);
   if (!match?.[1]) return undefined;
   const id = Number(match[1]);
   return Number.isSafeInteger(id) && id > 0 ? id : undefined;
@@ -152,7 +153,8 @@ export class ChatPulls {
     if (!name) return;
     const prefix = `repos/${name}/`;
     for (const key of this.#reads.keys())
-      if (key.startsWith(prefix) || key.startsWith(`public:${prefix}`)) this.#reads.delete(key);
+      if (key.startsWith(prefix) || key.startsWith(`public:${prefix}`) || key.startsWith(`graphql:threads:${name}#`))
+        this.#reads.delete(key);
   }
   async run(raw: PullInput, access: PullAccess): Promise<PullResult> {
     const input = decodePullInput(raw);
@@ -228,6 +230,7 @@ export class ChatPulls {
     );
   }
   async #threads(repository: string, id: string, trusted: boolean) {
+    if (!trusted) return undefined;
     const [owner, name] = repository.split("/");
     try {
       return parseThreads(
@@ -237,8 +240,9 @@ export class ChatPulls {
           trusted,
         ),
       );
-    } catch (error) {
-      if (trusted) throw error;
+    } catch {
+      // The GitHub GraphQL API requires authentication even for public pull requests.
+      // Keep REST details available if this optional read fails.
       return undefined;
     }
   }
@@ -307,7 +311,7 @@ export class ChatPulls {
           body: detail ? string(p.body) : "",
           checks: rows(object(checks).check_runs).map((c) => {
             const state = checkState(c.conclusion);
-            const run = actionRun(c.html_url, state);
+            const run = actionRun(c.html_url, state, repository ?? "");
             return {
               name: c.name,
               state,
@@ -444,7 +448,9 @@ export class ChatPulls {
     }
     if (input.action === "rerun") {
       const runs = rows(object(await this.#get(`repos/${repo}/commits/${head}/check-runs?per_page=100`)).check_runs);
-      const failed = runs.some((check) => actionRun(check.html_url, checkState(check.conclusion)) === input.run);
+      const failed = runs.some(
+        (check) => actionRun(check.html_url, checkState(check.conclusion), repo ?? "") === input.run,
+      );
       if (!failed) throw new Problem("changed");
       await send(`repos/${repo}/actions/runs/${input.run}/rerun-failed-jobs`, "POST", {});
       return;
