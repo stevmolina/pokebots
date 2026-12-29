@@ -1146,12 +1146,21 @@ async function main(): Promise<void> {
     await Promise.all(Array.from({ length: PARALLEL }, work));
     const results = Object.values(report.cases);
     assert.ok(!results.some((result) => typeof result === "string"), "A case failed.");
-    const plain = report.cases["stream with no restart"];
-    for (const name of ["stream over one restart", "stream over three restarts"]) {
-      const restarted = report.cases[name];
-      if (!isDynamicRecord(plain) || !isDynamicRecord(restarted)) continue;
-      assert.equal(restarted.text, plain.text, "The text is the same as with no restart.");
-      assert.equal(restarted.usage, plain.usage, "The usage counts one time.");
+    assert.ok(results.length > 0, "No case has this name.");
+    for (const provider of ["codex", "claude"]) {
+      const names = ["no restart", "one restart", "three restarts"].map((end) =>
+        Object.keys(report.cases).find((name) => name.startsWith(`${provider}: stream `) && name.endsWith(end)),
+      );
+      // A filter for one case leaves the others out; CI runs all cases of one provider (`codex:`).
+      const [plain, ...restarted] = names.map((name) => (name ? report.cases[name] : undefined));
+      if (!only || only === `${provider}:`)
+        assert.ok(isDynamicRecord(plain) && restarted.every(isDynamicRecord), "Each stream case ran.");
+      if (!isDynamicRecord(plain)) continue;
+      for (const result of restarted) {
+        if (!isDynamicRecord(result)) continue;
+        assert.equal(result.text, plain.text, "The text is the same as with no restart.");
+        assert.equal(result.usage, plain.usage, "The usage counts one time.");
+      }
     }
     const sum = (key: string) =>
       results.reduce<number>((total, result) => total + (isDynamicRecord(result) ? Number(result[key] ?? 0) : 0), 0);

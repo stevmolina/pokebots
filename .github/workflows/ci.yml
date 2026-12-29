@@ -677,9 +677,12 @@ jobs:
         if: ${{ !cancelled() && matrix.shard == 1 }}
         run: bash .github/scripts/ci-retry.sh "Team API and reverse actions E2E" bun run test:runner-codex
 
-      - name: Run the restart during a Codex turn E2E test
-        if: ${{ !cancelled() && matrix.shard == 1 }}
-        run: bash .github/scripts/ci-retry.sh "Team API and reverse actions E2E" bun run test:runner-restart
+      # One provider on each shard: the two halves run at the same time.
+      - name: Run the restart during a turn E2E test
+        if: ${{ !cancelled() }}
+        env:
+          PROVIDER: ${{ matrix.shard == 1 && 'codex:' || 'claude:' }}
+        run: bash .github/scripts/ci-retry.sh "Team API and reverse actions E2E" bun run test:runner-restart "$PROVIDER"
 
       - name: Run the ACP subagent card E2E test
         if: ${{ !cancelled() && matrix.shard == 1 }}
