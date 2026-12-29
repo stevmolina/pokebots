@@ -131,3 +131,121 @@ describe("a resend with a fixed id", () => {
     expect(store.snapshot().messages.map((message) => message.clientMessageId)).toEqual(["sign-in-resend-delivery-1"]);
   });
 });
+
+describe("interrupted background uploads", () => {
+  it.each(["http/503/remote_disconnected", "timeout/upload", "timeout/upload/backpressure"])(
+    "auto-resumes an upload interrupted before store with %s once the server reconnects",
+    async (reference) => {
+      let attempts = 0;
+      const waiting = Promise.withResolvers<void>();
+      const sent = Promise.withResolvers<void>();
+      const deliver = vi.fn(async (_message: OutboxMessage, delivery: OutboxDelivery) => {
+        attempts += 1;
+        if (attempts === 1) {
+          // Upload interrupted before beforeStore (e.g. OS suspended the app or connection closed mid-upload).
+          throw Object.assign(new Error("Upload interrupted"), { reference });
+        }
+        await delivery.beforeStore(true);
+        return { messageId: "host-msg-1" };
+      });
+      const store = new OutboxStore({
+        storage: null,
+        randomId: () => "img-1",
+        deliver,
+        describeError: String,
+      });
+      await store.load();
+      const unsubscribe = store.subscribe(() => {
+        const state = store.snapshot().messages[0]?.state;
+        if (attempts === 1 && state === "waiting") waiting.resolve();
+        if (state === "sent") sent.resolve();
+      });
+      try {
+        store.setOnline(new Set(["server"]));
+        store.add(
+          { kind: "agent", serverId: "server", agentId: "agent" },
+          {
+            text: "check this screenshot",
+            replyToMessageId: null,
+            files: [
+              {
+                id: "att-1",
+                name: "photo.jpg",
+                mimeType: "image/jpeg",
+                base64: "AAAA",
+                size: 3,
+              },
+            ],
+          },
+        );
+        await waiting.promise;
+        // Does not spin-loop on the same connection; waits for reconnect.
+        expect(deliver).toHaveBeenCalledTimes(1);
+        store.setOnline(new Set());
+        store.setOnline(new Set(["server"]));
+        await sent.promise;
+        expect(deliver).toHaveBeenCalledTimes(2);
+        expect(store.snapshot().messages[0]).toMatchObject({ state: "sent", messageId: "host-msg-1" });
+      } finally {
+        unsubscribe();
+      }
+    },
+  );
+
+  it("keeps an upload timeout failed if it happened after the message send already started", async () => {
+    const failed = Promise.withResolvers<void>();
+    const deliver = vi.fn(async (_message: OutboxMessage, delivery: OutboxDelivery) => {
+      await delivery.beforeStore(true);
+      throw Object.assign(new Error("Upload timed out"), { reference: "timeout/upload" });
+    });
+    const store = new OutboxStore({
+      storage: null,
+      randomId: () => "post-store",
+      deliver,
+      describeError: String,
+    });
+    await store.load();
+    const unsubscribe = store.subscribe(() => {
+      if (store.snapshot().messages[0]?.state === "failed") failed.resolve();
+    });
+    try {
+      store.setOnline(new Set(["server"]));
+      store.add({ kind: "agent", serverId: "server", agentId: "agent" }, input);
+      await failed.promise;
+      store.setOnline(new Set());
+      store.setOnline(new Set(["server"]));
+      expect(store.snapshot().messages[0]?.state).toBe("failed");
+      expect(deliver).toHaveBeenCalledTimes(1);
+    } finally {
+      unsubscribe();
+    }
+  });
+
+  it("keeps a host-rejected attachment failed on reconnect", async () => {
+    const failed = Promise.withResolvers<void>();
+    const deliver = vi.fn(async () => {
+      throw new Error("The host rejected the attachment.");
+    });
+    const store = new OutboxStore({
+      storage: null,
+      randomId: () => "rejected-att",
+      deliver,
+      describeError: String,
+    });
+    await store.load();
+    const unsubscribe = store.subscribe(() => {
+      if (store.snapshot().messages[0]?.state === "failed") failed.resolve();
+    });
+    try {
+      store.setOnline(new Set(["server"]));
+      store.add({ kind: "agent", serverId: "server", agentId: "agent" }, input);
+      await failed.promise;
+      store.setOnline(new Set());
+      store.setOnline(new Set(["server"]));
+      expect(store.snapshot().messages[0]?.state).toBe("failed");
+      expect(deliver).toHaveBeenCalledTimes(1);
+    } finally {
+      unsubscribe();
+    }
+  });
+});

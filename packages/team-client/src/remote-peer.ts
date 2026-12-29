@@ -777,7 +777,9 @@ export function createRemoteTeamPeer(
       Effect.suspend(() => {
         const state = peer;
         if (!state || !isSideChannelOnline(state))
-          return Effect.fail(new RemotePeerError({ message: sourceText("error.remote.selectedServerOffline") }));
+          return Effect.fail(
+            referenced(sourceText("error.remote.selectedServerOffline"), "http/503/remote_disconnected"),
+          );
         return sendPayload(state, "files", data);
       }),
     () => createTeamRequestId((size) => crypto.getRandomValues(new Uint8Array(size))),
@@ -2407,7 +2409,7 @@ export function createRemoteTeamPeer(
       const state = peer;
       if (!state || !isPeerOnline(state)) {
         if (state && (method === "GET" || method === "HEAD")) state.needsResync = true;
-        return yield* new RemotePeerError({ message: sourceText("error.remote.selectedServerOffline") });
+        return yield* referenced(sourceText("error.remote.selectedServerOffline"), "http/503/remote_disconnected");
       }
       const requestStart = performance.now();
       const checksConnection = method === "GET" && path === TEAM_API_ROUTES.compatibility;
@@ -2460,7 +2462,10 @@ export function createRemoteTeamPeer(
       return yield* Effect.gen(function* () {
         const bodyTransferId = upload ? yield* files.upload(upload, delivery?.queued) : null;
         if (peer !== state || !isPeerOnline(state))
-          return yield* new RemotePeerError({ message: sourceText("error.remote.attachmentConnectionChanged") });
+          return yield* referenced(
+            sourceText("error.remote.attachmentConnectionChanged"),
+            "http/503/remote_disconnected",
+          );
         // Validate before registering a pending promise. A rejected local payload must not leave
         // an unobserved promise to reject again on timeout or disconnection.
         const sideRoute = teamSideRouteCodec(path);
@@ -2816,12 +2821,16 @@ export function createRemoteTeamPeer(
             for (const frame of frames) {
               if (channel.readyState !== "open") {
                 if (kind === "rpc-bulk") return yield* Effect.fail(new RpcBulkClosedError());
-                return yield* Effect.fail(new RemotePeerError({ message: sourceText("error.remote.channelNotOpen") }));
+                return yield* Effect.fail(
+                  referenced(sourceText("error.remote.channelNotOpen"), "http/503/remote_disconnected"),
+                );
               }
               if (channel.bufferedAmount > highWater) yield* waitForWritable(state, channel, highWater);
               if (channel.readyState !== "open") {
                 if (kind === "rpc-bulk") return yield* Effect.fail(new RpcBulkClosedError());
-                return yield* Effect.fail(new RemotePeerError({ message: sourceText("error.remote.channelNotOpen") }));
+                return yield* Effect.fail(
+                  referenced(sourceText("error.remote.channelNotOpen"), "http/503/remote_disconnected"),
+                );
               }
               yield* Effect.try({
                 try: () => {
@@ -2848,21 +2857,20 @@ export function createRemoteTeamPeer(
 
   function waitForWritable(state: PeerState, channel: RTCDataChannel, highWater: number) {
     return Effect.fn("RemotePeer.waitForWritable")(function* () {
-      if (state.closed) return yield* new RemotePeerError({ message: sourceText("error.remote.serverDisconnected") });
+      if (state.closed)
+        return yield* referenced(sourceText("error.remote.serverDisconnected"), "http/503/remote_disconnected");
       if (channel.bufferedAmount <= highWater) return;
       return yield* Effect.callback<void, RemotePeerError>((resume) => {
         const onLow = () => resume(Effect.void);
         const onAbort = () =>
-          resume(Effect.fail(new RemotePeerError({ message: sourceText("error.remote.serverDisconnected") })));
+          resume(
+            Effect.fail(referenced(sourceText("error.remote.serverDisconnected"), "http/503/remote_disconnected")),
+          );
         state.abort.signal.addEventListener("abort", onAbort, { once: true });
         const timer = setTimeout(
           () =>
             resume(
-              Effect.fail(
-                new RemotePeerError({
-                  message: sourceText("error.remote.channelBackpressure"),
-                }),
-              ),
+              Effect.fail(referenced(sourceText("error.remote.channelBackpressure"), "timeout/upload/backpressure")),
             ),
           60_000,
         );
