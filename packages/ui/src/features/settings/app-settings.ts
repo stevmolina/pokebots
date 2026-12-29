@@ -78,6 +78,8 @@ export interface GeneralSettingsValue {
   autoInstallUpdates: boolean;
   /** Update each provider CLI that Pokebots downloaded as soon as a newer version is found. */
   autoUpdateProviders: boolean;
+  /** Null hides the switch: this computer or build cannot keep agents running during an update. */
+  keepAgentsRunning: boolean | null;
   productAnalytics: boolean;
 }
 
@@ -114,6 +116,7 @@ export const DEFAULT_GENERAL_SETTINGS: GeneralSettingsValue = {
   allowRemoteUpdates: true,
   autoInstallUpdates: false,
   autoUpdateProviders: true,
+  keepAgentsRunning: null,
   // Opt-in: main reads the saved choice, and an older install with no choice reads as on.
   productAnalytics: false,
 };

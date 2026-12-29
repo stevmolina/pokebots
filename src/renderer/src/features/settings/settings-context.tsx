@@ -243,6 +243,7 @@ const Settings = createSimpleContext({
     let allowRemoteUpdatesChanged = false;
     let autoInstallUpdatesChanged = false;
     let autoUpdateProvidersChanged = false;
+    let keepAgentsRunningChanged = false;
     let notificationPreferenceChanged = false;
     let busyMessageModeChanged = false;
     let agentDefaultsChanged = false;
@@ -380,6 +381,15 @@ const Settings = createSimpleContext({
           "autoUpdateProviders",
           settingsPort().update.setPreference({ autoUpdateProviders: value.autoUpdateProviders }),
           (preference) => preference.autoUpdateProviders,
+        );
+      }
+      // A hidden switch is null and cannot change.
+      if (value.keepAgentsRunning !== null && previous.keepAgentsRunning !== value.keepAgentsRunning) {
+        keepAgentsRunningChanged = true;
+        persistField(
+          "keepAgentsRunning",
+          settingsPort().update.setPreference({ keepAgentsRunning: value.keepAgentsRunning }),
+          (preference) => preference.keepAgentsRunning,
         );
       }
       if (
@@ -700,6 +710,7 @@ const Settings = createSimpleContext({
               autoUpdateProviders: autoUpdateProvidersChanged
                 ? current.autoUpdateProviders
                 : preference.autoUpdateProviders,
+              keepAgentsRunning: keepAgentsRunningChanged ? current.keepAgentsRunning : preference.keepAgentsRunning,
             }));
           }),
         settingsPort()

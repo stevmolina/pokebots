@@ -273,6 +273,7 @@ try {
     allowRemoteUpdates: true,
     autoInstall: false,
     autoUpdateProviders: false,
+    keepAgentsRunning: false,
   };
   const requested = new RequestedUpdate({
     updater: host,

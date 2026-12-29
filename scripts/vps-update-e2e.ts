@@ -943,13 +943,14 @@ async function main(): Promise<void> {
     const requested = new RequestedUpdate({
       updater: prepService,
       describeReadiness: () => ({ safeToRestart: !busy, reasons: busy ? ["agent-turn"] : [] }),
-      preference: { autoDownload: false, allowRemoteUpdates: true, autoInstall: false, autoUpdateProviders: false },
+      preference: { autoDownload: false, allowRemoteUpdates: true, autoInstall: false, autoUpdateProviders: false, keepAgentsRunning: false },
       savePreference: (change) =>
         Effect.succeed({
           autoDownload: false,
           allowRemoteUpdates: true,
           autoInstall: false,
           autoUpdateProviders: false,
+          keepAgentsRunning: false,
           ...change,
         }),
       log: () => undefined,

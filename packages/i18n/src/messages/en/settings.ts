@@ -611,6 +611,9 @@ export const messages = defineMessages("settings", {
   "settings.updates.autoUpdateProviders.title": "Update providers automatically",
   "settings.updates.autoUpdateProviders.description":
     "When a newer version of a provider CLI that Pokebots downloaded is ready, Pokebots installs it. A running chat finishes first. Your own CLIs stay as they are.",
+  "settings.updates.keepAgentsRunning.title": "Keep agents running during updates",
+  "settings.updates.keepAgentsRunning.description":
+    "Codex answers continue while Pokebots restarts into an update. Other providers stop and resume as before. A change applies after you restart Pokebots.",
   // Restart OpenBot, or install a downloaded update, when no agent works.
   "settings.updates.idleRestart.title": "Restart Pokebots",
   "settings.updates.idleRestart.relaunchDescription":

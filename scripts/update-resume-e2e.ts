@@ -272,6 +272,7 @@ function updateHost(
     allowRemoteUpdates: true,
     autoInstall: options.night !== undefined,
     autoUpdateProviders: false,
+    keepAgentsRunning: false,
   };
   const update = new RequestedUpdate({
     updater,

@@ -610,6 +610,9 @@ export const messages = {
   "settings.updates.autoUpdateProviders.title": "تحديث المزوّدين تلقائيًا",
   "settings.updates.autoUpdateProviders.description":
     "عندما يصبح إصدار أحدث من واجهة سطر أوامر مزوّد نزّلها Pokebots جاهزًا، يثبّته Pokebots. تنتهي المحادثة الجارية أولًا. تبقى واجهات سطر الأوامر الخاصة بك كما هي.",
+  "settings.updates.keepAgentsRunning.title": "إبقاء الوكلاء قيد العمل أثناء التحديثات",
+  "settings.updates.keepAgentsRunning.description":
+    "تستمر إجابات Codex أثناء إعادة تشغيل Pokebots للتحديث. تتوقف المزوّدات الأخرى ثم تستأنف كما في السابق. يسري التغيير بعد إعادة تشغيل Pokebots.",
   "settings.updates.idleRestart.title": "إعادة تشغيل Pokebots",
   "settings.updates.idleRestart.relaunchDescription":
     "يعيد Pokebots التشغيل عندما لا يعمل أي وكيل. تنتظر تشغيلات المهام الدورية الجديدة حتى ذلك الحين.",

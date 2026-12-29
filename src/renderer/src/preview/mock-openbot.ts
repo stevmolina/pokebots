@@ -850,6 +850,7 @@ export function createMockOpenBot(options: MockOpenBotOptions = {}): MockOpenBot
     allowRemoteUpdates: true,
     autoInstall: false,
     autoUpdateProviders: true,
+    keepAgentsRunning: false,
   };
   const usage = clone(options.usage ?? STORY_USAGE);
   /** The usage resets left on each provider account after the preview spent one. */

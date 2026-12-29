@@ -12,9 +12,10 @@ const DEFAULT_PREFERENCE: UpdatePreference = {
   allowRemoteUpdates: true,
   autoInstall: false,
   autoUpdateProviders: true,
+  keepAgentsRunning: false,
 };
 
-// `allowRemoteUpdates`, `autoInstall` and `autoUpdateProviders` came later in the same version 1 file. A file without them
+// `allowRemoteUpdates`, `autoInstall`, `autoUpdateProviders` and `keepAgentsRunning` came later in the same version 1 file. A file without them
 // is one written before remote updates existed, and an older app that reads a newer file ignores them.
 export const readUpdatePreference = Effect.fn("readUpdatePreference")((path: string) =>
   readPreferenceFile(path, (parsed): UpdatePreference => {
@@ -30,6 +31,7 @@ export const readUpdatePreference = Effect.fn("readUpdatePreference")((path: str
       autoUpdateProviders: isBoolean(parsed.autoUpdateProviders)
         ? parsed.autoUpdateProviders
         : DEFAULT_PREFERENCE.autoUpdateProviders,
+      keepAgentsRunning: isBoolean(parsed.keepAgentsRunning) ? parsed.keepAgentsRunning : false,
     };
   }).pipe(
     Effect.catch((failure) => {

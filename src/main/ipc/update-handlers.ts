@@ -1,6 +1,8 @@
 // The application updater, its preferences, and the restart an admin of a joined server asked for.
 
+import type { UpdatePreference } from "@pokebots/contracts/ipc";
 import { runCauseEffect } from "../../backend/effect-boundary";
+import type { AgentRunnerSupport } from "../agent-runner-support";
 import type { IdleRestart } from "../idle-restart";
 import { approvePokebotsUpdate, checkPokebotsUpdate, pokebotsUpdateStatus } from "../pokebots-update-job";
 import type { RequestedUpdate } from "../requested-update";
@@ -15,6 +17,7 @@ export interface UpdateIpcDependencies {
   updatePreferenceFile: string;
   usePokebotsUpdateJob?: boolean;
   requestedUpdate: Pick<RequestedUpdate, "cancel" | "setPreference">;
+  agentRunner: Pick<AgentRunnerSupport, "available" | "prepare">;
   idleRestart: Pick<IdleRestart, "request" | "cancel">;
   resumeAgentsAfterRestart: (resume: boolean) => void;
 }
@@ -26,11 +29,16 @@ export function updateIpcHandlers({
   requestedUpdate,
   idleRestart,
   resumeAgentsAfterRestart,
+  agentRunner,
 }: UpdateIpcDependencies): Pick<IpcGroupHandlers, "update"> {
   const getStatus = () => {
     const status = updater.getStatus();
     return usePokebotsUpdateJob ? pokebotsUpdateStatus(status.currentVersion) : status;
   };
+
+  /** With no runner here, Settings offers no switch. */
+  const offered = (preference: UpdatePreference): UpdatePreference =>
+    agentRunner.available ? preference : { ...preference, keepAgentsRunning: null };
 
   return {
     update: {
@@ -51,10 +59,13 @@ export function updateIpcHandlers({
           ? approvePokebotsUpdate()
           : runCauseEffect(installWithResumeMark(updater, resumeAgentsAfterRestart)),
       ),
-      getPreference: handler(() => runCauseEffect(readUpdatePreference(updatePreferenceFile))),
-      setPreference: payloadHandler(parseUpdatePreference, (parsed) =>
-        runCauseEffect(requestedUpdate.setPreference(parsed)),
-      ),
+      getPreference: handler(async () => offered(await runCauseEffect(readUpdatePreference(updatePreferenceFile)))),
+      setPreference: payloadHandler(parseUpdatePreference, async (parsed) => {
+        const saved = await runCauseEffect(requestedUpdate.setPreference(parsed));
+        // So that the runner has its Bun at the next start.
+        if (parsed.keepAgentsRunning) agentRunner.prepare();
+        return offered(saved);
+      }),
       cancelScheduledRestart: handler(() => {
         requestedUpdate.cancel();
         return updater.getStatus();
