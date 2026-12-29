@@ -27,6 +27,8 @@ export const pullLabels = {
   merged: "pulls.merged",
   failed: "pulls.failed",
   running: "pulls.running",
+  skipped: "pulls.skipped",
+  cancelled: "pulls.stopped",
   passed: "pulls.passed",
   loading: "pulls.loading",
   unsupported: "pulls.unsupported",

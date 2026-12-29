@@ -31,7 +31,7 @@ export function PullRequestFace(props: { pull: PullRequest; agent: AgentProfile 
 }
 
 /** The status line: the GitHub mark and number say what it is, the words say how it is. */
-export function PullRequestStatus(props: { pull: PullRequest }) {
+export function PullRequestStatus(props: { pull: PullRequest; words?: boolean }) {
   const { t } = useText();
   const label = () => {
     const key = verdict().title;
@@ -42,12 +42,14 @@ export function PullRequestStatus(props: { pull: PullRequest }) {
   const verdict = () => pullRequestVerdict(props.pull);
   return (
     <span class="pull-status" data-tone={verdict().tone}>
-      <span class="pull-tag" title={`${props.pull.repository}#${props.pull.number}`}>
-        <Show when={props.pull.state === "merged"} fallback={<GitPullRequest aria-hidden="true" />}>
-          <GitMerge aria-hidden="true" />
-        </Show>
-        {props.pull.number}
-      </span>
+      <Show when={!props.words}>
+        <span class="pull-tag" title={`${props.pull.repository}#${props.pull.number}`}>
+          <Show when={props.pull.state === "merged"} fallback={<GitPullRequest aria-hidden="true" />}>
+            <GitMerge aria-hidden="true" />
+          </Show>
+          {props.pull.number}
+        </span>
+      </Show>
       <span class="pull-status-text">{label()}</span>
     </span>
   );

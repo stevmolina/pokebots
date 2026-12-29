@@ -290,7 +290,7 @@ import { PROVIDER_DETECTION_CAPABILITY } from "@pokebots/contracts/team-protocol
 import { PROVIDER_ENVIRONMENT_CAPABILITY } from "@pokebots/contracts/team-protocol/provider-environment-v1";
 import { PROVIDER_USE_CAPABILITY } from "@pokebots/contracts/team-protocol/provider-use-v1";
 import { PROVIDERS_V8_CAPABILITY } from "@pokebots/contracts/team-protocol/providers-v8";
-import { PULLS_CAPABILITY } from "@pokebots/contracts/team-protocol/pulls-v1";
+import { PULLS_CAPABILITY, REVIEW_CAPABILITY } from "@pokebots/contracts/team-protocol/pulls-v1";
 import {
   TEAM_REASONING_EFFORTS_CAPABILITY,
   withLegacyReasoningEfforts,
@@ -3654,7 +3654,8 @@ export class TeamApiServer {
           return this.#options.agentComputer !== undefined && this.#options.computerAccountCredential !== undefined;
         if (capability === COMPUTER_LIVE_VIEW_CAPABILITY) return this.#options.computerLiveView !== undefined;
         if (capability === DEVICE_VIEW_CAPABILITY) return this.#options.deviceView !== undefined;
-        if (capability === PULLS_CAPABILITY) return this.#options.chatPulls !== undefined;
+        if (capability === PULLS_CAPABILITY || capability === REVIEW_CAPABILITY)
+          return this.#options.chatPulls !== undefined;
         if (capability === SHIPLY_CAPABILITY) return this.#options.shiply !== undefined;
         if (capability === PASSWORD_MANAGERS_CAPABILITY) return this.#options.passwordManagers !== undefined;
         if (capability === VAULT_CAPABILITY) return this.#options.vault !== undefined;

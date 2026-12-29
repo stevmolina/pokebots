@@ -1,6 +1,12 @@
 import { decodePullInput, type PullInput, type PullResult } from "@pokebots/contracts/team-protocol/pulls-v1";
 import { pullRequestKey } from "./pull-request-model";
-import type { PullRequest, PullRequestEdit, PullRequestMergeMethod, PullRequestStatus } from "./pull-request-types";
+import type {
+  PullRequest,
+  PullRequestEdit,
+  PullRequestMergeMethod,
+  PullRequestStatus,
+  PullReview,
+} from "./pull-request-types";
 
 /** The host can serve up to 60 requests per minute. A full list alone can use 40. */
 const REFRESH_MS = 65_000;
@@ -33,6 +39,8 @@ export interface PullRequestStore {
   merge: (key: string, method: PullRequestMergeMethod) => Promise<boolean>;
   setAutoMerge: (key: string, on: boolean) => Promise<boolean>;
   comment: (key: string, body: string) => Promise<boolean>;
+  /** False, and no request, when this host did not send the field the action needs. */
+  review: (key: string, action: PullReview) => Promise<boolean>;
 }
 
 type Read = "summary" | "list" | "detail" | "files";
@@ -70,7 +78,11 @@ export function createPullRequestStore(
       if (key && id !== key) continue;
       const old = next.get(id);
       if ((mode === "list" || mode === "summary") && old && details.has(id)) continue;
-      next.set(id, mode === "detail" && old?.sha === pull.sha ? { ...pull, files: old.files } : pull);
+      const kept =
+        mode === "files" && pull.threads === undefined && old?.sha === pull.sha
+          ? { threads: old.threads, assignees: pull.assignees ?? old.assignees, behind: pull.behind ?? old.behind }
+          : {};
+      next.set(id, mode === "detail" && old?.sha === pull.sha ? { ...pull, files: old.files } : { ...pull, ...kept });
     }
     if (!key && !result.error)
       for (const id of next.keys())
@@ -179,5 +191,14 @@ export function createPullRequestStore(
     setAutoMerge: (key, on) =>
       change(on ? { action: "enable", key, method: "squash", sha: sha(key) } : { action: "disable", key }),
     comment: (key, body) => change({ action: "comment", key, body }),
+    review: (key, action) => {
+      const pull = state.items.get(key);
+      if (!pull?.sha) return Promise.resolve(false);
+      const assigning = action.action === "assign" || action.action === "unassign";
+      if (assigning ? pull.assignees === undefined : pull.threads === undefined) return Promise.resolve(false);
+      if (action.action === "line" || action.action === "submit") return change({ ...action, key, sha: pull.sha });
+      if (action.action === "update" || action.action === "rerun") return change({ ...action, key, sha: pull.sha });
+      return change({ ...action, key });
+    },
   };
 }

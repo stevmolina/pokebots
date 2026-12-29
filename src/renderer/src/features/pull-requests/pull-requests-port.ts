@@ -39,6 +39,7 @@ export function liveSource(call: (input: PullInput) => Promise<PullResult>): Pul
     merge: store.merge,
     setAutoMerge: store.setAutoMerge,
     comment: store.comment,
+    review: store.review,
   };
 }
 

@@ -1,3 +1,5 @@
+import { fileGroups } from "@pokebots/team-client/pull-request-model";
+import type { PullReview } from "@pokebots/team-client/pull-request-types";
 import { useLocalSearchParams } from "expo-router";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { View, type ViewInstance } from "react-native";
@@ -16,6 +18,7 @@ import { PullRequestCommentBar } from "../components/pull-request-comment-bar";
 import { PullRequestHeader } from "../components/pull-request-header";
 import { ActivityItem, ChangeItem, OverviewItem } from "../components/pull-request-rows";
 import { PullRequestVerdict } from "../components/pull-request-verdict";
+import { requestText } from "../model/pull-request-actions";
 import {
   type ActivityRow,
   activityRows,
@@ -64,7 +67,11 @@ export function PullRequestScreen() {
     files: new Set(),
     seen: new Set(),
     line: null,
+    query: "",
+    unresolved: false,
+    note: null,
   });
+  const [reviewEvent, setReviewEvent] = useState<"APPROVE" | "REQUEST_CHANGES" | "COMMENT">("COMMENT");
 
   // The patches are large, so the phone asks for them only on the Changes page, and again for a new commit.
   const sha = pull?.sha;
@@ -75,8 +82,9 @@ export function PullRequestScreen() {
   const rows = useMemo((): Row[] => {
     if (!pull) return [];
     if (page === "overview") return overviewRows(pull, open);
-    return page === "changes" ? changeRows(pull, view) : activityRows(pull);
-  }, [pull, page, open, view]);
+    const review = page === "changes" && write && pull.threads !== undefined && pull.state === "open" && !pull.draft;
+    return page === "changes" ? changeRows(pull, { ...view, review }) : activityRows(pull);
+  }, [pull, page, open, view, write]);
 
   const askAbout = useRef<(row: Extract<ChangeRow, { kind: "ask" }>) => void>(() => undefined);
   askAbout.current = (row) => {
@@ -97,8 +105,14 @@ export function PullRequestScreen() {
       },
       selectLine: (line: string) => setView((now) => ({ ...now, line: now.line === line ? null : line })),
       ask: (row: Extract<ChangeRow, { kind: "ask" }>) => askAbout.current(row),
+      setQuery: (query: string) => setView((now) => ({ ...now, query })),
+      toggleUnresolved: () => setView((now) => ({ ...now, unresolved: !now.unresolved })),
+      openNote: (line: string) => setView((now) => ({ ...now, note: now.note === line ? null : line })),
+      review: (action: PullReview) => {
+        if (store) void store.review(key, action);
+      },
     }),
-    [],
+    [store, key],
   );
   const toggleOverview = useCallback((id: "checks" | "description") => setOpen((now) => toggled(now, id)), []);
 
@@ -116,11 +130,50 @@ export function PullRequestScreen() {
       case "media":
       case "disclosure":
       case "check":
-        return <OverviewItem row={item} pull={pull} onToggle={toggleOverview} />;
+        return (
+          <OverviewItem
+            row={item}
+            pull={pull}
+            onToggle={toggleOverview}
+            onRerun={
+              write && pull.threads !== undefined && pull.state === "open"
+                ? (run) => void store?.review(key, { action: "rerun", run })
+                : undefined
+            }
+          />
+        );
       case "event":
-        return <ActivityItem row={item} base={pull.base} />;
+        return (
+          <ActivityItem
+            row={item}
+            base={pull.base}
+            onOpen={(id) => {
+              const thread = pull.threads?.find((item) => item.id === id);
+              setPage("changes");
+              if (!thread) return;
+              const group = fileGroups(pull.files).find((item) => item.items.some((file) => file.path === thread.path));
+              setView((now) => ({
+                ...now,
+                groups: group ? new Set([...now.groups, group.id]) : now.groups,
+                files: new Set(now.files).add(thread.path),
+              }));
+            }}
+          />
+        );
       default:
-        return <ChangeItem row={item} pull={pull} seen={view.seen.size} handlers={handlers} />;
+        return (
+          <ChangeItem
+            row={item}
+            pull={pull}
+            seen={view.seen.size}
+            query={view.query ?? ""}
+            unresolved={view.unresolved ?? false}
+            reviewEvent={reviewEvent}
+            onReviewEvent={setReviewEvent}
+            canReview={write && pull.threads !== undefined}
+            handlers={handlers}
+          />
+        );
     }
   };
 
@@ -138,6 +191,24 @@ export function PullRequestScreen() {
           write={write}
           params={{ serverId, pull: key }}
           onMerge={async (method) => void haptics.notification((await store.merge(key, method)) ? "success" : "error")}
+          onAction={(id) => {
+            if (id === "approve" || id === "changes" || id === "note") {
+              setReviewEvent(id === "approve" ? "APPROVE" : id === "changes" ? "REQUEST_CHANGES" : "COMMENT");
+              setPage("changes");
+            } else if (id === "review") ask(requestText(pull, "review", t("pulls.review")));
+            else if (id === "seeFailure") {
+              setPage("overview");
+              setOpen((now) => new Set([...now, "checks"]));
+            } else if (id === "cancel") void store.setAutoMerge(key, false);
+            else if (id === "rerun") {
+              const run = pull.checks.find((check) => check.state === "failed" && check.run)?.run;
+              if (run) void store.review(key, { action: "rerun", run });
+            } else if (id.startsWith("rerun:")) {
+              const run = Number(id.slice("rerun:".length));
+              if (run > 0) void store.review(key, { action: "rerun", run });
+            } else if (id === "draft" || id === "ready" || id === "close" || id === "reopen" || id === "update")
+              void store.review(key, { action: id });
+          }}
         />
       ) : null}
       <View className="flex-1 bg-sheet">

@@ -65,6 +65,7 @@ export function serverSupportsCapability(
       capability === "agent-computer-v1" ||
       capability === "computer-live-view-v1" ||
       capability === "chat-pulls-v1" ||
+      capability === "chat-pulls-review" ||
       capability === "shiply-v1" ||
       capability === "password-managers-v1" ||
       capability === "whatsapp-connector-v1" ||

@@ -4,6 +4,7 @@ import type {
   PullRequestCheckState,
   PullRequestFile,
   PullRequestForm,
+  PullRequestThread,
 } from "./pull-request-types";
 
 export type PullRequestTone = "ready" | "working" | "trouble" | "merged" | "quiet";
@@ -64,21 +65,37 @@ export function checkProgress(pull: PullRequest): number {
   return counted.filter((check) => check.state !== "running").length / counted.length;
 }
 
-/** The checks in one phrase: the worst state that has any, and how many. */
-export function checkSummary(pull: PullRequest): { state: "failed" | "running" | "passed"; count: string } {
-  const failed = checkCount(pull, "failed");
-  const running = checkCount(pull, "running");
-  const passed = checkCount(pull, "passed");
-  if (failed) return { state: "failed", count: `${failed}/${failed + running + passed}` };
-  if (running) return { state: "running", count: String(running) };
-  return { state: "passed", count: String(passed) };
+/** Every state that has at least one check, the worst first. Skipped checks stay visible. */
+export function checkParts(pull: PullRequest): { state: PullRequestCheckState; count: number }[] {
+  return (["failed", "running", "cancelled", "skipped", "passed"] as const)
+    .map((state) => ({ state, count: checkCount(pull, state) }))
+    .filter((part) => part.count > 0);
 }
 
-/** The checks to show, the worst first. A skipped check has no news. */
+/** The checks in one phrase: the worst state that has any, and how many of the whole list. */
+export function checkSummary(pull: PullRequest): {
+  state: "failed" | "running" | "cancelled" | "skipped" | "passed";
+  count: string;
+} {
+  const parts = checkParts(pull);
+  const total = pull.checks.length;
+  const worst = parts.find((part) => part.state !== "passed") ?? parts[0];
+  const countOf = (count: number) => (parts.length > 1 ? `${count}/${total}` : String(count));
+  if (!worst) return { state: "passed", count: "0" };
+  if (worst.state === "passed") return { state: "passed", count: countOf(worst.count) };
+  return { state: worst.state, count: countOf(worst.count) };
+}
+
+/** The checks to show, the worst first, including ones GitHub skipped. */
 export function orderedChecks(pull: PullRequest): PullRequestCheck[] {
-  return (["failed", "running", "cancelled", "passed"] as const).flatMap((state) =>
+  return (["failed", "running", "cancelled", "skipped", "passed"] as const).flatMap((state) =>
     pull.checks.filter((check) => check.state === state),
   );
+}
+
+/** Failed GitHub Actions runs on this commit. One id can cover several checks. */
+export function failedRuns(pull: PullRequest): number[] {
+  return [...new Set(pull.checks.flatMap((check) => (check.state === "failed" && check.run ? [check.run] : [])))];
 }
 
 export function checkSeconds(check: PullRequestCheck): number | null {
@@ -106,6 +123,7 @@ export function pullRequestEditable(pull: PullRequest, write: boolean): boolean 
 /** The names that a form can take back. A team or a finished review is not one of them. */
 export function removableNames(pull: PullRequest, form: Exclude<PullRequestForm, "edit">): readonly string[] {
   if (form === "label") return pull.labels;
+  if (form === "assign") return pull.assignees ?? [];
   return (pull.reviewers ?? [])
     .filter((reviewer) => reviewer.state === "requested" && !reviewer.name.startsWith("@"))
     .map((reviewer) => reviewer.name);
@@ -113,17 +131,20 @@ export function removableNames(pull: PullRequest, form: Exclude<PullRequestForm,
 
 export function validPullRequestName(value: string, form: Exclude<PullRequestForm, "edit">): boolean {
   const name = value.trim();
-  if (form === "request") return /^[a-z0-9](?:[a-z0-9-]{0,37}[a-z0-9])?$/iu.test(name);
-  return name.length > 0 && name.length <= 50 && !/^\.{1,2}$/u.test(name);
+  if (form === "label") return name.length > 0 && name.length <= 50 && !/^\.{1,2}$/u.test(name);
+  return /^[a-z0-9](?:[a-z0-9-]{0,37}[a-z0-9])?$/iu.test(name);
 }
 
 export interface PullRequestEvent {
   at: string;
-  kind: "opened" | "commit" | "comment" | "merged";
+  kind: "opened" | "commit" | "comment" | "merged" | "thread";
   /** Who did it, or the title of a commit. */
   who: string;
   /** The text of a comment. */
   body?: string;
+  path?: string;
+  line?: number | null;
+  id?: string;
 }
 
 /** What happened, oldest first. */
@@ -133,6 +154,17 @@ export function pullRequestEvents(pull: PullRequest): PullRequestEvent[] {
     ...pull.commits.map((commit): PullRequestEvent => ({ at: commit.at, kind: "commit", who: commit.title })),
     ...pull.comments.map(
       (comment): PullRequestEvent => ({ at: comment.at, kind: "comment", who: comment.author, body: comment.body }),
+    ),
+    ...(pull.threads ?? []).map(
+      (thread): PullRequestEvent => ({
+        at: thread.comments[0]?.at ?? pull.updatedAt,
+        kind: "thread",
+        who: thread.comments[0]?.author ?? "",
+        body: thread.comments[0]?.body,
+        path: thread.path,
+        line: thread.line,
+        id: thread.id,
+      }),
     ),
   ];
   if (pull.mergedAt) events.push({ at: pull.mergedAt, kind: "merged", who: pull.mergedBy ?? "GitHub" });
@@ -185,6 +217,8 @@ export function fileGroups(files: readonly PullRequestFile[]): { id: FileKind; i
 export interface DiffLine {
   kind: "hunk" | "add" | "remove" | "same";
   number: number | null;
+  /** The side GitHub uses for a comment. A hunk has none. */
+  side: "LEFT" | "RIGHT" | null;
   text: string;
 }
 
@@ -196,14 +230,90 @@ export function diffLines(patch: string): DiffLine[] {
     if (hunk) {
       before = Number(hunk[1]);
       after = Number(hunk[2]);
-      return [{ kind: "hunk", number: null, text: hunk[3] ?? "" }];
+      return [{ kind: "hunk", number: null, side: null, text: hunk[3] ?? "" }];
     }
-    if (line.startsWith("+")) return [{ kind: "add", number: after++, text: line.slice(1) }];
-    if (line.startsWith("-")) return [{ kind: "remove", number: before++, text: line.slice(1) }];
+    if (line.startsWith("+")) return [{ kind: "add", number: after++, side: "RIGHT", text: line.slice(1) }];
+    if (line.startsWith("-")) return [{ kind: "remove", number: before++, side: "LEFT", text: line.slice(1) }];
     if (line.startsWith("\\")) return [];
     before++;
-    return [{ kind: "same", number: after++, text: line.slice(1) }];
+    return [{ kind: "same", number: after++, side: "RIGHT", text: line.slice(1) }];
   });
+}
+
+export type PullMenuItem =
+  | "edit"
+  | "request"
+  | "label"
+  | "assign"
+  | "approve"
+  | "changes"
+  | "note"
+  | "methods"
+  | "draft"
+  | "ready"
+  | "close"
+  | "reopen"
+  | "update"
+  | "rerun"
+  | "review"
+  | "seeFailure"
+  | "cancel"
+  | "checkout"
+  | "link"
+  | "github";
+
+/** One main action and at most one quiet one. The quiet one lives in the menu. */
+export interface PullRequestActions {
+  main: "merge" | "enable" | "fix" | "resolve" | null;
+  second: "review" | "seeFailure" | "cancel" | null;
+}
+
+/**
+ * Merge and auto-merge need the host's permission. Asking the bot for a fix needs none: it only writes a
+ * draft in the chat.
+ */
+export function pullRequestActions(pull: PullRequest, write: boolean): PullRequestActions {
+  const { next } = pullRequestVerdict(pull);
+  if (next === "fix") return { main: "fix", second: "seeFailure" };
+  if (next === "conflicts") return { main: "resolve", second: null };
+  if (!write) return { main: null, second: null };
+  if (next === "merge") return { main: "merge", second: "review" };
+  if (next === "wait" && !pull.draft)
+    return pull.autoMerge ? { main: null, second: "cancel" } : { main: "enable", second: null };
+  return { main: null, second: null };
+}
+
+/** The other ways to merge, in the menu while the main button can merge. */
+export const OTHER_MERGES = ["merge", "rebase"] as const;
+
+/**
+ * The items of the overflow menu. A control is present only when this host returned the field that makes
+ * the action valid. Checkout, the link and GitHub are always there, and none of them runs a checkout.
+ */
+export function pullRequestMenu(pull: PullRequest, write: boolean): PullMenuItem[] {
+  const { next } = pullRequestVerdict(pull);
+  const review = write && pull.threads !== undefined;
+  const open = pull.state === "open";
+  const items: PullMenuItem[] = [];
+  if (pullRequestEditable(pull, write)) items.push("edit", "request", "label");
+  if (write && open && pull.assignees !== undefined) items.push("assign");
+  if (review && open && !pull.draft) items.push("approve", "changes", "note");
+  if (write && next === "merge") items.push("methods", "review");
+  if (next === "fix") items.push("seeFailure");
+  if (review && open) items.push(pull.draft ? "ready" : "draft", "close");
+  if (review && pull.state === "closed") items.push("reopen");
+  if (review && open && pull.behind === true) items.push("update");
+  if (review && open && failedRuns(pull).length > 0) items.push("rerun");
+  items.push("checkout", "link", "github");
+  return items;
+}
+
+/** Review threads that sit on this line. An outdated thread has no line, so it stays in Activity. */
+export function threadsAt(pull: PullRequest, path: string, line: DiffLine): PullRequestThread[] {
+  if (!line.number || !line.side) return [];
+  return (pull.threads ?? []).filter(
+    (thread) => thread.path === path && thread.line === line.number && thread.side === line.side && !thread.outdated,
+  );
 }
 
 /** The text under the first heading that matches, up to the next heading. */

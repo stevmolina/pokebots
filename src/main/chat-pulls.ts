@@ -55,6 +55,49 @@ function checkState(result: unknown) {
       return "failed";
   }
 }
+function records(v: unknown) {
+  if (!isDynamicRecord(v) || !Array.isArray(v.nodes)) return [];
+  return v.nodes.filter(isDynamicRecord);
+}
+function actionRun(url: unknown, state: string): number | undefined {
+  if (state !== "failed" || typeof url !== "string") return undefined;
+  const match = /\/actions\/runs\/(\d+)/.exec(url);
+  if (!match?.[1]) return undefined;
+  const id = Number(match[1]);
+  return Number.isSafeInteger(id) && id > 0 ? id : undefined;
+}
+const THREAD_QUERY = `query($owner:String!,$name:String!,$number:Int!){repository(owner:$owner,name:$name){pullRequest(number:$number){reviewThreads(first:100){nodes{id isResolved isOutdated path line diffSide comments(first:40){nodes{databaseId author{login} body createdAt}}}}}}}`;
+
+function parseThreads(value: unknown) {
+  const root = object(value);
+  if (root.errors) throw new Problem("offline");
+  const pull = object(object(object(root.data).repository).pullRequest);
+  return records(pull.reviewThreads).flatMap((thread) => {
+    const id = string(thread.id);
+    if (!/^[A-Za-z0-9_+=-]{4,200}$/u.test(id)) return [];
+    const path = string(thread.path);
+    if (!path) return [];
+    const line =
+      typeof thread.line === "number" && Number.isSafeInteger(thread.line) && thread.line > 0 ? thread.line : null;
+    const comments = records(thread.comments).flatMap((comment) => {
+      const databaseId = comment.databaseId;
+      if (typeof databaseId !== "number" || !Number.isSafeInteger(databaseId) || databaseId <= 0) return [];
+      const author = isDynamicRecord(comment.author) ? string(comment.author.login) : "";
+      return [{ id: databaseId, author, body: string(comment.body), at: string(comment.createdAt) }];
+    });
+    return [
+      {
+        id,
+        path,
+        line,
+        side: thread.diffSide === "LEFT" ? ("LEFT" as const) : ("RIGHT" as const),
+        resolved: thread.isResolved === true,
+        outdated: thread.isOutdated === true || line === null,
+        comments,
+      },
+    ];
+  });
+}
 function reviewers(p: ReturnType<typeof object>, reviews: unknown) {
   const states = new Map<string, string>();
   for (const review of rows(reviews)) {
@@ -152,11 +195,11 @@ export class ChatPulls {
     }
     return result;
   }
-  #get(path: string, trusted = true) {
-    const cacheKey = trusted ? path : `public:${path}`;
+  #cached(cacheKey: string, trusted: boolean, load: () => Promise<unknown>) {
+    const key = trusted ? cacheKey : `public:${cacheKey}`;
     const api = trusted ? this.#api : this.#public;
     const now = Date.now();
-    const cached = this.#reads.get(cacheKey);
+    const cached = this.#reads.get(key);
     if (cached && cached.until > now) return cached.value;
     if (now >= this.#until) {
       this.#api.beginSweep(60, 8);
@@ -165,10 +208,39 @@ export class ChatPulls {
       this.#budget = 60;
     }
     if (this.#budget-- <= 0 || api.signedInBudget <= 0) throw new Problem("limited");
-    const value = Effect.runPromise(api.get(path, { maxBuffer: 8 * 1024 * 1024 })).then((answer) => body(answer));
+    const value = load();
     if (this.#reads.size >= 100) this.#reads.delete(this.#reads.keys().next().value ?? "");
-    this.#reads.set(cacheKey, { until: now + 20000, value });
+    this.#reads.set(key, { until: now + 20000, value });
     return value;
+  }
+  #get(path: string, trusted = true) {
+    const api = trusted ? this.#api : this.#public;
+    return this.#cached(path, trusted, () =>
+      Effect.runPromise(api.get(path, { maxBuffer: 8 * 1024 * 1024 })).then((answer) => body(answer)),
+    );
+  }
+  #graphql(cacheKey: string, payload: { query: string; variables: Record<string, string | number> }, trusted: boolean) {
+    const api = trusted ? this.#api : this.#public;
+    return this.#cached(cacheKey, trusted, () =>
+      Effect.runPromise(api.readPost("graphql", payload, { maxBuffer: 8 * 1024 * 1024 })).then((answer) =>
+        body(answer),
+      ),
+    );
+  }
+  async #threads(repository: string, id: string, trusted: boolean) {
+    const [owner, name] = repository.split("/");
+    try {
+      return parseThreads(
+        await this.#graphql(
+          `graphql:threads:${repository}#${id}`,
+          { query: THREAD_QUERY, variables: { owner: owner ?? "", name: name ?? "", number: Number(id) } },
+          trusted,
+        ),
+      );
+    } catch (error) {
+      if (trusted) throw error;
+      return undefined;
+    }
   }
   async #read(key: string, mode: "list" | "detail" | "files", trusted: boolean): Promise<Pull> {
     const get = (path: string) => this.#get(path, trusted);
@@ -180,7 +252,7 @@ export class ChatPulls {
       sha = string(head.sha);
     if (!/^[a-f0-9]{40}$/u.test(sha)) throw new Problem("offline");
     const detail = mode !== "list";
-    const [checks, commits, comments, files, reviews] = await Promise.all([
+    const [checks, commits, comments, files, reviews, threads] = await Promise.all([
       // A card and the list need the checks too: without them a failed or running pull request reads as blocked.
       // A public read has a small shared budget, so it gets them when the panel opens.
       detail || (trusted && p.state === "open")
@@ -190,6 +262,7 @@ export class ChatPulls {
       detail ? get(`${root}/issues/${id}/comments?per_page=100`) : [],
       mode === "files" ? get(`${path}/files?per_page=100`) : [],
       detail ? get(`${path}/reviews?per_page=100`) : [],
+      detail ? this.#threads(repository ?? "", id ?? "", trusted) : undefined,
     ]);
     let left = 400000;
     const clipped = (v: unknown) => {
@@ -221,15 +294,29 @@ export class ChatPulls {
           mergeable: p.mergeable === false ? "conflicts" : p.mergeable_state === "clean" ? "clean" : "blocked",
           autoMerge: !!p.auto_merge,
           ...(detail ? { reviewers: reviewers(p, reviews) } : {}),
+          ...(detail
+            ? {
+                assignees: rows(p.assignees ?? [])
+                  .map((user) => string(user.login))
+                  .filter(Boolean),
+              }
+            : {}),
+          ...(detail ? { behind: p.mergeable_state === "behind" } : {}),
+          ...(threads === undefined ? {} : { threads }),
           labels: rows(p.labels).map((l) => l.name),
           body: detail ? string(p.body) : "",
-          checks: rows(object(checks).check_runs).map((c) => ({
-            name: c.name,
-            state: checkState(c.conclusion),
-            startedAt: c.started_at,
-            completedAt: c.completed_at,
-            url: c.html_url,
-          })),
+          checks: rows(object(checks).check_runs).map((c) => {
+            const state = checkState(c.conclusion);
+            const run = actionRun(c.html_url, state);
+            return {
+              name: c.name,
+              state,
+              startedAt: c.started_at,
+              completedAt: c.completed_at,
+              url: c.html_url,
+              ...(run ? { run } : {}),
+            };
+          }),
           files: rows(files).map((f) => ({
             path: f.filename,
             status: f.status,
@@ -257,13 +344,47 @@ export class ChatPulls {
     const path = `repos/${repo}/pulls/${id}`;
     const send = async (url: string, method: "POST" | "PUT" | "PATCH" | "DELETE", payload: GitHubMutationBody) =>
       body(await Effect.runPromise(this.#api.mutate(url, method, payload)), true);
+    const graph = async (
+      query: string,
+      variables: {
+        input: { pullRequestId?: string; expectedHeadOid?: string; mergeMethod?: string; threadId?: string };
+      },
+    ) => {
+      const result = await send("graphql", "POST", { query, variables });
+      if (object(result).errors || !object(result).data) throw new Problem("refused");
+    };
     if (input.action === "comment") {
       await send(`repos/${repo}/issues/${id}/comments`, "POST", { body: input.body });
       return;
     }
+    if (input.action === "reply") {
+      const comment = object(await this.#get(`repos/${repo}/pulls/comments/${input.id}`));
+      if (!string(comment.pull_request_url).toLowerCase().endsWith(`/repos/${repo}/pulls/${id}`))
+        throw new Problem("changed");
+      await send(`${path}/comments/${input.id}/replies`, "POST", { body: input.body });
+      return;
+    }
     const p = object(await this.#get(path));
-    if (p.state !== "open" || p.merged || ("sha" in input && object(p.head).sha !== input.sha))
-      throw new Problem("changed");
+    const head = string(object(p.head).sha);
+    const open = p.state === "open" && !p.merged;
+    if ("sha" in input && input.sha !== head) throw new Problem("changed");
+    if (input.action === "resolve" || input.action === "unresolve") {
+      const threads = await this.#threads(repo ?? "", id ?? "", true);
+      const thread = threads?.find((item) => item.id === input.id);
+      if (!thread || thread.resolved !== (input.action === "unresolve")) throw new Problem("changed");
+      const resolving = input.action === "resolve";
+      await graph(
+        `mutation($input:${resolving ? "ResolveReviewThreadInput" : "UnresolveReviewThreadInput"}!){${resolving ? "resolveReviewThread" : "unresolveReviewThread"}(input:$input){thread{id}}}`,
+        { input: { threadId: input.id } },
+      );
+      return;
+    }
+    if (input.action === "reopen") {
+      if (p.state !== "closed" || p.merged) throw new Problem("changed");
+      await send(path, "PATCH", { state: "open" });
+      return;
+    }
+    if (!open) throw new Problem("changed");
     if (input.action === "edit") {
       if (input.updatedAt !== p.updated_at) throw new Problem("changed");
       await send(path, "PATCH", { title: input.title, body: input.body });
@@ -281,6 +402,53 @@ export class ChatPulls {
       });
       return;
     }
+    if (input.action === "assign" || input.action === "unassign") {
+      await send(`repos/${repo}/issues/${id}/assignees`, input.action === "assign" ? "POST" : "DELETE", {
+        assignees: [input.name],
+      });
+      return;
+    }
+    if (input.action === "close") {
+      await send(path, "PATCH", { state: "closed" });
+      return;
+    }
+    if (input.action === "draft" || input.action === "ready") {
+      if (typeof p.node_id !== "string" || Boolean(p.draft) !== (input.action === "ready"))
+        throw new Problem("changed");
+      const ready = input.action === "ready";
+      await graph(
+        `mutation($input:${ready ? "MarkPullRequestReadyForReviewInput" : "ConvertPullRequestToDraftInput"}!){${ready ? "markPullRequestReadyForReview" : "convertPullRequestToDraft"}(input:$input){pullRequest{id}}}`,
+        { input: { pullRequestId: p.node_id } },
+      );
+      return;
+    }
+    if (input.action === "line") {
+      await send(`${path}/comments`, "POST", {
+        commit_id: input.sha,
+        path: input.path,
+        line: input.line,
+        side: input.side,
+        body: input.body,
+      });
+      return;
+    }
+    if (input.action === "submit") {
+      if (p.draft && input.event !== "COMMENT") throw new Problem("refused");
+      await send(`${path}/reviews`, "POST", { commit_id: input.sha, body: input.body, event: input.event });
+      return;
+    }
+    if (input.action === "update") {
+      if (p.mergeable_state !== "behind") throw new Problem("changed");
+      await send(`${path}/update-branch`, "PUT", { expected_head_sha: input.sha });
+      return;
+    }
+    if (input.action === "rerun") {
+      const runs = rows(object(await this.#get(`repos/${repo}/commits/${head}/check-runs?per_page=100`)).check_runs);
+      const failed = runs.some((check) => actionRun(check.html_url, checkState(check.conclusion)) === input.run);
+      if (!failed) throw new Problem("changed");
+      await send(`repos/${repo}/actions/runs/${input.run}/rerun-failed-jobs`, "POST", {});
+      return;
+    }
     if (input.action === "merge") {
       const result = await send(`${path}/merge`, "PUT", { sha: input.sha, merge_method: input.method });
       if (!object(result).merged) throw new Problem("refused");
@@ -289,16 +457,14 @@ export class ChatPulls {
     if (input.action !== "enable" && input.action !== "disable") throw new Problem("refused");
     if (typeof p.node_id !== "string") throw new Problem("refused");
     const enable = input.action === "enable";
-    const name = enable ? "enable" : "disable";
-    const result = await send("graphql", "POST", {
-      query: `mutation($input:${enable ? "Enable" : "Disable"}PullRequestAutoMergeInput!){${name}PullRequestAutoMerge(input:$input){pullRequest{id}}}`,
-      variables: {
+    await graph(
+      `mutation($input:${enable ? "Enable" : "Disable"}PullRequestAutoMergeInput!){${enable ? "enable" : "disable"}PullRequestAutoMerge(input:$input){pullRequest{id}}}`,
+      {
         input: {
           pullRequestId: p.node_id,
-          ...(input.action === "enable" ? { expectedHeadOid: input.sha, mergeMethod: input.method.toUpperCase() } : {}),
+          ...(enable ? { expectedHeadOid: input.sha, mergeMethod: input.method.toUpperCase() } : {}),
         },
       },
-    });
-    if (object(result).errors || !object(result).data) throw new Problem("refused");
+    );
   }
 }
