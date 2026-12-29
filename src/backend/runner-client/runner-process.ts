@@ -24,6 +24,7 @@ import {
 import { join } from "node:path";
 import { isDynamicRecord, isNumber, isString } from "@pokebots/contracts/runtime-values";
 import { RunnerConnection, type RunnerEndpoint } from "./runner-connection";
+import type { RunnerKeeper } from "./runner-keeper";
 
 /** How the runner starts: the Bun that the app manages, and the bundled script of this build. */
 export interface RunnerCommand {
@@ -39,6 +40,8 @@ export interface RunnerProcessOptions {
   readonly build: string;
   readonly command: RunnerCommand;
   readonly flags?: readonly string[] | undefined;
+  /** On a Docker server, the keeper starts the runner, so it stays when the app container goes. */
+  readonly keeper?: RunnerKeeper | undefined;
 }
 
 const START_LIMIT_MS = 10_000;
@@ -250,14 +253,14 @@ export async function removeUnusedRunners(installRoot: string, keep?: string): P
 }
 
 /** Resolves when the new runner published its socket. Rejects when it ends first. */
-function published(child: ChildProcess, dir: string): Promise<RunnerEndpoint> {
+function published(child: ChildProcess | null, dir: string): Promise<RunnerEndpoint> {
   return new Promise((done, reject) => {
     const watcher = watch(dir, () => check());
     const finish = () => {
       clearTimeout(timer);
       watcher.close();
-      child.off("exit", ended);
-      child.off("error", ended);
+      child?.off("exit", ended);
+      child?.off("error", ended);
     };
     const ended = () => {
       finish();
@@ -269,13 +272,14 @@ function published(child: ChildProcess, dir: string): Promise<RunnerEndpoint> {
     }, START_LIMIT_MS);
     const check = () => {
       void readEndpoint(dir).then((endpoint) => {
-        if (!endpoint || endpoint.pid !== child.pid) return;
+        // The caller removed the file before the start, so with no child it is of the new runner.
+        if (!endpoint || (child !== null && endpoint.pid !== child.pid)) return;
         finish();
         done(endpoint);
       });
     };
-    child.once("exit", ended);
-    child.once("error", ended);
+    child?.once("exit", ended);
+    child?.once("error", ended);
     check();
   });
 }
@@ -286,6 +290,12 @@ export async function startRunner(options: RunnerProcessOptions): Promise<Runner
   await stopLeftoverRunner(dir, build);
   await rm(join(dir, "runner.json"), { force: true });
   const copy = await installRunner(command, options.installRoot);
+  if (options.keeper) {
+    await options.keeper.start({ dir, build: copy.build, bun: command.bun, flags: options.flags ?? [] });
+    const connection = await RunnerConnection.open(await published(null, dir), build, CONNECT_LIMIT_MS);
+    await removeUnusedRunners(options.installRoot, copy.folder).catch(() => undefined);
+    return connection;
+  }
   const environment: NodeJS.ProcessEnv = {};
   for (const name of RUNNER_ENVIRONMENT) if (process.env[name] !== undefined) environment[name] = process.env[name];
   // The runner redacts each line that it writes.

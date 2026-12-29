@@ -105,6 +105,8 @@ export interface ServerModeOptions {
   memory: (Pick<ServerMemory, "level" | "sample"> & { turnLimit(): number | "unlimited" }) | null;
   /** Whether the server is idle and safe for a host-side updater to restart right now. */
   restartReadiness?: () => RestartReadiness;
+  /** The same for an update that keeps the turns that `pokebots-runner` holds (`update_ready`). */
+  updateReadiness?: () => RestartReadiness;
   onError: (message: string, error: unknown) => void;
   /** Tests only. */
   uid?: number;
@@ -406,6 +408,7 @@ export class ServerMode {
     return {
       restart_ready: readiness.safeToRestart ? "true" : "false",
       restart_blockers: readiness.reasons.length > 0 ? readiness.reasons.join(",") : null,
+      update_ready: this.#options.updateReadiness?.().safeToRestart ? "true" : "false",
     };
   }
 

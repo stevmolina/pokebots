@@ -1,0 +1,37 @@
+# Added by `openbot-vps-update setup` with KEEPER=1: agents keep running while an update replaces the
+# app container. Off by default. See docs/docker.md#agents-that-run-through-an-update.
+#
+# The keeper owns the network and PID namespaces, and the app container joins them. The loopback
+# ports, `ps` and signals then work as in one container. Both use the same data volume and /tmp.
+services:
+  keeper:
+    # The same settings as the app: the data volume, seccomp and shared memory, which agents need.
+    extends:
+      file: compose.yaml
+      service: openbot
+    # A local tag of its own that only the update script moves, so an update of the app never
+    # makes the keeper again.
+    image: openbot-vps:keeper
+    pull_policy: never
+    container_name: !reset null
+    entrypoint: ["/usr/bin/tini", "-s", "--", "/opt/OpenBot/app/resources/hosting/openbot-keeper"]
+    volumes:
+      - openbot-keeper-tmp:/tmp
+
+  openbot:
+    network_mode: service:keeper
+    pid: service:keeper
+    # Docker refuses these beside a shared network. They stay on the keeper.
+    ports: !reset []
+    networks: !reset []
+    # Not PID 1 in the namespace of the keeper, so tini takes orphans as a subreaper.
+    entrypoint: ["/usr/bin/tini", "-s", "--", "/opt/OpenBot/app/resources/hosting/openbot-container"]
+    environment:
+      POKEBOTS_KEEPER: "1"
+    volumes:
+      - openbot-keeper-tmp:/tmp
+    depends_on:
+      - keeper
+
+volumes:
+  openbot-keeper-tmp:

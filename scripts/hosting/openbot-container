@@ -67,8 +67,16 @@ fi
 # gives the stop signal to OpenBot only and waits for it: OpenBot stops its agents and closes the
 # database. A wrapper such as xvfb-run would stop at once, and Docker would kill OpenBot with it.
 # An assignment first, so `set -e` stops the start when a daemon fails. `eval "$(…)"` ignores it.
-session=$(dbus-launch --sh-syntax)
-eval "$session"
+if [ "${POKEBOTS_KEEPER:-}" = 1 ]; then
+  # Agents that the keeper keeps through an update have the address of the bus in their environment,
+  # so it is the same after each start. /tmp is shared with the keeper.
+  rm -f /tmp/pokebots-bus
+  dbus-daemon --session --fork --address=unix:path=/tmp/pokebots-bus
+  export DBUS_SESSION_BUS_ADDRESS=unix:path=/tmp/pokebots-bus
+else
+  session=$(dbus-launch --sh-syntax)
+  eval "$session"
+fi
 # OpenBot shows its windows on :0. Each agent gets a screen of its own when it uses the computer,
 # started by openbot-agent-screen, so an idle agent does not keep a display. The lock of the last
 # run stays in the container too.

@@ -79,6 +79,7 @@ import {
   serverBuildVersion,
 } from "./hosted-update-adapter";
 import { JoinedIntegrationAccess } from "./joined-integration-access";
+import { serverKeeper } from "./keeper-mode";
 import { LicenseDesktopService } from "./license-service";
 import { LocalSignInWindows } from "./local-sign-in-window";
 import { localSkillLearner } from "./local-skill-learner";
@@ -2354,11 +2355,13 @@ export async function createApplicationServices({
   // in `pokebots-runner`. `POKEBOTS_RUNNER` wins over it. The runner stops at each end of the app, but
   // stays over a restart into an update, so the running turns go on. The switch is local to this
   // computer: a server in a container or under a service manager stops the runner with its update, so
-  // it offers no switch (`provider-runner.ts`).
+  // it offers no switch (`provider-runner.ts`). A Docker server with a keeper opts in there.
+  const keeper = serverModeEnvironment ? serverKeeper() : null;
   const runner = agentRunnerSupport({
     platform: process.platform,
     server: hostedServer !== null || serverModeEnvironment !== null || localServerChild !== null,
     script: join(app.getAppPath(), "out", "main", RUNNER_SCRIPT),
+    keeper: keeper !== null,
     providerRuntimes,
   });
   const providerRunner = await Effect.runPromise(
@@ -2367,10 +2370,11 @@ export async function createApplicationServices({
       build: app.getVersion(),
       enabled: updatePreference.keepAgentsRunning === true,
       server: runner.server,
+      keeper: keeper ?? undefined,
       command: runner.command(),
     }),
   );
-  if (updatePreference.keepAgentsRunning) runner.prepare();
+  if (updatePreference.keepAgentsRunning || keeper) runner.prepare();
   if (providerRunner) {
     teardown.push(TEARDOWN_ORDER.providerRunner, "the provider runner", () =>
       Effect.runPromise(providerRunner.close()),
@@ -6085,6 +6089,7 @@ export async function createApplicationServices({
           turnLimit: () => hostTurnLimits.turnLimit() ?? "unlimited",
         },
         restartReadiness: describeRestartReadiness,
+        updateReadiness: describeUpdateReadiness,
         onError: (message, error) => logger.warn(message, toLogValue(error)),
       })
     : null;

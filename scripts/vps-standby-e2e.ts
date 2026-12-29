@@ -20,6 +20,9 @@
 //   bun scripts/vps-standby-e2e.ts
 //
 // It needs Docker and the image ubuntu:24.04. The report is `.openbot-build/vps-standby-e2e/report.json`.
+// With a keeper (KEEPER=1), it also checks the marker, when the keeper moves to the new image, a rollback
+// with and without a restored copy, and the start of an app that could not join its keeper.
+//
 // The check with the real app is `scripts/standby-app-e2e.ts`.
 
 import { execFile, spawnSync } from "node:child_process";
@@ -77,7 +80,7 @@ apps() {
   for d in "$C"/*; do
     [ -d "$d" ] || continue
     id=${"$"}{d##*/}
-    [ "$(get $id status)" = running ] || continue
+    [ "$id" != idK ] && [ "$(get $id status)" = running ] || continue
     if [ "$(get $id mode)" = standby ] && [ "$(cat "$U/status/standby-grant" 2>/dev/null)" = "$(get $id nonce)" ]; then put $id mode owner; fi
     if [ "$(get $id mode)" = owner ]; then owners=$((owners + 1)); names="$names $id"; fi
   done
@@ -115,13 +118,17 @@ case "$1" in
       inspect) image_of "$last" || rc=1 ;;
       rm) rm -f "$(tagfile "$3")" ;;
     esac ;;
-  ps) for d in "$C"/*; do [ -d "$d" ] && echo "${"$"}{d##*/} $(cat $d/name)"; done ;;
+  ps)
+    if [[ $CALL == *service=keeper* ]]; then [ ! -d "$C/idK" ] || echo idK; exit 0; fi
+    for d in "$C"/*; do [ -d "$d" ] && echo "${"$"}{d##*/} $(cat $d/name)"; done ;;
   inspect)
     fmt=$3
     if id=$(find_ct "$4"); then img=$(get $id image); else id=""; img=$(image_of "$4") || exit 1; fi
     case $fmt in
       *container-number*) get $id number ;;
       *state-schema*) cat "$F/images/$img/schema" ;;
+      *run.pokebots.keeper*) cat "$F/images/$img/keeper" 2>/dev/null || echo "<no value>" ;;
+      *State.Error*) cat "$C/$id/error" 2>/dev/null || true ;;
       *run.pokebots.standby*) cat "$F/images/$img/standby" 2>/dev/null || echo "<no value>" ;;
       *Labels*) cat "$F/images/$img/labels" ;;
       *State.Running*) [ "$(get $id status)" = running ] && echo true || echo false ;;
@@ -138,14 +145,16 @@ case "$1" in
   compose)
     case $2 in
       config) echo openbot-vps:current ;;
-      ps) for d in "$C"/*; do [ -d "$d" ] && echo "${"$"}{d##*/}"; done ;;
+      ps)
+        if [ "$last" = keeper ]; then [ ! -d "$C/idK" ] || echo idK; exit 0; fi
+        for d in "$C"/*; do [ -d "$d" ] && [ "${"$"}{d##*/}" != idK ] && echo "${"$"}{d##*/}"; done ;;
       create)
         mkdir "$C/idB"; put idB name openbot-openbot-2; put idB number 2; put idB image "$(cat "$(tagfile openbot-vps:current)")"
         put idB status created; put idB restart unless-stopped; put idB manual 0 ;;
       up)
         # As Compose: it finds the container by its labels, and one that it makes again gets the name of
         # its replica number.
-        id=$(ls "$C")
+        id=$(ls "$C" | grep -v '^idK$')
         case $id in
           '') id=idC; mkdir "$C/$id"; put $id name openbot-openbot-1; put $id number 1; put $id restart unless-stopped ;;
           *[[:space:]]*) id=$(find_ct openbot-openbot-1) ;;
@@ -159,9 +168,10 @@ case "$1" in
   update) id=$(find_ct "$3") || exit 1; put $id restart "${"$"}{2#--restart=}" ;;
   cp) id=$(find_ct "${"$"}{3%%:*}") || exit 1; cp "$2" "$C/$id/marker" ;;
   start) id=$(find_ct "$2") || exit 1; boot $id ;;
-  restart) id=$(find_ct "$4") || exit 1; boot $id ;;
+  restart) id=$(find_ct "$4") || exit 1; if [ "$id" = idK ]; then rm -f "$F/runner"; else boot $id; fi ;;
   stop)
     id=$(find_ct "$4") || exit 1
+    echo "marker $([ -e "$U/status/keep-agents" ] && echo yes || echo no)" >>"$F/log"
     if [ -e "$F/unstoppable-$id" ]; then exit 1; fi
     put $id status exited; put $id manual 1 ;;
   rm) id=$(find_ct "$last") || exit 1; [ "$(get $id status)" != running ] || [ "$2" = --force ] || exit 1; rm -r "$C/$id" ;;
@@ -171,13 +181,15 @@ case "$1" in
     id=$(find_ct "$2") || exit 1
     [ "$(get $id status)" = running ] || exit 1
     case "$CALL" in
+      *pgrep*) [ -e "$F/runner" ] || rc=1 ;;
       *standby-warm) cat "$C/$id/warm" 2>/dev/null || rc=1 ;;
       *flock*) if [ -e "$F/lock-free" ]; then exit 0; else exit 75; fi ;;
       *' head '*) exit 1 ;;
       *)
         [ "$(get $id mode)" = owner ] || exit 7
         ! grep -qxF "$(get $id image)" "$F/broken" 2>/dev/null || exit 7
-        printf 'restart_ready=%s\nversion=0.73.0\nserver=online\n' "$(cat "$F/ready" 2>/dev/null || echo true)" ;;
+        printf 'restart_ready=%s\nversion=0.73.0\nserver=online\n' "$(cat "$F/ready" 2>/dev/null || echo true)"
+        [ ! -e "$F/update-ready" ] || echo update_ready=true ;;
     esac ;;
 esac
 apps
@@ -209,7 +221,7 @@ function shellAsync(command: string): Promise<{ status: number; output: string }
 
 interface Options {
   env?: string[];
-  images?: Record<string, { labels?: string; schema?: string; standby?: string }>;
+  images?: Record<string, { labels?: string; schema?: string; standby?: string; keeper?: string }>;
   files?: Record<string, string>;
 }
 
@@ -576,6 +588,130 @@ async function shellInstall(): Promise<void> {
   await oneServer("a deferred shell install leaves no standby", busy, OLD);
 }
 
+const KEEPER_IMAGES = Object.fromEntries([OLD, NEW, BAD].map((id) => [id, { keeper: "1" }]));
+
+/** A server with a keeper. With `runner`, agents work in the keeper. */
+async function keeperServer(name: string, runner: boolean, options: Options = {}) {
+  const files: Record<string, string> = {
+    "fake/ct/idK/name": "openbot-keeper-1",
+    "fake/ct/idK/image": OLD,
+    "fake/ct/idK/status": "running",
+    "fake/tags/openbot-vps_keeper": OLD,
+    "fake/network": "container:idK",
+    ...(runner ? { "fake/runner": "" } : {}),
+    ...options.files,
+  };
+  for (const path of ["fake/ct/idK", "data/.config/OpenBot"]) await mkdir(join(work, name, path), { recursive: true });
+  const at = await server(name, {
+    ...options,
+    env: ["KEEPER=1", ...(options.env ?? [])],
+    images: { ...KEEPER_IMAGES, ...options.images },
+    files,
+  });
+  const markers = async () =>
+    (await at.read("fake/log")).split("\n").flatMap((line) => (line.startsWith("marker ") ? [line.slice(7)] : []));
+  const keeperImage = () => at.read("fake/tags/openbot-vps_keeper");
+  const installed = async () => {
+    const line = await at.read("update/host/installs.log");
+    return line ? readRecord(line).result : "none";
+  };
+  return { ...at, markers, keeperImage, installed };
+}
+
+async function keeperInstall(): Promise<void> {
+  const busy = await keeperServer("keeper-busy", true, {
+    files: { "fake/ready": "false", "fake/update-ready": "" },
+  });
+  const shell = await busy.script("install");
+  const state = [
+    shell.status,
+    await busy.installed(),
+    (await busy.markers()).join(),
+    await busy.keeperImage(),
+    await busy.read("update/status/keep-agents"),
+  ];
+  check(
+    "with a keeper, kept turns do not stop an install, the app gets the marker and the keeper stays",
+    state.join("|") === `0|installed|yes|${OLD}|` && !(await busy.read("fake/log")).includes("compose create"),
+    state.join("|"),
+  );
+  const idle = await keeperServer("keeper-idle", false);
+  await idle.script("install");
+  check(
+    "with no runner in it, the keeper moves to the new image",
+    (await idle.installed()) === "installed" && (await idle.keeperImage()) === NEW,
+    await idle.keeperImage(),
+  );
+}
+
+async function keeperRollback(): Promise<void> {
+  for (const [name, schema, restarts] of [
+    ["keeper-back", "71-1", false],
+    ["keeper-back-copy", "72-1", true],
+  ] as const) {
+    const at = await keeperServer(name, false, {
+      images: { [NEW]: { keeper: "1", schema } },
+      files: { "fake/broken": NEW, "data/.config/OpenBot/openbot.db": "data" },
+      env: ['rsync() { shift $(($# - 2)); cp -a "$1/." "$2"; }', "export -f rsync"],
+    });
+    await at.script("install");
+    const log = await at.read("fake/log");
+    const state = [await at.installed(), await at.keeperImage(), (await at.markers()).join()];
+    check(
+      `a rollback ${restarts ? "that restores the copy restarts the keeper first" : "gives the app the marker again"}`,
+      state.join("|") === `rolled-back|${OLD}|yes,yes` && log.includes("restart --time 30 idK") === restarts,
+      state.join("|"),
+    );
+  }
+}
+
+async function keeperStart(): Promise<void> {
+  const failed = await keeperServer("keeper-failed-start", false, {
+    files: { "fake/ct/idA/status": "exited", "fake/ct/idA/error": "cannot join network namespace" },
+  });
+  await failed.script("resume");
+  const stopped = await keeperServer("keeper-stopped", false, { files: { "fake/ct/idA/status": "exited" } });
+  await stopped.script("resume");
+  const state = [await failed.read("fake/ct/idA/status"), await stopped.read("fake/ct/idA/status")];
+  check(
+    "the timer starts an app that failed to start, and not one that a person stopped",
+    state.join() === "running,exited",
+    state.join(),
+  );
+}
+
+/** `setup` with a keeper. systemd and the mounts are stand-ins; the rest is the real script. */
+async function keeperSetup(): Promise<void> {
+  for (const [name, label] of [
+    ["keeper-setup", "1"],
+    ["keeper-setup-old-image", ""],
+  ] as const) {
+    const at = await keeperServer(name, false, {
+      images: { [OLD]: label ? { keeper: label } : {} },
+      files: { "compose.yaml": "services: {}" },
+      env: [
+        `UNIT_DIRECTORY=/work/${name}/units`,
+        `systemctl() { echo "systemctl $*" >>/work/${name}/fake/log; }`,
+        "mountpoint() { :; }",
+        "rsync() { :; }",
+        "export -f systemctl mountpoint rsync",
+      ],
+    });
+    // No keeper yet: setup makes its tag.
+    await rm(join(at.folder, "fake/tags/openbot-vps_keeper"), { force: true });
+    await mkdir(join(at.folder, "units"), { recursive: true });
+    const result = await at.script("setup");
+    const env = await at.read(".env");
+    const timer = (await at.read("fake/log")).includes("systemctl enable --now openbot-vps-update-keeper.timer");
+    const state = [result.status === 0, env.includes(":compose.keeper.yaml"), await at.keeperImage(), timer];
+    check(
+      label ? "setup with KEEPER=1 adds the keeper" : "setup refuses a keeper for an image with none",
+      state.join() === (label ? `true,true,${OLD},true` : "false,false,,false"),
+      `${state.join()}${result.status === 0 ? "" : ` ${result.output.trim().split("\n").at(-1)}`}`,
+    );
+  }
+}
+
 await rm(reportRoot, { force: true, recursive: true });
 await mkdir(work, { recursive: true });
 await writeFile(join(work, "docker"), FAKE_DOCKER);
@@ -602,6 +738,10 @@ try {
     standbyDoesNotStop(),
     leftStandby(),
     shellInstall(),
+    keeperInstall(),
+    keeperRollback(),
+    keeperStart(),
+    keeperSetup(),
   ]);
 } finally {
   // The script wrote as root with umask 077.

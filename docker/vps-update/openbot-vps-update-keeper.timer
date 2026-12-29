@@ -1,0 +1,11 @@
+# `openbot-vps-update setup` enables it only with KEEPER=1.
+[Unit]
+Description=Check the Pokebots VPS container and its keeper
+
+[Timer]
+OnBootSec=20s
+OnUnitActiveSec=30s
+AccuracySec=5s
+
+[Install]
+WantedBy=timers.target

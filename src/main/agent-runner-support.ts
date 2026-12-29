@@ -25,6 +25,8 @@ export interface AgentRunnerSupport {
 export function agentRunnerSupport(options: {
   platform: NodeJS.Platform;
   server: boolean;
+  /** A Docker server with a keeper uses the runner too, with no switch in Settings. */
+  keeper?: boolean;
   script: string;
   providerRuntimes: Pick<ProviderRuntimeManager, "executablePath" | "getStatus" | "ensureToolRuntimes">;
 }): AgentRunnerSupport {
@@ -40,7 +42,7 @@ export function agentRunnerSupport(options: {
       return ready && bun && existsSync(script) ? { bun, script } : null;
     },
     prepare() {
-      if (available) Effect.runFork(providerRuntimes.ensureToolRuntimes());
+      if (available || options.keeper) Effect.runFork(providerRuntimes.ensureToolRuntimes());
     },
   };
 }

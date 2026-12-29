@@ -624,6 +624,59 @@ Compose keeps the replica number of the new container. When a later `docker comp
 that container again, its name ends in that number, for example `-openbot-2`. The next run of the script
 (at most one timer tick later) gives it `CONTAINER_NAME` again.
 
+#### Agents that run through an update
+
+Off by default. With `KEEPER=1`, a turn of Codex, Claude or OpenCode goes on while an install replaces
+the app container. A second container, the keeper, stays. It owns the network and PID namespaces that the app
+container joins, and it holds the processes of those agents.
+
+To turn it on, first install a build that has the keeper (label `run.pokebots.keeper=1`). Then, as root,
+from an updated checkout:
+
+```sh
+echo KEEPER=1 | sudo tee -a /etc/openbot-vps-update.env
+sudo BACKUP_NAME="<existing backup name>" docker/vps-update/openbot-vps-update setup --recreate
+```
+
+To turn it off, set `KEEPER=0` and run the same `setup --recreate`.
+
+`setup` adds `compose.keeper.yaml` to the stack, makes the tag `openbot-vps:keeper` and enables
+`openbot-vps-update-keeper.timer`. The first recreate reconnects the clients and ends running turns.
+The app uses the keeper from the first start at which it has its copy of Bun. A new server downloads
+it at that start, so the keeper works from the next start.
+
+An install then goes like this:
+
+1. A turn that the keeper holds does not stop an install (`update_ready` in the status of the server).
+2. The script writes `status/keep-agents`. The app leaves its running turns in the keeper and exits.
+3. The script replaces the app container only. The new app takes the turns over.
+4. A rollback does the same in the other direction. When the rollback restores a copy of the data, the
+   keeper restarts first, so those turns resume as after any restart.
+
+A `docker stop` or `docker compose down` by a person writes no marker, so it ends the agents. The
+keeper has its own image tag. An install moves it, and so makes the keeper again, only when no agent
+works in it. Until then, the agents and their new processes run on the files of the earlier image.
+
+Limits:
+
+- When the keeper dies, its agents and the app die with it. Docker restarts the keeper. It can fail the
+  restart of the app and then does not try again. The keeper timer starts the app within 30 seconds.
+  The same applies after a restart of the host.
+- Memory limits apply to each container alone. The agents count in the keeper, the app and the browser
+  in the app container. The memory that the app shows, and its memory guard, do not see the limit of
+  the keeper.
+- A volume or a setting that agents need, such as an extra mount in `compose.override.yaml`, must be on
+  both services.
+- The browser, agent screens and computer use are in the app container. An action in progress during an
+  install fails, and the agent can do it again.
+- There is no standby with a keeper. A standby refuses a shared network. Two apps in the namespaces of
+  one keeper would also use the same display, D-Bus socket and loopback ports.
+- Only the Compose setup of `openbot-vps-update` has a keeper. `openbot-instance` and servers with
+  systemd do not.
+
+`scripts/keeper-e2e.ts` checks it with real Docker and a fake Codex CLI. It needs a local server image,
+so CI does not run it. `scripts/vps-standby-e2e.ts` checks the script part.
+
 `openbot-vps-update` and `openbot-instance` share the lock `/run/lock/openbot-image-prune.lock`, because
 Docker refuses two prunes at once. A run that finds another prune skips its own.
 
