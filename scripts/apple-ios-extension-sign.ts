@@ -190,7 +190,11 @@ function loadProfile(file: string, index: number): DecodedProfile {
 function signEntitlements(requested: Plist, profile: DecodedProfile): Plist {
   for (const [key, value] of Object.entries(requested)) {
     if (DISTRIBUTION_KEYS.has(key)) continue;
-    if (!sameValue(profile.entitlements[key], value)) {
+    const granted = profile.entitlements[key];
+    // requireGroup already restricts the signed app to one group. Profiles can grant more.
+    if (key === "com.apple.security.application-groups" && Array.isArray(granted) && granted.includes(APP_GROUP))
+      continue;
+    if (!sameValue(granted, value)) {
       reject(`The profile for ${profile.bundleId} does not grant ${key}.`);
     }
   }
@@ -247,7 +251,7 @@ function check(options: {
   const notification = products.filter((product) => product.kind === "notification");
   const widgets = products.filter((product) => product.kind === "widget");
   if (notification.length !== 1) reject("The notification service extension is not embedded.");
-  if (widgets.length > 1) reject("The app embeds more than one widget extension.");
+  if (widgets.length !== 1) reject("The app must embed exactly one widget extension.");
 
   const profiles = [options.profile, ...options.extensionProfiles].map((file, index) => loadProfile(file, index));
   const byBundle = new Map<string, DecodedProfile>();
@@ -256,10 +260,7 @@ function check(options: {
     byBundle.set(profile.bundleId, profile);
   }
   if (!byBundle.has(NOTIFICATION_BUNDLE)) reject("The notification service extension needs its own profile.");
-  if (widgets.length === 1 && !byBundle.has(WIDGET_BUNDLE)) reject("The widget extension needs its own profile.");
-  if (widgets.length === 0 && byBundle.has(WIDGET_BUNDLE)) {
-    reject("A widget profile was provided, but the app has no widget extension.");
-  }
+  if (!byBundle.has(WIDGET_BUNDLE)) reject("The widget extension needs its own profile.");
   for (const profile of profiles) {
     if (!products.some((product) => product.bundleId === profile.bundleId)) {
       reject(`The profile for ${profile.bundleId} does not match an embedded target.`);

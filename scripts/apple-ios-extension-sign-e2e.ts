@@ -1,38 +1,14 @@
 // Loads the direct iPhone config and checks the sign step against fixture apps.
-// A good notification extension, with or without the widget, writes a sign plan.
+// A valid app with both extensions writes a signing plan.
 // A missing profile, the wrong app group, or an unexpected extension stops the sign step.
 //
 // Run: bun scripts/apple-ios-extension-sign-e2e.ts
 // Writes .openbot-build/apple-ios-extension-sign-e2e/report.json.
 import { spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-
-const EXPO_STUB = join(import.meta.dirname, "..", "apps", "mobile", "node_modules", "expo");
-
-function installExpoStub(): void {
-  mkdirSync(EXPO_STUB, { recursive: true });
-  writeFileSync(join(EXPO_STUB, "package.json"), `${JSON.stringify({ name: "expo", version: "0.0.0" })}\n`);
-  writeFileSync(
-    join(EXPO_STUB, "config-plugins.js"),
-    "function withEntitlementsPlist(config) { return config; }\nmodule.exports = { withEntitlementsPlist };\n",
-  );
-}
-
-function removeExpoStub(): void {
-  rmSync(EXPO_STUB, { recursive: true, force: true });
-  const modules = join(EXPO_STUB, "..");
-  try {
-    if (readdirSync(modules).length === 0) rmSync(modules, { recursive: true, force: true });
-  } catch {
-    // Leave node_modules when this worktree already has other packages.
-  }
-}
-
-installExpoStub();
-process.on("exit", removeExpoStub);
 
 const ROOT = join(import.meta.dirname, "..");
 const OUT = join(ROOT, ".openbot-build", "apple-ios-extension-sign-e2e");
@@ -415,6 +391,7 @@ function expectSuccess(
     ids.join() === expected.join() &&
     plan.app.bundleId.endsWith("xyz.pokebots.mobile") &&
     order.at(-1)?.kind === "app" &&
+    !entitlements.includes("group.other") &&
     signed.every((target) => readFileSync(target.entitlements, "utf8").includes(group));
   check(name, passed && entitlements.includes(`${TEAM}.xyz.pokebots.mobile`), ids.join(","));
 }
@@ -473,12 +450,11 @@ check(
 
 const base: FixtureChoice = { appBundle, nseBundle, widgetBundle, group, version, build };
 const notificationOnly = buildFixture(base);
-expectSuccess(
-  "notification only",
+expectFailure(
+  "missing widget",
   notificationOnly,
   [notificationOnly.appProfile, notificationOnly.nseProfile],
-  [nseBundle],
-  group,
+  "exactly one widget",
 );
 const withWidget = buildFixture({ ...base, includeWidget: true });
 expectSuccess(
@@ -488,6 +464,14 @@ expectSuccess(
   [nseBundle, widgetBundle],
   group,
 );
+const profiles = [withWidget.appProfile, withWidget.nseProfile, withWidget.widgetProfile];
+const valid = readFileSync(withWidget.appProfile, "utf8");
+writeFileSync(withWidget.appProfile, valid.replace("2099-01-01", "2000-01-01"));
+expectFailure("expired app profile", withWidget, profiles, "expired");
+writeFileSync(withWidget.appProfile, valid.replaceAll(TEAM, "WRONGTEAM0"));
+expectFailure("wrong team", withWidget, profiles, "not for this Apple team");
+writeFileSync(withWidget.appProfile, valid.replace("</array>", "<string>group.other</string></array>"));
+expectSuccess("additional group on profile", withWidget, profiles, [nseBundle, widgetBundle], group);
 const missingNotification = buildFixture({ ...base, includeNotification: false });
 expectFailure(
   "missing notification",
@@ -495,7 +479,7 @@ expectFailure(
   [missingNotification.appProfile, missingNotification.nseProfile],
   "not embedded",
 );
-const missingProfile = buildFixture(base);
+const missingProfile = buildFixture({ ...base, includeWidget: true });
 expectFailure("missing profile", missingProfile, [missingProfile.appProfile], "needs its own profile");
 const widgetWithoutProfile = buildFixture({ ...base, includeWidget: true });
 expectFailure(
@@ -509,7 +493,7 @@ expectFailure(
   "widget profile without widget",
   widgetProfileOnly,
   [widgetProfileOnly.appProfile, widgetProfileOnly.nseProfile, widgetProfileOnly.widgetProfile],
-  "no widget extension",
+  "exactly one widget",
 );
 const wrongGroup = buildFixture({ ...base, notificationGroup: "group.run.openbot.mobile" });
 expectFailure("wrong group", wrongGroup, [wrongGroup.appProfile, wrongGroup.nseProfile], "different app group");
@@ -520,18 +504,18 @@ expectFailure(
   [shareExtension.appProfile, shareExtension.nseProfile],
   "Unexpected extension",
 );
-const debuggerProfile = buildFixture({ ...base, debuggerProfile: true });
+const debuggerProfile = buildFixture({ ...base, includeWidget: true, debuggerProfile: true });
 expectFailure(
   "debugger profile",
   debuggerProfile,
   [debuggerProfile.appProfile, debuggerProfile.nseProfile],
   "allows a debugger",
 );
-const developmentPush = buildFixture({ ...base, push: "development" });
+const developmentPush = buildFixture({ ...base, includeWidget: true, push: "development" });
 expectFailure(
   "development push",
   developmentPush,
-  [developmentPush.appProfile, developmentPush.nseProfile],
+  [developmentPush.appProfile, developmentPush.nseProfile, developmentPush.widgetProfile],
   "does not request production push",
 );
 const versionMismatch = buildFixture({ ...base, notificationVersion: "9.9.9" });
