@@ -4,6 +4,7 @@ import { emptyHops, emptyUsage, type GeminiLiveMetrics } from "@pokebots/team-cl
 import type { VoicePhase } from "@pokebots/ui/features/conversation/VoicePill";
 import { currentText } from "@pokebots/ui/text";
 import { createSignal, onCleanup } from "solid-js";
+import { useReloadBlocker } from "../../../reload-safety";
 import { SPEECH_LEVEL_COUNT } from "../../speech/speech-playback";
 import { voiceCaptureError } from "../voice-status";
 import type { VoiceTarget } from "./voice-session-store";
@@ -128,6 +129,7 @@ export function createGeminiLiveConversation(port: GeminiLivePort, target: Voice
     call.setMuted(next);
   }
 
+  useReloadBlocker("call", () => true);
   onCleanup(() => {
     call.close();
     release();

@@ -2,6 +2,7 @@ import type { OpenBotDesktopApi, VoiceLiveEvent } from "@pokebots/contracts/ipc"
 import type { VoicePhase } from "@pokebots/ui/features/conversation/VoicePill";
 import { currentText } from "@pokebots/ui/text";
 import { createStore, onCleanup } from "solid-js";
+import { useReloadBlocker } from "../../../reload-safety";
 import { SPEECH_LEVEL_COUNT } from "../../speech/speech-playback";
 import { voiceCaptureError } from "../voice-status";
 
@@ -302,6 +303,7 @@ export function createCodexLiveConversation(deps: {
     release();
   }
   onCleanup(dispose);
+  useReloadBlocker("call", () => true);
 
   void start();
 

@@ -9,9 +9,10 @@ import type {
 import type { AgentActivityLabel } from "@pokebots/ui/features/conversation/AgentActivity";
 import { currentText } from "@pokebots/ui/text";
 import type { UserErrorDetails } from "@pokebots/user-errors";
-import { createEffect, createSignal, createStore, onCleanup } from "solid-js";
+import { createEffect, createSignal, createStore, onCleanup, untrack } from "solid-js";
 import { actionToast } from "../../action-toast";
 import { readSidePanelWidth } from "../../components/side-panel-width";
+import { useReloadBlocker } from "../../reload-safety";
 import { windowNavigationStorage } from "../window/chat-window";
 import type { ChatSearchMatch } from "./chat-search";
 import {
@@ -218,6 +219,22 @@ export function createStableConversationState(
   const [conversationErrorRuns, setConversationErrorRuns] = createSignal<
     Record<string, { message: string; run: string | null; link?: string; details?: string }>
   >({});
+  // The draft storage keeps the text only, and a chat window saves no drafts.
+  useReloadBlocker("draft", () =>
+    untrack(
+      () =>
+        attachmentUploads.any() ||
+        Object.values(pendingSends.pendingRows()).some((rows) => rows.some((send) => send.state === "sending")) ||
+        [drafts(), channelDrafts(), threadDrafts()]
+          .flatMap((byKey) => Object.values(byKey))
+          .some(
+            (draft) =>
+              draft.attachments.length > 0 ||
+              Boolean(draft.replyToMessageId || draft.createArtifact) ||
+              (!persistDrafts && draft.text.trim() !== ""),
+          ),
+    ),
+  );
   createEffect(
     () => {
       const agentId = editingAgentId();

@@ -27,6 +27,7 @@ export function createAttachmentUploadStore() {
   return {
     list: (key: string) => state.uploads.filter((upload) => upload.key === key),
     get: find,
+    any: () => state.uploads.length > 0,
     /** A failed import blocks Send in its chat: the user meant to send the file. */
     hasFailed: (key: string) => state.uploads.some((upload) => upload.error !== null && upload.key === key),
     /**

@@ -61,6 +61,7 @@ import { useShowAgentSteps } from "../../agent-steps-preference";
 import { planItems, planTitle, replacedPlanIds } from "../../app-message-projection";
 import { writeClipboardText } from "../../clipboard";
 import { useCompactMessageActions } from "../../compact-message-actions-preference";
+import { useReloadBlocker } from "../../reload-safety";
 import { PullRequestChatCards } from "../pull-requests/PullRequestChatCards";
 import {
   remoteRoutineRecovery,
@@ -282,6 +283,8 @@ export function ConversationTimeline() {
       );
     });
   const controller = useConversationController();
+  // A reload shows the newest messages, so a user who reads older ones would lose the place.
+  useReloadBlocker("scrolled-up", () => untrack(showScrollToLatest));
   // A named function, not a ternary in the prop: the compiler wraps a ternary prop in a memo, and
   // the avatar reads it in a tracked effect, where a new memo halts the reactive system.
   const waitingProviderName = () => {

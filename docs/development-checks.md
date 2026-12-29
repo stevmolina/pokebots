@@ -103,6 +103,7 @@ Its main jobs are:
 | Service E2E | `ubuntu-latest` | `bun run test:signal` when the `remote` lane runs; `bun run test:automation-cli`, `bun run test:team-api-routes` and the other Team API route checks when the `desktop` lane runs. One runner: each test is short, and on its own runner each spent as long on setup as on its test |
 | Team API and reverse actions E2E (1/2, 2/2) | `ubuntu-latest` | `test:team-legacy-clients`, `test:team-protocol-v10`, `test:team-webrtc-wire-parity`, `test:remote-viewer-proxy`, `test:server-safe-mode`, `test:team-session-revoke`, `test:sign-in-relay-paste`, `test:server-mute`, `test:routine-pause-resume`, `test:agent-hide-restore`, `test:messaging-pause-resume`, `test:messaging-discord-access`, `test:messaging-discord-embeds`, `test:messaging-place-history`, `test:messaging-slack-ping-reply`, `test:turn-input`, `test:provider-update-busy`, `test:provider-update-after-app-upgrade`, `test:provider-automatic-update-retry`, `test:provider-runtime-remove`, `test:provider-exit-session`, `test:update-resume`, `test:acp-subagents`, `test:codex-subagent-steps`, `test:subagent-status`, `test:codex-hung-app-server`, `test:codex-missing-rollout`, `test:codex-idle-thread-release`, `test:zip-attachments`, `test:mp4-attachments`, `test:svg-attachments`, `test:any-file-attachments`, `test:channel-notifications`, `test:memory-review` and `test:skill-revision`, each with `bun run` in its own step, when the `desktop` lane runs. A matrix runs the steps on two runners: each step runs only on the shard that its `if` names, balanced by the measured step times |
 | Provider fakes E2E (1/2, 2/2) | `ubuntu-latest` | `test:custom-agents`, `test:custom-agents:login-path`, `test:acp-directories`, `test:acp-flavors`, `test:acp-turn-stall`, `test:agent-database-host-start`, `test:acp-mcp-names`, `test:provider-conformance`, `test:opencode-expired-key`, `test:opencode-downgraded-session`, `test:cline-free-models`, `test:cline-plan-limit-failover` and `test:provider-transcript-replay`, each with `bun run` in its own step, on two matrix shards, when the `desktop` lane runs. The fake agents are in `scripts/provider-fakes/`; the replayed transcripts of released CLIs are in `scripts/provider-fakes/transcripts/`, and `bun scripts/record-provider-transcript.ts` records a new one |
+| UI update E2E | `ubuntu-latest` | `scripts/renderer-bundle-e2e.ts` under `xvfb-run`, when the `desktop` lane runs. It builds the app and sends signed UI updates to it through a local fake of the publish Worker |
 | Surfaces | `ubuntu-latest` | Parallel groups described below, then `bun run remote:check:compose`, `bun run test:mobile-share-sender`, `bun run test:mobile-ota`, `test:mobile-ota-notes` and `test:mobile-release-announcement` |
 | API | `ubuntu-latest` | `bun run check:api` (`check:api:core` and `test:smtp-stall` in parallel: the SMTP test waits for about 100 s on timeouts), including the local WorkOS provider and account-session E2E checks, then, for a pull request from this repository, upload `apps/auth-api/dist` |
 | Storybook build | `ubuntu-latest` | `bun run build-storybook`, then the sidebar machine switch and Artifact composer browser checks |
@@ -164,7 +165,7 @@ renderer bundles it. Then it selects the lanes:
 | --- | --- | --- |
 | `code` | Check, Tests (desktop) | anything that is left |
 | `docs` | Check, with only `check:doc-links` when `code` is off | any Markdown file, before the removal above, or `scripts/check-doc-links.ts` |
-| `desktop` | Browser smoke, Service E2E, Team API and reverse actions E2E, Provider fakes E2E | outside `apps/auth-api`, `apps/mobile`, `apps/mobile-updates`, `apps/site-router`, `apps/status`, `remote` and `docker` |
+| `desktop` | Browser smoke, Service E2E, Team API and reverse actions E2E, Provider fakes E2E, UI update E2E | outside `apps/auth-api`, `apps/mobile`, `apps/mobile-updates`, `apps/site-router`, `apps/status`, `remote` and `docker` |
 | `api` | API | in `apps/auth-api`, `apps/site-router`, `src/renderer` or `resources`, or a `CHANGELOG.md` |
 | `remote` | Service E2E (the Signal step) | in `remote` or `scripts` |
 | `storybook` | Storybook build | in `src`, `apps/auth-api`, `apps/status`, `.storybook`, `resources`, `marketplace` or `build`, or a `scripts/sidebar-machine-switch-*` file |
@@ -212,8 +213,8 @@ cancels, because `deploy-production` needs every job.
 
 ### Flaky E2E tests
 
-The E2E lanes (Browser smoke, Service E2E, Signal E2E, Team API and reverse actions E2E, and
-Provider fakes E2E) run each test through `.github/scripts/ci-retry.sh`. A failure runs once
+The E2E lanes (Browser smoke, Service E2E, Signal E2E, Team API and reverse actions E2E,
+Provider fakes E2E, and UI update E2E) run each test through `.github/scripts/ci-retry.sh`. A failure runs once
 more in the same job. The job summary then shows `RETRIED: <lane>`, so a flake stays visible
 and a test that needed the retry can be watched. A test that fails both runs still fails the
 job and blocks the pull request.

@@ -11,7 +11,7 @@
  */
 
 import { readFile, stat } from "node:fs/promises";
-import { isAbsolute, relative, resolve } from "node:path";
+import { isAbsolute, relative, resolve, sep } from "node:path";
 import { CHAT_VISUAL_PAGE_LIMIT, isHtmlPageFile } from "@pokebots/contracts/chat-visual";
 import { LOCAL_SERVER_ID } from "@pokebots/contracts/ipc";
 import { createOpenBotLogger, toLogValue } from "@pokebots/logging";
@@ -298,7 +298,8 @@ export function configureServerLogoProtocols({ teamStore, remoteServers }: Serve
   });
 }
 
-export function configureApplicationProtocol(): void {
+/** `read` returns a UI file by its path in the renderer folder: embedded, or of a signed update. */
+export function configureApplicationProtocol(read?: (path: string) => Promise<Uint8Array<ArrayBuffer>>): void {
   const rendererRoot = resolve(__dirname, "../renderer");
   session.defaultSession.protocol.handle("openbot-app", async (request) => {
     try {
@@ -310,7 +311,7 @@ export function configureApplicationProtocol(): void {
       if (candidate.startsWith("..") || isAbsolute(candidate)) {
         return new Response("Not found", { status: 404 });
       }
-      return new Response(await readFile(filePath), {
+      return new Response(read ? await read(candidate.split(sep).join("/")) : await readFile(filePath), {
         headers: {
           "Content-Type": applicationContentType(filePath),
           "Cache-Control": "no-store",

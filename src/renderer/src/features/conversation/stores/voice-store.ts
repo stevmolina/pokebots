@@ -1,9 +1,10 @@
 import { VOICE_AUDIO_LIMITS, VOICE_MODELS, VOICE_STREAM_LIMITS, type VoiceModelId } from "@pokebots/contracts/ipc";
 import { VOICE_LIMIT_WARNING_SECONDS } from "@pokebots/ui/features/conversation/VoiceRecordingMorph";
 import { currentText } from "@pokebots/ui/text";
-import { onCleanup } from "solid-js";
+import { onCleanup, untrack } from "solid-js";
 import { desktopAnalytics } from "../../../analytics";
 import { unlockCompletionSound } from "../../../completion-sound";
+import { useReloadBlocker } from "../../../reload-safety";
 import { playVoiceLimitStop, playVoiceLimitWarning } from "../../../voice-limit-sound";
 import { appendVoiceTranscript, encodePcm16, recordingToSamples, recordingToWav } from "../../../voice-recording";
 import { forgetDictatedMessage, noteDictatedMessage, stopSpokenReply } from "../../speech/speech-replies";
@@ -327,6 +328,7 @@ export function createVoiceStore(deps: VoiceStoreDeps) {
     deps.setVoiceModelProgress(status.progress);
   });
   onCleanup(removeVoiceModelListener);
+  useReloadBlocker("recording", () => untrack(deps.voicePhase) !== "idle");
 
   function stopVoiceRecording(): void {
     if (deps.voicePhase() !== "recording" || !resources.voiceRecorder) return;

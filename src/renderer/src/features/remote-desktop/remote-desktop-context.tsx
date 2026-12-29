@@ -1,8 +1,9 @@
 import type { RemoteDesktopConnectResult, RemoteDesktopErrorCode, RemoteDesktopSession } from "@pokebots/contracts/ipc";
 import { currentText } from "@pokebots/ui/text";
-import { createEffect, createMemo, createSignal, flush, onSettled } from "solid-js";
+import { createEffect, createMemo, createSignal, flush, onSettled, untrack } from "solid-js";
 import { desktopAnalytics } from "../../analytics";
 import { usePlatform } from "../../platform";
+import { useReloadBlocker } from "../../reload-safety";
 import { createSimpleContext } from "../../simple-context";
 import { serverSupportsCapability } from "../servers/server-capabilities";
 import { useServers } from "../servers/servers-context";
@@ -136,6 +137,8 @@ const RemoteDesktop = createSimpleContext({
       remoteDesktopRestoreTarget = null;
       if (target?.isConnected) requestAnimationFrame(() => target.focus());
     }
+
+    useReloadBlocker("remote-desktop", () => untrack(remoteDesktopWorkspaceVisible));
 
     function hideRemoteDesktopWorkspace(): void {
       setRemoteDesktopWorkspaceVisible(false);

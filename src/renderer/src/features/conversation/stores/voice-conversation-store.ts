@@ -10,6 +10,7 @@ import type { VoicePhase } from "@pokebots/ui/features/conversation/VoicePill";
 import { currentText } from "@pokebots/ui/text";
 import { createEffect, createStore, onCleanup } from "solid-js";
 import { desktopAnalytics } from "../../../analytics";
+import { useReloadBlocker } from "../../../reload-safety";
 import { encodePcm16, recordingToSamples, recordingToWav } from "../../../voice-recording";
 import { holdSpeech, releaseSpeech, SPEECH_LEVEL_COUNT, speechReading } from "../../speech/speech-playback";
 import { speechPort } from "../../speech/speech-port";
@@ -880,6 +881,7 @@ export function createVoiceConversation(deps: VoiceConversationDeps) {
     dropReply();
   }
   onCleanup(dispose);
+  useReloadBlocker("voice", () => !disposed);
 
   /** What the pane shows: the reply speaks while its words play, and the agent thinks until then. */
   const reading = () => {

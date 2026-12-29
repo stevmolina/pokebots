@@ -116,6 +116,11 @@ export OPENBOT_BRAND_SIGNAL_URL="wss://signal.pokebots.xyz/v1/signal"
 # upgrade and then updates the provider CLIs (`src/main/provider-cli-app-version-store.ts`).
 POKEBOTS_BUILD_COMMIT="$(git rev-parse HEAD)"
 export POKEBOTS_BUILD_COMMIT
+# A signed UI update orders builds by their commit count, which a shallow clone (GitHub) cannot give.
+if [[ "$(git rev-parse --is-shallow-repository)" == true ]]; then
+  git fetch --quiet --unshallow --filter=tree:0 origin "$POKEBOTS_BUILD_COMMIT" ||
+    echo "No full history: this build takes no signed UI updates."
+fi
 bun install --frozen-lockfile
 bun run voice:prepare-runtime
 if ! bun run prepare:remote-desktop-runtime; then
