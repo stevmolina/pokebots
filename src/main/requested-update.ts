@@ -99,6 +99,11 @@ export interface RequestedUpdateOptions {
   clientInUse?: (() => boolean) | undefined;
   /** When the automatic install switch installs an update. Without it, at any time. */
   night?: NightWindow | undefined;
+  /**
+   * Set on a server: an automatic install that still waits for work when the night ends goes to the next
+   * night. Without it, as on a desktop, it stays and installs at the first moment with no work.
+   */
+  nightOnly?: boolean | undefined;
   /** When this host last started a new version (`recordUpdateInstall`). Null or absent when not known. */
   lastInstalledAt?: number | null | undefined;
 }
@@ -139,6 +144,7 @@ export class RequestedUpdate extends EventEmitter<{ preference: [UpdatePreferenc
   #autoUpdateProviders: boolean;
   readonly #clientInUse: (() => boolean) | null;
   readonly #night: NightWindow | null;
+  readonly #nightOnly: boolean;
   readonly #lastInstalledAt: number | null;
   #nightTimer: ReturnType<typeof setTimeout> | null = null;
   /** This version is below the lowest one that the account service supports. */
@@ -173,6 +179,7 @@ export class RequestedUpdate extends EventEmitter<{ preference: [UpdatePreferenc
     this.#autoUpdateProviders = options.preference.autoUpdateProviders;
     this.#clientInUse = options.clientInUse ?? null;
     this.#night = options.night ?? null;
+    this.#nightOnly = options.nightOnly ?? false;
     this.#lastInstalledAt = options.lastInstalledAt ?? null;
     this.#pollMs = options.pollMs ?? DEFAULT_POLL_MS;
     this.#graceMs = options.graceMs ?? DEFAULT_GRACE_MS;
@@ -407,8 +414,8 @@ export class RequestedUpdate extends EventEmitter<{ preference: [UpdatePreferenc
       // The switch installs the updates of a day together: it starts at night. A hosted server or a version
       // that is no longer supported starts at any time. Each waits until no work runs, with no limit, also
       // after the night ends.
-      const nightly = this.#night !== null && this.#clientInUse === null && !this.#required;
-      if (nightly && !this.#night?.isOpen()) {
+      // On a server (`nightOnly`), one that still waits when the night ends goes to the next night.
+      if (this.#waitsForNight()) {
         this.#waitForNight();
         return;
       }
@@ -419,6 +426,11 @@ export class RequestedUpdate extends EventEmitter<{ preference: [UpdatePreferenc
       this.#scheduleAttempt(this.#graceMs);
     }
   });
+
+  /** Whether the automatic install must wait for a night to start. */
+  #waitsForNight(): boolean {
+    return this.#night !== null && this.#clientInUse === null && !this.#required && !this.#night.isOpen();
+  }
 
   /** A computer that slept through the night fires this late, so the next check decides again. */
   #waitForNight(): void {
@@ -563,6 +575,12 @@ export class RequestedUpdate extends EventEmitter<{ preference: [UpdatePreferenc
 
   #holdIfBusy(schedule: Schedule): boolean {
     if (schedule.mode !== "when-idle") return true;
+    if (this.#nightOnly && schedule.memberId === null && this.#waitsForNight()) {
+      this.#log("The night ended before the server was idle. The automatic install waits for the next night.");
+      this.#clear();
+      this.#waitForNight();
+      return false;
+    }
     const waitingFor = this.#blockers(schedule);
     if (waitingFor.length === 0) return true;
     this.#setWaitingFor(schedule, waitingFor);

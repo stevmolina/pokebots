@@ -120,6 +120,8 @@ const DEPLOY_VERB = words(
   "(?:release|publish)(?: (?:it|this|that|them)\\b| (?:a|the|to)(?: new)? (?:release|version|package|app|update|users|production|npm|store)\\b|[ ]*$)",
   "(?:re)?install (?:it|this|that|the (?:app|build|new (?:version|build|app)|result))\\b",
   "roll (?:it |this )?out\\b",
+  "(?:release|publish|ship|send|upload|push|submit|get|put|deliver) (?:(?:it|this|that|them|a build|the build|the app|a new build|the new build) )?(?:in)?(?:to|on) (?:testflight|the app store|google play|the play store)\\b",
+  "(?:sube|subelo|subela|manda|mandalo|publica|publicalo) (?:(?:la app|el build) )?a testflight\\b",
   "go live\\b",
   "(?:make|get|put|push|bring|take|have) (?:it|this|that|them) (?:go )?live\\b",
   "push (?:it |this )?to (?:production|prod)\\b",

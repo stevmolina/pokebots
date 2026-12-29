@@ -25,7 +25,7 @@
 # the units run after each stop, then start the container again.
 #
 # Pokebots: `auto-update --all`, which openbot-instance-auto-update.timer runs every 10 minutes,
-# updates each instance by itself as the Mac app and the main VPS server do. It waits until no agent
+# updates each instance by itself, once each night (auto_update_due). It waits until no agent
 # works, makes the container again and checks that it comes back; when it does not, it starts the old
 # image again. When the new image has another database format (SCHEMA_LABEL), it first copies the small
 # app state (STATE_FILTER), and puts that copy back when the new image does not work.
@@ -143,7 +143,7 @@ Usage: openbot-instance <command>
   upgrade <name> | --all      Pull the image and make the container again.
   update-request <name>       Run by openbot-instance-update@<name>.service when the app asks
                               for an update.
-  auto-update <name> | --all  Update to a newer image when no agent works, and go back to the old
+  auto-update <name> | --all  At night, update to a newer image when no agent works, and go back to the old
                               one when the new container does not come back. Needs
                               OPENBOT_BACKUP_DIR; skips an instance with OPENBOT_TAG or
                               OPENBOT_AUTO_UPDATE=off. openbot-instance-auto-update.timer runs it.
@@ -1466,28 +1466,48 @@ wait_healthy() {
   return 1
 }
 
-# The hours between two automatic updates of instance $1. 0 updates as soon as an image is published.
+# The hours between two automatic updates of instance $1, when its env file sets them. 0 updates as
+# soon as an image is published. Without a valid number it prints nothing: once each night.
 auto_update_hours() {
   local hours
   hours=$(setting "$1" OPENBOT_AUTO_UPDATE_HOURS)
-  hours=${hours:-20}
+  [ -n "$hours" ] || return 0
   if ! [[ $hours =~ ^[0-9]{1,4}$ ]]; then
-    auto_log "$1" "OPENBOT_AUTO_UPDATE_HOURS=$hours is not a number of hours; using 20." >&2
-    hours=20
+    auto_log "$1" "OPENBOT_AUTO_UPDATE_HOURS=$hours is not a number of hours; updating at night." >&2
+    return 0
   fi
   echo "$((10#$hours))"
 }
 
-# The container of instance $1 is older than the time between two automatic updates. An update makes
-# the container again, so its age is the time since the last one. Each update disconnects every
-# client two times, and each push to `main` publishes an image, so the images of a day go in together.
+# The start of the window that is open now for instance $1, in seconds. The window is the same as in the
+# app (src/main/night-window.ts): two hours from OPENBOT_NIGHT_UPDATE_HOUR, UTC. Fails outside it.
+open_night_window() {
+  local clock=$2 hour clock_hour minute second passed
+  hour=$(setting "$1" OPENBOT_NIGHT_UPDATE_HOUR)
+  [[ $hour =~ ^([01]?[0-9]|2[0-3])$ ]] || hour=4
+  read -r clock_hour minute second <<<"$(date -u -d "@$clock" '+%H %M %S')"
+  passed=$((((10#$clock_hour - 10#$hour + 24) % 24) * 3600 + 10#$minute * 60 + 10#$second))
+  [ "$passed" -lt 7200 ] || return 1
+  echo "$((clock - passed))"
+}
+
+# An automatic update of instance $1 may start now: in the night window, when the container is older
+# than the start of the window. An update makes the container again, so there is at most one each night.
+# Each update disconnects every client two times, and each push to `main` publishes an image, so the
+# images of a day go in together.
 auto_update_due() {
-  local hours created
+  local hours created clock window
   hours=$(auto_update_hours "$1")
-  [ "$hours" -gt 0 ] || return 0
+  [ "$hours" != 0 ] || return 0
+  clock=$(date +%s)
+  if [ -z "$hours" ]; then window=$(open_night_window "$1" "$clock") || return 1; fi
   created=$(docker inspect --format '{{.Created}}' "openbot-$1") || return 1
   created=$(date -d "$created" +%s) || return 1
-  [ "$(($(date +%s) - created))" -ge "$((hours * 3600))" ]
+  if [ -z "$hours" ]; then
+    [ "$created" -lt "$window" ]
+  else
+    [ "$((clock - created))" -ge "$((hours * 3600))" ]
+  fi
 }
 
 # Updates instance $1 to the newest image of its env file when no agent works. Holds the lock of the

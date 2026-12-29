@@ -230,6 +230,7 @@ function updateHost(
   options: {
     installFails?: "before-teardown" | "after-teardown";
     night?: NightWindow;
+    nightOnly?: boolean;
     clientInUse?: () => boolean;
     phase?: UpdateStatus["phase"];
   } = {},
@@ -287,6 +288,7 @@ function updateHost(
     pollMs: 20,
     graceMs: 5,
     ...(options.night ? { night: options.night } : {}),
+    ...(options.nightOnly ? { nightOnly: true } : {}),
     ...(options.clientInUse ? { clientInUse: options.clientInUse } : {}),
   });
   const download = (phase: UpdateStatus["phase"]) => {
@@ -616,6 +618,34 @@ async function checkNight() {
     state.copyEnds();
     await waitFor("the restart", () => state.installs === 1);
     await runCauseEffect(update.dispose());
+  });
+
+  await check("night: a server that is busy all night waits for the next night, and a person does not", async () => {
+    let open = true;
+    const { state, update } = updateHost({
+      night: { isOpen: () => open, msUntilNext: () => (open ? 60_000 : 200) },
+      nightOnly: true,
+    });
+    await runCauseEffect(update.setPreference({ autoInstall: true }));
+    await waitFor("the install to wait", () => update.snapshot().restart?.waitingFor[0] === "agent-turn");
+    open = false;
+    await waitFor("the end of the night", () => update.snapshot().restart === null);
+    state.reasons = [];
+    await pause(300);
+    assert.equal(state.copies, 0, "An idle server installs nothing in the day.");
+    open = true;
+    await waitFor("the next night", () => state.copies === 1);
+    // The night ends during the preparation: the server still does not restart in the day.
+    open = false;
+    state.copyEnds();
+    await waitFor("the withdrawal", () => update.snapshot().restart === null);
+    assert.equal(state.installs, 0);
+    await runCauseEffect(update.start({ id: "member", name: "Member" }, "now"));
+    await waitFor("the copy for a person", () => state.copies === 2);
+    state.copyEnds();
+    await waitFor("the restart that a person asked for in the day", () => state.installs === 1);
+    await runCauseEffect(update.dispose());
+    return { copies: state.copies, installs: state.installs };
   });
 
   await check("night: a hosted server installs in the day, when idle", async () => {

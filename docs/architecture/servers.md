@@ -1432,7 +1432,9 @@ set the host's automatic download and automatic install through the settings rou
 automatic install is a schedule with no requester. It is on until someone turns it off. It installs at
 night (`src/main/night-window.ts`): from 4:00 in the time zone of the host, for two hours, or from the hour in
 `OPENBOT_NIGHT_UPDATE_HOUR`. An automatic install waits until no work runs, background work included,
-with no time limit. When the night ends while it waits, the schedule stays and the server restarts at the
+with no time limit. When the night ends while it waits, a server withdraws the schedule and waits for the
+next night, so it never restarts by itself in the day. A server that has work in every night window
+installs only when a person asks. On a desktop app, the schedule stays and the restart comes at the
 first moment with no work. The night brings one schedule, so the versions of a day go in together. The
 Mac app of the update job approves its build in the same hours, when nobody used the Mac for 10 minutes.
 It marks that approval (`approved-automatically` in the state directory of the job) and quits only when

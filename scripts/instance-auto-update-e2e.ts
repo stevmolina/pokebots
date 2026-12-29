@@ -24,6 +24,7 @@ source /t/instances/openbot-instance
 set +e
 DATA=/t/data
 LOCKS=/t
+# 14:13 UTC, so the night window of 04:00 is open from 14 to 15.5 hours after it.
 START=1790000000
 date() {
   if [ "$1" = +%s ]; then echo "$now"; else command date "$@"; fi
@@ -48,7 +49,7 @@ wait_healthy() { :; }
 timeout() { shift; "$@"; }
 start() { echo "$now" >/t/created; docker image inspect >/t/image; echo $(( (now - START) / 3600 )) >>/t/updates; }
 scenario() {
-  local name=$1 setting=$2 busy_until=$3 i
+  local name=$1 setting=$2 busy_until=$3 person_at=\${4:-0} i
   printf 'OPENBOT_BACKUP_DIR=/t/backups\\n%s\\n' "$setting" >/t/instances/main.env
   echo "$START" >/t/created
   echo image-0 >/t/image
@@ -57,6 +58,8 @@ scenario() {
     now=$((START + i * 1800))
     rm -f /t/busy
     [ "$i" -ge "$busy_until" ] || touch /t/busy
+    # A person installs in the day: the container is new, and it is not an automatic update.
+    [ "$i" -ne "$person_at" ] || echo "$now" >/t/created
     (auto_update_one main) >>/t/log 2>&1
   done
   echo "$name|$(tr '\\n' ' ' </t/updates)"
@@ -64,7 +67,14 @@ scenario() {
 HERE=/t/instances
 scenario default "" 0
 scenario every-image OPENBOT_AUTO_UPDATE_HOURS=0 0
-scenario busy-until-30h "" 60
+scenario custom-hour OPENBOT_NIGHT_UPDATE_HOUR=7 0
+scenario bad-hour OPENBOT_NIGHT_UPDATE_HOUR=25 0
+scenario busy-to-the-end-of-the-window "" 31
+scenario busy-through-the-night "" 40
+scenario person-in-the-day "" 0 20
+scenario person-in-the-window "" 28 28
+scenario interval OPENBOT_AUTO_UPDATE_HOURS=20 0
+scenario busy-until-30h OPENBOT_AUTO_UPDATE_HOURS=20 60
 scenario bad-value OPENBOT_AUTO_UPDATE_HOURS=daily 0
 scenario off OPENBOT_AUTO_UPDATE=off 0
 echo "record-without-marks|$(tail -n 1 /t/data/main/installs.log)"
@@ -103,10 +113,17 @@ writeFileSync(
 );
 process.stdout.write(`${JSON.stringify(updates)}\n${result.stderr}`);
 assert.equal(result.status, 0, "The script must run.");
-assert.deepEqual(updates.default, [20, 40], "By default, the images of about a day go in together.");
+assert.deepEqual(updates.default, [14, 38], "By default, one update each night, with the images of the day.");
+assert.deepEqual(updates["custom-hour"], [17, 41], "OPENBOT_NIGHT_UPDATE_HOUR moves the window.");
+assert.deepEqual(updates["bad-hour"], [14, 38], "An hour that does not exist uses the default.");
+assert.deepEqual(updates["busy-to-the-end-of-the-window"], [15, 38], "It waits in the window until the agents are idle.");
+assert.deepEqual(updates["busy-through-the-night"], [38], "A server that is busy all night waits for the next night.");
+assert.deepEqual(updates["person-in-the-day"], [14, 38], "An install by a person does not move the window.");
+assert.deepEqual(updates["person-in-the-window"], [38], "After an install in the window, the next night is next.");
+assert.deepEqual(updates.interval, [20, 40], "An administrator can keep an interval in hours.");
 assert.equal(updates["every-image"]?.length, 96, "With 0, each new image is installed.");
 assert.deepEqual(updates["busy-until-30h"], [30], "A due update waits until the agents are idle.");
-assert.deepEqual(updates["bad-value"], [20, 40], "A value that is not a number uses the default.");
+assert.deepEqual(updates["bad-value"], [14, 38], "A value that is not a number uses the default.");
 assert.deepEqual(updates.off, [], "OPENBOT_AUTO_UPDATE=off installs nothing.");
 assert.equal(record("record-without-marks")?.result, "installed", "An install without boot marks is recorded.");
 assert.equal(record("record-without-marks")?.boot, null, "An older image has no boot marks.");
