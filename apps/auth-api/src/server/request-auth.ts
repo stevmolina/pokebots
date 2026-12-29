@@ -36,6 +36,7 @@ import { finishIntegrationLink, startIntegrationLink } from "./integration-link"
 import { exchangeIntegrationGrant, issueIntegrationToken } from "./integration-token";
 import { JsonBodyError } from "./json-body";
 import { type ApnsRelaySender, sharedApnsSender } from "./live-activity-relay";
+import { managedVoice } from "./managed-voice";
 import { MarketplaceQueryError } from "./marketplace-pagination";
 import {
   enforceMarketplaceMutation,
@@ -68,6 +69,10 @@ function accountAnalytics(bindings: WorkerBindings): AccountAnalytics {
 export function requestAccountAttribution(): AccountAttribution {
   const bindings = requireWorkerBindings(env);
   return new AccountAttribution({ database: bindings.DB, analytics: accountAnalytics(bindings) });
+}
+
+export function requestManagedVoice(request: Request, userId: string) {
+  return managedVoice(request, userId, requireWorkerBindings(env));
 }
 
 export function requestAuthService(): AuthService {

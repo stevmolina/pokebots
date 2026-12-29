@@ -1,4 +1,10 @@
 import { VOICE_AUDIO_LIMITS, VOICE_MODELS, VOICE_STREAM_LIMITS, type VoiceModelId } from "@pokebots/contracts/ipc";
+import {
+  inferManagedVoiceCorrection,
+  MANAGED_VOICE_MAX_SECONDS,
+  MANAGED_VOICE_MAX_WAV,
+} from "@pokebots/contracts/managed-voice";
+import { encodeVoiceServerWav } from "@pokebots/contracts/voice-server";
 import { VOICE_LIMIT_WARNING_SECONDS } from "@pokebots/ui/features/conversation/VoiceRecordingMorph";
 import { currentText } from "@pokebots/ui/text";
 import { onCleanup, untrack } from "solid-js";
@@ -12,6 +18,8 @@ import { EMPTY_DRAFT } from "../composer-draft";
 import { composerDraftKey } from "../conversation-keys";
 import { conversationRuntime } from "../conversation-runtime";
 import type { ComposerDraft, ConversationProps, ConversationTarget, VoiceLiveTranscript } from "../conversation-types";
+import { desktopVoiceVocabulary, recordDesktopVoiceCorrection } from "../desktop-gemini-live";
+import { type createManagedVoiceNotice, managedVoiceChoice } from "../managed-voice-notice";
 import { voiceCaptureError, voiceTranscriptionError } from "../voice-status";
 
 /**
@@ -61,7 +69,7 @@ interface VoiceSubmitHooks {
 
 /** What the voice store reads from its view: the agent and server it dictates for, and the runtime. */
 type VoiceStoreProps = Pick<ConversationProps, "runtime"> & {
-  agent: Pick<NonNullable<ConversationProps["agent"]>, "id"> | undefined;
+  agent: (Pick<NonNullable<ConversationProps["agent"]>, "id"> & { name?: string }) | undefined;
   server: Pick<NonNullable<ConversationProps["server"]>, "id"> | undefined;
 };
 
@@ -90,6 +98,7 @@ export interface VoiceStoreDeps {
     voiceServerId: string | undefined;
     voiceThreadSend: boolean;
   };
+  managedVoiceNotice?: ReturnType<typeof createManagedVoiceNotice>;
   voicePhase: () => "idle" | "preparing" | "requesting" | "recording" | "transcribing";
   setVoicePhase: (phase: "idle" | "preparing" | "requesting" | "recording" | "transcribing") => void;
   setVoiceModelProgress: (progress: number | null) => void;
@@ -133,6 +142,8 @@ export function createVoiceStore(deps: VoiceStoreDeps) {
   let preparingModelId: VoiceModelId | null = null;
   /** The recording that is being transcribed stopped at the time limit, not at the user's click. */
   let stoppedAtLimit = false;
+  let localOnlyRecording = false;
+  let managedRecording: { accountId: string; terms: string[] } | undefined;
 
   /** Starts a recording for the agent's own chat, or for the side thread whose draft is `threadKey`. */
   async function startVoiceRecording(threadKey?: string): Promise<void> {
@@ -165,23 +176,33 @@ export function createVoiceStore(deps: VoiceStoreDeps) {
     let cloud: VoiceCloudStream | undefined;
     try {
       const voice = conversationRuntime(deps.props).voice;
-      let livePreview = true;
-      let streamed = false;
-      // The settings answer at once; a download reports progress only after that.
-      const [, modelStatus] = await Promise.all([
-        Promise.all([voice.getSettings(), voice.getServer()]).then(([settings, server]) => {
-          preparingModelId = settings.modelId;
-          const model = VOICE_MODELS.find((candidate) => candidate.id === settings.modelId);
-          // The user's own server takes the whole recording once: it has no live preview or stream.
-          const own = server?.routes.dictation === true;
-          livePreview = !own && (model?.livePreview ?? true);
-          // Only ElevenLabs streams. Groq takes the whole recording after Stop, as a server does.
-          streamed = !own && model?.kind === "cloud" && model.provider === "elevenlabs";
-        }),
-        voice.prepareModel(),
-      ]);
+      const [settings, server] = await Promise.all([voice.getSettings(), voice.getServer()]);
+      const runtime = conversationRuntime(deps.props);
+      const managedAccount = runtime.managedVoice?.dictation()
+        ? runtime.managedVoice.accountId
+        : settings.managedAccountId;
+      const choice = managedAccount
+        ? await deps.managedVoiceNotice?.ask(deps.props.runtime ? managedAccount : "desktop")
+        : undefined;
+      const managed =
+        choice === "cloud" && managedAccount
+          ? { accountId: managedAccount, terms: deps.props.agent?.name ? [deps.props.agent.name] : [] }
+          : undefined;
+      const localOnly =
+        choice === "local" || managedVoiceChoice(deps.props.runtime?.managedVoice?.accountId ?? "desktop") === "local";
+      preparingModelId = settings.modelId;
+      const model = VOICE_MODELS.find((candidate) => candidate.id === settings.modelId);
+      const own = server?.routes.dictation === true;
+      const livePreview = !localOnly && !managed && !deps.props.runtime && !own && (model?.livePreview ?? true);
+      const streamed = !localOnly && !managed && !own && model?.kind === "cloud" && model.provider === "elevenlabs";
       if (resources.voiceDisposed || resources.voiceRequestGeneration !== generation) return;
-      if (modelStatus.phase !== "ready") {
+      if (choice === null) {
+        deps.setVoicePhase("idle");
+        return;
+      }
+      const modelStatus = managed || localOnly ? null : await voice.prepareModel();
+      if (resources.voiceDisposed || resources.voiceRequestGeneration !== generation) return;
+      if (modelStatus && modelStatus.phase !== "ready") {
         deps.setVoicePhase("idle");
         deps.setVoiceModelProgress(null);
         fail(currentText().errorMessage(modelStatus.message, currentText().t("composer.voice.prepareFailed")));
@@ -208,6 +229,8 @@ export function createVoiceStore(deps: VoiceStoreDeps) {
       const recorder = new MediaRecorder(stream);
       resources.voiceStream = stream;
       resources.voiceRecorder = recorder;
+      managedRecording = managed;
+      localOnlyRecording = localOnly;
       resources.voiceAgentId = agentId;
       resources.voiceServerId = serverId;
       resources.voiceThreadSend = false;
@@ -232,7 +255,10 @@ export function createVoiceStore(deps: VoiceStoreDeps) {
       startVoiceMeter(stream);
       startVoiceElapsedTimer();
       deps.setVoicePhase("recording");
-      resources.voiceRecordingTimer = setTimeout(stopVoiceRecordingAtLimit, VOICE_AUDIO_LIMITS.maximumSeconds * 1_000);
+      resources.voiceRecordingTimer = setTimeout(
+        stopVoiceRecordingAtLimit,
+        (managed ? MANAGED_VOICE_MAX_SECONDS : VOICE_AUDIO_LIMITS.maximumSeconds) * 1_000,
+      );
     } catch (error) {
       // The recorder failed after the microphone opened: release it, or the OS keeps it in use.
       if (stream) {
@@ -455,6 +481,9 @@ export function createVoiceStore(deps: VoiceStoreDeps) {
     const sendThread = resources.voiceThreadSend;
     const chunks = resources.voiceChunks;
     const submitRequest = resources.voiceSubmitRequest;
+    const managed = managedRecording;
+    const onDevice = localOnlyRecording;
+    managedRecording = undefined;
     const atLimit = stoppedAtLimit;
     stoppedAtLimit = false;
     const cloud = resources.voiceCloudStream;
@@ -487,7 +516,7 @@ export function createVoiceStore(deps: VoiceStoreDeps) {
       // The voice host takes one request at a time; the live pass is at most a second of work.
       await resources.voiceLiveRequest;
       const voice = conversationRuntime(deps.props).voice;
-      let result: { text: string };
+      let result: { text: string; managed?: boolean };
       if (cloud) {
         // Main ends the stream when it finishes, also when it fails.
         try {
@@ -500,8 +529,23 @@ export function createVoiceStore(deps: VoiceStoreDeps) {
         result = await voice.finishStream({ streamId: cloud.streamId });
       } else {
         if (chunks.length === 0) throw new Error(currentText().t("composer.voice.noSpeechRecorded"));
-        const audio = await recordingToWav(new Blob(chunks, { type: mimeType }));
-        result = await voice.transcribe({ audio });
+        let audio = await recordingToWav(new Blob(chunks, { type: mimeType }));
+        if (managed && audio.length > MANAGED_VOICE_MAX_WAV)
+          audio = encodeVoiceServerWav(audio.subarray(44, MANAGED_VOICE_MAX_WAV), 16_000);
+        const client = deps.props.runtime?.managedVoice?.calls;
+        if (managed) {
+          const connected = deps.props.runtime
+            ? await deps.props.runtime.managedVoice?.vocabulary?.().catch(() => [])
+            : await desktopVoiceVocabulary(targetServerId);
+          if (connected) managed.terms.push(...connected);
+        }
+        result =
+          managed && client
+            ? await client.transcribe(audio, managed.terms).then(
+                (transcript) => ({ ...transcript, managed: true }),
+                () => voice.transcribe({ audio }),
+              )
+            : await voice.transcribe({ audio, ...(managed ? { managed } : {}), ...(onDevice ? { onDevice } : {}) });
       }
       if (!result.text.trim()) throw new Error(currentText().t("composer.voice.noSpeechDetected"));
       analytics.track("voice_transcription", {
@@ -545,7 +589,19 @@ export function createVoiceStore(deps: VoiceStoreDeps) {
           deps.hooks.restoreTranscript(target, result.text);
         }
       } else {
-        if (spokenReply) noteDictatedMessage(recordingTarget, result.text);
+        if (spokenReply || result.managed) {
+          const client = deps.props.runtime?.managedVoice?.calls;
+          const learnManaged =
+            result.managed && managed
+              ? (edited: string) => {
+                  const correction = inferManagedVoiceCorrection(transcribedDraft.text, edited);
+                  if (!correction) return;
+                  if (client) void client.learn(correction).catch(() => undefined);
+                  else void recordDesktopVoiceCorrection(recordingTarget.serverId, managed.accountId, correction);
+                }
+              : undefined;
+          noteDictatedMessage(recordingTarget, result.text, { always: false, learnManaged, silent: !spokenReply });
+        }
         const key = composerDraftKey(recordingTarget);
         deps.setDrafts((current) => ({ ...current, [key]: transcribedDraft }));
         if (atLimit) deps.setVoiceLimitReached?.(recordingTarget, true);
@@ -587,11 +643,12 @@ export function createVoiceStore(deps: VoiceStoreDeps) {
     stopVoiceElapsedTimer();
     const startedAt = Date.now();
     let warned = false;
+    const maximum = managedRecording ? MANAGED_VOICE_MAX_SECONDS : VOICE_AUDIO_LIMITS.maximumSeconds;
     deps.setVoiceElapsedSeconds(0);
     resources.voiceElapsedTimer = setInterval(() => {
-      const elapsed = Math.min(VOICE_AUDIO_LIMITS.maximumSeconds, Math.floor((Date.now() - startedAt) / 1_000));
+      const elapsed = Math.min(maximum, Math.floor((Date.now() - startedAt) / 1_000));
       deps.setVoiceElapsedSeconds(elapsed);
-      if (!warned && elapsed >= VOICE_AUDIO_LIMITS.maximumSeconds - VOICE_LIMIT_WARNING_SECONDS) {
+      if (!warned && elapsed >= maximum - VOICE_LIMIT_WARNING_SECONDS) {
         warned = true;
         playVoiceLimitWarning();
       }

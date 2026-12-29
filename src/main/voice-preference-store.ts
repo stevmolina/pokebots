@@ -43,6 +43,10 @@ export class VoicePreferenceStore {
     });
   }
 
+  hasSavedChoice(): boolean {
+    return this.#settings !== null;
+  }
+
   get(): VoiceSettings {
     return { ...(this.#settings ?? this.#defaults()) };
   }

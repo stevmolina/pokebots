@@ -19,12 +19,22 @@ import type {
   VoiceStream,
   VoiceTranscriptionResult,
 } from "@pokebots/contracts/ipc";
+import {
+  decodeManagedVoiceStatus,
+  decodeManagedVoiceText,
+  inferManagedVoiceCorrection,
+  MANAGED_VOICE_MAX_WAV,
+  MANAGED_VOICE_PATH,
+  type ManagedVoiceCommand,
+  managedVoiceTerms,
+} from "@pokebots/contracts/managed-voice";
 import { isDynamicRecord } from "@pokebots/contracts/runtime-values";
 import {
   GEMINI_LIVE_CAPABILITY,
   GEMINI_LIVE_LIMIT_MS,
   GEMINI_LIVE_ROUTES,
   geminiLiveField,
+  MANAGED_LIVE_TASK_CAPABILITY,
 } from "@pokebots/contracts/team-protocol/gemini-live-v1";
 import {
   LIVE_VOICE_THREAD_CAPABILITY,
@@ -44,9 +54,12 @@ import {
 } from "@pokebots/contracts/team-protocol/voice-dictionary-v1";
 import { applyVoiceDictionaryCleanup, extractWorkspaceTerms } from "@pokebots/contracts/voice-dictionary";
 import { sourceText } from "@pokebots/i18n/source";
+import { bytesToBase64 } from "@pokebots/team-client/base64";
+import { managedVoiceRequest, managedVoiceToken } from "@pokebots/team-client/managed-voice";
 import type { WebContents } from "electron";
 import type { AgentService } from "../../backend/agent-service";
 import { runCauseEffect } from "../../backend/effect-boundary";
+import type { CentralAuthManager } from "../central-auth-manager";
 import { acceptEmpty } from "../remote-host-decoding";
 import type { RemoteServerManager } from "../remote-server-manager";
 import { geminiLiveEnabled, mintGeminiLiveToken } from "../team-api/route-gemini-live";
@@ -83,6 +96,7 @@ import {
 } from "./voice-inputs";
 
 export interface VoiceIpcDependencies {
+  centralAuth: Pick<CentralAuthManager, "getState" | "requestAuthorized">;
   voice: VoiceTranscriptionService;
   dictionary: VoiceDictionaryStore;
   speech: VoiceSpeechService;
@@ -123,6 +137,7 @@ function decodeGeminiLiveReplyResponse(value: unknown): string | null {
 const REMOTE_LIVE_START_TIMEOUT_MS = 60_000;
 
 export function voiceIpcHandlers({
+  centralAuth,
   voice,
   dictionary,
   speech,
@@ -131,6 +146,25 @@ export function voiceIpcHandlers({
   remoteServers,
   forwardLiveEvent,
 }: VoiceIpcDependencies): Pick<IpcGroupHandlers, "voice"> {
+  const accountId = () => {
+    const auth = centralAuth.getState();
+    return auth.status === "signed_in" ? auth.user.id : null;
+  };
+  const managedRequest = <T>(decode: (value: unknown) => T, body?: ManagedVoiceCommand, expected = accountId()) => {
+    const init = managedVoiceRequest(body);
+    const headers = new Headers(init.headers);
+    if (expected) headers.set("X-OpenBot-Account", expected);
+    return runCauseEffect(centralAuth.requestAuthorized(MANAGED_VOICE_PATH, { ...init, headers }, decode, 12_000));
+  };
+  const managedStatus = () =>
+    accountId() ? managedRequest(decodeManagedVoiceStatus).catch(() => null) : Promise.resolve(null);
+  const learnManaged = async (raw: string, edited: string, id: string): Promise<VoiceDictionarySnapshot> => {
+    const correction = inferManagedVoiceCorrection(raw, edited);
+    if (correction && id === accountId() && dictionary.get().autoLearn)
+      await managedRequest(() => undefined, { action: "learn", ...correction }, id);
+    return dictionary.snapshot(localWorkspaceTerms());
+  };
+  const remoteTasks = (serverId: string) => remoteServers.supportsCapability(serverId, MANAGED_LIVE_TASK_CAPABILITY);
   const localWorkspaceTerms = () => extractWorkspaceTerms(service.listAgents().map((agent) => agent.name));
   const localCleanup = async (text: string): Promise<VoiceTranscriptionResult> => {
     const terms = localWorkspaceTerms();
@@ -231,19 +265,53 @@ export function voiceIpcHandlers({
         parseVoiceModelRequest,
         ({ modelId }): Promise<VoiceModelStatus> => runCauseEffect(voice.removeModel(modelId)),
       ),
-      getSettings: handler((): VoiceSettings => voice.getSettings()),
+      getSettings: handler(async (): Promise<VoiceSettings> => {
+        const settings = voice.getSettings();
+        if (voice.hasSavedChoice() || server.dictates()) return settings;
+        const id = accountId();
+        if (!id || !(await managedStatus())?.dictation || accountId() !== id) return settings;
+        return { ...settings, managedAccountId: id };
+      }),
       setSettings: payloadHandler(
         parseVoiceSettings,
         (settings): Promise<VoiceSettings> => runCauseEffect(voice.setSettings(settings)),
       ),
       transcribe: payloadHandler(
         parseVoiceTranscription,
-        ({ audio, preview }): Promise<VoiceTranscriptionResult> =>
-          runCauseEffect(
+        async ({ audio, preview, managed, onDevice }): Promise<VoiceTranscriptionResult> => {
+          if (onDevice) return runCauseEffect(voice.transcribe(audio, { localFallback: true }));
+          if (
+            managed &&
+            !preview &&
+            audio.length <= MANAGED_VOICE_MAX_WAV &&
+            !voice.hasSavedChoice() &&
+            !server.dictates()
+          ) {
+            if (managed.accountId !== accountId()) throw new Error(sourceText("error.auth.signInRequired"));
+            try {
+              const result = await managedRequest(
+                decodeManagedVoiceText,
+                {
+                  action: "dictation",
+                  audio: bytesToBase64(audio),
+                  terms: managedVoiceTerms([...managed.terms, ...dictionary.vocabulary()]),
+                },
+                managed.accountId,
+              );
+              if (managed.accountId !== accountId()) throw new Error(sourceText("error.auth.signInRequired"));
+              return { ...result, managed: true };
+            } catch (error) {
+              if (managed.accountId !== accountId()) throw error;
+              // Reuse the same bytes with the original on-device default.
+              return runCauseEffect(voice.transcribe(audio, { localFallback: true }));
+            }
+          }
+          return runCauseEffect(
             server.dictates()
               ? server.transcribe(audio, voice.getSettings().language)
               : voice.transcribe(audio, { preview: preview === true }),
-          ),
+          );
+        },
       ),
       setApiKey: payloadHandler(parseVoiceApiKey, async ({ provider, key }): Promise<VoiceModelStatus> => {
         const status = await runCauseEffect(voice.setApiKey(provider, key));
@@ -360,17 +428,28 @@ export function voiceIpcHandlers({
       // streams the microphone directly to Google. Gemini answers conversation itself and gives explicit agent
       // work to the agent through `geminiLiveAsk`.
       geminiLiveAvailable: scopedQueryHandler({
-        local: () => geminiLiveEnabled(),
-        remote: (serverId) => remoteGemini(serverId),
+        local: async () => geminiLiveEnabled() || !!(await managedStatus())?.live,
+        remote: async (serverId) =>
+          remoteGemini(serverId) || (remoteTasks(serverId) && !!(await managedStatus())?.live),
       }),
       geminiLiveToken: scopedQueryHandler({
         local: async (): Promise<GeminiLiveToken> => {
+          const id = accountId();
+          if (id && !geminiLiveEnabled()) {
+            if (accountId() !== id) throw new Error(sourceText("error.auth.signInRequired"));
+            return managedRequest(managedVoiceToken, { action: "live" }, id);
+          }
           const key = requireLocalGemini();
           if (Date.now() < nextGeminiTokenAt) throw new Error(sourceText("error.voice.live.disconnected"));
           nextGeminiTokenAt = Date.now() + 5000;
           return { token: await mintGeminiLiveToken(key, true), taskSetup: true };
         },
-        remote: (serverId): Promise<GeminiLiveToken> => {
+        remote: async (serverId): Promise<GeminiLiveToken> => {
+          const id = accountId();
+          if (id && remoteTasks(serverId) && !remoteGemini(serverId)) {
+            if (accountId() !== id) throw new Error(sourceText("error.auth.signInRequired"));
+            return managedRequest(managedVoiceToken, { action: "live" }, id);
+          }
           requireRemoteGemini(serverId);
           return runCauseEffect(
             remoteServers.request(serverId, GEMINI_LIVE_ROUTES.token, decodeGeminiLiveTokenResponse, {
@@ -383,7 +462,7 @@ export function voiceIpcHandlers({
       }),
       geminiLiveAsk: scopedHandler(parseGeminiLiveAsk, {
         local: async ({ agentId, taskId, text }): Promise<string> => {
-          requireLocalGemini();
+          if (!accountId()) requireLocalGemini();
           if (geminiAsks.size >= 24) throw new Error(sourceText("error.team.requestFailed"));
           const deliveryId = await runCauseEffect(
             service.sendGeminiVoiceRequest(agentId, taskId ?? null, text, undefined),
@@ -394,7 +473,7 @@ export function voiceIpcHandlers({
           return id;
         },
         remote: ({ agentId, taskId, text }, serverId): Promise<string> => {
-          requireRemoteGemini(serverId);
+          if (!remoteTasks(serverId)) requireRemoteGemini(serverId);
           return runCauseEffect(
             remoteServers.request(serverId, GEMINI_LIVE_ROUTES.ask, (value) => geminiLiveField(value, "id"), {
               method: "POST",
@@ -410,7 +489,7 @@ export function voiceIpcHandlers({
           return service.geminiVoiceReply(ask.agentId, ask.deliveryId);
         },
         remote: ({ id }, serverId): Promise<string | null> => {
-          requireRemoteGemini(serverId);
+          if (!remoteTasks(serverId)) requireRemoteGemini(serverId);
           return runCauseEffect(
             remoteServers.request(serverId, GEMINI_LIVE_ROUTES.reply, decodeGeminiLiveReplyResponse, {
               method: "POST",
@@ -449,11 +528,13 @@ export function voiceIpcHandlers({
         },
       }),
       learnDictionaryEdit: scopedHandler(parseVoiceDictionaryLearn, {
-        local: async ({ raw, edited }): Promise<VoiceDictionarySnapshot> => {
+        local: async ({ raw, edited, managedAccountId }): Promise<VoiceDictionarySnapshot> => {
+          if (managedAccountId) return learnManaged(raw, edited, managedAccountId);
           await runCauseEffect(dictionary.learnFromEdit(raw, edited));
           return dictionary.snapshot(localWorkspaceTerms());
         },
-        remote: async ({ raw, edited }, serverId): Promise<VoiceDictionarySnapshot> => {
+        remote: async ({ raw, edited, managedAccountId }, serverId): Promise<VoiceDictionarySnapshot> => {
+          if (managedAccountId) return learnManaged(raw, edited, managedAccountId);
           await runCauseEffect(dictionary.learnFromEdit(raw, edited));
           if (!hasRemoteDictionary(serverId)) return dictionary.snapshot(localWorkspaceTerms());
           return runCauseEffect(

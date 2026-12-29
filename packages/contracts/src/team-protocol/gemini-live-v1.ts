@@ -2,6 +2,7 @@ import { isDynamicRecord } from "../runtime-values";
 import { adminRoute, boolean, fields, identifier, nullable, type OptionalRouteCodec, string } from "./admin-wire";
 
 export const GEMINI_LIVE_CAPABILITY = "gemini-live-v1";
+export const MANAGED_LIVE_TASK_CAPABILITY = "managed-live-task-v1";
 export const GEMINI_LIVE_MODEL = "models/gemini-4-live";
 export const GEMINI_LIVE_ASK_AGENT = "ask_agent";
 const askAgent = {

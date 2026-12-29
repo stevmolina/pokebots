@@ -43,6 +43,7 @@ import {
   threadSnoozeUntil,
 } from "@pokebots/contracts/ipc";
 import type { PricingOrder } from "@pokebots/contracts/license";
+import type { ManagedVoiceStatus } from "@pokebots/contracts/managed-voice";
 import type { MarketplaceListingLink } from "@pokebots/contracts/marketplace-links";
 import { decodeSharedRoomsResult } from "@pokebots/contracts/shared-rooms-decoding";
 import { AGENT_ACCESS_CAPABILITY } from "@pokebots/contracts/team-protocol/agent-access-v1";
@@ -96,7 +97,7 @@ import {
 } from "@pokebots/contracts/team-protocol/current";
 import { DISCORD_ACCESS_CAPABILITY } from "@pokebots/contracts/team-protocol/discord-access-v1";
 import { EVENTS_CAPABILITY } from "@pokebots/contracts/team-protocol/events-v1";
-import { GEMINI_LIVE_CAPABILITY } from "@pokebots/contracts/team-protocol/gemini-live-v1";
+import { GEMINI_LIVE_CAPABILITY, MANAGED_LIVE_TASK_CAPABILITY } from "@pokebots/contracts/team-protocol/gemini-live-v1";
 import {
   decodeHomeAgentRulesResponse,
   HOME_AGENT_RULES_ROUTES,
@@ -159,6 +160,8 @@ import { runTeamEffect } from "@pokebots/team-client";
 import { createAgentComputerPort } from "@pokebots/team-client/agent-computer";
 import { channelForThread } from "@pokebots/team-client/channel-notifications";
 import { shownChatKey } from "@pokebots/team-client/chat-lineage";
+import { geminiLiveHostRequests } from "@pokebots/team-client/gemini-live-call";
+import { createManagedVoiceClient } from "@pokebots/team-client/managed-voice";
 import { markRemoteSync } from "@pokebots/team-client/sync-marks";
 import {
   cancelHostUpdate,
@@ -276,6 +279,7 @@ import { queuedDeliveriesInOrder } from "../../queue-reconciliation";
 import { connectIndependent, openIndependent } from "../agent-threads/IndependentAccess";
 import { WebBrainPage } from "../brain/WebBrainPage";
 import { backgroundWorkKey } from "../conversation/background-work-key";
+import { webLocalDictationAvailable } from "../conversation/web-local-dictation";
 import { IntegrationProfiles } from "../integrations/IntegrationProfiles";
 import { paletteSessions } from "../search/search-palette-sessions";
 import { createAllMachinesSectionOrder } from "../servers/all-machines-section-order";
@@ -1587,6 +1591,14 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
       (providerSettings()?.connection?.connectKind(provider) ?? null) !== null
     );
   };
+  const managedVoice = createManagedVoiceClient(
+    (path, init) => props.accountFetch(path, { ...init, headers: { ...init.headers, "X-OpenBot-Browser": "1" } }),
+    "/api/browser/v1/me/voice",
+  );
+  const [managedVoiceStatus, setManagedVoiceStatus] = createSignal<ManagedVoiceStatus>();
+  void managedVoice.status().then(setManagedVoiceStatus, () => undefined);
+  const [webLocalVoice, setWebLocalVoice] = createSignal(false);
+  void webLocalDictationAvailable().then(setWebLocalVoice);
   const runtime = createWebConversationRuntime(
     workspace.runtime,
     () => workspace.state.host?.hostId ?? "",
@@ -1615,6 +1627,15 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
     // Declared below; the runtime reads it only when a pane opens.
     () => storageCalls,
     () => marketplaceCalls.skills,
+    {
+      accountId: props.accountId,
+      calls: managedVoice,
+      status: managedVoiceStatus,
+      dictation: () => managedVoiceStatus()?.dictation === true,
+      localDictation: webLocalVoice,
+      vocabulary: async () => geminiLiveHostRequests(hostRequest()).vocabulary?.() ?? [],
+      terms: () => [conversationAgent()?.name ?? ""],
+    },
   );
   /**
    * The routines that global search finds, as on desktop: they load once each time the search opens,
@@ -5137,8 +5158,10 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
                       <WebAccountSettings
                         sharedRooms={sharedRoomsIdentity(channels)}
                         geminiLiveAvailable={
-                          workspace.state.host?.role === "owner" &&
-                          workspace.state.capabilities.includes(GEMINI_LIVE_CAPABILITY)
+                          (workspace.state.host?.role === "owner" &&
+                            workspace.state.capabilities.includes(GEMINI_LIVE_CAPABILITY)) ||
+                          (managedVoiceStatus()?.live === true &&
+                            workspace.state.capabilities.includes(MANAGED_LIVE_TASK_CAPABILITY))
                         }
                         open={
                           accountSettingsOpen() && settingsPlacement("personal") !== undefined && screenStylesReady()

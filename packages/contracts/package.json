@@ -51,6 +51,7 @@
     "./selection-instruction": "./src/selection-instruction.ts",
     "./speech-language": "./src/speech-language.ts",
     "./speech-models": "./src/speech-models.ts",
+    "./managed-voice": "./src/managed-voice.ts",
     "./voice-server": "./src/voice-server.ts",
     "./voice-dictionary": "./src/voice-dictionary.ts",
     "./speech-text": "./src/speech-text.ts",

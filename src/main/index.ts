@@ -1156,6 +1156,7 @@ function registerIpcHandlers({
       openLink,
     }),
     ...voiceIpcHandlers({
+      centralAuth,
       voice,
       dictionary: voiceDictionary,
       speech,

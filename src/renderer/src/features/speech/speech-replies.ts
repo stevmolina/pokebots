@@ -40,6 +40,8 @@ interface DictatedMessage {
   dictatedAt: number;
   /** The text that dictation produced before any manual edit. */
   rawTranscript: string;
+  learnManaged?: ((edited: string) => void) | undefined;
+  silent?: boolean | undefined;
   /** The language of the dictation, for a reply whose own words do not show one. */
   language: SpeechLanguage;
   /** The user turn that delivers the message, once it starts or the message steers a running one. */
@@ -153,6 +155,8 @@ export function noteDictatedMessage(
   transcript: string,
   options?: {
     always: boolean;
+    learnManaged?: ((edited: string) => void) | undefined;
+    silent?: boolean | undefined;
     progressUpdate?: (message: ConversationMessage) => boolean;
     thread?: DictatedThread | undefined;
   },
@@ -161,6 +165,8 @@ export function noteDictatedMessage(
   dictated.set(key, {
     dictatedAt: Date.now(),
     rawTranscript: transcript,
+    learnManaged: options?.learnManaged,
+    silent: options?.silent,
     language: speechLanguageOf(transcript, "en") ?? "en",
     turnId: undefined,
     sending: false,
@@ -171,7 +177,7 @@ export function noteDictatedMessage(
     progressUpdate: options?.progressUpdate,
     thread: options?.thread,
   });
-  void warmSpeech(options?.always ?? false);
+  if (!options?.silent) void warmSpeech(options?.always ?? false);
 }
 
 /** Loads the voice while the agent writes its reply, so the reading does not wait for it. */
@@ -193,14 +199,21 @@ export function claimDictatedSend(agent: SpeechAgent, sentText?: string): ((mess
   const message = dictated.get(agentKey(agent));
   if (!message || message.sending) return undefined;
   message.sending = true;
-  if (sentText && message.rawTranscript && sentText.trim() !== message.rawTranscript.trim()) {
+  if (
+    !message.learnManaged &&
+    !message.silent &&
+    sentText &&
+    message.rawTranscript &&
+    sentText.trim() !== message.rawTranscript.trim()
+  ) {
     void speechPort()
       .voice.learnDictionaryEdit({ raw: message.rawTranscript, edited: sentText }, agent.serverId)
       .catch(() => undefined);
   }
   return (messageId) => {
+    if (sentText) message.learnManaged?.(sentText);
     message.messageId = messageId;
-    takeDeliveryTurn(message);
+    if (!message.silent) takeDeliveryTurn(message);
   };
 }
 

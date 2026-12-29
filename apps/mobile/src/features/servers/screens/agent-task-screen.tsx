@@ -47,6 +47,7 @@ import {
 } from "@/features/chat/components/use-composer-dictation";
 import { useComposerContextMeter } from "@/features/chat/components/use-context-usage";
 import { useLeaveChat } from "@/features/chat/components/use-leave-chat";
+import { useManagedVoice } from "@/features/chat/components/use-managed-voice";
 import { useMessageDelete } from "@/features/chat/components/use-message-delete";
 import { useMessagePins } from "@/features/chat/components/use-message-pins";
 import { useQuestionPrompt } from "@/features/chat/components/use-question-prompt";
@@ -611,7 +612,9 @@ function AgentTaskChat({
   const deleteMessage = removeMessage && !isDraft && !closed ? deleteTaskMessage : undefined;
   // As in the agent's chat: the mic beside the main control dictates into the draft, and only Send
   // makes it a message. Losing the server or a screen on top stops listening and keeps the words.
+  const managedVoice = useManagedVoice(`${serverId}/${agentId}/${taskId}`, target.name);
   const dictation = useComposerDictation({
+    managedVoice,
     enabled: isFocused && enabled && canSend,
     focused: isFocused,
     draft,
@@ -677,6 +680,7 @@ function AgentTaskChat({
       { text, files, busy, replyToMessageId: null },
       [...edits],
     );
+    managedVoice.learn(text);
     edits.clear();
     setDraft("");
     setSendError(null);

@@ -48,6 +48,8 @@ declare class SpeechModule extends NativeModule<SpeechEvents> {
    */
   loadQwenRecognizer?(directory: string, threads: number): Promise<void>;
   unloadRecognizer?(): Promise<void>;
+  /** Whether this exact iOS language supports strictly on-device recognition. */
+  supportsOfflineRecognition?(locale: string): boolean;
   /** Opens the microphone. The microphone permission must be granted first. */
   startCapture?(mode: CaptureMode): Promise<void>;
   /** Closes the microphone and sends the text of the speech so far, then `onCaptureEnd`. */

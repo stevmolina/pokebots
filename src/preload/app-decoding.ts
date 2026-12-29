@@ -1,3 +1,4 @@
+import { managedVoiceTerms } from "@pokebots/contracts/managed-voice";
 // What main answers for the app shell, the account, the updater, notifications, voice, exports,
 // hosted sites, hosted servers, custom providers and remote desktop.
 //
@@ -636,13 +637,14 @@ export function decodeVoiceModelStatuses(value: unknown): VoiceModelStatus[] {
 }
 
 export function decodeVoiceSettings(value: unknown): VoiceSettings {
-  const { modelId, language } = decodeRecord(value, "voice settings");
+  const { modelId, language, managedAccountId } = decodeRecord(value, "voice settings");
   if (!isVoiceModelId(modelId) || !isVoiceLanguage(language)) throw new Error("Invalid voice settings.");
-  return { modelId, language };
+  return { modelId, language, ...(typeof managedAccountId === "string" ? { managedAccountId } : {}) };
 }
 
 export function decodeVoiceTranscriptionResult(value: unknown): VoiceTranscriptionResult {
-  return { text: requiredString(decodeRecord(value, "voice transcription"), "text") };
+  const result = decodeRecord(value, "voice transcription");
+  return { text: requiredString(result, "text"), ...(result.managed === true ? { managed: true } : {}) };
 }
 
 export function decodeVoiceStream(value: unknown): VoiceStream {
@@ -696,7 +698,13 @@ export function decodeVoiceLiveSession(value: unknown): VoiceLiveSession {
 
 export function decodeGeminiLiveToken(value: unknown): GeminiLiveToken {
   const token = decodeRecord(value, "Gemini Live token");
-  return { token: requiredString(token, "token"), taskSetup: requiredBoolean(token, "taskSetup") };
+  return {
+    token: requiredString(token, "token"),
+    taskSetup: requiredBoolean(token, "taskSetup"),
+    ...(typeof token.expiresAt === "number"
+      ? { expiresAt: token.expiresAt, terms: managedVoiceTerms(token.terms) }
+      : {}),
+  };
 }
 
 export function decodeGeminiLiveAvailable(value: unknown): boolean {

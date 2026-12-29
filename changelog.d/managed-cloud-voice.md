@@ -1,0 +1,1 @@
+Added managed cloud dictation and live voice for signed-in accounts. The first use explains what goes to Groq and Google and offers on-device voice. The free quota applies across devices. Managed Live needs an updated chat host.

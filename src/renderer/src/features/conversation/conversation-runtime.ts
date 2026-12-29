@@ -14,6 +14,7 @@ import type {
 } from "@pokebots/contracts/ipc";
 import type { PullInput, PullResult } from "@pokebots/contracts/team-protocol/pulls-v1";
 import type { GeminiLivePort } from "@pokebots/team-client/gemini-live-call";
+import type { createManagedVoiceClient } from "@pokebots/team-client/managed-voice";
 import type { AttachmentMediaSource } from "@pokebots/ui/features/conversation/AttachmentCards";
 import type { AgentSkillCalls, SkillCatalogCalls } from "../../skills-port";
 import type { AgentTemplatePublishCalls } from "../agent-templates/agent-templates-port";
@@ -98,6 +99,15 @@ export interface ConversationRuntime {
    */
   liveVoice?: CodexLivePort | undefined;
   geminiLive?: GeminiLivePort | undefined;
+  managedVoice?:
+    | {
+        accountId: string;
+        calls: ReturnType<typeof createManagedVoiceClient>;
+        dictation: () => boolean;
+        localDictation?: () => boolean;
+        vocabulary?: () => Promise<readonly string[]>;
+      }
+    | undefined;
   /**
    * The connected host takes live voice for a side thread (`live-voice-thread-v1`). Without it, a side
    * thread has no live voice: an older host would send the speech to the agent's own chat.

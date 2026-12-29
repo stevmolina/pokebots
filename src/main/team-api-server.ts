@@ -237,7 +237,7 @@ import { CUSTOM_PROVIDER_HARNESS_CHOICE_CAPABILITY } from "@pokebots/contracts/t
 import { CUSTOM_PROVIDER_HARNESS_CAPABILITY } from "@pokebots/contracts/team-protocol/custom-provider-harness-v1";
 import { DEVICE_VIEW_CAPABILITY } from "@pokebots/contracts/team-protocol/device-view-v1";
 import { FOCUS_USE_INTERVAL_MS } from "@pokebots/contracts/team-protocol/focus-use-v1";
-import { GEMINI_LIVE_CAPABILITY } from "@pokebots/contracts/team-protocol/gemini-live-v1";
+import { GEMINI_LIVE_CAPABILITY, MANAGED_LIVE_TASK_CAPABILITY } from "@pokebots/contracts/team-protocol/gemini-live-v1";
 import { GITHUB_SKILLS_CAPABILITY } from "@pokebots/contracts/team-protocol/github-skills-v1";
 import { HERMES_IMPORT_CAPABILITY } from "@pokebots/contracts/team-protocol/hermes-import-v1";
 import { HOME_AGENT_RULES_CAPABILITY } from "@pokebots/contracts/team-protocol/home-agent-rules-v1";
@@ -3591,6 +3591,7 @@ export class TeamApiServer {
         if (capability === MCP_SERVERS_CAPABILITY) return this.#options.mcpServers !== undefined;
         if (capability === ATTACHMENT_PREVIEW_CAPABILITY) return this.#options.attachmentPreviews !== undefined;
         if (capability === ATTACHMENT_POSTER_CAPABILITY) return this.#options.attachmentPosters !== undefined;
+        if (capability === MANAGED_LIVE_TASK_CAPABILITY) return this.#options.liveVoice?.gemini !== undefined;
         if (capability === GEMINI_LIVE_CAPABILITY)
           return this.#options.liveVoice?.gemini !== undefined && geminiLiveEnabled();
         if (capability === LIVE_VOICE_CAPABILITY || capability === LIVE_VOICE_THREAD_CAPABILITY)

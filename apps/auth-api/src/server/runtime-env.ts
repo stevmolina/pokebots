@@ -4,6 +4,10 @@
 // blank all five and turn email delivery off locally instead of dialling the real mail host.
 const LOCAL_RUNTIME_KEYS = [
   "AUTH_EXPOSE_DEVELOPMENT_CODE",
+  "MANAGED_VOICE_GROQ_KEY",
+  "MANAGED_VOICE_GROQ_FREE_VERIFIED",
+  "MANAGED_VOICE_GEMINI_KEY",
+  "MANAGED_VOICE_GEMINI_FREE_VERIFIED",
   "EMAIL_SMTP_HOST",
   "EMAIL_SMTP_PORT",
   "EMAIL_SMTP_USERNAME",

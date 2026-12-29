@@ -1,3 +1,4 @@
+import { managedVoiceTerms } from "@pokebots/contracts/managed-voice";
 import { isDynamicRecord } from "@pokebots/contracts/runtime-values";
 import {
   GEMINI_LIVE_ASK_AGENT,
@@ -30,7 +31,7 @@ export interface GeminiLiveTarget {
 
 /** The requests of a call to the host of the chat. The host keeps the Gemini key and mints a one-use token. */
 export interface GeminiLivePort {
-  token(): Promise<{ token: string; taskSetup?: boolean }>;
+  token(): Promise<{ token: string; taskSetup?: boolean; expiresAt?: number; terms?: string[] }>;
   ask(target: GeminiLiveTarget, text: string): Promise<string>;
   reply(id: string): Promise<string | null>;
   onReplyReady?(target: GeminiLiveTarget, listener: () => void): () => void;
@@ -76,7 +77,7 @@ export function geminiLiveHostRequests(
       ),
     vocabulary: () =>
       call("POST", VOICE_DICTIONARY_ROUTES.get, decodeVoiceDictionarySnapshotResponse, {})
-        .then((snapshot) => rankVoiceVocabulary(snapshot.dictionary, snapshot.workspaceTerms))
+        .then((snapshot) => rankVoiceVocabulary(snapshot.dictionary, [], 12))
         .catch(() => []),
   };
 }
@@ -191,7 +192,7 @@ export function createGeminiLiveCall(options: GeminiLiveCallOptions) {
   /** The caller stopped the reply: the rest of this model turn does not play. */
   let silenced = false;
   let setupTimeout: ReturnType<typeof setTimeout> | undefined;
-  const limit = setTimeout(() => fail(), GEMINI_LIVE_LIMIT_MS);
+  let limit = setTimeout(() => fail(), GEMINI_LIVE_LIMIT_MS);
 
   // The caller, from the microphone levels.
   let callerSpeaking = false;
@@ -660,8 +661,16 @@ export function createGeminiLiveCall(options: GeminiLiveCallOptions) {
         port.vocabulary ? port.vocabulary().catch(() => noTerms) : Promise.resolve(noTerms),
       ]);
       taskSetup = auth.taskSetup === true;
-      vocabularyNote = formatLiveVoiceVocabularyNote(terms);
+      vocabularyNote = formatLiveVoiceVocabularyNote(
+        auth.expiresAt === undefined ? terms : managedVoiceTerms([...terms, ...(auth.terms ?? [])]),
+      );
       if (closed) return;
+      if (auth.expiresAt !== undefined) {
+        clearTimeout(limit);
+        const remaining = auth.expiresAt - Date.now();
+        if (remaining <= 0) return fail();
+        limit = setTimeout(() => fail(), Math.min(remaining, GEMINI_LIVE_LIMIT_MS));
+      }
       const opened = new WebSocket(`${SOCKET_URL}?access_token=${encodeURIComponent(auth.token)}`);
       socket = opened;
       opened.binaryType = "arraybuffer";
