@@ -231,7 +231,7 @@ async function hostProcess(folder: string, binary: string, provider: Provider): 
   const runner = await Effect.runPromise(
     openProviderRunner({
       environment: { POKEBOTS_RUNNER: provider },
-      flags: process.env.TEST_RUNNER_FLAGS?.split(" "),
+      flags: process.env.TEST_RUNNER_FLAGS?.split(" ") ?? [],
       dir: join(folder, "runner"),
       installRoot: join(folder, "installed"),
       build: "e2e",
