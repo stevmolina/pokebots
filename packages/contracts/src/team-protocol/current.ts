@@ -205,6 +205,7 @@ import { PROVIDERS_V4_CAPABILITY } from "./providers-v4";
 import { PROVIDERS_V5_CAPABILITY } from "./providers-v5";
 import { PROVIDERS_V8_CAPABILITY } from "./providers-v8";
 import { PULLS_CAPABILITY } from "./pulls-v1";
+import { PUSH_NOTIFICATION_DIRECT_CAPABILITY } from "./push-notification-direct-v1";
 import { PUSH_NOTIFICATION_THREADS_CAPABILITY } from "./push-notification-threads-v1";
 import { ANDROID_PUSH_NOTIFICATIONS_CAPABILITY } from "./push-notifications-android-v1";
 import { PUSH_NOTIFICATIONS_CAPABILITY } from "./push-notifications-v1";
@@ -969,6 +970,7 @@ const TEAM_CAPABILITY_REGISTRY = [
   [CONVERSATION_PREVIEW_CAPABILITY, V10],
   [AGENT_THREAD_ACCOUNT_CAPABILITY, V10],
   [HOST_UPDATE_PROGRESS_CAPABILITY, V10],
+  [PUSH_NOTIFICATION_DIRECT_CAPABILITY, V10],
 ] as const satisfies readonly (readonly [string, TeamCapabilityPlacement])[];
 
 export const TEAM_CURRENT_CAPABILITIES = TEAM_CAPABILITY_REGISTRY.map(([capability]) => capability);

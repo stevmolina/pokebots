@@ -538,6 +538,13 @@ export class HostService extends EventEmitter<HostEvents> {
             listChannels: (memberId) =>
               this.#options.channels?.store.list(memberId, memberId === this.channelActor().id) ?? [],
             hiddenThread: (memberId, threadId) => this.#hiddenThread(memberId, threadId),
+            directReadThrough: (recipientMemberId, senderMemberId) =>
+              options.chat?.readThroughSequence(recipientMemberId, senderMemberId) ?? 0,
+            memberLabel: (memberId) => {
+              const member = options.store.getMember(memberId);
+              const label = member?.name?.trim() || member?.username.trim() || "";
+              return label || null;
+            },
             logger,
           })
         : undefined;

@@ -13,8 +13,8 @@
  * served by `app.pokebots.xyz` and `openbot.run`, so direct navigation never 404s. The query names
  * (`host`, `bot`, `session`, `channel`) are distinct from `/app` invite (`api`, `server`,
  * `fingerprint`, `invite`), agent template (`agent`), plugin (`plugin`), marketplace
- * (`marketplaceAgent`, `marketplaceSkill`), and Web Push (`pushServer`, `pushAgent`, `pushChannel`)
- * parameters so none of those flows are shadowed.
+ * (`marketplaceAgent`, `marketplaceSkill`), and Web Push (`pushServer`, `pushAgent`, `pushChannel`,
+ * `pushMember`) parameters so none of those flows are shadowed.
  *
  * The `openbot://open?...` form opens the desktop app directly and enables a one-tap "Open in App"
  * handoff from iOS Safari to the native iOS app without requiring a paid Apple Developer account or

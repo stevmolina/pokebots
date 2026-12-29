@@ -25,10 +25,13 @@ export function watchWebPushOpens(options: {
   hostListed: (hostId: string) => boolean;
   openAgent: (hostId: string, agentId: string) => void;
   openChannel: (hostId: string, channelId: string) => void;
+  /** Connects the server of a direct message. The web client has no direct-message screen. */
+  openDirect?: (hostId: string, memberId: string) => void;
 }): void {
   const [pending, setPending] = createSignal<WebPushOpenTarget | null>(options.startLink);
   const open = (target: WebPushOpenTarget) => {
     if (target.channelId) options.openChannel(target.serverId, target.channelId);
+    else if (target.memberId) options.openDirect?.(target.serverId, target.memberId);
     else if (target.agentId) options.openAgent(target.serverId, target.agentId);
   };
   // The host list loads after the start. A target waits for its server.

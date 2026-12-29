@@ -36,6 +36,9 @@ export interface PushNotificationsNative {
 
 /**
  * What a notification names: its agent, and the server and thread of the event. A thread of a channel
- * opens the channel, and a side thread of the agent opens that thread.
+ * opens the channel, and a side thread of the agent opens that thread. `directMemberId` is the other
+ * member of a direct message. That tap opens the person, not an agent.
  */
-export type NotificationTarget = OutsideTarget;
+export type NotificationTarget = OutsideTarget & {
+  directMemberId?: string;
+};

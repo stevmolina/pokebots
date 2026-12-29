@@ -24,6 +24,9 @@ export const messages = defineMessages("mobile.chat", {
   "mobile.chat.dictation.elevenLabsTerms":
     "Accept the ElevenLabs speech to text terms on the ElevenLabs website, then try again.",
   "mobile.chat.dictation.openSettings": "Open Settings",
+  "mobile.chat.direct.title": "Direct message",
+  "mobile.chat.direct.limit":
+    "This phone cannot open the conversation. The alert already showed the message. Open it on a computer.",
   "mobile.chat.routine.invoked": "Invoked routine",
   "mobile.chat.routine.running": "Running routine",
   "mobile.chat.routine.needsAttention": "Routine needs attention",

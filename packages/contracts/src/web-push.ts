@@ -18,23 +18,27 @@ export interface WebPushPayload {
 /** The account service route that gives the VAPID public key of the relay, or `null` without one. */
 export const WEB_PUSH_CONFIG_ROUTE = "/v2/web-push/config";
 
-/** The query of an `/app` link that opens a notification's server, and its agent or its channel. */
+/** The query of an `/app` link that opens a notification's server, and its agent, channel, or member. */
 export const WEB_PUSH_OPEN_PARAMS = {
   server: "pushServer",
   agent: "pushAgent",
   channel: "pushChannel",
+  member: "pushMember",
 } as const;
 
 export interface WebPushOpenTarget {
   serverId: string;
   agentId: string | null;
   channelId: string | null;
+  /** The other member of a direct message. Absent when the link names an agent or a channel. */
+  memberId?: string;
 }
 
-/** The `/app` path that opens `target`. A channel wins over the agent. */
+/** The `/app` path that opens `target`. A channel wins, then a member, then the agent. */
 export function webPushOpenPath(target: WebPushOpenTarget): string {
   const query = new URLSearchParams({ [WEB_PUSH_OPEN_PARAMS.server]: target.serverId });
   if (target.channelId) query.set(WEB_PUSH_OPEN_PARAMS.channel, target.channelId);
+  else if (target.memberId) query.set(WEB_PUSH_OPEN_PARAMS.member, target.memberId);
   else if (target.agentId) query.set(WEB_PUSH_OPEN_PARAMS.agent, target.agentId);
   return `/app?${query}`;
 }
@@ -48,5 +52,11 @@ export function webPushOpenTarget(search: string): WebPushOpenTarget | null {
   };
   const serverId = read(WEB_PUSH_OPEN_PARAMS.server);
   if (!serverId) return null;
-  return { serverId, agentId: read(WEB_PUSH_OPEN_PARAMS.agent), channelId: read(WEB_PUSH_OPEN_PARAMS.channel) };
+  const memberId = read(WEB_PUSH_OPEN_PARAMS.member);
+  return {
+    serverId,
+    agentId: read(WEB_PUSH_OPEN_PARAMS.agent),
+    channelId: read(WEB_PUSH_OPEN_PARAMS.channel),
+    ...(memberId ? { memberId } : {}),
+  };
 }

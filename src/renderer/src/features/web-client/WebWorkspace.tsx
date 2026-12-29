@@ -1246,11 +1246,13 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
     locale: () => text.locale(),
   });
   // A click on a Web Push notification opens its agent or channel, in this window or in a new one.
+  // A direct message has no conversation here, so the click only connects that server.
   watchWebPushOpens({
     startLink: takeWebPushOpenLink(),
     hostListed: (hostId) => workspace.state.hosts.some((host) => host.hostId === hostId),
     openAgent: (hostId, agentId) => void openNotified(hostId, agentId),
     openChannel: (hostId, channelId) => void openNotifiedChannel(hostId, channelId),
+    openDirect: (hostId) => void openEntityServer(hostId),
   });
   // A shareable `/app?host=...&bot=...&session=...` link opens its server, channel, or bot/session.
   watchWebEntityOpens({
