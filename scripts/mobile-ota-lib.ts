@@ -65,7 +65,7 @@ const run = promisify(execFile);
 /**
  * The environment of a Pokebots store build, as `apple-release.sh` and the APK workflow set it. The
  * app config reads it, so the fingerprint, the bundle and the app config of an update need the same
- * values. The build number is not in the fingerprint, so any number gives the same result.
+ * values. `fingerprint.config.js` leaves the build number out, so any number gives the same result.
  */
 export function storeBuildEnv(platform: UpdatePlatform): NodeJS.ProcessEnv {
   return {
@@ -81,11 +81,15 @@ export function storeBuildEnv(platform: UpdatePlatform): NodeJS.ProcessEnv {
  * The runtime version of the checkout that has `mobileDir`: the hash of all that the native build
  * of one platform reads. The store build of the same commit has the same value.
  */
-export async function fingerprint(platform: UpdatePlatform, mobileDir: string): Promise<string> {
+export async function fingerprint(
+  platform: UpdatePlatform,
+  mobileDir: string,
+  env: NodeJS.ProcessEnv = storeBuildEnv(platform),
+): Promise<string> {
   const bin = join(mobileDir, "..", "..", "node_modules", ".bin", "expo-updates");
   const { stdout } = await run(bin, ["fingerprint:generate", "--platform", platform], {
     cwd: mobileDir,
-    env: storeBuildEnv(platform),
+    env,
     maxBuffer: 256 * 1024 * 1024,
   });
   const result = JSON.parse(stdout.slice(stdout.indexOf("{")));
