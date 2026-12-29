@@ -60,7 +60,10 @@ export function taskChats(chats: readonly AgentChat[]): TaskChat[] {
 
 /** What the phone knows about the chats of its servers now. */
 export interface ChatFacts {
-  /** False for a server that is away: what ran or waited there is not known. */
+  /**
+   * False while the server is not online. The chat still shows the last confirmed work. Settle and
+   * restore stay off until this is true.
+   */
   live: (serverId: string) => boolean;
   tasks: (agent: MobileAgent) => readonly AgentTask[];
   /** The agent's own chat runs a turn or waits for the user. */
@@ -106,13 +109,6 @@ export function mainMessageTimes(
   return Object.fromEntries(latestMessages.map((message) => [message.agentId, time(message.createdAt)]));
 }
 
-/** A turn of a server that is away can have ended, so the phone does not show it as work. */
-function restingTask(task: AgentTask): AgentTask {
-  return task.state === "running" || task.state === "queued" || task.awaitedReplies?.length
-    ? { ...task, state: task.state === "closed" ? "closed" : "idle", hold: null, awaitedReplies: [] }
-    : task;
-}
-
 /** What the internal work of each chat waits for, from the tasks of the listed agents. */
 function listedRaisedWaits(agents: readonly MobileAgent[], facts: ChatFacts): NonNullable<ChatFacts["raisedWait"]> {
   const byServer = new Map<string, { agents: Map<string, MobileAgent>; tasks: AgentTask[] }>();
@@ -126,7 +122,7 @@ function listedRaisedWaits(agents: readonly MobileAgent[], facts: ChatFacts): No
     [...byServer].map(([serverId, server]) => [
       serverId,
       raisedWaits(server.tasks, (task) => {
-        const agent = facts.live(serverId) ? server.agents.get(task.agentId) : undefined;
+        const agent = server.agents.get(task.agentId);
         return agent && facts.taskWait(agent, task);
       }),
     ]),
@@ -176,16 +172,16 @@ export function agentChats(agents: readonly MobileAgent[], facts: ChatFacts): Pl
   };
   const raisedWait = facts.raisedWait ?? listedRaisedWaits(agents, facts);
   for (const agent of agents) {
-    const live = facts.live(agent.serverId);
-    const own = live ? facts.activity(agent) : undefined;
+    // A gap in the connection does not end the turn. The last activity stands until a newer fact.
+    const own = facts.activity(agent);
     // `agent.updatedAt` also moves for side threads and settings, so it is not the time of this chat.
     const messageAt = facts.mainMessageAt(agent);
     const ownWait = own?.wait ?? raisedWait(agent, null);
     const run = chatRun({
       needsUser: Boolean(ownWait),
-      working: Boolean(own?.working || (live && facts.background(agent, THREAD_SETTLEMENT_MAIN_THREAD_ID))),
-      wait: live ? facts.queueWait?.(agent, THREAD_SETTLEMENT_MAIN_THREAD_ID) : undefined,
-      failed: live && facts.failed?.(agent),
+      working: Boolean(own?.working || facts.background(agent, THREAD_SETTLEMENT_MAIN_THREAD_ID)),
+      wait: facts.queueWait?.(agent, THREAD_SETTLEMENT_MAIN_THREAD_ID),
+      failed: facts.failed?.(agent),
     });
     add(
       agent,
@@ -201,16 +197,16 @@ export function agentChats(agents: readonly MobileAgent[], facts: ChatFacts): Pl
       if (isInternalTask(task)) continue;
       // The host did not say yet what this thread is for. The list reads again, and no row flashes.
       if (task.origin === "agent" && task.purpose === undefined && facts.purposed?.(agent.serverId)) continue;
-      const wait = live ? (facts.taskWait(agent, task) ?? raisedWait(agent, task.id)) : undefined;
+      const wait = facts.taskWait(agent, task) ?? raisedWait(agent, task.id);
       // On an older host, a worker that waits for the user shows, so that the wait does not go unseen.
       if (task.worker && task.purpose === undefined && wait === undefined) continue;
-      const taskPhase = taskChatPhase(live ? task : restingTask(task), {
+      const taskPhase = taskChatPhase(task, {
         waiting: wait !== undefined,
-        busy: live && facts.background(agent, task.id),
+        busy: facts.background(agent, task.id),
       });
       // The host knows of a waiting message before the task list is read again.
       const queue =
-        live && taskPhase !== "waiting" && taskPhase !== "limited"
+        taskPhase !== "waiting" && taskPhase !== "limited"
           ? taskQueueStatus(task, facts.queueWait?.(agent, task.id))
           : null;
       const phase = queue ? "working" : taskPhase;
@@ -220,7 +216,7 @@ export function agentChats(agents: readonly MobileAgent[], facts: ChatFacts): Pl
         phase,
         wait,
         time(task.closedAt ?? task.updatedAt),
-        live && task.state === "running" && task.activeTurnId ? task.activity : undefined,
+        task.state === "running" && task.activeTurnId ? task.activity : undefined,
         false,
         queue,
       );
