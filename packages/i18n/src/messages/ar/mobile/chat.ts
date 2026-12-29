@@ -504,6 +504,12 @@ export const messages = {
   "mobile.chat.mcpSignIn.continueNamed": "اطلب من الوكيل اختبار {name} مرة أخرى",
   "mobile.chat.mcpSignIn.message": "سجّلت الدخول إلى خادم MCP {name}. اختبره مرة أخرى.",
   "mobile.chat.mcpSignIn.unavailable": "سجّل الدخول إلى {name} في Pokebots على حاسوبك، في إعدادات الخادم، MCP.",
+  "mobile.chat.providerSignIn.title": "ربط {provider}",
+  "mobile.chat.providerSignIn.connect": "ربط",
+  "mobile.chat.providerSignIn.connected": "تم الربط",
+  "mobile.chat.providerSignIn.askAdmin": "اطلب من مالك هذا الخادم أو مشرفه ربط {provider}.",
+  "mobile.chat.providerSignIn.runOnServer": "التشغيل على الخادم",
+  "mobile.chat.providerSignIn.sendAgain": "إرسال مرة أخرى",
   "mobile.chat.browserSecret.signInBlockedTitle": "سجّل الدخول على حاسوبك",
   "mobile.chat.browserSecret.signInBlockedBody":
     "لا يقبل هذا الموقع تسجيل الدخول من الخادم. افتح هذه المحادثة في تطبيق Pokebots لسطح المكتب على حاسوبك، وسجّل الدخول هناك.",

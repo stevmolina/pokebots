@@ -28,6 +28,11 @@ import { ChatEndPullRing, useChatEndPull } from "@/features/chat/components/chat
 import { ChatHeader } from "@/features/chat/components/chat-header";
 import { ChatMessageList } from "@/features/chat/components/chat-message-list";
 import type { OutboxRowStatus } from "@/features/chat/components/chat-outbox-status";
+import {
+  type ChatSignIn,
+  ChatSignInContext,
+  ChatSignInFailure,
+} from "@/features/chat/components/chat-provider-sign-in";
 import { DRAFT_THREAD_ID, useChatThreadMenu } from "@/features/chat/components/chat-thread-menu";
 import { useRowsAfterOpenTransition } from "@/features/chat/components/chat-view";
 import { useAgentModelButton } from "@/features/chat/components/use-agent-model-button";
@@ -67,6 +72,7 @@ import {
   outboxTargetKey,
   queuedTaskRunOn,
 } from "@/features/chat/model/outbox";
+import { isHomeSignInExpired, signInResendId, signInResendMode } from "@/features/chat/model/provider-sign-in";
 import {
   answerlessTurnSummaries,
   finishedTurnSummaries,
@@ -108,6 +114,8 @@ import { useReducedTransparency } from "@/shared/lib/use-reduced-transparency";
 const UNDO_TOP = 64;
 
 const NO_MESSAGES: never[] = [];
+/** Stands for a failed thread with no message of the reader: it matches no row, so nothing resends. */
+const NO_MESSAGE: ChatBubbleMessage = { id: "", kind: "message", author: "user", body: "", streaming: false };
 /** The item of the thread's menu that opens the pinned messages. */
 const PINS_ACTION = "pinned-messages";
 /** The item of the thread's menu that opens the pull requests of the chats. */
@@ -187,7 +195,7 @@ function AgentTaskChat({
   taskId: string;
   focusMessageId: string | null;
 }) {
-  const { t, errorMessage } = useText();
+  const { t, errorMessage, sourceText } = useText();
   const leaveTask = useLeaveChat();
   const { serverId, id: agentId } = target;
   const queryScope = useQueryScope();
@@ -477,6 +485,8 @@ function AgentTaskChat({
       setComposerFocusVersion((version) => version + 1);
   }, [isFocused, composerFocus, composerChat]);
   const [sendError, setSendError] = useState<string | null>(null);
+  /** The message that ran again after a sign-in from its card. */
+  const [resent, setResent] = useState<{ id: string; reason: string } | null>(null);
   const { store: outbox, snapshot: outboxSnapshot } = useOutbox("task");
   const knownChecks = knownServerChecks(serverId);
   const filesAllowed = canAttachThreadFiles(serverId) || knownChecks?.canAttachThreadFiles(serverId) === true;
@@ -683,6 +693,55 @@ function AgentTaskChat({
       return <TaskNote note={t(enabled ? "mobile.server.threads.notFound" : "mobile.server.threads.offline")} />;
   }
 
+  // A thread's failure is on the thread, not on its message. The last message of the reader takes it,
+  // so the Connect card shows under it, where the agent's chat shows it.
+  const failure = task?.state === "idle" && task.outcome === "failed" ? (task.error?.trim() ?? "") : "";
+  const lastMessage = messages.findLast((row) => row.kind === "message" && row.author === "user");
+  const provider = task?.runtime?.provider ?? target.provider;
+  const signInUnderMessage =
+    lastMessage?.kind === "message" &&
+    lastMessage.status === "failed" &&
+    isHomeSignInExpired(failure, provider, sourceText);
+  const shownMessages =
+    signInUnderMessage || resent
+      ? messages.map((row) => {
+          if (row.kind !== "message") return row;
+          // The thread's failure goes when the resend runs. Its card stays, and says Connected.
+          if (row.id === resent?.id) return { ...row, failureReason: resent.reason };
+          return signInUnderMessage && row === lastMessage ? { ...row, failureReason: failure } : row;
+        })
+      : messages;
+  const signIn: ChatSignIn = {
+    serverId,
+    agentId,
+    taskId,
+    provider,
+    agentProvider: target.provider,
+    newestUserMessageId: pending.length ? null : (lastMessage?.id ?? NO_MESSAGE.id),
+    hostId: (id) => id,
+    resendMode: (message) =>
+      signInResendMode({
+        isLastRow: messages.at(-1)?.id === message.id,
+        busy: Boolean(activeTurnId || pending.length || task?.queuedMessages.length),
+        own: Boolean(message.mine || !message.sender),
+        hasFiles: Boolean(message.attachments?.length),
+        canSend: canUseChatActions(server, canSend) && !closed,
+        id: signInResendId(message.id),
+      }),
+    resend: (message) => {
+      const clientMessageId = signInResendId(message.id);
+      if (!clientMessageId) return;
+      outbox.add(destination, {
+        text: message.body,
+        replyToMessageId: message.replyToMessageId ?? null,
+        files: [],
+        clientMessageId,
+      });
+      setResent({ id: message.id, reason: message.failureReason ?? failure });
+      motion.scrollToLatest();
+    },
+  };
+
   const hold = task ? agentTaskHoldText(task, list.data?.limit ?? 1, t) : null;
   const pinsAction: MenuAction = { id: PINS_ACTION, title: t("mobile.chat.pins.title"), image: "pin" };
   const pullsAction: MenuAction = { id: PULLS_ACTION, title: t("pulls.name"), image: "arrow.triangle.pull" };
@@ -740,18 +799,25 @@ function AgentTaskChat({
           ))}
         </View>
       ) : null}
-      {task.state === "idle" && task.outcome === "failed" ? (
-        <View accessibilityRole="alert" className="gap-1 px-1">
-          <Typography.Paragraph weight="medium" className="text-danger-text">
-            {t("mobile.server.threads.failedTitle")}
-          </Typography.Paragraph>
-          <Typography.Paragraph type="body-xs" className="text-danger-text">
-            {/* A thread keeps the provider's text, which can be technical: it shows as a failed chat turn does (#10888). */}
-            {task.error?.trim()
-              ? errorMessage(task.error, t("mobile.chat.failure.fallback"))
-              : t("mobile.server.threads.failedBody")}
-          </Typography.Paragraph>
-        </View>
+      {task.state === "idle" && task.outcome === "failed" && !signInUnderMessage ? (
+        <ChatSignInFailure
+          reason={failure}
+          // A thread that failed with no message of the reader, such as a routine's, only connects.
+          message={lastMessage?.kind === "message" ? lastMessage : NO_MESSAGE}
+          fallback={
+            <View accessibilityRole="alert" className="gap-1 px-1">
+              <Typography.Paragraph weight="medium" className="text-danger-text">
+                {t("mobile.server.threads.failedTitle")}
+              </Typography.Paragraph>
+              <Typography.Paragraph type="body-xs" className="text-danger-text">
+                {/* A thread keeps the provider's text, which can be technical: it shows as a failed chat turn does (#10888). */}
+                {failure
+                  ? errorMessage(failure, t("mobile.chat.failure.fallback"))
+                  : t("mobile.server.threads.failedBody")}
+              </Typography.Paragraph>
+            </View>
+          }
+        />
       ) : null}
     </View>
   ) : null;
@@ -777,88 +843,90 @@ function AgentTaskChat({
           onBack={leaveTask}
         />
         <SettleUndoBar top={insets.top + UNDO_TOP} />
-        <ChatMessageList
-          pullRequestTaskId={taskId}
-          bubbleSurface={String(background)}
-          pullGesture={endPull.gesture}
-          pullShift={endPull.shift}
-          agents={serverAgents}
-          rowsShown={rowsShown}
-          target={target}
-          motion={motion}
-          sending={Boolean(sending)}
-          upload={
-            sending && upload
-              ? {
-                  ...upload,
-                  messageId: outboxRowId(sending),
-                  cancel: () => outbox.cancelUpload(sending.clientMessageId),
-                }
-              : undefined
-          }
-          awaitingTurn={false}
-          keyboardOffset={keyboardOffset}
-          canSend={canUseChatActions(server, canSend)}
-          online={online}
-          activity={activity}
-          historyState={
-            ready
-              ? "ready"
-              : server?.initialConnectionPending
-                ? "connecting"
-                : !enabled
-                  ? "waiting"
-                  : conversation.isError
-                    ? "error"
-                    : "loading"
-          }
-          appActive={appActive}
-          activeTurnId={activeTurnId}
-          questionForm={questionForm}
-          activityAccessory={taskNotes}
-          approvals={approvals}
-          browserRequests={taskBrowserRequests}
-          serverName={server?.name ?? ""}
-          onRespondApproval={(approval, decision) =>
-            respondToApproval(serverId, { requestId: approval.requestId, decision })
-          }
-          readsWholeApprovals={readsWholeApprovals(serverId)}
-          onLoadWholeApproval={(approval) => readWholeApproval(serverId, approval)}
-          foreground={foreground}
-          composerShowsSubagents={!isDraft && task?.state !== "closed"}
-          onOpenSubagents={(messageId) =>
-            router.push({ pathname: "/subagent", params: { agentId, serverId, taskId, messageId } })
-          }
-          messages={pendingRows.length ? [...messages, ...pendingRows] : messages}
-          outboxStatuses={outboxStatuses}
-          turnSummaries={turnSummaries}
-          onOpenTurn={isDraft ? undefined : openTurn}
-          messageAliases={NO_ALIASES}
-          referenceMessages={NO_MESSAGES}
-          hasOlder={false}
-          olderLoading={false}
-          olderError={false}
-          onLoadOlder={() => {}}
-          onBranch={branch ? (message) => void branch(message.id) : undefined}
-          onDeleteMessage={deleteMessage}
-          deletesAnyMessage={messageDelete.deletesAny}
-          onTogglePin={
-            pinsEnabled && !isDraft ? (message, pinned) => pins.setPinned(taskId, message.id, pinned) : undefined
-          }
-          pinnedMessageIds={pinnedMessageIds}
-          branchPoints={branching.branchPoints}
-          branchDivider={branchDivider}
-          onOpenBranchSource={openBranchSource}
-          unreadLineMessageIds={unreadLineMessageIds}
-          // The NEW line waits for its message, as in the agent's chat.
-          focusMessageId={focus ?? (opensAtUnread && unreadLineMessageIds ? unreadLineMessageId : null)}
-          focusUnread={focus === null && opensAtUnread}
-          onFocusPlaced={clearFocus}
-          muted={muted}
-          showStarter={false}
-          topInset={insets.top}
-          onRetryHistory={() => void conversation.refetch()}
-        />
+        <ChatSignInContext value={signIn}>
+          <ChatMessageList
+            pullRequestTaskId={taskId}
+            bubbleSurface={String(background)}
+            pullGesture={endPull.gesture}
+            pullShift={endPull.shift}
+            agents={serverAgents}
+            rowsShown={rowsShown}
+            target={target}
+            motion={motion}
+            sending={Boolean(sending)}
+            upload={
+              sending && upload
+                ? {
+                    ...upload,
+                    messageId: outboxRowId(sending),
+                    cancel: () => outbox.cancelUpload(sending.clientMessageId),
+                  }
+                : undefined
+            }
+            awaitingTurn={false}
+            keyboardOffset={keyboardOffset}
+            canSend={canUseChatActions(server, canSend)}
+            online={online}
+            activity={activity}
+            historyState={
+              ready
+                ? "ready"
+                : server?.initialConnectionPending
+                  ? "connecting"
+                  : !enabled
+                    ? "waiting"
+                    : conversation.isError
+                      ? "error"
+                      : "loading"
+            }
+            appActive={appActive}
+            activeTurnId={activeTurnId}
+            questionForm={questionForm}
+            activityAccessory={taskNotes}
+            approvals={approvals}
+            browserRequests={taskBrowserRequests}
+            serverName={server?.name ?? ""}
+            onRespondApproval={(approval, decision) =>
+              respondToApproval(serverId, { requestId: approval.requestId, decision })
+            }
+            readsWholeApprovals={readsWholeApprovals(serverId)}
+            onLoadWholeApproval={(approval) => readWholeApproval(serverId, approval)}
+            foreground={foreground}
+            composerShowsSubagents={!isDraft && task?.state !== "closed"}
+            onOpenSubagents={(messageId) =>
+              router.push({ pathname: "/subagent", params: { agentId, serverId, taskId, messageId } })
+            }
+            messages={pendingRows.length ? [...shownMessages, ...pendingRows] : shownMessages}
+            outboxStatuses={outboxStatuses}
+            turnSummaries={turnSummaries}
+            onOpenTurn={isDraft ? undefined : openTurn}
+            messageAliases={NO_ALIASES}
+            referenceMessages={NO_MESSAGES}
+            hasOlder={false}
+            olderLoading={false}
+            olderError={false}
+            onLoadOlder={() => {}}
+            onBranch={branch ? (message) => void branch(message.id) : undefined}
+            onDeleteMessage={deleteMessage}
+            deletesAnyMessage={messageDelete.deletesAny}
+            onTogglePin={
+              pinsEnabled && !isDraft ? (message, pinned) => pins.setPinned(taskId, message.id, pinned) : undefined
+            }
+            pinnedMessageIds={pinnedMessageIds}
+            branchPoints={branching.branchPoints}
+            branchDivider={branchDivider}
+            onOpenBranchSource={openBranchSource}
+            unreadLineMessageIds={unreadLineMessageIds}
+            // The NEW line waits for its message, as in the agent's chat.
+            focusMessageId={focus ?? (opensAtUnread && unreadLineMessageIds ? unreadLineMessageId : null)}
+            focusUnread={focus === null && opensAtUnread}
+            onFocusPlaced={clearFocus}
+            muted={muted}
+            showStarter={false}
+            topInset={insets.top}
+            onRetryHistory={() => void conversation.refetch()}
+          />
+        </ChatSignInContext>
         <Animated.View
           style={[{ position: "absolute", left: 0, right: 0, bottom: 0 }, motion.composerStyle]}
           pointerEvents="box-none"

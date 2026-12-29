@@ -415,6 +415,12 @@ export const messages = {
   "mobile.chat.mcpSignIn.continueNamed": "에이전트에게 {name}을(를) 다시 테스트하도록 요청",
   "mobile.chat.mcpSignIn.message": "MCP 서버 {name}에 로그인했어요. 다시 테스트해 줘.",
   "mobile.chat.mcpSignIn.unavailable": "내 컴퓨터의 Pokebots에서 서버 설정의 MCP로 이동해 {name}에 로그인해 주세요.",
+  "mobile.chat.providerSignIn.title": "{provider} 연결",
+  "mobile.chat.providerSignIn.connect": "연결",
+  "mobile.chat.providerSignIn.connected": "연결됨",
+  "mobile.chat.providerSignIn.askAdmin": "이 서버의 소유자나 관리자에게 {provider} 연결을 요청하세요.",
+  "mobile.chat.providerSignIn.runOnServer": "서버에서 실행",
+  "mobile.chat.providerSignIn.sendAgain": "다시 보내기",
   "mobile.chat.browserSecret.signInBlockedTitle": "내 컴퓨터에서 로그인해 주세요",
   "mobile.chat.browserSecret.signInBlockedBody":
     "이 사이트는 서버에서의 로그인을 받지 않아요. 내 컴퓨터의 Pokebots 데스크톱 앱에서 이 채팅을 열고 그곳에서 로그인해 주세요.",

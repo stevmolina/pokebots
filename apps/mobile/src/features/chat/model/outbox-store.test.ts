@@ -115,3 +115,19 @@ describe("task outbox", () => {
     }
   });
 });
+
+describe("a resend with a fixed id", () => {
+  it("queues one message however often it is asked for", async () => {
+    const store = new OutboxStore({
+      storage: null,
+      randomId: () => "random",
+      deliver: async () => ({ messageId: null }),
+      describeError: String,
+    });
+    await store.load();
+    const resend = { ...input, clientMessageId: "sign-in-resend-delivery-1" };
+    const first = store.add(task, resend);
+    expect(store.add(task, resend)).toBe(first);
+    expect(store.snapshot().messages.map((message) => message.clientMessageId)).toEqual(["sign-in-resend-delivery-1"]);
+  });
+});

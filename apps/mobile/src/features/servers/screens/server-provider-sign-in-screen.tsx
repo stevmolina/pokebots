@@ -8,6 +8,7 @@ import X from "lucide-react-native/icons/x";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Linking, View } from "react-native";
 import { useCSSVariable } from "uniwind";
+import { signInAttempts } from "@/features/chat/model/provider-sign-in";
 import { PasteButton } from "@/features/servers/components/paste-button";
 import { type ProviderAdmin, relayPage } from "@/features/servers/model/provider-admin";
 import { useRefreshProviderAccounts, useServerProviders } from "@/features/servers/model/use-server-providers";
@@ -59,6 +60,7 @@ export function ServerProviderSignInScreen() {
     method: string;
     account?: string;
     add?: string;
+    attempt?: string;
   }>();
   const serverId = params.serverId;
   const provider = isAgentProvider(params.provider) ? params.provider : null;
@@ -109,11 +111,12 @@ export function ServerProviderSignInScreen() {
     if (finished.current) return;
     finished.current = true;
     active.current = null;
+    if (params.attempt) signInAttempts.succeed(params.attempt);
     void haptics.notification("success");
     void refreshStatus();
     void refreshAccounts();
     close();
-  }, [refreshStatus, refreshAccounts, close]);
+  }, [refreshStatus, refreshAccounts, close, params.attempt]);
 
   // A code sign-in ends on the provider's page. The host then reports the provider connected. A
   // Reconnect starts while the provider is connected, so it ends only after the host reported the

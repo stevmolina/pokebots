@@ -31,6 +31,7 @@ import { ChatEndPullRing, useChatEndPull } from "@/features/chat/components/chat
 import { ChatGlassIconButton } from "@/features/chat/components/chat-glass-icon-button";
 import { ChatHeader } from "@/features/chat/components/chat-header";
 import { ChatMessageList } from "@/features/chat/components/chat-message-list";
+import { type ChatSignIn, ChatSignInContext } from "@/features/chat/components/chat-provider-sign-in";
 import type { ChatThreadMenu } from "@/features/chat/components/chat-thread-menu";
 import type { ComposerContextMeter } from "@/features/chat/components/composer-context-ring";
 import { useChatAttachments } from "@/features/chat/components/use-chat-attachments";
@@ -95,6 +96,7 @@ import {
   outboxTargetKey,
 } from "../model/outbox";
 import type { OutboxDraft, OutboxStore } from "../model/outbox-store";
+import { signInResendId, signInResendMode } from "../model/provider-sign-in";
 import { queueReceiptMessages, queueRowsWithHeldEdit } from "../model/queue-edit-draft";
 import { retainConfirmedAttachments } from "../model/upload-chat-attachments";
 import { noteChatRows, noteChatVisible, noteSend } from "../model/visible-timing";
@@ -785,6 +787,35 @@ export function ChatView({
   const writable = canSend && !readOnly && !notice;
   const canAct = canUseChatActions(server, writable);
   const voiceMissing = !speechNative;
+  // The Connect card of an expired sign-in, in an agent's chat. A window around a searched message
+  // does not have the newest message, so it offers nothing.
+  const signIn: ChatSignIn | null =
+    target.kind === "agent" && failureAgent
+      ? {
+          serverId: target.serverId,
+          agentId: target.id,
+          taskId: null,
+          provider: failureAgent.provider,
+          agentProvider: failureAgent.provider,
+          newestUserMessageId: detached
+            ? null
+            : (messages.findLast((row) => row.kind === "message" && row.author === "user")?.id ?? null),
+          hostId: hostMessageId,
+          resendMode: (message) =>
+            signInResendMode({
+              isLastRow: messages.at(-1)?.id === message.id,
+              busy: Boolean(activeTurnId || outboxMessages.length || queue?.queued.length || queue?.replies.length),
+              own: Boolean(message.mine || !message.sender),
+              hasFiles: Boolean(message.attachments?.length),
+              canSend: canAct,
+              id: signInResendId(hostMessageId(message.id)),
+            }),
+          resend: (message) => {
+            const id = signInResendId(hostMessageId(message.id));
+            if (id) deliver(message.body, message.replyToMessageId ?? null, [], [], false, undefined, id);
+          },
+        }
+      : null;
   const composerDictation = useComposerDictationWithSettings(dictation);
   // Hands-free, as the voice pane on desktop: the agent hears a pause as the end of a turn, and its
   // reply is read aloud. In a channel the leader answers, or the member the words name.
@@ -1184,6 +1215,7 @@ export function ChatView({
     replaces: readonly string[] = [],
     createArtifact = false,
     busy?: BusySendAction,
+    clientMessageId?: string,
   ): OutboxMessage {
     setSendError(null);
     setSelection(null);
@@ -1216,6 +1248,7 @@ export function ChatView({
         ...(createArtifact ? { createArtifact: true } : {}),
         // A long press on Send while the agent works, for an agent chat only.
         ...(busy && target.kind === "agent" ? { busy } : {}),
+        ...(clientMessageId ? { clientMessageId } : {}),
       },
       replaces,
     );
@@ -1453,93 +1486,95 @@ export function ChatView({
                 />
               ) : null}
               <CalmBubbleContext.Provider value={calmColors.agentBubble}>
-                <ChatMessageList
-                  pullRequestTaskId={target.kind === "agent" ? null : undefined}
-                  bubbleSurface={String(chatBackground)}
-                  // Only an agent's chat has the swipe: it is off in a channel. Every chat has the pull.
-                  swipeGesture={target.kind === "agent" ? swipeForwardGesture : undefined}
-                  pullGesture={endPull.gesture}
-                  pullShift={endPull.shift}
-                  agents={serverAgents}
-                  rowsShown={rowsShown}
-                  target={target}
-                  motion={motion}
-                  sending={Boolean(sendingMessage)}
-                  awaitingTurn={awaitingTurn}
-                  keyboardOffset={keyboardOffset}
-                  canSend={canAct}
-                  online={serverOnline}
-                  activity={activity}
-                  activities={activities}
-                  historyState={
-                    ready
-                      ? "ready"
-                      : server?.initialConnectionPending
-                        ? "connecting"
-                        : !serverOnline
-                          ? "waiting"
-                          : historyLoadFailed
-                            ? "error"
-                            : "loading"
-                  }
-                  catchingUp={catchingUp}
-                  appActive={appActive}
-                  activeTurnId={activeTurnId}
-                  turnSummaries={turnSummaries}
-                  onOpenTurn={thinkingAgentId ? openTurn : undefined}
-                  onOpenSubagents={thinkingAgentId ? openSubagents : undefined}
-                  composerShowsSubagents={Boolean(thinkingAgentId && !notice)}
-                  onOpenMemoryChanges={thinkingAgentId ? openMemoryChanges : undefined}
-                  // The form is a new object on each render. Without a question the list does not read it,
-                  // so it is left out and does not draw the list again.
-                  questionForm={questionForm?.messageId ? questionForm : undefined}
-                  onSelectQuestion={readOnly ? undefined : onSelectQuestion}
-                  activityAccessory={activityAccessory}
-                  approvals={readOnly ? undefined : approvals}
-                  browserRequests={chatBrowserRequests}
-                  serverName={server?.name ?? ""}
-                  onRespondApproval={respondToApproval}
-                  readsWholeApprovals={workspace().readsWholeApprovals(target.serverId)}
-                  onLoadWholeApproval={loadWholeApproval}
-                  foreground={foreground}
-                  messages={messages}
-                  messageAliases={messageAliases}
-                  referenceMessages={referenceMessages}
-                  hasOlder={hasOlder}
-                  olderLoading={olderLoading}
-                  olderError={olderError}
-                  onLoadOlder={loadOlder}
-                  onReply={readOnly ? undefined : replyToMessage}
-                  onOpenThread={onOpenThread}
-                  threadRootIds={threadRootIds}
-                  threadLines={threadLines}
-                  onBranch={onBranch && !readOnly ? branchMessage : undefined}
-                  branchPoints={branchPoints}
-                  onReact={canReact && !readOnly ? react : undefined}
-                  onDeleteMessage={deleteMessage && !readOnly ? deleteListMessage : undefined}
-                  deletesAnyMessage={deletesAnyMessage}
-                  onMarkUnread={markUnread ? markListMessageUnread : undefined}
-                  markUnreadMessageIds={markUnreadMessageIds}
-                  onTogglePin={togglePin ? togglePinListMessage : undefined}
-                  pinnedMessageIds={pinnedRowIds}
-                  unreadLineMessageIds={unreadLineMessageIds}
-                  sendChannels={sendToChannel?.channels}
-                  onSendToChannel={sendToChannel && !readOnly ? sendMessageToChannel : undefined}
-                  onSendCardText={readOnly ? undefined : sendCardText}
-                  selectingMessageId={selection?.message.id ?? null}
-                  onSelectText={selectText}
-                  onSelectionChange={changeSelection}
-                  onDismissSelection={dismissSelection}
-                  muted={muted}
-                  showStarter={showStarter && writable && ready && !activity && projectedMessages.length === 0}
-                  topInset={insets.top}
-                  onRetryHistory={fetchHistory}
-                  focusMessageId={focusMessageId}
-                  focusUnread={focusUnread}
-                  onFocusPlaced={onFocusPlaced}
-                  upload={listUpload}
-                  outboxStatuses={outboxStatuses}
-                />
+                <ChatSignInContext value={signIn}>
+                  <ChatMessageList
+                    pullRequestTaskId={target.kind === "agent" ? null : undefined}
+                    bubbleSurface={String(chatBackground)}
+                    // Only an agent's chat has the swipe: it is off in a channel. Every chat has the pull.
+                    swipeGesture={target.kind === "agent" ? swipeForwardGesture : undefined}
+                    pullGesture={endPull.gesture}
+                    pullShift={endPull.shift}
+                    agents={serverAgents}
+                    rowsShown={rowsShown}
+                    target={target}
+                    motion={motion}
+                    sending={Boolean(sendingMessage)}
+                    awaitingTurn={awaitingTurn}
+                    keyboardOffset={keyboardOffset}
+                    canSend={canAct}
+                    online={serverOnline}
+                    activity={activity}
+                    activities={activities}
+                    historyState={
+                      ready
+                        ? "ready"
+                        : server?.initialConnectionPending
+                          ? "connecting"
+                          : !serverOnline
+                            ? "waiting"
+                            : historyLoadFailed
+                              ? "error"
+                              : "loading"
+                    }
+                    catchingUp={catchingUp}
+                    appActive={appActive}
+                    activeTurnId={activeTurnId}
+                    turnSummaries={turnSummaries}
+                    onOpenTurn={thinkingAgentId ? openTurn : undefined}
+                    onOpenSubagents={thinkingAgentId ? openSubagents : undefined}
+                    composerShowsSubagents={Boolean(thinkingAgentId && !notice)}
+                    onOpenMemoryChanges={thinkingAgentId ? openMemoryChanges : undefined}
+                    // The form is a new object on each render. Without a question the list does not read it,
+                    // so it is left out and does not draw the list again.
+                    questionForm={questionForm?.messageId ? questionForm : undefined}
+                    onSelectQuestion={readOnly ? undefined : onSelectQuestion}
+                    activityAccessory={activityAccessory}
+                    approvals={readOnly ? undefined : approvals}
+                    browserRequests={chatBrowserRequests}
+                    serverName={server?.name ?? ""}
+                    onRespondApproval={respondToApproval}
+                    readsWholeApprovals={workspace().readsWholeApprovals(target.serverId)}
+                    onLoadWholeApproval={loadWholeApproval}
+                    foreground={foreground}
+                    messages={messages}
+                    messageAliases={messageAliases}
+                    referenceMessages={referenceMessages}
+                    hasOlder={hasOlder}
+                    olderLoading={olderLoading}
+                    olderError={olderError}
+                    onLoadOlder={loadOlder}
+                    onReply={readOnly ? undefined : replyToMessage}
+                    onOpenThread={onOpenThread}
+                    threadRootIds={threadRootIds}
+                    threadLines={threadLines}
+                    onBranch={onBranch && !readOnly ? branchMessage : undefined}
+                    branchPoints={branchPoints}
+                    onReact={canReact && !readOnly ? react : undefined}
+                    onDeleteMessage={deleteMessage && !readOnly ? deleteListMessage : undefined}
+                    deletesAnyMessage={deletesAnyMessage}
+                    onMarkUnread={markUnread ? markListMessageUnread : undefined}
+                    markUnreadMessageIds={markUnreadMessageIds}
+                    onTogglePin={togglePin ? togglePinListMessage : undefined}
+                    pinnedMessageIds={pinnedRowIds}
+                    unreadLineMessageIds={unreadLineMessageIds}
+                    sendChannels={sendToChannel?.channels}
+                    onSendToChannel={sendToChannel && !readOnly ? sendMessageToChannel : undefined}
+                    onSendCardText={readOnly ? undefined : sendCardText}
+                    selectingMessageId={selection?.message.id ?? null}
+                    onSelectText={selectText}
+                    onSelectionChange={changeSelection}
+                    onDismissSelection={dismissSelection}
+                    muted={muted}
+                    showStarter={showStarter && writable && ready && !activity && projectedMessages.length === 0}
+                    topInset={insets.top}
+                    onRetryHistory={fetchHistory}
+                    focusMessageId={focusMessageId}
+                    focusUnread={focusUnread}
+                    onFocusPlaced={onFocusPlaced}
+                    upload={listUpload}
+                    outboxStatuses={outboxStatuses}
+                  />
+                </ChatSignInContext>
               </CalmBubbleContext.Provider>
               <Animated.View
                 style={[{ position: "absolute", left: 0, right: 0, bottom: 0 }, motion.composerStyle]}
