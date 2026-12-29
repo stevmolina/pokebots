@@ -10,7 +10,8 @@ export const UPDATE_PREFERENCE_FILE = "openbot-update-preference-v1.json";
 const DEFAULT_PREFERENCE: UpdatePreference = {
   autoDownload: true,
   allowRemoteUpdates: true,
-  autoInstall: false,
+  // At night, when no work runs (`night-window.ts`). A saved choice stays.
+  autoInstall: true,
   autoUpdateProviders: true,
   keepAgentsRunning: false,
 };

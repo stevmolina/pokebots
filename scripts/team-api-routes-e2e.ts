@@ -8214,7 +8214,7 @@ async function runRouteChecks() {
         (await stored()) &&
         preferenceAfterOn.autoDownload &&
         preferenceAfterOn.allowRemoteUpdates &&
-        !preferenceAfterOn.autoInstall,
+        preferenceAfterOn.autoInstall,
       [summary(on), summary(afterOn), preferenceAfterOn],
     );
     const off = await call("POST", HOST_PROVIDER_UPDATE_ROUTES.settings, {

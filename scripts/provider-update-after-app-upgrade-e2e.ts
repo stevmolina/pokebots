@@ -246,10 +246,15 @@ try {
     saved: savedPreference.autoUpdateProviders,
   };
   assert.equal(report.autoUpdatePreference.missing, true, "the switch is on by default");
+  assert.equal(missingPreference.autoInstall, true, "the app installs updates by itself by default");
   assert.equal(report.autoUpdatePreference.olderFile, true, "an older preference file reads as on");
   assert.equal(olderPreference.autoInstall, true, "the other switches of an older file are kept");
   assert.equal(report.autoUpdatePreference.saved, false, "a user who turns the switch off keeps it off");
   assert.equal(savedPreference.autoInstall, true, "a save of the switch keeps the other switches");
+  await runCauseEffect(writeUpdatePreference(preferencePath, { autoInstall: false }));
+  await runCauseEffect(writeUpdatePreference(preferencePath, { autoDownload: true }));
+  const declined = await runCauseEffect(readUpdatePreference(preferencePath));
+  assert.equal(declined.autoInstall, false, "a user who turns the automatic install off keeps it off");
 
   process.env[`OPENBOT_${CONFIGURED.toUpperCase()}_PATH`] = join(root, "own-codex");
   try {
