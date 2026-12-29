@@ -493,8 +493,11 @@ try {
   await step("a failed side thread turn notifies, and a turn of the agent's own chat still does", async () => {
     const from = sent.length;
     events.emit("event", sideTurn("side-turn-failed", "failed"));
+    // The own chat is unread. A chat the member already read sends nothing.
+    state.unread = 1;
     events.emit("event", turn(MAIN_THREAD, "main-turn"));
     const said = await sendsUntilPrompt(from, OLD_PHONE, 3);
+    state.unread = 0;
     assert.deepEqual(said, [
       `${NEW_PHONE} failed ${SIDE_THREAD}`,
       `${NEW_PHONE} reply ${MAIN_THREAD}`,
@@ -508,6 +511,8 @@ try {
     const from = sent.length;
     events.emit("event", sideTurn("side-turn-2"));
     events.emit("event", routineTurn("routine-turn-2"));
+    // The own chat is unread, so both phones still get that reply.
+    state.unread = 1;
     events.emit("event", turn(MAIN_THREAD, "main-turn-2"));
     // A question of the side thread waits for the person, so it still comes.
     events.emit("event", prompt(40, SIDE_THREAD));
@@ -530,6 +535,7 @@ try {
       `${OLD_PHONE} reply ${MAIN_THREAD}`,
       `${OLD_PHONE} reply ${ROUTINE_THREAD}`,
     ]);
+    state.unread = 0;
     return { said, questions };
   });
 
@@ -569,22 +575,23 @@ try {
     return {};
   });
 
-  await step("a side thread turn that a phone does not take does not push out an event that it keeps", async () => {
-    // The phone looks on screen, so the host keeps its events, at most 20. It turned thread replies off.
+  await step("a side thread that the phone turned off does not replace the chat reply", async () => {
+    // The phone looks on screen. The chat reply still goes out once. Side threads stay off.
     registerAndroid(NEW_PHONE, newCapabilities, "all", false);
     phones.setThreadReplies(NEW_PHONE, false);
     const from = sent.length;
     state.unread = 1;
     events.emit("event", turn(MAIN_THREAD, "main-turn-kept"));
     for (let index = 0; index < 25; index += 1) events.emit("event", sideTurn(`side-turn-kept-${index}`));
-    assert.equal(sent.slice(from).filter((request) => request.push.sessionId === NEW_PHONE).length, 0);
-    // The path of the phone fails, as when iOS suspended the app: the kept reply goes out.
-    phones.disconnected(NEW_PHONE);
-    const kept = await waitFor("kept reply", () => {
+    const kept = await waitFor("chat reply", () => {
       const request = sent.slice(from).find((candidate) => candidate.push.sessionId === NEW_PHONE);
       return request ? opened(request) : null;
     });
     assert.equal(kept.threadId, MAIN_THREAD);
+    const count = () => sent.slice(from).filter((request) => request.push.sessionId === NEW_PHONE).length;
+    assert.equal(count(), 1);
+    phones.disconnected(NEW_PHONE);
+    assert.equal(count(), 1, "A lost path sent the chat reply again.");
     state.unread = 0;
     phones.setThreadReplies(NEW_PHONE, true);
     return { kept: kept.threadId };

@@ -146,7 +146,7 @@ const report: { passed: boolean; unverified: string[]; steps: Step[] } = {
   passed: false,
   unverified: [
     "An answer that arrives while a remote server's agent list is read. For the local server the notification shows before the forwarder returns, so no answer can come between.",
-    "The `hostComputerInUse` closure in `application-services.ts`. The phone steps use the same expression with an unfocused window and recent input.",
+    "The `hostComputerInUse` closure in `application-services.ts`. Phones are not kept quiet by it. scripts/host-message-notifications-e2e.ts covers a send while the member is at a computer.",
   ],
   steps: [],
 };
@@ -226,7 +226,7 @@ const phone = new PushNotificationService({
     readTask: () => {
       throw new Error("Previews are off in this check.");
     },
-    // The phone is away from the start, so it keeps no event to read the state for.
+    // A read error must not drop the alert. This check does not store reads.
     getRuntimeSnapshot: () => {
       throw new Error("Not used by this check.");
     },
@@ -459,20 +459,18 @@ try {
     return sent.length - from - 1;
   };
 
-  await step("The phone stays quiet for the events that the desktop shows", async () => {
+  await step("The phone gets the events that the desktop shows", async () => {
     await setLevel("all");
-    assert.equal(await phoneCount([browserStep(7), finished, routineFinished, startFailure]), 0);
+    assert.equal(await phoneCount([browserStep(7), finished, routineFinished, startFailure]), 4);
     await setLevel("needs-me");
-    assert.equal(await phoneCount([prompt(8)]), 0);
-    return { sent: 0 };
+    assert.equal(await phoneCount([prompt(8)]), 1);
+    return { sent: 5 };
   });
 
-  await step("The phone tells the owner about a side thread turn, which the desktop does not show", async () => {
-    // The desktop notifies at this level, so the phone stays quiet for a turn of the chat. No desktop
-    // notification names a side thread that is not a routine thread, so that turn goes to the phone.
+  await step("The phone tells the owner about a side thread turn and about the chat", async () => {
     await setLevel("all");
-    assert.equal(await phoneCount([finished, routineFinished, sideThreadFinished]), 1);
-    return { sent: 1 };
+    assert.equal(await phoneCount([finished, routineFinished, sideThreadFinished]), 3);
+    return { sent: 3 };
   });
 
   await step("The phone tells the owner when the desktop does not", async () => {

@@ -534,6 +534,9 @@ export class HostService extends EventEmitter<HostEvents> {
             liveActivityShows: (sessionId, subject, alert, startedAt) =>
               this.#liveActivityPush?.showsEvent(sessionId, subject, alert, startedAt) ?? false,
             channelForThread: (threadId) => this.channelForThread(threadId),
+            // Unread counts are the member's. Signed-out messages belong to the host user only.
+            listChannels: (memberId) =>
+              this.#options.channels?.store.list(memberId, memberId === this.channelActor().id) ?? [],
             hiddenThread: (memberId, threadId) => this.#hiddenThread(memberId, threadId),
             logger,
           })
