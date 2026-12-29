@@ -17,10 +17,10 @@ import {
   workMoveText,
 } from "@/features/agents/model/run-on";
 import { useQueryScope } from "@/features/auth/context/mobile-session-context";
-import { DRAFT_THREAD_ID } from "@/features/chat/components/chat-thread-menu";
 import { useQueuedTaskRunOn } from "@/features/chat/context/outbox-context";
 import { draftMachineId, useDraftRunOn } from "@/features/chat/model/draft-run-on";
 import { chooseDraftRunOn } from "@/features/chat/model/draft-thread-runtime";
+import { isLocalSessionId, isUnstartedSession } from "@/features/chat/model/local-session";
 import {
   SettingsContent,
   SettingsNote,
@@ -35,7 +35,7 @@ import { useText } from "@/shared/lib/text";
 
 /**
  * The Run on sheet: which machine runs the agent process of one session. `taskId` is a side thread, or
- * `DRAFT_THREAD_ID` for a new one that has not started; without it the sheet is for the agent's own chat.
+ * a new session that has not started; without it the sheet is for the agent's own chat.
  * The phone only chooses: the host moves the session, and a computer of the member runs it.
  */
 /** Free memory and disk in gigabytes with one decimal. */
@@ -100,12 +100,12 @@ export function AgentRunOnScreen() {
   const serverId = serverParam ?? workspace.activeServer.id;
   const host = workspace.servers.find((candidate) => candidate.id === serverId);
   const available = showsOnline(host) && workspace.canChooseSessionMachine(serverId);
-  const isDraft = taskId === DRAFT_THREAD_ID;
+  const isDraft = isUnstartedSession(taskId);
   const supportsAuto = workspace.canAutoPlaceSession(serverId);
   const showAutoChoice = isDraft && supportsAuto;
   const session = taskId === undefined || taskId === "" ? null : taskId;
-  const draftPick = useDraftRunOn(serverId, agentId);
-  const queuedPick = useQueuedTaskRunOn(serverId, agentId, isDraft);
+  const draftPick = useDraftRunOn(serverId, agentId, taskId);
+  const queuedPick = useQueuedTaskRunOn(serverId, agentId, isDraft, isLocalSessionId(taskId) ? taskId : undefined);
 
   // Read again each time the sheet opens: a computer can come online or go offline at any time.
   const machines = useQuery({
@@ -157,7 +157,7 @@ export function AgentRunOnScreen() {
     }
     if (isDraft) {
       void haptics.selection();
-      chooseDraftRunOn(serverId, agentId, machine.id);
+      chooseDraftRunOn(serverId, agentId, machine.id, taskId);
       return;
     }
     pending.current = true;
@@ -229,7 +229,7 @@ export function AgentRunOnScreen() {
                     onPress={() => {
                       if (currentId === AUTO_MACHINE_ID) return;
                       void haptics.selection();
-                      chooseDraftRunOn(serverId, agentId, AUTO_MACHINE_ID);
+                      chooseDraftRunOn(serverId, agentId, AUTO_MACHINE_ID, taskId);
                     }}
                   >
                     <Typography.Paragraph>{t("mobile.agent.runOn.auto")}</Typography.Paragraph>

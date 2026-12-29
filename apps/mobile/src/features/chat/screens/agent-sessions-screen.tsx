@@ -1,6 +1,7 @@
 import { createEntityShareUrl } from "@pokebots/contracts/entity-links";
 import { providerDisplayName } from "@pokebots/contracts/ipc";
 import * as Clipboard from "expo-clipboard";
+import * as Crypto from "expo-crypto";
 import { router, Stack, useLocalSearchParams, useNavigation } from "expo-router";
 import { CommonActions, StackActions } from "expo-router/react-navigation";
 import { Typography } from "heroui-native";
@@ -13,8 +14,10 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { AgentChatSwitcher } from "@/features/chat/components/agent-sessions-section";
 import { DelegatedWorkRow } from "@/features/chat/components/chat-delegated-work";
 import { ChatListSearch, useChatListPages } from "@/features/chat/components/chat-list-groups";
-import { DRAFT_THREAD_ID, MAIN_THREAD_ID } from "@/features/chat/components/chat-thread-menu";
+import { MAIN_THREAD_ID } from "@/features/chat/components/chat-thread-menu";
 import { useMessagePinsEnabled } from "@/features/chat/components/use-message-pins";
+import { usePendingLocalSessions } from "@/features/chat/context/outbox-context";
+import { createLocalSessionId, isUnstartedSession } from "@/features/chat/model/local-session";
 import { setMainSession } from "@/features/chat/model/main-session";
 import { sessionSwitchAction } from "@/features/chat/model/session-switch";
 import { ProviderMark } from "@/features/servers/components/provider-mark";
@@ -45,7 +48,10 @@ export function AgentSessionsScreen() {
     agentId: string;
     activeId: string;
   }>();
-  const { agents, canUseTasks } = useMobileWorkspace();
+  const { agents, canUseTasks, servers, knownServerChecks } = useMobileWorkspace();
+  const host = servers.find((item) => item.id === serverId);
+  const canStart =
+    host && (host.state === "online" ? canUseTasks(serverId) : knownServerChecks(serverId)?.canUseTasks(serverId));
   const insets = useSafeAreaInsets();
   const agent = agents.find((item) => item.id === agentId && item.serverId === serverId);
   const current = activeId || MAIN_THREAD_ID;
@@ -56,6 +62,7 @@ export function AgentSessionsScreen() {
   const [search, setSearch] = useState("");
   const pages = useChatListPages();
   const searching = Boolean(search.trim());
+  const pendingSessions = usePendingLocalSessions(serverId, agentId);
 
   const copySessionLink = () => {
     void haptics.notification("success");
@@ -63,7 +70,7 @@ export function AgentSessionsScreen() {
       createEntityShareUrl({
         serverId,
         agentId,
-        sessionId: current === MAIN_THREAD_ID || current === DRAFT_THREAD_ID ? null : current,
+        sessionId: current === MAIN_THREAD_ID || isUnstartedSession(current) ? null : current,
       }),
     );
     setCopiedLink(true);
@@ -72,7 +79,7 @@ export function AgentSessionsScreen() {
 
   const open = (id: string) => {
     void haptics.selection();
-    if (id !== DRAFT_THREAD_ID) setMainSession(serverId, agentId, id === MAIN_THREAD_ID ? null : id);
+    if (!isUnstartedSession(id)) setMainSession(serverId, agentId, id === MAIN_THREAD_ID ? null : id);
     if (id === current) {
       router.back();
       return;
@@ -141,10 +148,11 @@ export function AgentSessionsScreen() {
             search={search}
             pages={pages}
             onOpen={open}
-            onNew={canUseTasks(serverId) ? () => open(DRAFT_THREAD_ID) : undefined}
+            pending={pendingSessions}
+            onNew={canStart ? () => open(createLocalSessionId(Crypto.randomUUID)) : undefined}
           />
         ) : null}
-        {!searching && agent && canUseTasks(serverId) && current !== DRAFT_THREAD_ID ? (
+        {!searching && agent && canUseTasks(serverId) && !isUnstartedSession(current) ? (
           <DelegatedWorkRow
             agentId={agentId}
             serverId={serverId}

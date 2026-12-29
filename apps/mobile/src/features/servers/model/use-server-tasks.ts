@@ -34,7 +34,10 @@ export function useServerTasks(serverId: string, options: { agentId?: string; en
   const online = useMobileWorkspaceSelector((current) =>
     current.servers.some((server) => server.id === serverId && server.state === "online"),
   );
-  const supported = useMobileWorkspaceSelector((current) => current.canUseTasks(serverId));
+  const supported = useMobileWorkspaceSelector(
+    (current) =>
+      current.canUseTasks(serverId) || (!online && current.knownServerChecks(serverId)?.canUseTasks(serverId) === true),
+  );
   const agents = useMobileWorkspaceSelector((current) => current.agents);
   // The host answers 404 for the tasks of an agent that it hides from this member.
   const hiddenAgents = useMobileWorkspaceSelector((current) =>
@@ -82,7 +85,7 @@ export interface AllServerTasks {
   serverOf: (task: AgentTask) => string;
   /** At least one joined server is online. */
   online: boolean;
-  /** At least one joined server is online and serves `agent-tasks-v1`. */
+  /** At least one joined server supports `agent-tasks-v1`. */
   supported: boolean;
   /** Each list loaded or failed. */
   ready: boolean;
@@ -93,7 +96,7 @@ export interface AllServerTasks {
 }
 
 /**
- * The tasks of every joined server that is online and serves `agent-tasks-v1`. Each agent has its own
+ * The tasks of every joined server that supports `agent-tasks-v1`. Each agent has its own
  * read, the same one as `useServerTasks`, so every screen shares the lists. `enabled: false` reads
  * nothing and still returns the agents, for the new-thread picker.
  */
@@ -103,18 +106,22 @@ export function useAllServerTasks(options: { enabled?: boolean } = {}): AllServe
   const { loadAgentTasks } = useMobileWorkspaceActions();
   const joined = useMobileWorkspaceSelector((current) => current.servers);
   const canUseTasks = useMobileWorkspaceSelector((current) => current.canUseTasks);
+  const knownChecks = useMobileWorkspaceSelector((current) => current.knownServerChecks);
   const searchAgents = useMobileWorkspaceSelector((current) => current.searchAgents);
   const online = joined.some((server) => server.state === "online");
   const servers = useMemo(
-    () => joined.filter((server) => server.state === "online" && canUseTasks(server.id)),
-    [joined, canUseTasks],
+    () =>
+      joined.filter((server) =>
+        server.state === "online" ? canUseTasks(server.id) : knownChecks(server.id)?.canUseTasks(server.id),
+      ),
+    [joined, canUseTasks, knownChecks],
   );
   const scopeIds = useMemo(() => new Set(servers.map((server) => server.id)), [servers]);
   const agents = useMemo(() => searchAgents.filter((agent) => scopeIds.has(agent.serverId)), [searchAgents, scopeIds]);
   const lists = useQueries({
     queries: agents.map((agent) => ({
       queryKey: queryKeys.agentTasks(queryScope, agent.serverId, agent.id),
-      enabled,
+      enabled: enabled && servers.some((server) => server.id === agent.serverId && server.state === "online"),
       retry: false,
       queryFn: () => loadAgentTasks(agent.id, agent.serverId),
     })),

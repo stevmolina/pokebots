@@ -545,6 +545,10 @@ export class OutboxStore {
     }
     this.finishUpload(clientMessageId);
     if (result.messageId !== null) {
+      const current = this.find(clientMessageId);
+      // The host's id arrives with the receipt. Later messages of this session send to that id,
+      // and a lost receipt never reaches here, so nothing is sent again on a guess.
+      if (current) this.adoptServerTask(current, result.messageId);
       this.update(clientMessageId, { state: "sent", messageId: result.messageId });
     } else {
       // A channel send waited for the history of an open channel: the chat already draws the host's row.
@@ -554,6 +558,38 @@ export class OutboxStore {
     }
     void this.persist();
     this.pump();
+  }
+
+  /**
+   * Points the rest of a local session at the host's task. The message that just got the receipt
+   * keeps its local id until the screen drops it. A failure does not call this: a repeat could start
+   * a second task.
+   */
+  private adoptServerTask(sent: OutboxMessage, serverTaskId: string): void {
+    if (sent.target.kind !== "task" || sent.target.taskId !== null || !sent.target.localId) return;
+    const { localId, serverId, agentId } = sent.target;
+    this.messages = this.messages.map((message) => {
+      if (message.clientMessageId === sent.clientMessageId) return message;
+      if (
+        message.target.kind !== "task" ||
+        message.target.taskId !== null ||
+        message.target.localId !== localId ||
+        message.target.serverId !== serverId ||
+        message.target.agentId !== agentId
+      )
+        return message;
+      return {
+        ...message,
+        target: {
+          kind: "task",
+          serverId,
+          agentId,
+          taskId: serverTaskId,
+          reopen: message.target.reopen,
+          expectedTurnId: message.target.expectedTurnId,
+        },
+      };
+    });
   }
 
   private fail(clientMessageId: string, error: unknown, connection: number | undefined): void {

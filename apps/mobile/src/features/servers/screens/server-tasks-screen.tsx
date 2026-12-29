@@ -1,4 +1,5 @@
 import type { AgentTask } from "@pokebots/contracts/ipc";
+import * as Crypto from "expo-crypto";
 import { router, Stack, useLocalSearchParams } from "expo-router";
 import { useNavigationState, useRoute } from "expo-router/react-navigation";
 import { Typography } from "heroui-native";
@@ -15,7 +16,7 @@ import {
   useChatListItems,
   useChatListPages,
 } from "@/features/chat/components/chat-list-groups";
-import { DRAFT_THREAD_ID } from "@/features/chat/components/chat-thread-menu";
+import { createLocalSessionId } from "@/features/chat/model/local-session";
 import { setMainSession } from "@/features/chat/model/main-session";
 import { TaskListRow } from "@/features/servers/components/task-list-row";
 import { useAllServerTasks, useServerTasks } from "@/features/servers/model/use-server-tasks";
@@ -77,14 +78,14 @@ function OneAgentTasks({ serverId, agentId }: { serverId: string; agentId: strin
       singleAgentId={agentId}
       serverName={() => undefined}
       note={note}
-      canStart={hasServer && online && supported && agents.length > 0}
+      canStart={hasServer && supported && agents.length > 0}
       retry={retry}
       draft={{ serverId, agentId }}
     />
   );
 }
 
-/** The threads of every joined server that is online and serves tasks. */
+/** The threads of every joined server that supports tasks. */
 function AllServerTasks() {
   const { t } = useText();
   const hasJoined = useMobileWorkspaceSelector((current) => current.servers.length > 0);
@@ -178,7 +179,11 @@ function ThreadList({
   const show = singleAgentId && overAgentChat ? router.replace : router.push;
   const newTask = () => {
     void haptics.impact("soft");
-    if (draft) show({ pathname: "/task/[taskId]", params: { ...draft, taskId: DRAFT_THREAD_ID } });
+    if (draft)
+      show({
+        pathname: "/task/[taskId]",
+        params: { ...draft, taskId: createLocalSessionId(Crypto.randomUUID) },
+      });
     else router.push({ pathname: "/new-task" });
   };
   const open = (task: AgentTask) =>
