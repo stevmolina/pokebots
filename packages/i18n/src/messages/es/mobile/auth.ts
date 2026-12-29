@@ -27,12 +27,12 @@ export const messages = {
   "mobile.auth.camera.allow": "Permitir acceso a la cámara",
   "mobile.auth.camera.openSettings": "Abrir ajustes",
   "mobile.auth.signIn.title": "Tus agentes, en cualquier lugar.",
-  "mobile.auth.signIn.subtitle": "Conéctate a Pokebots en tu equipo.",
+  "mobile.auth.signIn.subtitle": "Usa tu correo o escanea un código QR.",
   "mobile.auth.signIn.helpTitle": "¿Dónde está el código QR?",
   "mobile.auth.signIn.helpStep1": "1. Abre Pokebots en tu Mac.",
   "mobile.auth.signIn.helpStep2": "2. Haz clic en tu perfil al pie de la barra lateral y elige Conectar teléfono.",
   "mobile.auth.signIn.helpStep3": "3. Escanea el código que aparece en tu Mac.",
-  "mobile.auth.signIn.emailButton": "Continuar con correo",
+  "mobile.auth.signIn.emailButton": "Iniciar sesión",
   "mobile.auth.done.title": "Conectado",
   "mobile.auth.done.body": "Has iniciado sesión.",
   "mobile.auth.email.title": "Inicia sesión con tu correo",
@@ -95,4 +95,7 @@ export const messages = {
   "mobile.auth.error.profileSaveFailed": "No se pudo guardar tu perfil. Comprueba tu conexión e inténtalo de nuevo.",
   "mobile.auth.error.signOutUnconfirmed":
     "No se pudo confirmar el cierre de sesión. Comprueba tu conexión e inténtalo de nuevo.",
+  "mobile.auth.email.workosNotice": "Usa tu correo para iniciar sesión o crear una cuenta en el navegador.",
+  "mobile.auth.email.workosContinue": "Iniciar sesión",
+  "mobile.auth.email.workosWaiting": "Esperando a que inicies sesión en el navegador…",
 } as const satisfies PartialTranslation<typeof source>;

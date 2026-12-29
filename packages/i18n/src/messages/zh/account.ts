@@ -106,4 +106,6 @@ export const messages = {
   "account.language.next": "下一个语言",
   "account.language.continue": "继续",
   "account.language.change": "更改语言",
+  "account.login.workosTitle": "登录",
+  "account.login.workosStart": "登录",
 } as const satisfies PartialTranslation<typeof source>;

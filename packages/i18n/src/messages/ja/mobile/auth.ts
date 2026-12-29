@@ -27,12 +27,12 @@ export const messages = {
   "mobile.auth.camera.allow": "カメラへのアクセスを許可",
   "mobile.auth.camera.openSettings": "設定を開く",
   "mobile.auth.signIn.title": "エージェントを、どこでも。",
-  "mobile.auth.signIn.subtitle": "コンピューターの Pokebots に接続します。",
+  "mobile.auth.signIn.subtitle": "メールアドレスを使うか、QRコードをスキャンしてください。",
   "mobile.auth.signIn.helpTitle": "QR コードはどこにありますか？",
   "mobile.auth.signIn.helpStep1": "1. MacでPokebotsを開きます。",
   "mobile.auth.signIn.helpStep2": "2. サイドバー下部のプロフィールをクリックし、「スマートフォンを接続」を選びます。",
   "mobile.auth.signIn.helpStep3": "3. Macに表示されたコードをスキャンします。",
-  "mobile.auth.signIn.emailButton": "メールで続ける",
+  "mobile.auth.signIn.emailButton": "ログイン",
   "mobile.auth.done.title": "接続しました",
   "mobile.auth.done.body": "サインインしました。",
   "mobile.auth.email.title": "メールでサインイン",
@@ -95,4 +95,5 @@ export const messages = {
   "mobile.auth.error.profileSaveFailed": "プロフィールを保存できませんでした。接続を確認して、もう一度お試しください。",
   "mobile.auth.error.signOutUnconfirmed":
     "サインアウトを確認できませんでした。接続を確認して、もう一度お試しください。",
+  "mobile.auth.email.workosContinue": "ログイン",
 } as const satisfies PartialTranslation<typeof source>;

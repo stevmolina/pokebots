@@ -27,12 +27,12 @@ export const messages = {
   "mobile.auth.camera.allow": "Kamerazugriff erlauben",
   "mobile.auth.camera.openSettings": "Einstellungen öffnen",
   "mobile.auth.signIn.title": "Deine Agenten, überall.",
-  "mobile.auth.signIn.subtitle": "Verbinde dich mit Pokebots auf deinem Computer.",
+  "mobile.auth.signIn.subtitle": "Verwende deine E-Mail-Adresse oder scanne einen QR-Code.",
   "mobile.auth.signIn.helpTitle": "Wo ist der QR-Code?",
   "mobile.auth.signIn.helpStep1": "1. Öffne Pokebots auf deinem Mac.",
   "mobile.auth.signIn.helpStep2": "2. Klicke unten in der Seitenleiste auf dein Profil und dann auf „Handy verbinden“.",
   "mobile.auth.signIn.helpStep3": "3. Scanne den Code auf deinem Mac.",
-  "mobile.auth.signIn.emailButton": "Mit E-Mail fortfahren",
+  "mobile.auth.signIn.emailButton": "Anmelden",
   "mobile.auth.done.title": "Verbunden",
   "mobile.auth.done.body": "Du bist angemeldet.",
   "mobile.auth.email.title": "Mit E-Mail anmelden",
@@ -99,4 +99,5 @@ export const messages = {
     "Dein Profil konnte nicht gespeichert werden. Prüfe deine Verbindung und versuche es erneut.",
   "mobile.auth.error.signOutUnconfirmed":
     "Die Abmeldung konnte nicht bestätigt werden. Prüfe deine Verbindung und versuche es erneut.",
+  "mobile.auth.email.workosContinue": "Anmelden",
 } as const satisfies PartialTranslation<typeof source>;

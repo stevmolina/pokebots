@@ -27,13 +27,13 @@ export const messages = {
   "mobile.auth.camera.allow": "Kamera erişimine izin ver",
   "mobile.auth.camera.openSettings": "Ayarları aç",
   "mobile.auth.signIn.title": "Ajanlarınız, her yerde.",
-  "mobile.auth.signIn.subtitle": "Bilgisayarınızdaki Pokebots'a bağlanın.",
+  "mobile.auth.signIn.subtitle": "E-postanızı kullanın veya QR kodu tarayın.",
   "mobile.auth.signIn.helpTitle": "QR kodu nerede?",
   "mobile.auth.signIn.helpStep1": "1. Mac’inizde Pokebots’u açın.",
   "mobile.auth.signIn.helpStep2":
     "2. Kenar çubuğunun altındaki profilinize tıklayın ve Telefon bağla seçeneğini seçin.",
   "mobile.auth.signIn.helpStep3": "3. Mac’inizde gösterilen kodu tarayın.",
-  "mobile.auth.signIn.emailButton": "E-posta ile devam et",
+  "mobile.auth.signIn.emailButton": "Giriş yap",
   "mobile.auth.done.title": "Bağlandı",
   "mobile.auth.done.body": "Oturum açtınız.",
   "mobile.auth.email.title": "E-posta ile oturum açın",
@@ -95,4 +95,5 @@ export const messages = {
   "mobile.auth.error.profileSaveFailed": "Profiliniz kaydedilemedi. Bağlantınızı kontrol edip tekrar deneyin.",
   "mobile.auth.error.signOutUnconfirmed":
     "Oturumun kapatıldığı doğrulanamadı. Bağlantınızı kontrol edip tekrar deneyin.",
+  "mobile.auth.email.workosContinue": "Giriş yap",
 } as const satisfies PartialTranslation<typeof source>;
