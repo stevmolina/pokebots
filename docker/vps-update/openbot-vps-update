@@ -60,6 +60,20 @@
 # makes one: it pauses the container for the last changes, so that the copy is consistent, also for
 # SQLite with its -wal and -shm files. The newest BACKUP_KEEP stay.
 #
+# Standby (STANDBY=1 in the settings file; off by default). With a warm standby, the server is away for
+# less time. While the old container still serves (at prepare, or before the stop of a shell install),
+# the script makes the new container as a second Compose replica and starts it. It loads the app, opens
+# no file of the data folder, and waits (src/main/server-standby.ts). The install then stops the old
+# container, proves that it stopped, and writes the grant to status/standby-grant. The new container
+# takes the owner lock of the data folder (scripts/hosting/openbot-container), and the script removes
+# the old one and gives the new one its name. `docker compose up -d` keeps it. When Compose makes it again
+# under another name, `keep_name` puts the name back. A standby runs only when
+# both images have the label run.pokebots.standby=1 and the same database format, the running server
+# holds the lock, no port is published, and the machine has the memory and disk. In each other case the
+# install goes as before. host/standby records the standby, so a later run finishes or removes what a
+# killed run left. Never two servers on one data folder: the script starts the old container only when
+# the standby is proven stopped.
+#
 # The container never gets the Docker socket. Root only tests a request file and removes it; it never
 # reads or follows it. Root reports in the status folder, which the container mounts read-only.
 #
@@ -148,6 +162,19 @@ IMAGE_LABEL=${IMAGE_LABEL:-org.opencontainers.image.title=OpenBot}
 DOCKER_SOCKET=${DOCKER_SOCKET:-/var/run/docker.sock}
 # The label with the versions of the databases that an image writes, such as 69-1.
 SCHEMA_LABEL=run.pokebots.state-schema
+
+# Standby, see above. The limits are logged when they refuse a standby.
+STANDBY=${STANDBY:-0}
+STANDBY_WARM_SECONDS=${STANDBY_WARM_SECONDS:-60}
+# How long a standby waits for its grant. It is longer than PREPARE_HOLD_SECONDS.
+STANDBY_GRANT_SECONDS=${STANDBY_GRANT_SECONDS:-900}
+# MemAvailable and free disk that a second container needs.
+STANDBY_MIN_MEMORY_BYTES=${STANDBY_MIN_MEMORY_BYTES:-1610612736}
+STANDBY_MIN_FREE_BYTES=${STANDBY_MIN_FREE_BYTES:-1073741824}
+MEMINFO=${MEMINFO:-/proc/meminfo}
+# An image with this label takes the owner lock and can wait as a standby (docker/Dockerfile).
+STANDBY_LABEL=run.pokebots.standby
+OWNER_LOCK=/data/.config/openbot-container/owner.lock
 
 DATABASE=.config/OpenBot/openbot.db
 # What a copy has, from the root of the data volume (rsync filter rules, the first match wins). A
@@ -313,8 +340,214 @@ unlock_install() {
   exec 9>&-
 }
 
+container_id() {
+  "$DOCKER" inspect --format '{{.Id}}' "$1" 2>/dev/null || true
+}
+
+# True when container $1 surely does not run: it stopped, never started, or is not in the list of all
+# containers. A Docker that does not answer proves nothing.
+stopped() {
+  local state all
+  if state=$("$DOCKER" inspect --format '{{.State.Status}}' "$1" 2>/dev/null); then
+    case $state in exited | created | dead) return 0 ;; esac
+    return 1
+  fi
+  all=$("$DOCKER" ps --all --no-trunc --format '{{.ID}} {{.Names}}' 2>/dev/null) || return 1
+  ! printf '%s\n' "$all" | tr ' ' '\n' | grep -qxF -- "$1"
+}
+
+image_label() {
+  "$DOCKER" inspect --format "{{index .Config.Labels \"$2\"}}" "$1" 2>/dev/null || true
+}
+
+# The containers of the Compose service, without container $1 and without the serving name.
+other_containers() {
+  local serving id
+  serving=$(container_id "$CONTAINER_NAME")
+  compose ps --all --quiet "$COMPOSE_SERVICE" 2>/dev/null | while IFS= read -r id; do
+    if [ -n "$id" ] && [ "$id" != "$1" ] && [ "$id" != "$serving" ]; then echo "$id"; fi
+  done
+}
+
+# Why no standby can run for an install of image $2 over image $1. Empty when one can.
+standby_blocker() {
+  local schema network ports available held=0
+  [ "$(image_label "$1" "$STANDBY_LABEL")" = 1 ] && [ "$(image_label "$2" "$STANDBY_LABEL")" = 1 ] ||
+    { echo "an image cannot wait as a standby"; return; }
+  schema=$(state_schema "$1")
+  [ -n "$schema" ] && [ "$schema" = "$(state_schema "$2")" ] ||
+    { echo "the database formats differ or are not known"; return; }
+  network=$("$DOCKER" inspect --format '{{.HostConfig.NetworkMode}}' "$CONTAINER_NAME" 2>/dev/null || true)
+  case $network in
+    '' | host | container:*) echo "the network mode ${network:-unknown} has no room for a second server"; return ;;
+  esac
+  ports=$("$DOCKER" inspect --format '{{len .HostConfig.PortBindings}}' "$CONTAINER_NAME" 2>/dev/null || true)
+  [ "$ports" = 0 ] || { echo "the container publishes a port"; return; }
+  [ "$(compose ps --all --quiet "$COMPOSE_SERVICE" 2>/dev/null | grep -c .)" = 1 ] ||
+    { echo "the service does not have exactly one container"; return; }
+  available=$(awk '$1 == "MemAvailable:" { printf "%.0f", $2 * 1024 }' "$MEMINFO" 2>/dev/null || true)
+  [[ $available =~ ^[0-9]+$ ]] && [ "$available" -ge "$STANDBY_MIN_MEMORY_BYTES" ] ||
+    { echo "$((${available:-0} / 1048576)) MiB of memory are available, a standby needs $((STANDBY_MIN_MEMORY_BYTES / 1048576)) MiB"; return; }
+  available=$(free_bytes "$PULL_SPACE_DIR" 2>/dev/null || true)
+  [[ $available =~ ^[0-9]+$ ]] && [ "$available" -ge "$STANDBY_MIN_FREE_BYTES" ] ||
+    { echo "$((${available:-0} / 1048576)) MiB of disk are free, a standby needs $((STANDBY_MIN_FREE_BYTES / 1048576)) MiB"; return; }
+  # The running server must take part in the lock, or the lock proves nothing.
+  "$DOCKER" exec "$CONTAINER_NAME" flock --nonblock --conflict-exit-code 75 "$OWNER_LOCK" true >/dev/null 2>&1 || held=$?
+  [ "$held" = 75 ] || { echo "the running server does not hold the lock of its data folder"; return; }
+}
+
+# host/standby: "<phase> <old id> <old image> <new image> <id> <nonce> <made ms> <warm ms>".
+write_standby() {
+  set_state "$HOST/standby" "$*"
+}
+
+read_standby() {
+  [ -e "$HOST/standby" ] &&
+    read -r SB_PHASE SB_OLD SB_RUNNING SB_STAGED SB_ID SB_NONCE SB_MADE SB_WARM <"$HOST/standby"
+}
+
+# The nonce that standby $1 wrote when its app was loaded.
+warm_nonce() {
+  timeout 5 "$DOCKER" exec "$1" cat /run/openbot/standby-warm 2>/dev/null 8>&- 9>&- || true
+}
+
+# True when the recorded standby is warm, is for the staged image $1, and the old server still runs.
+standby_ready() {
+  read_standby && [ "$STANDBY" = 1 ] && [ "$SB_PHASE" = warm ] && [ "$SB_STAGED" = "$1" ] &&
+    [ "$(container_id "$CONTAINER_NAME")" = "$SB_OLD" ] && container_running &&
+    [ $(($(date +%s) - $(stat -c %Y -- "$HOST/standby"))) -lt "$PREPARE_HOLD_SECONDS" ] &&
+    [ "$(warm_nonce "$SB_ID")" = "$SB_NONCE" ]
+}
+
+# Makes and warms a standby of the staged image while the server serves. Call it with the install
+# lock. Returns 1 when there is none; the install then goes as before.
+make_standby() {
+  local running staged old id nonce reason started created=0 deadline
+  [ "$STANDBY" = 1 ] || return 1
+  staged=$(cat "$HOST/staged-image" 2>/dev/null || true)
+  running=$(container_image)
+  [ -n "$staged" ] && [ -n "$running" ] || return 1
+  standby_ready "$staged" && return 0
+  remove_standby || return 1
+  reason=$(standby_blocker "$running" "$staged")
+  if [ -n "$reason" ]; then
+    log "No standby: $reason."
+    return 1
+  fi
+  old=$(container_id "$CONTAINER_NAME")
+  nonce=$(head -c 16 /dev/urandom | od -An -tx1 | tr -d ' \n')
+  started=$(now_ms)
+  # Without the record, a later run cannot find the standby, so there is none.
+  write_standby creating "$old" "$running" "$staged" - "$nonce" "$started" 0 || return 1
+  # Compose makes the second replica from the tag, so it is the same as the container of a later
+  # `docker compose up -d`. The tag goes back at once: only an install moves it.
+  "$DOCKER" tag "$staged" "$CURRENT_TAG" || { remove_standby; return 1; }
+  compose create --no-recreate --pull never --scale "$COMPOSE_SERVICE=2" "$COMPOSE_SERVICE" >&2 || created=$?
+  "$DOCKER" tag "$running" "$CURRENT_TAG" || created=1
+  id=$(other_containers "$old")
+  # The standby needs the status folder for the grant, and the new image. It must not restart by itself
+  # before the grant.
+  if [ "$created" != 0 ] || ! [[ $id =~ ^[0-9a-zA-Z_.-]+$ ]] ||
+    [ "$("$DOCKER" inspect --format '{{.Image}}' "$id" 2>/dev/null || true)" != "$staged" ] ||
+    ! "$DOCKER" inspect --format '{{range .Mounts}}{{println .Destination}}{{end}}' "$id" 2>/dev/null |
+    grep -qxF /var/lib/openbot-update/status ||
+    ! "$DOCKER" update --restart=no "$id" >/dev/null; then
+    log "No standby: Compose did not make a second container that can wait."
+    remove_standby
+    return 1
+  fi
+  write_standby starting "$old" "$running" "$staged" "$id" "$nonce" "$started" 0 || { remove_standby; return 1; }
+  printf '%s\n%s\n' "$nonce" "$STANDBY_GRANT_SECONDS" >"$HOST/standby-marker"
+  chmod 0644 "$HOST/standby-marker"
+  set_state "$STATUS/standby" "$nonce"
+  if "$DOCKER" cp "$HOST/standby-marker" "$id:/tmp/pokebots-standby" >/dev/null &&
+    "$DOCKER" start "$id" >/dev/null 8>&- 9>&-; then
+    deadline=$((SECONDS + STANDBY_WARM_SECONDS))
+    while [ "$SECONDS" -lt "$deadline" ]; do
+      if [ "$(warm_nonce "$id")" = "$nonce" ]; then
+        write_standby warm "$old" "$running" "$staged" "$id" "$nonce" "$started" "$(($(now_ms) - started))"
+        log "The standby is warm after $(seconds $(($(now_ms) - started))) s."
+        return 0
+      fi
+      stopped "$id" && break
+      sleep "$POLL_SECONDS"
+    done
+  fi
+  log "No standby: it did not get warm in $STANDBY_WARM_SECONDS s."
+  remove_standby
+  return 1
+}
+
+# Stops and removes the recorded standby, and proves that it stopped. Fails when it cannot prove it:
+# then nothing else may start on the data folder.
+remove_standby() {
+  local ids id
+  rm -f "$STATUS/standby-grant"
+  if ! read_standby; then
+    rm -f "$STATUS/standby" "$HOST/standby-marker"
+    return 0
+  fi
+  # A run that was killed in `compose create` can leave the current tag on the new image.
+  if [ "$(container_id "$CONTAINER_NAME")" = "$SB_OLD" ]; then "$DOCKER" tag "$SB_RUNNING" "$CURRENT_TAG" || true; fi
+  ids=$SB_ID
+  [ "$ids" != - ] || ids=$(other_containers "$SB_OLD")
+  for id in $ids; do
+    [ "$id" != "$(container_id "$CONTAINER_NAME")" ] || continue
+    "$DOCKER" stop --time 60 "$id" >/dev/null 2>&1 8>&- 9>&- || true
+    stopped "$id" || { log "CRITICAL: the standby $id did not stop."; return 1; }
+    "$DOCKER" rm --force "$id" >/dev/null 2>&1 || [ -z "$(container_id "$id")" ] ||
+      { log "CRITICAL: the standby $id was not removed."; return 1; }
+    log "Removed the standby."
+  done
+  rm -f "$STATUS/standby" "$HOST/standby" "$HOST/standby-marker"
+}
+
+# The new container owns the data and answers: the old one goes, and the new one takes its name.
+finish_standby() {
+  local serving
+  serving=$(container_id "$CONTAINER_NAME")
+  if [ -n "$serving" ] && [ "$serving" != "$SB_ID" ]; then
+    if ! stopped "$serving" || ! "$DOCKER" rm "$serving" >/dev/null; then
+      log "CRITICAL: the old container was not removed."
+      return 1
+    fi
+  fi
+  [ "$(container_id "$CONTAINER_NAME")" = "$SB_ID" ] || "$DOCKER" rename "$SB_ID" "$CONTAINER_NAME" >/dev/null ||
+    { log "CRITICAL: the new container did not get the name $CONTAINER_NAME."; return 1; }
+  rm -f "$STATUS/standby" "$STATUS/standby-grant" "$HOST/standby" "$HOST/standby-marker"
+}
+
+# Finishes or removes what a run left. A warm standby that an install can still use stays.
+repair_standby() {
+  local serving
+  if ! read_standby; then
+    rm -f "$STATUS/standby" "$STATUS/standby-grant"
+    return 0
+  fi
+  case $SB_PHASE in
+    warm)
+      standby_ready "$(cat "$HOST/staged-image" 2>/dev/null || true)" || remove_standby
+      ;;
+    granted)
+      serving=$(container_id "$CONTAINER_NAME")
+      # The old container is gone only after the new one answered. It then is the only server.
+      if [ -z "$serving" ] || [ "$serving" = "$SB_ID" ]; then
+        finish_standby
+      elif stopped "$serving" && [ "$(cat "$HOST/failed-image" 2>/dev/null || true)" != "$SB_STAGED" ] &&
+        ! stopped "$SB_ID" && CONTAINER_NAME=$SB_ID wait_healthy "$SB_STAGED" 0; then
+        log "The install ended early. The new container answers, so it stays."
+        finish_standby
+      else
+        remove_standby
+      fi
+      ;;
+    *) remove_standby ;;
+  esac
+}
+
 # A run that was killed can leave the container paused or stopped. Call it with the install lock only.
 repair() {
+  keep_name || true
   resume || true
   recover || true
 }
@@ -322,6 +555,25 @@ repair() {
 compose() {
   # A child never keeps a lock open: a child that outlives this script would hold it.
   (cd "$STACK_DIR" && "$DOCKER" compose "$@" 8>&- 9>&-)
+}
+
+# Compose names a container by its replica number. After a standby install that number is not 1, so a
+# container that Compose makes again gets another name, such as openbot-openbot-2. The only container of
+# the service then takes CONTAINER_NAME back. While a standby is recorded, `repair_standby` does this.
+keep_name() {
+  local id number
+  if [ -e "$HOST/standby" ] || [ -n "$(container_id "$CONTAINER_NAME")" ]; then return 0; fi
+  id=$(compose ps --all --quiet "$COMPOSE_SERVICE" 2>/dev/null) || return 0
+  # No container, or more than one: there is no safe choice.
+  [[ $id =~ ^[0-9a-zA-Z_.-]+$ ]] || return 0
+  number=$("$DOCKER" inspect --format '{{index .Config.Labels "com.docker.compose.container-number"}}' "$id" 2>/dev/null || true)
+  [[ $number =~ ^[0-9]+$ ]] && [ "$number" -gt 1 ] || return 0
+  "$DOCKER" rename "$id" "$CONTAINER_NAME" >/dev/null || { log "The container did not get the name $CONTAINER_NAME back."; return 1; }
+  log "The container has the name $CONTAINER_NAME again."
+}
+
+compose_up() {
+  compose up -d "$@" "$COMPOSE_SERVICE" && keep_name
 }
 
 # "<version>|<commit>|<commit time>" of an image or a container. Docker prints "<no value>" for a
@@ -824,7 +1076,7 @@ check_compose() {
 install_staged() {
   local source=$1
   local staged_id running_id data online=0 old_previous from to stamp='' result phases copy=0
-  local t_stop t_stopped t_synced t_started t_online
+  local t_stop t_stopped t_synced t_started t_online standby=0 boot_since policy extra=''
   staged_id=$(cat "$HOST/staged-image" 2>/dev/null || true)
   running_id=$(container_image)
   [ -n "$staged_id" ] && [ -n "$running_id" ] || fail "There is no staged image or no container."
@@ -840,7 +1092,13 @@ install_staged() {
   to="$BUILD_VERSION ${BUILD_REVISION:-?}"
   log "Installing $to over $from."
   old_previous=$(image_id "$PREVIOUS_TAG")
-  if [ "$source" = shell ]; then require_idle || return 75; fi
+  # A shell install has no prepare, so it warms here, while the server still serves.
+  if [ "$source" = shell ]; then make_standby || true; fi
+  if standby_ready "$staged_id"; then standby=1; else remove_standby || return 1; fi
+  if [ "$source" = shell ] && ! require_idle; then
+    remove_standby
+    return 75
+  fi
   rm -f "$HOST/prepared"
   note_change
   open_install "$running_id" "$staged_id" - "$data"
@@ -849,6 +1107,10 @@ install_staged() {
   "$DOCKER" stop --time 60 "$CONTAINER_NAME" >/dev/null 8>&- 9>&-
   t_stopped=$(now_ms)
   log "Stopped $CONTAINER_NAME in $(seconds $((t_stopped - t_stop))) s."
+  # The grant needs a proof that the old server is gone. Without it, `recover` starts it again.
+  if [ "$standby" = 1 ] && ! stopped "$CONTAINER_NAME"; then
+    fail "$CONTAINER_NAME did not stop, so the standby gets no grant."
+  fi
   if [ "$copy" -eq 1 ]; then
     stamp=$(new_stamp)
     set_step backup
@@ -862,10 +1124,30 @@ install_staged() {
     log "No copy: $to has the same database format as $from."
   fi
   t_synced=$(now_ms)
+  boot_since=$t_synced
   set_step restart
   "$DOCKER" tag "$staged_id" "$CURRENT_TAG"
   result=rolled-back
-  if compose up -d --pull never "$COMPOSE_SERVICE"; then
+  if [ "$standby" = 1 ]; then
+    read_standby
+    boot_since=$SB_MADE
+    extra=',"path":"standby"'
+    policy=$("$DOCKER" inspect --format '{{.HostConfig.RestartPolicy.Name}}' "$CONTAINER_NAME" 2>/dev/null || true)
+    if "$DOCKER" update --restart="${policy:-unless-stopped}" "$SB_ID" >/dev/null; then
+      # The record first: from the grant on, the new container can own the data.
+      if write_standby granted "$SB_OLD" "$SB_RUNNING" "$SB_STAGED" "$SB_ID" "$SB_NONCE" "$SB_MADE" "$SB_WARM" &&
+        set_state "$STATUS/standby-grant" "$SB_NONCE"; then
+        t_started=$(now_ms)
+        log "Granted the data to the standby in $(seconds $((t_started - t_synced))) s. Waiting until it is $([ "$online" = 1 ] && echo online || echo answering)."
+        set_step check
+        if CONTAINER_NAME=$SB_ID wait_healthy "$staged_id" "$online"; then
+          result=installed
+          # What fails here, the next run finishes (repair_standby).
+          finish_standby || true
+        fi
+      fi
+    fi
+  elif compose_up --pull never; then
     t_started=$(now_ms)
     log "Started in $(seconds $((t_started - t_synced))) s. Waiting until it is $([ "$online" = 1 ] && echo online || echo answering)."
     set_step check
@@ -888,7 +1170,12 @@ install_staged() {
     set_state "$HOST/failed-image" "$staged_id"
     clear_staged
     rm -f "$HOST/staged-image"
-    "$DOCKER" stop --time 60 "$CONTAINER_NAME" >/dev/null 2>&1 8>&- 9>&- || true
+    if [ "$standby" = 1 ]; then
+      # Never two servers on the data: the old one starts only after the standby is proven stopped.
+      remove_standby || fail "The standby did not stop, so $from did not start."
+    else
+      "$DOCKER" stop --time 60 "$CONTAINER_NAME" >/dev/null 2>&1 8>&- 9>&- || true
+    fi
     if [ "$copy" -eq 0 ]; then
       log "The databases have the same format, so $from opens the data as it is."
     elif restore_state "$data" "$stamp"; then
@@ -897,7 +1184,7 @@ install_staged() {
       log "CRITICAL: the restore failed. The copy is in $STATE_DIR/$stamp."
     fi
     "$DOCKER" tag "$running_id" "$CURRENT_TAG"
-    if compose up -d --pull never "$COMPOSE_SERVICE" && wait_healthy "$running_id" "$online"; then
+    if compose_up --pull never && wait_healthy "$running_id" "$online"; then
       close_install
       log "Back on $from."
     else
@@ -907,9 +1194,13 @@ install_staged() {
   fi
   phases=$(printf '{"stop":%s,"copy":%s,"start":%s,"online":%s}' "$(seconds $((t_stopped - t_stop)))" \
     "$(seconds $((t_synced - t_stopped)))" "$(seconds $((t_started - t_synced)))" "$(seconds $((t_online - t_started)))")
-  printf '{"at":"%s","from":"%s","to":"%s","result":"%s","downtimeSeconds":%s,"fromRequestSeconds":%s,"unavailableSeconds":%s,"phases":%s,"backup":"%s",%s}\n' \
+  if [ "$standby" = 1 ]; then
+    phases=$(printf '{"warm":%s,"stop":%s,"grant":%s,"online":%s}' "$(seconds "$SB_WARM")" \
+      "$(seconds $((t_stopped - t_stop)))" "$(seconds $((t_started - t_stopped)))" "$(seconds $((t_online - t_started)))")
+  fi
+  printf '{"at":"%s","from":"%s","to":"%s","result":"%s","downtimeSeconds":%s,"fromRequestSeconds":%s,"unavailableSeconds":%s,"phases":%s,"backup":"%s"%s,%s}\n' \
     "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$from" "$to" "$result" "$(seconds $((t_online - t_stop)))" \
-    "$(seconds $((t_online - REQUEST_MS)))" "$(seconds $((t_online - INSTALL_REQUEST_MS)))" "$phases" "$stamp" "$(boot_fields "$t_synced")" >>"$HOST/installs.log"
+    "$(seconds $((t_online - REQUEST_MS)))" "$(seconds $((t_online - INSTALL_REQUEST_MS)))" "$phases" "$stamp" "$extra" "$(boot_fields "$boot_since")" >>"$HOST/installs.log"
   write_estimate
   prune_backups
   [ "$result" = installed ]
@@ -953,6 +1244,8 @@ prepare_install() {
   elif ! needs_copy "$(container_image)" "$(cat "$HOST/staged-image")" || backup_space "$data"; then
     outcome=ready
     set_state "$HOST/prepared" "$(cat "$HOST/staged-image")"
+    # The warm part of the standby happens here, while the server serves.
+    make_standby || true
   fi
   set_state "$STATUS/prepare" "$outcome $(date +%s)"
   unlock_install
@@ -974,6 +1267,8 @@ close_install() {
 # Starts the container again after an install that ended early. The caller holds the install lock.
 recover() {
   local old new stamp data current
+  # A standby that cannot be proven stopped can own the data, so nothing else starts.
+  repair_standby || return 1
   [ -e "$HOST/open-install" ] || return 0
   read -r old new stamp data <"$HOST/open-install" || return 1
   note_change
@@ -990,12 +1285,12 @@ recover() {
     if [ "$stamp" != - ]; then
       restore_state "$data" "$stamp" || { log "CRITICAL: the restore of $STATE_DIR/$stamp failed."; return 1; }
     fi
-    "$DOCKER" tag "$old" "$CURRENT_TAG" && compose up -d --pull never "$COMPOSE_SERVICE" || true
+    "$DOCKER" tag "$old" "$CURRENT_TAG" && compose_up --pull never || true
   else
     log "The install ended early. Starting $CONTAINER_NAME again."
     if [ "$old" != - ]; then "$DOCKER" tag "$old" "$CURRENT_TAG" || true; fi
     "$DOCKER" restart --time 60 "$CONTAINER_NAME" >/dev/null 8>&- 9>&- ||
-      compose up -d --pull never "$COMPOSE_SERVICE" || true
+      compose_up --pull never || true
   fi
   # A container that still does not run is tried again by the next run.
   container_running || { log "CRITICAL: $CONTAINER_NAME does not run."; return 1; }
@@ -1093,6 +1388,7 @@ install_request() {
     (install_staged "$source") || result=$?
   elif [ "$source" = app ]; then
     log "Nothing newer to install. Restarting $CONTAINER_NAME on its image."
+    remove_standby || return 1
     rm -f "$HOST/prepared"
     note_change
     set_step restart
@@ -1233,7 +1529,8 @@ setup() {
     log "Making $CONTAINER_NAME again once, with the update folders. Clients reconnect."
     local stopped_at=$SECONDS online=0
     if [ "$(status_value "$(read_status)" server)" = online ]; then online=1; fi
-    compose up -d "$COMPOSE_SERVICE"
+    remove_standby || fail "The standby did not stop."
+    compose_up
     wait_healthy "$(image_id "$CURRENT_TAG")" "$online" || fail "$CONTAINER_NAME did not come back."
     log "$CONTAINER_NAME is back after $((SECONDS - stopped_at)) s."
   else

@@ -9,6 +9,7 @@ on:
       - "docker/vps-update/**"
       - "scripts/instance-*-e2e.ts"
       - "scripts/vps-update-e2e.ts"
+      - "scripts/vps-standby-e2e.ts"
       - ".github/workflows/server-updater-e2e.yml"
   workflow_dispatch:
 
@@ -29,6 +30,7 @@ jobs:
       matrix:
         test:
           - vps-update-e2e
+          - vps-standby-e2e
           - instance-update-request-e2e
           - instance-auto-update-e2e
           - instance-backup-e2e

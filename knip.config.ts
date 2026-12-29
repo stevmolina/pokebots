@@ -26,6 +26,8 @@ const config: KnipConfig = {
   ignoreBinaries: [
     // Opens the interactive provider sign-in CLI on Linux.
     "xterm",
+    // The owner lock of the data folder of a container server (`server-standby.ts`).
+    "flock",
     // Read and forget the SSH host keys of a reinstalled pool machine, and read the operator keys of the
     // SSH agent, in `leaseweb-pool.ts`.
     "ssh-keygen",

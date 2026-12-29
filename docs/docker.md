@@ -127,7 +127,11 @@ whole file, which is slow on a large one. A script that reads the database while
 open it only when `openbot.db-wal` exists.
 
 Keep `/data` as one unit. The encrypted data cannot open without the keyring, and the keyring cannot
-open without its password file. Use one volume for one container at a time.
+open without its password file. Use one volume for one container at a time. A container takes a lock on
+`/data/.config/openbot-container/owner.lock` before it opens the data. A second container on the same
+volume waits 90 s (`POKEBOTS_OWNER_LOCK_SECONDS`), then ends with a message. The kernel frees the lock
+when the first container stops. On a file system with no locks, such as some network disks, the server
+writes a warning and starts without the lock.
 
 For a bind mount, give the folder to the user of the image first:
 
@@ -604,6 +608,21 @@ An install writes `host/open-install` before the stop and removes it when a cont
 script fails or gets a signal, it starts the container again at once. When systemd or the host kills it,
 `openbot-vps-update resume` (`ExecStopPost` of each unit) or the next stage tick does. The new build stays
 when it answers. Else the old build starts, with the copy of the app state put back when there is one.
+
+#### Standby install (experimental, off)
+
+With `STANDBY=1` in `/etc/openbot-vps-update.env`, the new container starts while the old one still
+serves. It loads the app, opens no file in `/data` and waits. The install then stops the old container,
+proves that it stopped, and grants the data to the new one. The new container takes the name of the old
+one. `installs.log` records `"path":"standby"` with the phases `warm`, `stop`, `grant` and `online`.
+The host uses it only when both images have the label `run.pokebots.standby=1` and the same database
+format, the running server holds the lock, no port is published, the network mode is not `host`, and
+the machine has 1.5 GiB of available memory and 1 GiB of free disk. In each other case, and when the
+standby does not get warm in 60 s, the install goes as above.
+
+Compose keeps the replica number of the new container. When a later `docker compose up -d` by hand makes
+that container again, its name ends in that number, for example `-openbot-2`. The next run of the script
+(at most one timer tick later) gives it `CONTAINER_NAME` again.
 
 `openbot-vps-update` and `openbot-instance` share the lock `/run/lock/openbot-image-prune.lock`, because
 Docker refuses two prunes at once. A run that finds another prune skips its own.

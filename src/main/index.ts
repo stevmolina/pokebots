@@ -187,6 +187,7 @@ import { RunMarker, type UncleanExitProperties } from "./run-marker";
 import { memberAuditName } from "./server-audit-store";
 import { takeServerModeEnvironment } from "./server-mode";
 import { type ServerSafeMode, safeModeMarkerDirectory, startServerSafeMode } from "./server-safe-mode";
+import { awaitStandbyTakeover } from "./server-standby";
 import {
   START_LOOP_EXIT_CODE,
   type StartHaltReason,
@@ -388,6 +389,8 @@ if (developmentRemoteDebuggingPort) {
 // Linux #2374: name the Secret Service where Chromium would keep no sign-in.
 if (configureLinuxPasswordStore())
   logger.info(`No Chromium keyring for "${process.env.XDG_CURRENT_DESKTOP ?? ""}"; using gnome-libsecret.`);
+// A standby of a server update waits here, before the first use of `userData` or the keyring.
+if (serverMode) await awaitStandbyTakeover(process.env);
 if (commandLineUserDataDirectory) {
   app.setPath("userData", resolve(commandLineUserDataDirectory));
 } else if (app.isPackaged) {

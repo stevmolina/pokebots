@@ -104,6 +104,8 @@ ARG CREATED=
 # The versions of the databases that this build writes, such as 69-1 (scripts/state-schema-version.ts).
 # A host copies the data before an update only when this differs between the two images.
 ARG STATE_SCHEMA=
+# `standby`: this build takes the lock of the data folder and can wait as a standby of an update
+# (scripts/hosting/openbot-container). A host uses a standby only when both images have it.
 # GitHub links the package to the repository through `source`.
 LABEL org.opencontainers.image.title=OpenBot \
   org.opencontainers.image.source=https://github.com/stevmolina/pokebots \
@@ -111,7 +113,8 @@ LABEL org.opencontainers.image.title=OpenBot \
   org.opencontainers.image.version=${VERSION} \
   org.opencontainers.image.revision=${REVISION} \
   org.opencontainers.image.created=${CREATED} \
-  run.pokebots.state-schema=${STATE_SCHEMA}
+  run.pokebots.state-schema=${STATE_SCHEMA} \
+  run.pokebots.standby=1
 # OpenBot reads its own build here, and offers only a newer staged image (src/main/hosted-update-adapter.ts).
 ENV LANG=C.UTF-8 XDG_RUNTIME_DIR=/run/openbot OPENBOT_IMAGE_REVISION=${REVISION} OPENBOT_IMAGE_CREATED=${CREATED}
 # Only /data stays when an update replaces the container, so the tools that the user and agents
