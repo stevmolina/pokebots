@@ -38,7 +38,7 @@ type CodingWorkInput = z.infer<typeof codingWorkToolSchema>;
 export const CODING_WORK_TOOL_DEFINITION = {
   name: CODING_WORK_TOOL,
   description:
-    "The coding request that the host keeps open for this chat until its pull requests are merged. status: criteria and blockers. add_pull_request: a pull request of this work, in one of its repositories (url). replace_pull_request: a closed one that another one replaces, after a yes of the person when the person named it (url). release: the request needs no code (reason). needs_user: only the person can continue (question, options). deployment: the successful workflow run (url). rescope: the person changed the finish, base or deployment; quote their exact words that say it.",
+    "The coding request that the host keeps open for this chat until its pull requests are merged. status: criteria and blockers. add_pull_request: one of this work (url; reason when an earlier merge completes it). replace_pull_request: a closed one that another replaces, after a yes of the person when they named it (url). release: the request needs no code (reason). needs_user: only the person can continue (question, options). deployment: the successful workflow run (url). rescope: the person changed the finish, base or deployment; quote their exact words that say it.",
   shape: codingWorkToolSchema.shape,
 };
 
@@ -74,7 +74,7 @@ export const handleCodingWorkTool = Effect.fn("CodingWorkTool.handle")(function*
       break;
     case "add_pull_request":
       if (!input.url) return missing("url");
-      result = yield* port.addPullRequest(agentId, taskId, input.url);
+      result = yield* port.addPullRequest(agentId, taskId, input.url, !worker && input.reason !== undefined);
       break;
     case "replace_pull_request":
       if (!input.url) return missing("url");

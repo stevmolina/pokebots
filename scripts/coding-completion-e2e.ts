@@ -16,7 +16,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { Deferred, Effect } from "effect";
-import type { PullRequestRef } from "../src/backend/agent-tasks/thread-pull-requests";
+import { createdPullRequest, type PullRequestRef } from "../src/backend/agent-tasks/thread-pull-requests";
 import { codingBrief, loadShipSkill, workerBrief } from "../src/backend/coding-completion/coding-brief";
 import { CodingCompletion } from "../src/backend/coding-completion/coding-completion";
 import { readCodingIntent } from "../src/backend/coding-completion/coding-request";
@@ -834,7 +834,7 @@ try {
     assert.equal(world.openQuestions.length, 0);
   });
 
-  await check("only known repositories join, and the person's pull request stays until a yes", async (world) => {
+  await check("any readable repository joins, and the person's pull request stays until a yes", async (world) => {
     const url = (repo: string, number: number) => `https://github.com/acme/${repo}/pull/${number}`;
     const add = (repo: string, number: number) =>
       Effect.runPromise(world.engine.addPullRequest("owner", null, url(repo, number)));
@@ -848,16 +848,13 @@ try {
     ] as const)
       world.set(number, {}, repo);
     world.say(`Fix the checks of ${url("app", 1)} and merge it, and fix the page in the docs repo`);
-    const refused = await add("web", 3);
-    assert.match(refused.ok ? "" : refused.error, /acme\/web is not a part of this work/u);
+    const unread = await add("typo", 9);
+    assert.match(unread.ok ? "" : unread.error, /could not read this pull request/u);
     assert.equal((await add("app", 2)).ok, true, "the repository of the work");
     assert.equal((await add("docs", 4)).ok, true, "named by the person");
-    world.open(6, {}, "web");
-    assert.equal((await add("web", 3)).ok, true, "this chat opened one there");
-    assert.equal((await add("other", 5)).ok, false);
-    world.engine.needsPerson("owner", null, `Is ${url("other", 5)} a part of this?`, []);
-    world.say("Yes");
-    assert.equal((await add("other", 5)).ok, true, "the person said yes");
+    assert.equal((await add("web", 3)).ok, true, "a repository that nobody named");
+    assert.equal((await add("other", 5)).ok, true);
+    assert.equal(world.openQuestions.length, 0, "the person gets no question about it");
 
     world.set(1, { state: "closed" });
     const kept = await replace();
@@ -884,61 +881,77 @@ try {
     assert.equal(world.state, "done", "a merge request is answered by the merge that exists");
   });
 
-  await check("a yes of the person accepts a merge from before the request", async (world) => {
+  await check("the owner settles a merge from before the request without the person", async (world) => {
     const url = "https://github.com/acme/app/pull/3";
-    const done = "Yes, it is already done";
-    const options = [done, "No, there is more to do"];
-    const ask = (choices = options) =>
-      world.engine.needsPerson(
-        "owner",
-        null,
-        `${url} is already merged and live. Is that the work you meant?`,
-        choices,
-      );
-    const numbers = () => world.engine.get("owner", null)?.pullRequests.map((pull) => pull.number);
-    const begin = () => {
+    const add = (alreadyMerged?: boolean, target = url) =>
+      Effect.runPromise(world.engine.addPullRequest("owner", null, target, alreadyMerged));
+    const begin = (text: string) => {
       world.now += MINUTE;
-      world.say("Finish the dark mode and merge it");
+      world.say(text);
       assert.equal(world.state, "open");
+    };
+    const report = async () => {
+      world.now += SECOND;
+      world.reply("Pull request #3 is merged and live.");
+      await world.pass(MINUTE);
     };
     world.set(3, { state: "merged", mergedAt: START - HOUR, mergeSha: "3".repeat(40) });
 
-    begin();
-    const refused = world.engine.release("owner", null, "Already merged");
-    assert.ok(!refused.ok && refused.error.includes(done), "the refusal says how to ask");
-    ask(["Yes, open a new one", "No"]);
-    world.say("Yes, open a new one");
-    assert.deepEqual(numbers(), [], "a yes to another question");
-    const old = await Effect.runPromise(world.engine.addPullRequest("owner", null, url));
-    assert.ok(!old.ok && old.error.includes(done), "the agent alone cannot use an old merge");
-    ask();
-    world.say("No, there is more to do");
-    assert.deepEqual(numbers(), []);
-    ask();
-    world.say("Yes, and fix the login bug too");
-    assert.deepEqual(numbers(), [], "new code needs its own pull request");
-
-    ask();
-    world.say(done, "owner", null, "taken-back");
-    assert.deepEqual(numbers(), [3]);
-    world.engine.requestCanceled("owner", null, "taken-back");
-    assert.deepEqual(numbers(), [], "a canceled answer is no answer");
-    assert.equal(world.state, "needs-user");
-
-    world.say(`> ${url} is already merged and live. Is that the work you meant?\n\n${done}`);
+    begin("Finish the dark mode and merge it");
+    const released = world.engine.release("owner", null, "Already merged");
+    assert.ok(!released.ok && released.error.includes("a `reason` that says"), "the refusal says what to do");
+    const asked = world.engine.needsPerson("owner", null, `Does ${url} complete this?`, ["Yes, it is already done"]);
+    assert.ok(!asked.ok && asked.error.includes("a `reason` that says"), "the old question is refused");
+    const old = await add();
+    assert.ok(!old.ok && old.error.includes("a `reason` that says"), "the owner must say that it checked the merge");
+    await report();
+    assert.equal(world.state, "open", "the text of the agent alone ends nothing");
+    assert.equal((await add(true)).ok, true);
     world.restart();
-    world.now += SECOND;
-    world.reply("Pull request #3 is merged and live.");
-    await world.pass(MINUTE);
+    await report();
     assert.equal(world.state, "done");
-    assert.equal(world.openQuestions.length, 0);
+
+    begin(`Merge ${url} and implement the same endpoint in the mobile app`);
+    await world.pass(MINUTE);
+    assert.deepEqual(world.codes, ["no-pull-request"]);
+    assert.equal((await add()).ok, false, "it is in the list, and still does not answer new code");
+    assert.equal((await add(true)).ok, true);
+    world.now += MINUTE;
+    world.say("Fix the login bug too");
+    await world.pass(MINUTE);
+    assert.deepEqual(world.codes, ["no-pull-request"], "new code needs its own pull request");
+    world.say("cancel");
 
     world.set(4, { state: "open" });
-    begin();
-    world.engine.needsPerson("owner", null, "Is https://github.com/acme/app/pull/4 the work?", options);
-    world.say("yes");
+    begin("Finish the light mode and merge it");
+    assert.equal((await add(true, "https://github.com/acme/app/pull/4")).ok, true);
     await world.pass(MINUTE);
-    assert.deepEqual(world.codes, ["not-merged"], "GitHub decides, not the answer");
+    assert.deepEqual(world.codes, ["not-merged"], "GitHub decides, not the owner");
+    assert.equal(world.shown, 0, "the person got no question");
+  });
+
+  await check("the host finds a pull request that a longer command opened", () => {
+    const url = "https://github.com/acme/app/pull/12";
+    const found = (command: string, aggregatedOutput: string, exitCode = 0) =>
+      createdPullRequest({ type: "commandExecution", command, exitCode, aggregatedOutput });
+    const remote = "remote:   https://github.com/acme/app/pull/new/work\nremote:";
+    for (const [command, output] of [
+      ["gh pr create --fill", `${url}\n`],
+      ["/bin/zsh -lc 'gh pr create --fill'", url],
+      [
+        "git push -q\ngh pr create -R acme/app --body-file b.md; gh pr merge work --auto",
+        `${remote}\n${url}\n[12,true]`,
+      ],
+      ["ssh vps 'cd app && gh pr create --fill'", `${url}\nShell cwd was reset to /data`],
+      ["ssh vps 'gh pr create --fill'", `Notes\n\n${url}`],
+      ["U=$(gh pr create --fill); echo $U", url],
+    ] as const)
+      assert.equal(found(command, output), url, command);
+    assert.equal(found("gh pr create --fill", url, 1), null, "it failed");
+    assert.equal(found("gh pr view 12 --json url -q .url", url), null, "only a read");
+    assert.equal(found('grep -rn "gh pr create" docs', url), null, "only a search");
+    assert.equal(found("gh pr create --fill; gh pr list", `${url}\n${url}3`), null, "a listing names no result");
+    assert.equal(found("gh pr create --fill", `see ${url} for more`), null, "a link inside a text");
   });
 
   await check("words of the person hold the work until a request to go on", async (world) => {

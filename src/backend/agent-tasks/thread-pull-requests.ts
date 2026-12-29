@@ -55,6 +55,24 @@ export function threadPullRequests(texts: readonly string[]): PullRequestRef[] |
   return [...found.values()];
 }
 
+/**
+ * `gh pr create` as a command of its own, also inside a longer script or a remote shell such as
+ * `ssh host 'cd app && gh pr create --fill'`. A quote that ends right after it is only a search text.
+ */
+const CREATES_PULL_REQUEST = /(?:^|[\n;&|('"])\s*gh\s+pr\s+create\s/u;
+
+/** The pull request that a line of its own names. A script prints more around it; two of them are a listing. */
+function onlyPullRequestLine(output: string): string | null {
+  const urls = new Set(
+    output
+      .split("\n")
+      .map((line) => line.trim())
+      .filter((line) => line.length <= 200 && line.match(PULL_REQUEST_URL)?.[0] === line),
+  );
+  const [url] = urls;
+  return urls.size === 1 && url ? url : null;
+}
+
 /** Keep only a creation result, never the command arguments, a listing or a failed attempt. */
 export function createdPullRequest(item: DynamicRecord): string | null {
   let url: unknown;
@@ -62,9 +80,9 @@ export function createdPullRequest(item: DynamicRecord): string | null {
     item.type === "commandExecution" &&
     item.exitCode === 0 &&
     typeof item.command === "string" &&
-    /(?:^|&&|;|^\/(?:usr\/)?bin\/(?:ba|z)?sh\s+-[lc]+\s+['"])\s*gh\s+pr\s+create(?:\s|$)/u.test(item.command)
+    CREATES_PULL_REQUEST.test(`${item.command}\n`)
   ) {
-    url = typeof item.aggregatedOutput === "string" ? item.aggregatedOutput.trim() : null;
+    url = typeof item.aggregatedOutput === "string" ? onlyPullRequestLine(item.aggregatedOutput) : null;
   } else if (
     item.type === "mcpToolCall" &&
     item.status === "completed" &&

@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { createOpenBotLogger } from "@pokebots/logging";
 import { Effect, Option } from "effect";
 import { type PullRequestRef, pullRequestKey, threadPullRequests } from "../agent-tasks/thread-pull-requests";
-import { ALREADY_DONE_OPTION, ASK_ALREADY_DONE, codingWakeText } from "./coding-brief";
+import { ALREADY_MERGED, codingWakeText } from "./coding-brief";
 import { CodingCompletionStore, isFinished } from "./coding-completion-store";
 import {
   codeBlockers,
@@ -179,24 +179,8 @@ function nameRepositories(work: CodingWork, names: readonly string[]): void {
   if (added.length > 0) work.repositories = [...(work.repositories ?? []), ...added].slice(-PULL_REQUEST_LIMIT);
 }
 
-/**
- * The pull request that a question of the agent offers as the finished work. The person must see the exact
- * option, so a "yes" to another question that names an old pull request does not end the work.
- */
-function offeredMerge(question: CodingWork["question"]): PullRequestRef | null {
-  if (question?.code !== "agent" || !question.options.includes(ALREADY_DONE_OPTION)) return null;
-  const named = threadPullRequests([question.explanation]) ?? [];
-  return named.length === 1 ? (named[0] ?? null) : null;
-}
-
-/** From now on the pull request can be the answer, also when it was merged before the request. */
-function acceptMerge(work: CodingWork, ref: PullRequestRef, now: number): void {
-  addPull(work, ref, "agent", now);
-  const pull = work.pullRequests.find((candidate) => pullRequestKey(candidate) === pullRequestKey(ref));
-  if (!pull) return;
-  pull.addedAt = now;
-  pull.confirmed = true;
-}
+/** The option with which agents once asked the person to accept a merge from before the request. */
+const RETIRED_OPTION = "Yes, it is already done";
 
 /** What the person allows with a "yes" to a question of the agent that names pull requests. */
 function takeConfirmation(work: CodingWork, question: string): void {
@@ -303,7 +287,6 @@ export class CodingCompletion {
     // "Do not merge #12" is about this work when #12 is one of its pull requests, also a new one.
     if (chat) this.#adoptOpened(open.id, chat);
     const agentQuestion = open.question?.code === "agent" ? open.question.explanation : null;
-    const merge = offeredMerge(open.question);
     this.#dropQuestion(open);
     const next = this.#change(open.id, (work) => {
       work.messages = [...work.messages, requestId].slice(-MESSAGE_LIMIT);
@@ -318,11 +301,7 @@ export class CodingCompletion {
         return;
       }
       nameRepositories(work, namedRepositories(text));
-      if (agentQuestion !== null && confirms(text)) {
-        takeConfirmation(work, agentQuestion);
-        // "Yes, and add a dark mode" asks for new code, so the old merge is not its answer.
-        if (merge && !hints.builds) acceptMerge(work, merge, now);
-      }
+      if (agentQuestion !== null && confirms(text)) takeConfirmation(work, agentQuestion);
       if (answer === undefined && intent.kind === "pause") {
         applyCriteria(work, explicitCriteria(hints));
         work.state = "paused";
@@ -434,14 +413,14 @@ export class CodingCompletion {
       setOptional(next, "repositories", before.repositories);
       const known = new Map(before.pullRequests.map((pull) => [pullRequestKey(pull), pull]));
       next.pullRequests = next.pullRequests.filter(
-        (pull) => (pull.source !== "person" && !pull.confirmed) || known.has(pullRequestKey(pull)),
+        (pull) => pull.source !== "person" || known.has(pullRequestKey(pull)),
       );
       for (const pull of next.pullRequests) {
         const earlier = known.get(pullRequestKey(pull));
         if (!earlier) continue;
         pull.source = earlier.source;
-        pull.addedAt = earlier.addedAt;
-        if (!earlier.confirmed) delete pull.confirmed;
+        // The owner can have checked an old merge while the message waited.
+        if (!pull.confirmed || earlier.confirmed) pull.addedAt = earlier.addedAt;
       }
       // A question that came after the message is about the work itself, so it stays.
       if (next.question) return;
@@ -520,35 +499,48 @@ export class CodingCompletion {
     return work?.state === "paused" ? undefined : work;
   }
 
-  addPullRequest(agentId: string, taskId: string | null, url: string): Effect.Effect<CodingToolResult> {
+  /**
+   * `alreadyMerged`: the owner checked that a merge from before the request has all of it. GitHub still has
+   * to confirm the merge, and the person still gets the report.
+   */
+  addPullRequest(
+    agentId: string,
+    taskId: string | null,
+    url: string,
+    alreadyMerged = false,
+  ): Effect.Effect<CodingToolResult> {
     const ref = onePullRequest(url);
     const work = this.#unfinished(agentId, taskId);
     if (!work) return Effect.succeed(NO_WORK);
     if (!ref) return Effect.succeed(BAD_URL);
-    if (work.pullRequests.some((pull) => pullRequestKey(pull) === pullRequestKey(ref)))
-      return Effect.succeed({ ok: true, work: structuredClone(work) });
-    if (!this.#knowsRepository(work, ref))
-      return Effect.succeed(
-        refuse(
-          `The repository ${ref.owner}/${ref.repo} is not a part of this work: the person did not name it, and this chat and its workers opened no pull request in it. If the pull request belongs to this work, ask the person with needs_user and give its URL in the question.`,
-        ),
-      );
-    if (work.pullRequests.length >= PULL_REQUEST_LIMIT)
+    const key = pullRequestKey(ref);
+    const isTracked = (record: CodingWork) => record.pullRequests.some((pull) => pullRequestKey(pull) === key);
+    if (!isTracked(work) && work.pullRequests.length >= PULL_REQUEST_LIMIT)
       return Effect.succeed(refuse(`This work already has ${PULL_REQUEST_LIMIT} pull requests, which is the limit.`));
     return this.#readPullRequest(ref).pipe(
       Effect.map((status) => {
         const fresh = this.#active(work.id);
         if (!fresh) return NO_WORK;
-        if (status.state === "closed")
-          return refuse("GitHub says that this pull request is closed without a merge. Add the one that has the work.");
-        if (isOldMerge(fresh, status))
-          return refuse(
-            `This pull request was merged before the person asked for this work. Add the pull request of this work. ${ASK_ALREADY_DONE}`,
-          );
+        const answers = isTracked(fresh) && !codeBlockers(fresh).some(({ code }) => code === "no-pull-request");
+        if (isOldMerge(fresh, status) && !alreadyMerged && !answers)
+          return refuse(`This pull request was merged before the person asked for this work. ${ALREADY_MERGED}`);
+        if (!isTracked(fresh)) {
+          if (status.state === "closed")
+            return refuse(
+              "GitHub says that this pull request is closed without a merge. Add the one that has the work.",
+            );
+          // A wrong URL in an unknown repository would hold the work open for a pull request that is not there.
+          if (status.state === "unknown" && !this.#knowsRepository(fresh, ref))
+            return refuse("GitHub could not read this pull request now. Check its URL, and try again later.");
+        }
         return this.#toolChange(fresh.id, (next) => {
           addPull(next, ref, "agent", this.#now());
-          const added = next.pullRequests.find((pull) => pullRequestKey(pull) === pullRequestKey(ref));
-          if (added) added.status = joinStatus(added.status, status);
+          const added = next.pullRequests.find((pull) => pullRequestKey(pull) === key);
+          if (!added) return;
+          added.status = joinStatus(added.status, status);
+          if (!alreadyMerged || status.state !== "merged") return;
+          added.addedAt = this.#now();
+          added.confirmed = true;
         });
       }),
     );
@@ -618,7 +610,7 @@ export class CodingCompletion {
       );
     if (work.explicit)
       return refuse(
-        `The person named a pull request, a merge or a repository, so you cannot release this work. Finish it, or ask the person with needs_user. ${ASK_ALREADY_DONE}`,
+        `The person named a pull request, a merge or a repository, so you cannot release this work. Finish it. ${ALREADY_MERGED}`,
       );
     const opened = this.#host.chat(agentId, taskId)?.opened;
     if (opened === null || opened?.some((ref) => ref.openedAt !== undefined && ref.openedAt >= work.createdAt))
@@ -643,6 +635,8 @@ export class CodingCompletion {
     const choices = options.map((option) => option.trim()).filter(Boolean);
     if (choices.length > 6 || choices.some((choice) => choice.length > 200))
       return refuse("Give at most 6 options of at most 200 characters each.");
+    // A session from before this rule still has the instruction to ask this.
+    if (choices.includes(RETIRED_OPTION)) return refuse(`Do not ask the person this. ${ALREADY_MERGED}`);
     if (work.question?.code === "agent" && work.question.explanation === explanation)
       return { ok: true, work: structuredClone(work) };
     this.#ask(work, "agent", explanation, choices, []);
