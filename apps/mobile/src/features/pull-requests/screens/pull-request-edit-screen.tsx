@@ -25,13 +25,19 @@ import {
   useWatchedPullRequests,
 } from "../model/pull-request-stores";
 
-const TITLES = { edit: "common.edit", request: "pulls.reviewers", label: "pulls.labels" } as const;
+const TITLES = {
+  edit: "common.edit",
+  request: "pulls.reviewers",
+  label: "pulls.labels",
+  assign: "pulls.assignees",
+} as const;
 
 /** One sheet for the edits of the "…" menu: the text, the reviewers or the labels. */
 export function PullRequestEditScreen() {
   const { t } = useText();
   const params = useLocalSearchParams<{ serverId: string; pull: string; form: string }>();
-  const form: PullRequestForm = params.form === "request" || params.form === "label" ? params.form : "edit";
+  const form: PullRequestForm =
+    params.form === "request" || params.form === "label" || params.form === "assign" ? params.form : "edit";
   const store = usePullRequestStore(params.serverId);
   const watched = useMemo(() => [params.pull], [params.pull]);
   useWatchedPullRequests(store, watched);
@@ -174,15 +180,29 @@ function NamesForm({
   const write = usePullRequestState(store, (state) => state.write);
   const [name, setName] = useState("");
   const { saving, save } = useSave();
-  const editable = pullRequestEditable(pull, write) && !saving;
+  const editable =
+    (form === "assign"
+      ? write && pull.state === "open" && pull.assignees !== undefined
+      : pullRequestEditable(pull, write)) && !saving;
   const ready = editable && validPullRequestName(name, form);
   const names = removableNames(pull, form);
-  const label = t(form === "request" ? "pulls.askReviewer" : "pulls.addLabel");
+  const label = t(
+    form === "request" ? "pulls.askReviewer" : form === "assign" ? "pulls.addAssignee" : "pulls.addLabel",
+  );
   const add = async () => {
-    if (ready && (await save(() => store.update(id, { action: form, name: name.trim() })))) setName("");
+    if (!ready) return;
+    const saved =
+      form === "assign"
+        ? await save(() => store.review(id, { action: "assign", name: name.trim() }))
+        : await save(() => store.update(id, { action: form, name: name.trim() }));
+    if (saved) setName("");
   };
   const remove = (item: string) =>
-    void save(() => store.update(id, { action: form === "label" ? "unlabel" : "unrequest", name: item }));
+    void save(() =>
+      form === "assign"
+        ? store.review(id, { action: "unassign", name: item })
+        : store.update(id, { action: form === "label" ? "unlabel" : "unrequest", name: item }),
+    );
   return (
     <>
       <SheetFormField
@@ -191,7 +211,7 @@ function NamesForm({
         editable={!saving}
         autoCapitalize="none"
         autoCorrect={false}
-        maxLength={form === "request" ? 39 : 50}
+        maxLength={form === "label" ? 50 : 39}
         returnKeyType="done"
         submitBehavior="submit"
         onChangeText={setName}

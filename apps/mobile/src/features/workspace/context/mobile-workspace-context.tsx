@@ -2005,7 +2005,7 @@ export function MobileWorkspaceProvider({ children }: PropsWithChildren) {
       ) {
         liveState.update("activityByServer", (current) => {
           const previous = current[serverId] ?? {};
-          const next = reduceAgentActivity(previous, chatEvent);
+          const next = reduceAgentActivity(previous, chatEvent, liveState.get().threadWaitsByServer[serverId] ?? []);
           return next === previous ? current : { ...current, [serverId]: next };
         });
       }

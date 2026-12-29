@@ -1,6 +1,6 @@
 import { pullLabels } from "@pokebots/team-client/pull-request-labels";
 import { checkSeconds } from "@pokebots/team-client/pull-request-model";
-import type { PullRequest, PullRequestCheck } from "@pokebots/team-client/pull-request-types";
+import type { PullRequest, PullRequestCheck, PullReview } from "@pokebots/team-client/pull-request-types";
 import { Image } from "expo-image";
 import { Typography } from "heroui-native";
 import { useThemeColor } from "heroui-native/hooks";
@@ -14,6 +14,7 @@ import { memo, type ReactNode } from "react";
 import { Pressable, ScrollView, Text, View } from "react-native";
 import { useCSSVariable } from "uniwind";
 import { ChatMarkdown, openMessageLink } from "@/features/chat/components/chat-markdown";
+import { SheetFormField } from "@/shared/components/sheet-form-field";
 import { formatUpdatedAt } from "@/shared/lib/format-updated-at";
 import { isIOS } from "@/shared/lib/platform";
 import { type MobileText, useText } from "@/shared/lib/text";
@@ -67,15 +68,17 @@ export const OverviewItem = memo(function OverviewItem({
   row,
   pull,
   onToggle,
+  onRerun,
 }: {
   row: OverviewRow;
   pull: PullRequest;
   onToggle: (key: "checks" | "description") => void;
+  onRerun?: (run: number) => void;
 }) {
   const { t } = useText();
   if (row.kind === "people") return <People pull={pull} />;
   if (row.kind === "media") return <Media media={row.media} />;
-  if (row.kind === "check") return <CheckRow check={row.check} />;
+  if (row.kind === "check") return <CheckRow check={row.check} onRerun={onRerun} />;
   if (row.kind === "disclosure")
     return (
       <Disclosure
@@ -115,6 +118,9 @@ function People({ pull }: { pull: PullRequest }) {
           )
         : null}
       {pull.labels.length ? line(t("pulls.labels"), pull.labels.join(", ")) : null}
+      {pull.assignees !== undefined
+        ? line(t("pulls.assignees"), pull.assignees.length ? pull.assignees.join(", ") : t("pulls.none"))
+        : null}
     </View>
   );
 }
@@ -148,32 +154,41 @@ function Media({ media }: { media: Extract<OverviewRow, { kind: "media" }>["medi
 }
 
 function checkNote(check: PullRequestCheck, { t, format }: MobileText): string {
-  if (check.state === "failed" || check.state === "running") return t(pullLabels[check.state]);
-  if (check.state === "cancelled") return t(pullLabels.stopped);
+  if (check.state !== "passed") return t(pullLabels[check.state]);
   const seconds = checkSeconds(check);
   return seconds === null ? "" : format.number(seconds, { style: "unit", unit: "second", unitDisplay: "narrow" });
 }
 
-function CheckRow({ check }: { check: PullRequestCheck }) {
+function CheckRow({ check, onRerun }: { check: PullRequestCheck; onRerun?: (run: number) => void }) {
   const text = useText();
+  const run = check.state === "failed" ? check.run : undefined;
   return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityHint={text.t("pulls.log")}
-      disabled={!check.url}
-      className="min-h-11 flex-row items-center gap-3 py-2 pr-5 pl-11 active:bg-control"
-      onPress={() => openMessageLink(check.url)}
-    >
-      <Typography.Paragraph className="min-w-0 flex-1" numberOfLines={2} style={typeScale.preview}>
-        {check.name}
-      </Typography.Paragraph>
-      <Typography.Paragraph
-        className={check.state === "failed" ? "text-danger-text" : "text-muted tabular-nums"}
-        style={typeScale.caption}
+    <View className="min-h-11 flex-row items-center gap-2 py-2 pr-5 pl-11">
+      <Pressable
+        accessibilityRole="button"
+        accessibilityHint={text.t("pulls.log")}
+        disabled={!check.url}
+        className="min-h-11 min-w-0 flex-1 flex-row items-center gap-3 active:bg-control"
+        onPress={() => openMessageLink(check.url)}
       >
-        {checkNote(check, text)}
-      </Typography.Paragraph>
-    </Pressable>
+        <Typography.Paragraph className="min-w-0 flex-1" numberOfLines={2} style={typeScale.preview}>
+          {check.name}
+        </Typography.Paragraph>
+        <Typography.Paragraph
+          className={check.state === "failed" ? "text-danger-text" : "text-muted tabular-nums"}
+          style={typeScale.caption}
+        >
+          {checkNote(check, text)}
+        </Typography.Paragraph>
+      </Pressable>
+      {run && onRerun ? (
+        <Pressable accessibilityRole="button" className="min-h-11 justify-center px-2" onPress={() => onRerun(run)}>
+          <Typography.Paragraph className="text-muted" style={typeScale.caption}>
+            {text.t("pulls.rerun")}
+          </Typography.Paragraph>
+        </Pressable>
+      ) : null}
+    </View>
   );
 }
 
@@ -183,21 +198,60 @@ export interface ChangeHandlers {
   toggleSeen: (path: string) => void;
   selectLine: (key: string) => void;
   ask: (row: Extract<ChangeRow, { kind: "ask" }>) => void;
+  setQuery: (query: string) => void;
+  toggleUnresolved: () => void;
+  openNote: (key: string) => void;
+  setDraft: (id: string, value: string, sent?: string) => void;
+  review: (action: PullReview) => Promise<boolean>;
 }
 
 export const ChangeItem = memo(function ChangeItem({
   row,
   pull,
   seen,
+  query,
+  unresolved,
+  draftId,
+  draft,
+  reviewEvent,
+  onReviewEvent,
+  canReview,
   handlers,
 }: {
   row: ChangeRow;
   pull: PullRequest;
   seen: number;
+  query: string;
+  unresolved: boolean;
+  draftId: string;
+  draft: string;
+  reviewEvent: "APPROVE" | "REQUEST_CHANGES" | "COMMENT";
+  onReviewEvent: (event: "APPROVE" | "REQUEST_CHANGES" | "COMMENT") => void;
+  canReview: boolean;
   handlers: ChangeHandlers;
 }) {
   const { t } = useText();
   if (row.kind === "progress") return <Progress pull={pull} seen={seen} />;
+  if (row.kind === "tools")
+    return (
+      <Tools
+        pull={pull}
+        query={query}
+        unresolved={unresolved}
+        onQuery={handlers.setQuery}
+        onUnresolved={handlers.toggleUnresolved}
+      />
+    );
+  const input = {
+    body: draft,
+    setBody: (text: string) => handlers.setDraft(draftId, text),
+    clearSent: () => handlers.setDraft(draftId, "", draft),
+  };
+  if (row.kind === "thread")
+    return <ThreadRow thread={row.thread} {...input} onReview={handlers.review} canReview={canReview} />;
+  if (row.kind === "note") return <NoteRow row={row} {...input} onReview={handlers.review} />;
+  if (row.kind === "review")
+    return <ReviewRow event={reviewEvent} onEvent={onReviewEvent} {...input} onReview={handlers.review} />;
   if (row.kind === "group")
     return (
       <Disclosure
@@ -211,15 +265,28 @@ export const ChangeItem = memo(function ChangeItem({
   if (row.kind === "line") return <LineRow row={row} onPress={handlers.selectLine} />;
   if (row.kind === "ask")
     return (
-      <Pressable
-        accessibilityRole="button"
-        className="min-h-11 flex-row items-center gap-2 bg-control px-5 active:bg-control-active"
-        onPress={() => handlers.ask(row)}
-      >
-        <Typography.Paragraph className="font-medium" style={typeScale.preview}>
-          {t("pulls.ask")}
-        </Typography.Paragraph>
-      </Pressable>
+      <View className="flex-row bg-control">
+        <Pressable
+          accessibilityRole="button"
+          className="min-h-11 flex-1 flex-row items-center gap-2 px-5 active:bg-control-active"
+          onPress={() => handlers.ask(row)}
+        >
+          <Typography.Paragraph className="font-medium" style={typeScale.preview}>
+            {t("pulls.ask")}
+          </Typography.Paragraph>
+        </Pressable>
+        {canReview && pull.state === "open" && row.line.number && row.line.side ? (
+          <Pressable
+            accessibilityRole="button"
+            className="min-h-11 justify-center px-5 active:bg-control-active"
+            onPress={() => handlers.openNote(row.key.slice("ask:".length))}
+          >
+            <Typography.Paragraph className="font-medium" style={typeScale.preview}>
+              {t("pulls.lineComment")}
+            </Typography.Paragraph>
+          </Pressable>
+        ) : null}
+      </View>
     );
   return (
     <Typography.Paragraph className="py-2 pr-5 pl-11 text-muted" style={typeScale.caption}>
@@ -232,13 +299,7 @@ function Progress({ pull, seen }: { pull: PullRequest; seen: number }) {
   const { t } = useText();
   const share = seen / Math.max(1, pull.changedFiles);
   return (
-    <View className="gap-2 px-5 py-2">
-      <View className="flex-row items-center gap-3">
-        <Typography.Paragraph className="min-w-0 flex-1 text-muted" numberOfLines={1} style={typeScale.caption}>
-          {pull.head}
-        </Typography.Paragraph>
-        <LineCount additions={pull.additions} deletions={pull.deletions} />
-      </View>
+    <View className="px-5 py-2">
       <View
         accessible
         accessibilityRole="progressbar"
@@ -327,9 +388,22 @@ function LineRow({ row, onPress }: { row: Extract<ChangeRow, { kind: "line" }>; 
   );
 }
 
-const EVENT_MARKS = { opened: GitPullRequest, comment: MessageSquare, merged: GitMerge } as const;
+const EVENT_MARKS = {
+  opened: GitPullRequest,
+  comment: MessageSquare,
+  merged: GitMerge,
+  thread: MessageSquare,
+} as const;
 
-export const ActivityItem = memo(function ActivityItem({ row, base }: { row: ActivityRow; base: string }) {
+export const ActivityItem = memo(function ActivityItem({
+  row,
+  base,
+  onOpen,
+}: {
+  row: ActivityRow;
+  base: string;
+  onOpen?: (id: string) => void;
+}) {
   const { t, format } = useText();
   const muted = String(useThemeColor("muted"));
   const { event } = row;
@@ -339,8 +413,10 @@ export const ActivityItem = memo(function ActivityItem({ row, base }: { row: Act
       ? `${event.who} · ${t("pulls.opened")}`
       : event.kind === "merged"
         ? `${event.who} · ${t("pulls.merged", { base })}`
-        : event.who;
-  return (
+        : event.kind === "thread"
+          ? `${event.who} · ${t("pulls.thread")}`
+          : event.who;
+  const body = (
     <View className="flex-row gap-3 px-5 py-2">
       <View className="h-5 w-5 items-center justify-center">
         {Mark ? <Mark size={16} color={muted} strokeWidth={2} /> : <View className="size-1.5 rounded-full bg-muted" />}
@@ -357,7 +433,225 @@ export const ActivityItem = memo(function ActivityItem({ row, base }: { row: Act
         {event.body ? (
           <ChatMarkdown body={event.body} color={undefined} compact finished selectable animationEnabled={false} />
         ) : null}
+        {event.kind === "thread" && event.path ? (
+          <Typography.Paragraph className="text-muted" style={typeScale.caption}>
+            {event.path}
+            {event.line ? `:${event.line}` : event.line === null ? ` · ${t("pulls.outdated")}` : ""}
+          </Typography.Paragraph>
+        ) : null}
       </View>
     </View>
   );
+  if (event.kind === "thread" && event.id && onOpen)
+    return (
+      <Pressable accessibilityRole="button" onPress={() => event.id && onOpen(event.id)}>
+        {body}
+      </Pressable>
+    );
+  return body;
 });
+
+function Tools({
+  pull,
+  query,
+  unresolved,
+  onQuery,
+  onUnresolved,
+}: {
+  pull: PullRequest;
+  query: string;
+  unresolved: boolean;
+  onQuery: (query: string) => void;
+  onUnresolved: () => void;
+}) {
+  const { t } = useText();
+  const hasUnresolved = (pull.threads ?? []).some((thread) => !thread.resolved);
+  return (
+    <View className="gap-2 px-5 py-2">
+      <SheetFormField
+        label={t("pulls.search")}
+        hideLabel
+        placeholder={t("pulls.search")}
+        appearance="soft"
+        value={query}
+        autoCapitalize="none"
+        autoCorrect={false}
+        onChangeText={onQuery}
+      />
+      {hasUnresolved ? (
+        <Pressable
+          accessibilityRole="button"
+          accessibilityState={{ selected: unresolved }}
+          className="min-h-11 justify-center"
+          onPress={onUnresolved}
+        >
+          <Typography.Paragraph className={unresolved ? "font-medium" : "text-muted"} style={typeScale.preview}>
+            {t("pulls.unresolved")}
+          </Typography.Paragraph>
+        </Pressable>
+      ) : null}
+    </View>
+  );
+}
+
+type ReviewDraft = { body: string; setBody: (value: string) => void; clearSent: () => void };
+
+function ThreadRow({
+  thread,
+  body,
+  setBody,
+  clearSent,
+  onReview,
+  canReview,
+}: ReviewDraft & {
+  thread: Extract<ChangeRow, { kind: "thread" }>["thread"];
+  onReview: (action: PullReview) => Promise<boolean>;
+  canReview: boolean;
+}) {
+  const { t, format } = useText();
+  const root = thread.comments[0]?.id;
+  return (
+    <View className="mx-5 mb-2 gap-2 rounded-2xl bg-control px-3 py-2">
+      {thread.comments.map((comment) => (
+        <View key={comment.id} className="gap-1">
+          <Typography.Paragraph className="text-muted" style={typeScale.caption}>
+            {comment.author} · {formatUpdatedAt(comment.at, format)}
+          </Typography.Paragraph>
+          <Typography.Paragraph style={typeScale.preview}>{comment.body}</Typography.Paragraph>
+        </View>
+      ))}
+      {canReview ? (
+        <>
+          <Pressable
+            accessibilityRole="button"
+            className="min-h-11 justify-center"
+            onPress={() => onReview({ action: thread.resolved ? "unresolve" : "resolve", id: thread.id })}
+          >
+            <Typography.Paragraph className="font-medium" style={typeScale.preview}>
+              {thread.resolved ? t("pulls.reopenThread") : t("pulls.resolveThread")}
+            </Typography.Paragraph>
+          </Pressable>
+          <SheetFormField
+            label={t("pulls.reply")}
+            hideLabel
+            placeholder={t("pulls.reply")}
+            appearance="soft"
+            value={body}
+            onChangeText={setBody}
+            onSubmitEditing={async () => {
+              const text = body.trim();
+              if (!root || !text) return;
+              if (await onReview({ action: "reply", id: root, body: text })) clearSent();
+            }}
+          />
+        </>
+      ) : null}
+    </View>
+  );
+}
+
+function NoteRow({
+  row,
+  body,
+  setBody,
+  clearSent,
+  onReview,
+}: ReviewDraft & {
+  row: Extract<ChangeRow, { kind: "note" }>;
+  onReview: (action: PullReview) => Promise<boolean>;
+}) {
+  const { t } = useText();
+  const { line } = row;
+  if (!line.number || !line.side) return null;
+  return (
+    <View className="px-5 py-2">
+      <SheetFormField
+        label={t("pulls.lineComment")}
+        placeholder={t("pulls.lineComment")}
+        appearance="soft"
+        value={body}
+        multiline
+        onChangeText={setBody}
+      />
+      <Pressable
+        accessibilityRole="button"
+        disabled={!body.trim()}
+        className="min-h-11 justify-center"
+        onPress={async () => {
+          const text = body.trim();
+          if (!text || !line.number || !line.side) return;
+          if (await onReview({ action: "line", path: row.file.path, line: line.number, side: line.side, body: text })) {
+            clearSent();
+          }
+        }}
+      >
+        <Typography.Paragraph className="font-medium" style={typeScale.preview}>
+          {t("pulls.send")}
+        </Typography.Paragraph>
+      </Pressable>
+    </View>
+  );
+}
+
+const REVIEW_KINDS = [
+  ["APPROVE", "pulls.approve"],
+  ["REQUEST_CHANGES", "pulls.requestChanges"],
+  ["COMMENT", "pulls.reviewComment"],
+] as const;
+
+function ReviewRow({
+  event,
+  onEvent,
+  body,
+  setBody,
+  clearSent,
+  onReview,
+}: ReviewDraft & {
+  event: "APPROVE" | "REQUEST_CHANGES" | "COMMENT";
+  onEvent: (event: "APPROVE" | "REQUEST_CHANGES" | "COMMENT") => void;
+  onReview: (action: PullReview) => Promise<boolean>;
+}) {
+  const { t } = useText();
+  const ready = event === "APPROVE" || body.trim().length > 0;
+  return (
+    <View className="gap-2 px-5 py-3">
+      <View className="flex-row flex-wrap gap-2">
+        {REVIEW_KINDS.map(([kind, label]) => (
+          <Pressable
+            key={kind}
+            accessibilityRole="button"
+            accessibilityState={{ selected: event === kind }}
+            className="min-h-11 justify-center px-2"
+            onPress={() => onEvent(kind)}
+          >
+            <Typography.Paragraph className={event === kind ? "font-medium" : "text-muted"} style={typeScale.preview}>
+              {t(label)}
+            </Typography.Paragraph>
+          </Pressable>
+        ))}
+      </View>
+      <SheetFormField
+        label={t("pulls.reviewBody")}
+        placeholder={t("pulls.reviewBody")}
+        appearance="soft"
+        value={body}
+        multiline
+        onChangeText={setBody}
+      />
+      <Pressable
+        accessibilityRole="button"
+        accessibilityState={{ disabled: !ready }}
+        disabled={!ready}
+        className="min-h-11 justify-center"
+        onPress={async () => {
+          if (!ready) return;
+          if (await onReview({ action: "submit", event, body: body.trim() })) clearSent();
+        }}
+      >
+        <Typography.Paragraph className="font-medium" style={typeScale.preview}>
+          {t("pulls.send")}
+        </Typography.Paragraph>
+      </Pressable>
+    </View>
+  );
+}

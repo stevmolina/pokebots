@@ -9,8 +9,14 @@ import {
   pullRequestEvents,
   pullRequestMedia,
   pullRequestSummary,
+  threadsAt,
 } from "@pokebots/team-client/pull-request-model";
-import type { PullRequest, PullRequestCheck, PullRequestFile } from "@pokebots/team-client/pull-request-types";
+import type {
+  PullRequest,
+  PullRequestCheck,
+  PullRequestFile,
+  PullRequestThread,
+} from "@pokebots/team-client/pull-request-types";
 
 /** One row of the Overview page. */
 export type OverviewRow =
@@ -28,7 +34,8 @@ function visibleBody(body: string): string {
 export function overviewRows(pull: PullRequest, open: ReadonlySet<"checks" | "description">): OverviewRow[] {
   const rows: OverviewRow[] = [];
   const body = visibleBody(pull.body);
-  if (pull.reviewers?.length || pull.labels.length) rows.push({ kind: "people", key: "people" });
+  if (pull.reviewers?.length || pull.labels.length || pull.assignees !== undefined)
+    rows.push({ kind: "people", key: "people" });
   const summary = pullRequestSummary(body);
   if (summary) rows.push({ kind: "text", key: "summary", body: summary });
   const media = pullRequestMedia(body);
@@ -52,10 +59,14 @@ export const FIRST_OPEN_GROUPS: ReadonlySet<string> = new Set<FileKind>(["code"]
 /** One row of the Changes page. Each line is a row, so a long diff mounts only what is on the screen. */
 export type ChangeRow =
   | { kind: "progress"; key: string }
+  | { kind: "tools"; key: string }
   | { kind: "group"; key: string; id: FileKind; count: number; open: boolean }
   | { kind: "file"; key: string; file: PullRequestFile; open: boolean; seen: boolean }
   | { kind: "line"; key: string; file: PullRequestFile; line: DiffLine }
+  | { kind: "thread"; key: string; thread: PullRequestThread }
   | { kind: "ask"; key: string; file: PullRequestFile; line: DiffLine }
+  | { kind: "note"; key: string; file: PullRequestFile; line: DiffLine }
+  | { kind: "review"; key: string }
   | { kind: "empty"; key: string };
 
 export interface ChangeView {
@@ -64,6 +75,11 @@ export interface ChangeView {
   seen: ReadonlySet<string>;
   /** The line that the person touched: the question about it shows under it. */
   line: string | null;
+  /** Absent in the row tests, which then keep the rows they already expect. */
+  query?: string;
+  unresolved?: boolean;
+  note?: string | null;
+  review?: boolean;
 }
 
 const parsed = new WeakMap<PullRequestFile, DiffLine[]>();
@@ -78,7 +94,15 @@ function linesOf(file: PullRequestFile): DiffLine[] {
 
 export function changeRows(pull: PullRequest, view: ChangeView): ChangeRow[] {
   const rows: ChangeRow[] = [{ kind: "progress", key: "progress" }];
-  for (const group of fileGroups(pull.files)) {
+  if (view.query !== undefined) rows.push({ kind: "tools", key: "tools" });
+  const needle = view.query?.trim().toLowerCase() ?? "";
+  const files = pull.files.filter((file) => {
+    if (needle && !file.path.toLowerCase().includes(needle)) return false;
+    if (view.unresolved && !(pull.threads ?? []).some((thread) => thread.path === file.path && !thread.resolved))
+      return false;
+    return true;
+  });
+  for (const group of fileGroups(files)) {
     const groupOpen = view.groups.has(group.id);
     rows.push({
       kind: "group",
@@ -99,10 +123,14 @@ export function changeRows(pull: PullRequest, view: ChangeView): ChangeRow[] {
       linesOf(file).forEach((line, index) => {
         const key = `line:${file.path}:${index}`;
         rows.push({ kind: "line", key, file, line });
+        for (const thread of threadsAt(pull, file.path, line))
+          rows.push({ kind: "thread", key: `thread:${thread.id}`, thread });
         if (view.line === key) rows.push({ kind: "ask", key: `ask:${key}`, file, line });
+        if (view.note === key && line.number && line.side) rows.push({ kind: "note", key: `note:${key}`, file, line });
       });
     }
   }
+  if (view.review) rows.push({ kind: "review", key: "review" });
   return rows;
 }
 

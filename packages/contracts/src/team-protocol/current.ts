@@ -205,7 +205,7 @@ import { PROVIDERS_SIGN_IN_V3_CAPABILITY } from "./providers-v3";
 import { PROVIDERS_V4_CAPABILITY } from "./providers-v4";
 import { PROVIDERS_V5_CAPABILITY } from "./providers-v5";
 import { PROVIDERS_V8_CAPABILITY } from "./providers-v8";
-import { PULLS_CAPABILITY } from "./pulls-v1";
+import { PULLS_CAPABILITY, REVIEW_CAPABILITY } from "./pulls-v1";
 import { PUSH_NOTIFICATION_DIRECT_CAPABILITY } from "./push-notification-direct-v1";
 import { PUSH_NOTIFICATION_THREADS_CAPABILITY } from "./push-notification-threads-v1";
 import { ANDROID_PUSH_NOTIFICATIONS_CAPABILITY } from "./push-notifications-android-v1";
@@ -967,6 +967,7 @@ const TEAM_CAPABILITY_REGISTRY = [
   [ATTACHMENT_RANGES_CAPABILITY, POKEBOTS],
   [CONVERSATION_PAGE_REUSE_CAPABILITY, V10],
   [PULLS_CAPABILITY, V10],
+  [REVIEW_CAPABILITY, V10],
   [CONVERSATION_DELTA_TYPE_CAPABILITY, V10],
   [AGENT_STEER_WAITS_CAPABILITY, V10],
   [AGENT_TASKS_SUMMARIES_CAPABILITY, V10],

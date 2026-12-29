@@ -5,10 +5,6 @@
   width: var(--pokebots-icon-sm);
   height: var(--pokebots-icon-sm);
 }
-.pull-actions svg {
-  width: var(--pokebots-icon-sm);
-  height: var(--pokebots-icon-sm);
-}
 :is(.pull-disclosure, .pull-file-open) > svg {
   flex: none;
   width: var(--pokebots-icon-sm);
@@ -234,57 +230,70 @@
   padding: var(--pokebots-space-1) var(--pokebots-space-2) 0;
   color: var(--pokebots-text-muted);
 }
-.pull-verdict {
-  --pull-face-size: 84px;
+.pull-calm {
+  --pull-face-size: 60px;
 
   display: flex;
   flex-direction: column;
+  gap: var(--pokebots-space-3);
+  padding-block: var(--pokebots-space-2) var(--pokebots-space-4);
+}
+.pull-kicker,
+.pull-calm-meta,
+.pull-calm-actions {
+  display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  padding-block: 0 var(--pokebots-space-4);
-  text-align: center;
+  justify-content: space-between;
+  gap: var(--pokebots-space-2) var(--pokebots-space-3);
+}
+.pull-kicker,
+.pull-calm-meta,
+.pull-by {
+  color: var(--pokebots-text-muted);
+  font-size: var(--pokebots-text-sm);
+}
+.pull-kicker-id {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.pull-calm-main {
+  display: flex;
+  align-items: center;
+  gap: var(--pokebots-space-4);
+  min-width: 0;
+}
+.pull-calm-copy {
+  min-width: 0;
+  flex: 1;
 }
 .pull-title {
-  margin: var(--pokebots-space-3) 0 var(--pokebots-space-1);
+  margin: 0;
   font-size: var(--pokebots-text-2xl);
   font-weight: var(--pokebots-weight-semibold);
   line-height: var(--pokebots-leading-2xl);
   text-wrap: balance;
 }
-.pull-branch {
-  flex: 1;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+.pull-by {
+  margin: var(--pokebots-space-1) 0 0;
 }
-.pull-actions {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: var(--pokebots-space-1);
-  margin-block-start: var(--pokebots-space-4);
+.pull-calm-meta {
+  justify-content: flex-start;
 }
-.pull-actions .pull-main-action {
-  padding-inline: var(--pokebots-space-6);
+.pull-calm-meta > span:first-child {
+  overflow-wrap: anywhere;
 }
-.pull-actions .pull-second {
-  color: var(--pokebots-text-muted);
-  font-weight: var(--pokebots-weight-regular);
+.pull-calm-actions {
+  justify-content: space-between;
 }
-.pull-split {
-  display: flex;
-  gap: 1px;
+@media (max-width: 420px) {
+  .pull-calm .pull-title {
+    font-size: var(--pokebots-text-xl);
+    line-height: var(--pokebots-leading-xl);
+  }
 }
-.pull-split .pull-main-action {
-  border-start-end-radius: 0;
-  border-end-end-radius: 0;
-}
-.pull-split .pull-split-more {
-  width: var(--pokebots-control-md);
-  padding: 0;
-  border-start-start-radius: 0;
-  border-end-start-radius: 0;
-}
-
 .pull-tabs {
   align-self: center;
 }
@@ -438,7 +447,7 @@
   grid-template-columns: 40px minmax(0, 1fr);
 }
 .pull-line code {
-  padding-inline-end: var(--pokebots-space-6);
+  padding-inline-end: calc(2 * var(--pokebots-space-6));
   background: none;
   font: inherit;
   overflow-wrap: anywhere;
@@ -470,12 +479,78 @@
   padding: 0;
   opacity: 0;
 }
-.pull-line:hover .pull-line-ask {
+.pull-line-note.pull-line-note {
+  position: absolute;
+  top: 0;
+  inset-inline-end: 24px;
+  width: 20px;
+  min-width: 0;
+  height: 19px;
+  padding: 0;
+  opacity: 0;
+}
+@media (hover: none) {
+  .pull-line .pull-line-ask,
+  .pull-line .pull-line-note {
+    opacity: 1;
+  }
+}
+.pull-line:hover .pull-line-ask,
+.pull-line:hover .pull-line-note,
+.pull-line:focus-within .pull-line-ask,
+.pull-line:focus-within .pull-line-note {
   opacity: 1;
 }
 .pull-empty {
   color: var(--pokebots-text-muted);
   font-size: var(--pokebots-text-sm);
+}
+.pull-thread {
+  display: flex;
+  flex-direction: column;
+  gap: var(--pokebots-space-2);
+  margin: var(--pokebots-space-1) var(--pokebots-space-2) var(--pokebots-space-2) 3rem;
+  padding: var(--pokebots-space-2) var(--pokebots-space-3);
+  border-radius: var(--pokebots-radius-md);
+  background: var(--pokebots-bg-control);
+}
+.pull-thread[data-resolved] {
+  opacity: 0.72;
+}
+.pull-thread p,
+.pull-thread-who {
+  margin: 0;
+  font-size: var(--pokebots-text-sm);
+  overflow-wrap: anywhere;
+}
+.pull-thread-who {
+  color: var(--pokebots-text-muted);
+}
+.pull-thread-actions,
+.pull-review-kinds {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  min-inline-size: 0;
+}
+.pull-review-kinds,
+.pull-tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--pokebots-space-2);
+}
+.pull-tools input {
+  flex: 1;
+  min-width: 8rem;
+}
+.pull-review {
+  display: flex;
+  flex-direction: column;
+  gap: var(--pokebots-space-2);
+}
+.pull-calm-actions .pull-main-action {
+  padding-inline: var(--pokebots-space-6);
 }
 
 /* Checks. */
@@ -488,6 +563,15 @@
   align-self: stretch;
   margin-block-end: var(--pokebots-space-3);
   padding-inline-start: var(--pokebots-space-4);
+}
+.pull-check-row {
+  display: flex;
+  align-items: center;
+  gap: var(--pokebots-space-1);
+}
+.pull-check-row .pull-check {
+  flex: 1;
+  min-width: 0;
 }
 .pull-check.pull-check {
   justify-content: flex-start;
@@ -630,7 +714,6 @@
   content: "";
 }
 
-.pull-crumbs-end,
 .pull-form-actions,
 .pull-chips {
   display: flex;
@@ -643,13 +726,35 @@
   overflow-wrap: anywhere;
 }
 .pull-meta {
-  display: grid;
-  grid-template-columns: max-content minmax(0, 1fr);
-  gap: var(--pokebots-space-1) var(--pokebots-space-4);
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: var(--pokebots-space-1);
   margin: 0;
   font-size: var(--pokebots-text-sm);
   color: var(--pokebots-text-muted);
   overflow-wrap: anywhere;
+}
+.pull-meta-row.pull-meta-row,
+.pull-meta > div {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: var(--pokebots-space-1) var(--pokebots-space-4);
+  justify-content: stretch;
+  width: 100%;
+  height: auto;
+  padding: 0;
+  font-size: var(--pokebots-text-sm);
+  font-weight: var(--pokebots-weight-regular);
+  text-align: start;
+}
+.pull-meta-row span:first-child,
+.pull-meta > div > span:first-child {
+  color: var(--pokebots-text-muted);
+}
+.pull-meta-row span:last-child,
+.pull-meta > div > span:last-child {
+  color: var(--pokebots-text-primary);
 }
 .pull-meta dd {
   display: flex;
