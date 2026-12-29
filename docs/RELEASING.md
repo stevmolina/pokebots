@@ -115,8 +115,9 @@ the same for each build.
   environment, which only `main` can use. The backup is in Doppler (`pokebots`, `prd`). Do not replace the
   key: an APK with another key does not install over the app that people have. The job checks the
   certificate against the variable `ANDROID_CERT_SHA256`.
-- This build has no push notifications: they need a Firebase project for this app ID. It has no
-  over-the-air updates.
+- This build has no push notifications: they need a Firebase project for this app ID. It can get
+  [over-the-air updates](../apps/mobile/README.md#over-the-air-updates) when it has the Pokebots
+  certificate.
 
 ## Pokebots versions and tags
 
@@ -160,7 +161,7 @@ publish or post are gated to `nightly-labs/openbot` with `github.repository`. A 
 skipped in `stevmolina/pokebots`: `release.yml`, `release-regression.yml`, `release-health.yml`,
 `release-upgrade-history.yml`, `status-page.yml`, `provider-cli-canary.yml`, `provider-live-e2e.yml`,
 `publish-android-apk.yml`, `release-android-apk.yml`, `release-android.yml`, `release-ios.yml`,
-`mobile-ota.yml`, `mobile-updates-deploy.yml`, `mobile-release-announcement.yml` and the Cloudflare
+`mobile-release-announcement.yml` and the Cloudflare
 preview upload. The Cloudflare production deploy in `ci.yml` is already off for this repository.
 
 `docker/compose.yaml`, `docs/docker.md`, the `package.json` repository, bugs and homepage links,
@@ -179,8 +180,8 @@ These still name upstream and wait for a Pokebots release tag or Release B:
   `release-health.yml` workflow. It waits for Pokebots release tags.
 - `native-runtime.lock.json` takes the remote desktop runtime from upstream releases, checked by
   SHA-256. `remote-desktop-runtime.yml` can build a Pokebots copy. Choose one.
-- `apps/mobile/app.json` names the Expo owner `openbot`, `updates.openbot.run` and the
-  `applinks:openbot.run` domain. The personal iPhone build turns these off.
+- `apps/mobile/app.json` names the Expo owner `openbot` and the `applinks:openbot.run` domain. The
+  personal iPhone build turns these off.
 - `ci.yml` checks out the private `nightly-labs/openbot-laser-flow` repository only when the secret
   `LASER_FLOW_DEPLOY_KEY` exists. Pokebots has no such secret, so the step is skipped.
 

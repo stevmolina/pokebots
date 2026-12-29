@@ -2,6 +2,9 @@
 // from the update server (`apps/mobile-updates`) with no store review.
 // See apps/mobile/README.md#over-the-air-updates.
 //
+//   bun scripts/mobile-ota.ts plan
+//       says for each platform whether a commit on `main` goes over the air or needs a native build;
+//       the `Pokebots Apple release` workflow reads the answer; read-only
 //   bun scripts/mobile-ota.ts check [--platform ios|android|all]
 //       shows the runtime version of this checkout and the store builds that can get it; read-only
 //   bun scripts/mobile-ota.ts status [--channel production]
@@ -19,7 +22,7 @@
 //   bun scripts/mobile-ota.ts rollback --platform <p> [--to-embedded] [--channel <c>] [--runtime <version>]
 //   bun scripts/mobile-ota.ts runtime-version --platform <p>
 //       prints the runtime version of this checkout, and gives it to the next workflow steps
-//   bun scripts/mobile-ota.ts verify-build --platform <p> --artifact <.ipa or .aab> --runtime <version>
+//   bun scripts/mobile-ota.ts verify-build --platform <p> --artifact <.ipa, .apk or .aab> --runtime <version>
 //       [--channel <c>] stops when a store build has not the update server, channel and certificate of
 //       this checkout, or not the runtime version that `runtime-version` gave before the build (the
 //       release workflows)
@@ -30,14 +33,15 @@
 //
 // Environment of publish, rollout and rollback: MOBILE_OTA_PRIVATE_KEY (PEM text),
 // MOBILE_OTA_R2_ACCESS_KEY_ID, MOBILE_OTA_R2_SECRET_ACCESS_KEY, and MOBILE_OTA_R2_ENDPOINT or
-// CLOUDFLARE_ACCOUNT_ID. MOBILE_OTA_R2_BUCKET replaces the bucket `openbot-mobile-updates`.
+// CLOUDFLARE_ACCOUNT_ID. MOBILE_OTA_R2_BUCKET replaces the bucket `pokebots-mobile-updates`.
 import { execFile } from "node:child_process";
-import { appendFileSync, existsSync, readFileSync } from "node:fs";
+import { appendFileSync, existsSync, readdirSync, readFileSync } from "node:fs";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { promisify } from "node:util";
 import { S3Client } from "bun";
+import { isUpstreamUpdateCertificate } from "../apps/mobile/update-certificate";
 import {
   CHANNEL_PATTERN,
   RUNTIME_VERSION_PATTERN,
@@ -46,8 +50,10 @@ import {
 } from "../apps/mobile-updates/src/protocol";
 import {
   changeRollout,
+  chooseLane,
   fingerprint,
   liveUpdateScopes,
+  newerPublishedCommit,
   parseStoreBuilds,
   probeManifest,
   publishUpdate,
@@ -57,9 +63,12 @@ import {
   type SigningKeys,
   type StoreBuild,
   scopeName,
+  signText,
+  storeBuildEnv,
   storeBuildTag,
   type UpdateScope,
   type UpdateStore,
+  verifySignature,
 } from "./mobile-ota-lib";
 
 const run = promisify(execFile);
@@ -67,7 +76,9 @@ const ROOT = resolve(import.meta.dirname, "..");
 const MOBILE = join(ROOT, "apps", "mobile");
 const BIN = join(ROOT, "node_modules", ".bin");
 const WORKFLOW = "mobile-ota.yml";
-const DEFAULT_BUCKET = "openbot-mobile-updates";
+const DEFAULT_BUCKET = "pokebots-mobile-updates";
+/** The secrets that an update needs. `plan` checks only that each one has a value. */
+const OTA_SECRETS = ["MOBILE_OTA_PRIVATE_KEY", "MOBILE_OTA_R2_ACCESS_KEY_ID", "MOBILE_OTA_R2_SECRET_ACCESS_KEY"];
 /** The publish waits this long for the server to give the new update. The pointer cache is 30 s. */
 const PROBE_TIMEOUT_MS = 120_000;
 const PROBE_INTERVAL_MS = 5_000;
@@ -81,12 +92,11 @@ const RUNTIME_INPUTS = [
   "apps/mobile/modules",
   "apps/mobile/plugins",
   "apps/mobile/certs",
+  "apps/mobile/update-certificate.js",
   "apps/mobile/assets",
   "patches",
   "bun.lock",
 ];
-/** The public values that a production bundle must have. Without them the app sends no analytics. */
-const PRODUCTION_PUBLIC_ENV = ["EXPO_PUBLIC_OPENPANEL_CLIENT_ID", "EXPO_PUBLIC_OPENPANEL_CLIENT_SECRET"];
 
 class UsageError extends Error {}
 
@@ -106,6 +116,7 @@ const VALUE_OPTIONS = new Set([
   "rollout",
   "runtime",
   "build",
+  "version",
   "base-dir",
   "artifact",
 ]);
@@ -153,9 +164,9 @@ function rolloutOf(options: Options, fallback?: number): number {
 
 interface AppConfig {
   version: string;
-  /** `updates.url`, such as `https://updates.openbot.run/manifest`. */
+  /** `updates.url`, such as `https://updates.pokebots.xyz/mobile/manifest`. */
   updatesUrl: string;
-  /** The origin of `updates.url`. */
+  /** `updates.url` without `/manifest`. */
   serverUrl: string;
   certificatePath: string | null;
 }
@@ -167,7 +178,7 @@ function appConfig(mobileDir = MOBILE): AppConfig {
   return {
     version: String(expo.version),
     updatesUrl,
-    serverUrl: new URL(updatesUrl).origin,
+    serverUrl: updatesUrl.replace(/\/manifest$/u, ""),
     certificatePath: typeof certificate === "string" ? join(mobileDir, certificate) : null,
   };
 }
@@ -269,30 +280,36 @@ function s3Store(): UpdateStore {
   };
 }
 
+function hasUpstreamCertificate(config: AppConfig): boolean {
+  if (!config.certificatePath || !existsSync(config.certificatePath)) return false;
+  return isUpstreamUpdateCertificate(readFileSync(config.certificatePath, "utf8"));
+}
+
 function signingKeys(config: AppConfig): SigningKeys {
   const privateKeyPem = process.env.MOBILE_OTA_PRIVATE_KEY;
   if (!privateKeyPem) throw new UsageError("Set MOBILE_OTA_PRIVATE_KEY to the PEM text of the update signing key.");
   if (!config.certificatePath || !existsSync(config.certificatePath)) {
     throw new UsageError("apps/mobile/app.json has no updates.codeSigningCertificate file.");
   }
-  return { privateKeyPem, certificatePem: readFileSync(config.certificatePath, "utf8") };
+  if (hasUpstreamCertificate(config)) {
+    throw new UsageError(
+      "apps/mobile/certs/certificate.pem is still the upstream certificate. Make the Pokebots key and commit its certificate (apps/mobile/README.md#one-time-setup-of-over-the-air-updates). Nothing changed.",
+    );
+  }
+  const certificatePem = readFileSync(config.certificatePath, "utf8");
+  // Fails before the export, which takes minutes.
+  if (!verifySignature("probe", signText("probe", privateKeyPem), certificatePem)) {
+    throw new UsageError(
+      "The private key does not belong to the certificate in apps/mobile. Phones would refuse the update. Nothing changed.",
+    );
+  }
+  return { privateKeyPem, certificatePem };
 }
 
-/** The names in `names` that neither the environment nor an env file of the app gives a value. */
-function missingPublicEnv(names: string[]): string[] {
-  const files = [".env.production.local", ".env.local", ".env.production", ".env"]
-    .map((name) => join(MOBILE, name))
-    .filter((path) => existsSync(path))
-    .map((path) => readFileSync(path, "utf8"));
-  return names.filter((name) => {
-    if (process.env[name]) return false;
-    return !files.some((text) => new RegExp(`^${name}=.+$`, "mu").test(text));
-  });
-}
-
-async function publicConfig(): Promise<object> {
+async function publicConfig(platform: UpdatePlatform): Promise<object> {
   const { stdout } = await run(join(BIN, "expo"), ["config", "--type", "public", "--json"], {
     cwd: MOBILE,
+    env: storeBuildEnv(platform),
     maxBuffer: 64 * 1024 * 1024,
   });
   const config = JSON.parse(stdout.slice(stdout.indexOf("{")));
@@ -305,8 +322,8 @@ async function exportBundle(platform: UpdatePlatform, channel: string, directory
     cwd: MOBILE,
     maxBuffer: 256 * 1024 * 1024,
     env: {
-      ...process.env,
-      // The build profiles of eas.json set the same value, and the app reads it to turn analytics on.
+      ...storeBuildEnv(platform),
+      // The app reads it to turn analytics on.
       EXPO_PUBLIC_APP_ENV: channel,
       NODE_ENV: "production",
       // Expo CLI 58 renames each file of a DOM component to its MD5 after it bundles them. With split
@@ -359,12 +376,6 @@ async function commandPublish(options: Options) {
     ]);
     return 1;
   }
-  if (channel === "production") {
-    const missing = missingPublicEnv(PRODUCTION_PUBLIC_ENV);
-    if (missing.length > 0) {
-      throw new UsageError(`A production bundle needs ${missing.join(" and ")}. Nothing was published.`);
-    }
-  }
   if (dryRun) {
     summarize(["## Mobile OTA update: dry run", "The guard passed. Nothing was exported or published."]);
     return 0;
@@ -373,7 +384,23 @@ async function commandPublish(options: Options) {
   const keys = signingKeys(config);
   const store = s3Store();
   const commit = await git("rev-parse", "HEAD");
-  const expoClient = await publicConfig();
+  // A second run of an old workflow must not replace a newer update with old code.
+  const isAncestor = (ancestor: string, of: string) =>
+    git("merge-base", "--is-ancestor", ancestor, of).then(
+      () => true,
+      () => false,
+    );
+  for (const check of checks) {
+    const scope = { channel, platform: check.platform, runtimeVersion: check.runtimeVersion };
+    const newer = await newerPublishedCommit(store, scope, commit, isAncestor);
+    if (newer) {
+      summarize([
+        "## Mobile OTA update refused",
+        `${scopeName(scope)} has the update of the newer commit ${newer}. Nothing was published.`,
+      ]);
+      return 1;
+    }
+  }
   const lines = ["## Mobile OTA update published", `Commit: ${commit}`, `Message: ${message}`, ""];
   let served = true;
   for (const check of checks) {
@@ -386,7 +413,7 @@ async function commandPublish(options: Options) {
         scope,
         update: await readExport(directory, check.platform),
         assetBaseUrl: `${config.serverUrl}/assets`,
-        expoClient,
+        expoClient: await publicConfig(check.platform),
         commit,
         message,
         rollout,
@@ -506,6 +533,7 @@ interface BinarySettings {
   certificate: boolean;
   runtimeVersion: string;
   build: string | null;
+  version: string | null;
 }
 
 async function iosSettings(archive: string, config: AppConfig, channel: string, certificate: string) {
@@ -527,6 +555,7 @@ async function iosSettings(archive: string, config: AppConfig, channel: string, 
         .toString("utf8")
         .trim(),
       build: typeof info.CFBundleVersion === "string" ? info.CFBundleVersion : null,
+      version: typeof info.CFBundleShortVersionString === "string" ? info.CFBundleShortVersionString : null,
     };
     return settings;
   } finally {
@@ -546,16 +575,38 @@ function manifestVersionCode(manifest: string): string | null {
   return null;
 }
 
+/** `aapt2` of the newest Android build tools. */
+function aapt2(): string {
+  const directory = join(process.env.ANDROID_HOME ?? "", "build-tools");
+  const newest = existsSync(directory)
+    ? readdirSync(directory)
+        .sort((a, b) => a.localeCompare(b, undefined, { numeric: true }))
+        .at(-1)
+    : undefined;
+  if (!newest) throw new UsageError("Set ANDROID_HOME to an Android SDK with build tools.");
+  return join(directory, newest, "aapt2");
+}
+
 async function androidSettings(archive: string, config: AppConfig, channel: string, certificate: string) {
-  // The manifest of a bundle is a protocol buffer. Its text values are there as plain text.
-  const manifest = (await zipEntry(archive, /^base\/manifest\/AndroidManifest\.xml$/u)).toString("latin1");
+  // The manifest of an APK is binary XML, which `aapt2` prints as text. The manifest of a bundle is a
+  // protocol buffer. Its text values are there as plain text.
+  const apk = archive.endsWith(".apk");
+  const manifest = apk
+    ? (
+        await run(aapt2(), ["dump", "xmltree", "--file", "AndroidManifest.xml", archive], {
+          maxBuffer: 64 * 1024 * 1024,
+        })
+      ).stdout
+    : (await zipEntry(archive, /^base\/manifest\/AndroidManifest\.xml$/u)).toString("latin1");
+  const fingerprintEntry = apk ? /^assets\/fingerprint$/u : /^base\/assets\/fingerprint$/u;
   const settings: BinarySettings = {
     url: manifest.includes(config.updatesUrl),
     channel: manifest.includes(JSON.stringify({ "expo-channel-name": channel })),
     // The first line of the certificate. The line ends of the other lines can have another form.
     certificate: manifest.includes(certificate.slice(0, 64)),
-    runtimeVersion: (await zipEntry(archive, /^base\/assets\/fingerprint$/u)).toString("utf8").trim(),
-    build: manifestVersionCode(manifest),
+    runtimeVersion: (await zipEntry(archive, fingerprintEntry)).toString("utf8").trim(),
+    build: apk ? (/versionCode\(0x[0-9a-f]+\)=(\d+)/u.exec(manifest)?.[1] ?? null) : manifestVersionCode(manifest),
+    version: apk ? (/versionName\(0x[0-9a-f]+\)="([^"]*)"/u.exec(manifest)?.[1] ?? null) : null,
   };
   return settings;
 }
@@ -569,10 +620,17 @@ async function commandVerifyBuild(options: Options) {
   const [platform] = platforms;
   const artifact = options.values.get("artifact");
   if (!platform || platforms.length !== 1) throw new UsageError("Give --platform ios or android.");
-  if (!artifact || !existsSync(artifact)) throw new UsageError("Give --artifact with the .ipa or .aab file.");
+  if (!artifact || !existsSync(artifact)) throw new UsageError("Give --artifact with the .ipa, .apk or .aab file.");
   const channel = channelOf(options);
   const config = appConfig();
   if (!config.certificatePath) throw new UsageError("apps/mobile/app.json has no updates.codeSigningCertificate.");
+  // The app config turns updates off with this certificate, so there is nothing to check or record.
+  if (hasUpstreamCertificate(config)) {
+    out(
+      "::notice title=No over-the-air updates::apps/mobile/certs still has the upstream certificate, so this build has updates off.",
+    );
+    return 0;
+  }
   const certificate = certificateBody(readFileSync(config.certificatePath, "utf8"));
   const settings =
     platform === "ios"
@@ -601,7 +659,12 @@ async function commandVerifyBuild(options: Options) {
   }
   if (!settings.build) throw new Error("The binary has no build number.");
   const output = process.env.GITHUB_OUTPUT;
-  if (output) appendFileSync(output, `runtime=${settings.runtimeVersion}\nbuild=${settings.build}\n`);
+  if (output) {
+    appendFileSync(
+      output,
+      `runtime=${settings.runtimeVersion}\nbuild=${settings.build}\nversion=${settings.version ?? config.version}\n`,
+    );
+  }
   summarize([
     `Over-the-air updates: build ${settings.build}, server ${config.updatesUrl}, channel ${channel}, runtime version \`${settings.runtimeVersion}\`.`,
   ]);
@@ -617,7 +680,8 @@ async function commandRecordBuild(options: Options) {
   const repository = process.env.GITHUB_REPOSITORY;
   if (!token || !repository) throw new UsageError("Set GH_TOKEN and GITHUB_REPOSITORY.");
   const runtimeVersion = options.values.get("runtime") ?? (await fingerprint(platform, MOBILE));
-  const tag = storeBuildTag({ platform, version: appConfig().version, build, runtimeVersion });
+  const version = options.values.get("version") ?? appConfig().version;
+  const tag = storeBuildTag({ platform, version, build, runtimeVersion });
   const sha = process.env.GITHUB_SHA ?? (await git("rev-parse", "HEAD"));
   const response = await fetch(`https://api.github.com/repos/${repository}/git/refs`, {
     method: "POST",
@@ -633,6 +697,41 @@ async function commandRecordBuild(options: Options) {
     throw new Error(`GitHub answered ${response.status} for the tag ${tag}.`);
   }
   summarize([`Store build tag: \`${tag}\``, `Runtime version: \`${runtimeVersion}\``]);
+  return 0;
+}
+
+/**
+ * The lane of each platform for this checkout. A push to `main` reads it, so a missing secret or
+ * certificate is a notice and a native build, not a failure.
+ */
+async function commandPlan() {
+  const missing = OTA_SECRETS.filter((name) => !process.env[name]);
+  const upstreamCertificate = hasUpstreamCertificate(appConfig());
+  const needsRuntime = missing.length === 0 && !upstreamCertificate;
+  const builds = needsRuntime ? await storeBuilds() : [];
+  const overTheAir: UpdatePlatform[] = [];
+  const outputs: string[] = [];
+  const lines = ["## Mobile release plan"];
+  for (const platform of UPDATE_PLATFORMS) {
+    const recorded = builds.some((build) => build.platform === platform);
+    const runtimeVersion = recorded ? await fingerprint(platform, MOBILE) : null;
+    const { lane, reason } = chooseLane({ platform, missing, upstreamCertificate, builds, runtimeVersion });
+    if (lane === "ota") overTheAir.push(platform);
+    outputs.push(`${platform}=${lane}`);
+    lines.push(`- ${platform}: ${lane === "ota" ? "over the air" : "native build"}. ${reason}`);
+  }
+  const [first, second] = overTheAir;
+  outputs.push(`ota=${second ? "all" : (first ?? "none")}`);
+  const output = process.env.GITHUB_OUTPUT;
+  if (output) appendFileSync(output, `${outputs.join("\n")}\n`);
+  summarize(lines);
+  if (process.env.GITHUB_ACTIONS) {
+    if (!needsRuntime) out(`::notice title=No over-the-air update::${lines[1]?.slice(2)}`);
+    // iPhone builds start by themselves. The APK has only a manual workflow.
+    else if (!overTheAir.includes("android")) {
+      out("::notice title=Android::Android phones need a new APK. Run the `Pokebots Android APK` workflow.");
+    }
+  }
   return 0;
 }
 
@@ -714,6 +813,8 @@ async function commandDispatch(action: string | undefined, options: Options) {
 async function main() {
   const [command, ...rest] = process.argv.slice(2);
   switch (command) {
+    case "plan":
+      return commandPlan();
     case "check":
       return commandCheck(parseOptions(rest));
     case "status":
@@ -736,7 +837,7 @@ async function main() {
       return commandDispatch(rest[0], parseOptions(rest.slice(1)));
     default:
       throw new UsageError(
-        "Give a command: check, status, dispatch, publish, rollout, rollback, runtime-version, verify-build, record-build or compare-runtime.",
+        "Give a command: plan, check, status, dispatch, publish, rollout, rollback, runtime-version, verify-build, record-build or compare-runtime.",
       );
   }
 }

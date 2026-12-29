@@ -1,7 +1,8 @@
 # Pokebots phone app: cloud release plan
 
 Goal: a merge to `main` reaches Steven's iPhone and iPad with no Mac and no phone cable in the loop.
-Status: plan only. Nothing here is built yet. Written 2026-12-02.
+Status: the two lanes are built, with other names than in this plan. Written 2026-12-02. The current
+description is [the mobile README](../apps/mobile/README.md#over-the-air-updates).
 
 ## Why this is needed
 

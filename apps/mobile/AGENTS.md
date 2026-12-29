@@ -106,6 +106,7 @@ For a build profile, credential or submission option the command needs, see http
 ## Over-the-air updates
 
 Phones get JavaScript updates from `apps/mobile-updates`, not from EAS Update. Read
+A push to `main` publishes by itself when the runtime version did not change.
 [README.md — Over-the-air updates](./README.md#over-the-air-updates) before a change to `app.json`,
 `eas.json`, `fingerprint.config.js`, `plugins/`, `modules/`, `certs/` or a native dependency.
 

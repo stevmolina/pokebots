@@ -1,0 +1,15 @@
+diff --git a/build/sourcer/Expo.js b/build/sourcer/Expo.js
+index 785ec516921af68ea5922462a0177112e15c6bb1..eae4331bfe499486a5491cc988f1a03cb328e27d 100644
+--- a/build/sourcer/Expo.js
++++ b/build/sourcer/Expo.js
+@@ -367,7 +367,9 @@ async function getExpoAutolinkingAndroidSourcesAsync(projectRoot, options, expoA
+                 }
+             }
+             if (module1.plugins) {
+-                for (const plugin of module1.plugins){
++                // A plugin from a Maven repository (expo-widgets has one) has no source folder. Without
++                // this check the function threw, and Android lost all Expo native modules.
++                for (const plugin of module1.plugins.filter((item)=>item.sourceDir)){
+                     const filePath = (0, _Path.toPosixPath)(_path().default.relative(realProjectRoot, plugin.sourceDir));
+                     plugin.sourceDir = filePath; // use relative path for the dir
+                     debug(`Adding expo-modules-autolinking android dir - ${_chalk().default.dim(filePath)}`);

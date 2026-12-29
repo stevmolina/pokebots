@@ -1,6 +1,7 @@
 const { withEntitlementsPlist } = require("expo/config-plugins");
-const { existsSync } = require("node:fs");
+const { existsSync, readFileSync } = require("node:fs");
 const { join } = require("node:path");
+const { isUpstreamUpdateCertificate } = require("./update-certificate");
 
 // Android notifications come through Firebase Cloud Messaging, which needs the Firebase file of the
 // app. The file is optional, so the app builds before the Firebase project exists, and such a build
@@ -116,7 +117,7 @@ function unsignedDevConfig(config) {
 
 // The APK that pokebots.xyz offers (`.github/workflows/pokebots-android-apk.yml`). It has its own ID, so
 // it installs next to the OpenBot app. The Firebase file belongs to the OpenBot ID, so this build gets no
-// push notifications. The update server sends the OpenBot app's code, so over-the-air updates are off.
+// push notifications.
 /** @param {import('expo/config').ExpoConfig} config */
 function androidApkConfig(config) {
   const versionCode = Number(process.env.POKEBOTS_BUILD_NUMBER);
@@ -132,12 +133,19 @@ function androidApkConfig(config) {
     platforms: ["android"],
     android: { ...base.android, package: "xyz.pokebots.mobile", versionCode },
     extra: { router: {}, brand: "pokebots", personalBuild: false, androidApk: true },
-    updates: { enabled: false },
+    updates: pokebotsUpdates(base.updates),
     // The other app icons are the OpenBot logo colors, so this build has its one icon.
-    plugins: withoutIosShareTarget(base.plugins)?.filter(
-      (plugin) => plugin !== "./plugins/with-app-icons" && plugin !== "./plugins/with-update-channel",
-    ),
+    plugins: withoutIosShareTarget(base.plugins)?.filter((plugin) => plugin !== "./plugins/with-app-icons"),
   };
+}
+
+// The store builds of Pokebots (TestFlight and the APK) ask the Pokebots update server only when the
+// app has the Pokebots certificate. Until that certificate is in `certs/`, their updates stay off.
+/** @param {import('expo/config').ExpoConfig['updates']} updates */
+function pokebotsUpdates(updates) {
+  const file = updates?.codeSigningCertificate && join(__dirname, updates.codeSigningCertificate);
+  const ours = file && existsSync(file) && !isUpstreamUpdateCertificate(readFileSync(file, "utf8"));
+  return ours ? updates : { enabled: false };
 }
 
 /** @param {{ config: import('expo/config').ExpoConfig }} context */
@@ -166,12 +174,11 @@ module.exports = ({ config }) => {
         entitlements: { ...base.ios?.entitlements, "aps-environment": "production" },
       },
       extra: { router: {}, brand: "pokebots", personalBuild: false, testFlight: true },
-      updates: { enabled: false },
+      // `singleTargetIosConfig` turns updates off for a personal build.
+      updates: pokebotsUpdates(config.updates),
       plugins: base.plugins?.filter((item) => {
         const name = Array.isArray(item) ? item[0] : item;
-        return !["./plugins/with-share-target", "./plugins/with-update-channel", "./plugins/with-rocketsim"].includes(
-          name,
-        );
+        return !["./plugins/with-share-target", "./plugins/with-rocketsim"].includes(name);
       }),
     };
   }

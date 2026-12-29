@@ -31,6 +31,10 @@ jobs:
       EXPO_NO_TELEMETRY: "1"
       EXPO_PUBLIC_APP_ENV: production
       POKEBOTS_ANDROID_APK: "1"
+    outputs:
+      runtime: ${{ steps.binary.outputs.runtime }}
+      build: ${{ steps.binary.outputs.build }}
+      version: ${{ steps.binary.outputs.version }}
     steps:
       - name: Check out
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -68,6 +72,14 @@ jobs:
       - name: Install dependencies
         run: bun install --frozen-lockfile
 
+      # Before the native build, which can change the result (see `mobile-ota.ts verify-build`). An
+      # error here or in the check of the APK does not stop the release: the build is then not
+      # recorded, and gets no over-the-air updates.
+      - name: Read the runtime version
+        id: runtime
+        continue-on-error: true
+        run: bun scripts/mobile-ota.ts runtime-version --platform android
+
       - name: Prebuild the Android project
         working-directory: apps/mobile
         run: bunx expo prebuild --platform android --no-install
@@ -76,6 +88,16 @@ jobs:
       - name: Build the arm64 release APK
         working-directory: apps/mobile/android
         run: ./gradlew assembleRelease -PreactNativeArchitectures=arm64-v8a --max-workers=2
+
+      - name: Check that the app can get over-the-air updates
+        if: steps.runtime.outputs.runtime != ''
+        id: binary
+        continue-on-error: true
+        env:
+          RUNTIME: ${{ steps.runtime.outputs.runtime }}
+        run: >-
+          bun scripts/mobile-ota.ts verify-build --platform android
+          --artifact apps/mobile/android/app/build/outputs/apk/release/app-release.apk --runtime "$RUNTIME"
 
       - name: Save the APK for signing
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -135,3 +157,33 @@ jobs:
           else
             gh release create android-latest "$APK_NAME" --target "$GITHUB_SHA" --title "Pokebots for Android" --notes "$notes" --prerelease
           fi
+
+  # The record that the plan and each update read: a `mobile-build/` tag.
+  record:
+    name: Record the APK
+    needs: [build, publish]
+    if: "!cancelled() && needs.publish.result == 'success' && needs.build.outputs.runtime != ''"
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Bun and Node
+        uses: ./.github/actions/setup-bun
+        with:
+          install: ignore-scripts
+
+      - name: Record the store build
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUNTIME: ${{ needs.build.outputs.runtime }}
+          BUILD: ${{ needs.build.outputs.build }}
+          VERSION: ${{ needs.build.outputs.version }}
+        run: >-
+          bun scripts/mobile-ota.ts record-build --platform android --build "$BUILD"
+          --version "$VERSION" --runtime "$RUNTIME"

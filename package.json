@@ -103,7 +103,7 @@
     "sites:deploy": "bun run --cwd apps/site-router deploy",
     "sites:bucket:create": "bunx wrangler r2 bucket create openbot-sites --storage-class Standard",
     "updates:deploy": "bun run --cwd apps/mobile-updates deploy",
-    "updates:bucket:create": "bunx wrangler r2 bucket create openbot-mobile-updates --storage-class Standard",
+    "updates:bucket:create": "bunx wrangler r2 bucket create pokebots-mobile-updates --storage-class Standard",
     "sites:lifecycle": "bunx wrangler r2 bucket lifecycle set openbot-sites --file apps/site-router/r2-lifecycle.json --force",
     "api:migrate:local": "bun run --cwd apps/auth-api db:migrate:local",
     "api:migrate:remote": "bun run --cwd apps/auth-api db:migrate:remote",
@@ -680,7 +680,8 @@
     "expo-widgets@58.0.22": "patches/expo-widgets@58.0.22.patch",
     "react-native-worklets@0.13.0": "patches/react-native-worklets@0.13.0.patch",
     "@modelcontextprotocol/sdk@1.32.1": "patches/@modelcontextprotocol%2Fsdk@1.32.1.patch",
-    "@norbert_bodziony/bloub@0.6.5": "patches/@norbert_bodziony%2Fbloub@0.6.5.patch"
+    "@norbert_bodziony/bloub@0.6.5": "patches/@norbert_bodziony%2Fbloub@0.6.5.patch",
+    "@expo/fingerprint@0.21.6": "patches/@expo%2Ffingerprint@0.21.6.patch"
   },
   "trustedDependencies": [
     "electron-winstaller",

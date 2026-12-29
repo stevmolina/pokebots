@@ -1,6 +1,6 @@
-// The update server of the OpenBot mobile app. It answers the Expo Updates protocol, version 1, for
-// the `expo-updates` client in each store binary: `GET /manifest` says which update a phone must
-// run, and `GET /assets/<hash>` sends a bundle or an asset.
+// The update server of the Pokebots mobile app. It answers the Expo Updates protocol, version 1, for
+// the `expo-updates` client in each store binary: `GET /mobile/manifest` says which update a phone
+// must run, and `GET /mobile/assets/<hash>` sends a bundle or an asset.
 //
 // The Worker only reads. `scripts/mobile-ota.ts` writes the bucket and signs each manifest and
 // directive with a key that the Worker does not have, so a write to the bucket cannot put new code on
@@ -24,6 +24,9 @@ import {
   UPDATE_ID_PATTERN,
   updateKey,
 } from "./protocol";
+
+/** The path of the route in `wrangler.jsonc`. The rest of the host belongs to the desktop updates. */
+const MOUNT_PATH = "/mobile";
 
 /** The parts of an R2 object that the Worker reads. */
 export interface UpdateObject {
@@ -100,7 +103,7 @@ class UpdateStorage extends Context.Service<
 }
 
 const openCache = Effect.fn("MobileUpdates.openCache")(() =>
-  storageCall(() => caches.open("openbot-mobile-updates-v1")).pipe(
+  storageCall(() => caches.open("pokebots-mobile-updates-v1")).pipe(
     Effect.catch((error) => {
       console.error(JSON.stringify({ event: "mobile_updates_cache_open_error", message: error.message }));
       return Effect.succeed(undefined);
@@ -128,11 +131,12 @@ const routeGet = Effect.fn("MobileUpdates.routeGet")(function* (
   url: URL,
   runtime: MobileUpdatesRuntime | undefined,
 ) {
-  if (url.pathname === "/manifest") return yield* manifestResponse(request, url, runtime);
-  if (url.pathname.startsWith("/assets/")) {
-    return yield* assetResponse(url, url.pathname.slice("/assets/".length), runtime);
+  const path = url.pathname.startsWith(`${MOUNT_PATH}/`) ? url.pathname.slice(MOUNT_PATH.length) : null;
+  if (path === "/manifest") return yield* manifestResponse(request, url, runtime);
+  if (path?.startsWith("/assets/")) {
+    return yield* assetResponse(url, path.slice("/assets/".length), runtime);
   }
-  if (url.pathname === "/") return textResponse(200, "OpenBot mobile updates.");
+  if (path === "/") return textResponse(200, "Pokebots mobile updates.");
   return textResponse(404, "Not found.");
 });
 
@@ -227,7 +231,7 @@ const readJson = Effect.fn("MobileUpdates.readJson")(function* <A>(
   runtime: MobileUpdatesRuntime | undefined,
 ) {
   const storage = yield* UpdateStorage;
-  const cacheRequest = new Request(new URL(`/_cache/${key}`, url.origin), { method: "GET" });
+  const cacheRequest = new Request(new URL(`${MOUNT_PATH}/_cache/${key}`, url.origin), { method: "GET" });
   if (runtime) {
     const cached = yield* readCache(runtime.cache, cacheRequest);
     if (cached !== undefined) return decode(cached);
@@ -270,7 +274,7 @@ const assetResponse = Effect.fn("MobileUpdates.assetResponse")(function* (
 ) {
   if (!ASSET_HASH_PATTERN.test(hash)) return textResponse(404, "Not found.");
   const storage = yield* UpdateStorage;
-  const cacheRequest = new Request(new URL(`/assets/${hash}`, url.origin), { method: "GET" });
+  const cacheRequest = new Request(new URL(`${MOUNT_PATH}/assets/${hash}`, url.origin), { method: "GET" });
   if (runtime) {
     const cached = yield* storageCall(() => runtime.cache.match(cacheRequest)).pipe(
       Effect.catch(() => Effect.succeed(undefined)),

@@ -63,6 +63,21 @@ const HISTORY_LENGTH = 50;
 const run = promisify(execFile);
 
 /**
+ * The environment of a Pokebots store build, as `apple-release.sh` and the APK workflow set it. The
+ * app config reads it, so the fingerprint, the bundle and the app config of an update need the same
+ * values. The build number is not in the fingerprint, so any number gives the same result.
+ */
+export function storeBuildEnv(platform: UpdatePlatform): NodeJS.ProcessEnv {
+  return {
+    ...process.env,
+    EXPO_PUBLIC_APP_ENV: "production",
+    POKEBOTS_BUILD_NUMBER: "1",
+    POKEBOTS_TESTFLIGHT: platform === "ios" ? "1" : "",
+    POKEBOTS_ANDROID_APK: platform === "android" ? "1" : "",
+  };
+}
+
+/**
  * The runtime version of the checkout that has `mobileDir`: the hash of all that the native build
  * of one platform reads. The store build of the same commit has the same value.
  */
@@ -70,6 +85,7 @@ export async function fingerprint(platform: UpdatePlatform, mobileDir: string): 
   const bin = join(mobileDir, "..", "..", "node_modules", ".bin", "expo-updates");
   const { stdout } = await run(bin, ["fingerprint:generate", "--platform", platform], {
     cwd: mobileDir,
+    env: storeBuildEnv(platform),
     maxBuffer: 256 * 1024 * 1024,
   });
   const result = JSON.parse(stdout.slice(stdout.indexOf("{")));
@@ -166,7 +182,7 @@ function buildManifest(input: {
   createdAt: string;
   runtimeVersion: string;
   update: ExportedUpdate;
-  /** Such as `https://updates.openbot.run/assets`. */
+  /** Such as `https://updates.pokebots.xyz/mobile/assets`. */
   assetBaseUrl: string;
   expoClient: object;
   commit: string;
@@ -428,7 +444,20 @@ export async function rollBack(
   return { pointer, republished };
 }
 
-/** A store build that `release-ios.yml` or `release-android.yml` recorded as a tag. */
+/** The commit of the update that the pointer gives now, when it is newer than `head`. */
+export async function newerPublishedCommit(
+  store: UpdateStore,
+  scope: UpdateScope,
+  head: string,
+  isAncestor: (ancestor: string, commit: string) => Promise<boolean>,
+): Promise<string | null> {
+  const target = (await readPointer(store, scope))?.target;
+  if (target?.kind !== "update") return null;
+  const { commit } = await readUpdate(store, target.id);
+  return commit !== head && (await isAncestor(head, commit)) ? commit : null;
+}
+
+/** A store build that a release workflow recorded as a tag after the store or the release took it. */
 export interface StoreBuild {
   platform: UpdatePlatform;
   version: string;
@@ -457,6 +486,36 @@ export function parseStoreBuilds(lsRemote: string): StoreBuild[] {
     builds.push({ platform, version, build, runtimeVersion, commit });
   }
   return builds.sort((a, b) => Number(b.build) - Number(a.build));
+}
+
+export interface Lane {
+  lane: "ota" | "native";
+  reason: string;
+}
+
+/**
+ * How a commit on `main` reaches the phones of one platform: over the air when the newest recorded
+ * store build has its runtime version, and with a native build when not. Without the secrets or the
+ * Pokebots certificate, each commit makes a native build. `builds` has the newest build first.
+ */
+export function chooseLane(input: {
+  platform: UpdatePlatform;
+  /** The names of the secrets that are not set. */
+  missing: readonly string[];
+  upstreamCertificate: boolean;
+  builds: readonly StoreBuild[];
+  /** Null when a reason above already decides, so no fingerprint is necessary. */
+  runtimeVersion: string | null;
+}): Lane {
+  const native = (reason: string): Lane => ({ lane: "native", reason });
+  if (input.missing.length > 0) return native(`Not set: ${input.missing.join(", ")}.`);
+  if (input.upstreamCertificate) return native("apps/mobile/certs still has the upstream certificate.");
+  const newest = input.builds.find((build) => build.platform === input.platform);
+  if (!newest) return native("No store build is recorded.");
+  if (newest.runtimeVersion !== input.runtimeVersion) {
+    return native(`The runtime version changed after build ${newest.build}.`);
+  }
+  return { lane: "ota", reason: `Build ${newest.build} has this runtime version.` };
 }
 
 /**
