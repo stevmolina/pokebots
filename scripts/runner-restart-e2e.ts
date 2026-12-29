@@ -27,6 +27,7 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { createInterface } from "node:readline";
 import { AGENT_PROVIDERS, type AgentEvent } from "@pokebots/contracts/ipc";
+import { RUNNER_PROTOCOL } from "@pokebots/contracts/runner-protocol";
 import { type DynamicRecord, isDynamicRecord, isNumber, isString } from "@pokebots/contracts/runtime-values";
 import { Effect } from "effect";
 import type { AgentBrowserHost } from "../src/backend/agent/turn-lifecycle";
@@ -1099,10 +1100,11 @@ async function otherProtocol(test: Case, next: Build): Promise<Result> {
 
 /** A bundle of the same code with the next protocol version. A host holds no protocol range. */
 function withNextProtocol(source: string, target: string): void {
+  const version = RUNNER_PROTOCOL + 1;
   const next = readFileSync(source, "utf8")
-    .replace(/^var RUNNER_PROTOCOL = 1(?=[,;])/mu, "var RUNNER_PROTOCOL = 2")
-    .replace(/^var RUNNER_PROTOCOL_RANGE = \[1, 1\]/mu, "var RUNNER_PROTOCOL_RANGE = [2, 2]");
-  assert.match(next, /^var RUNNER_PROTOCOL = 2[,;]/mu, "The protocol constant.");
+    .replace(new RegExp(`^var RUNNER_PROTOCOL = ${RUNNER_PROTOCOL}(?=[,;])`, "mu"), `var RUNNER_PROTOCOL = ${version}`)
+    .replace(/^var RUNNER_PROTOCOL_RANGE = \[\d+, \d+\]/mu, `var RUNNER_PROTOCOL_RANGE = [${version}, ${version}]`);
+  assert.match(next, new RegExp(`^var RUNNER_PROTOCOL = ${version}[,;]`, "mu"), "The protocol constant.");
   writeFileSync(target, next);
 }
 
