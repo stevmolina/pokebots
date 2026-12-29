@@ -3,16 +3,18 @@
 // Bun process. Verifies:
 // - 4-registration fanout (2 production + 2 development) with mixed 200, 400 TopicDisallowed,
 //   400 BadDeviceToken, and 410 Unregistered responses;
+// - 403 BadEnvironmentKeyInToken is logged verbatim as an allowlisted reason;
 // - unknown arbitrary Apple reason string mapped to fixed category `unknown` with no secret leak;
 // - 403 InvalidProviderToken clears cached JWT and logs allowlisted reason;
 // - transport abort/disconnect logs `status=unavailable reason=transport_error` with no raw error;
 // - Live Activity update emits no alert log line;
-// - `createApnsFetch` preserves response body & status, blocks non-APNs origins, and caps response size.
+// - `createApnsFetch` preserves response body & status (including across harmless GOAWAY),
+//   aborts cleanly on AbortSignal, blocks non-APNs origins, and caps response size.
 // `bun run test:apns-diagnostics`. Writes .openbot-build/apns-diagnostics-e2e.json.
 import assert from "node:assert/strict";
 import { generateKeyPairSync } from "node:crypto";
 import { mkdir, writeFile } from "node:fs/promises";
-import { connect, createServer } from "node:http2";
+import { connect, createServer, type Http2ServerResponse } from "node:http2";
 import { resolve } from "node:path";
 import type { LiveActivityRelayPush } from "@pokebots/contracts/live-activity-relay";
 import type { NotificationRelayPush } from "@pokebots/contracts/notification-relay";
@@ -37,6 +39,8 @@ interface MockResponse {
   status: number;
   body?: string;
   destroyStream?: boolean;
+  goawayBeforeResponse?: boolean;
+  holdOpen?: boolean;
 }
 
 if (process.argv[2] === "run-child") {
@@ -55,6 +59,8 @@ if (process.argv[2] === "run-child") {
     { status: 400, body: JSON.stringify({ reason: "TopicDisallowed" }) },
     { status: 400, body: JSON.stringify({ reason: "BadDeviceToken" }) },
     { status: 410, body: JSON.stringify({ reason: "Unregistered", timestamp: 1_767_045_297 }) },
+    // 403 BadEnvironmentKeyInToken allowlisted reason
+    { status: 403, body: JSON.stringify({ reason: "BadEnvironmentKeyInToken" }) },
     // Unknown reason carrying arbitrary secret text
     { status: 400, body: JSON.stringify({ reason: `CustomLeak:${SECRET_MARKER}:${DEVICE_TOKEN_PROD_1}` }) },
     // Provider token invalidation + retry
@@ -66,11 +72,21 @@ if (process.argv[2] === "run-child") {
     { status: 400, body: JSON.stringify({ reason: "TopicDisallowed" }) },
     // Direct createApnsFetch response-body preservation check
     { status: 400, body: JSON.stringify({ reason: "BadTopic" }) },
+    // Harmless GOAWAY with an outstanding stream still resolves the response
+    { status: 200, body: JSON.stringify({ reason: "ok" }), goawayBeforeResponse: true },
+    // Mid-flight AbortSignal cancellation while stream stays open
+    { status: 200, holdOpen: true },
     // Oversized body check (> 16 KiB)
     { status: 400, body: "x".repeat(20 * 1024) },
   ];
 
   const receivedHeaders: Array<{ path: string; pushType: string; topic: string; auth: string }> = [];
+  const heldResponses: Http2ServerResponse[] = [];
+  let heldReadyResolve: (() => void) | null = null;
+  const heldReady = new Promise<void>((resolveReady) => {
+    heldReadyResolve = resolveReady;
+  });
+
   const server = createServer((req, res) => {
     receivedHeaders.push({
       path: String(req.headers[":path"] ?? ""),
@@ -87,6 +103,15 @@ if (process.argv[2] === "run-child") {
     if (next.destroyStream) {
       res.stream.close(0x8);
       return;
+    }
+    if (next.holdOpen) {
+      heldResponses.push(res);
+      res.writeHead(200, { "content-type": "application/json" });
+      heldReadyResolve?.();
+      return;
+    }
+    if (next.goawayBeforeResponse) {
+      req.stream.session?.goaway(0, req.stream.id ?? 1);
     }
     res.writeHead(next.status, { "content-type": "application/json" });
     res.end(next.body ?? "");
@@ -131,6 +156,11 @@ if (process.argv[2] === "run-child") {
     ];
     assert.deepEqual(fanout, ["sent", "rejected", "gone", "gone"]);
 
+    const badEnvKeyResult = await Effect.runPromise(
+      sender.sendNotification(notification(DEVICE_TOKEN_PROD_1, "production")),
+    );
+    assert.equal(badEnvKeyResult, "rejected");
+
     const unknownResult = await Effect.runPromise(
       sender.sendNotification(notification(DEVICE_TOKEN_PROD_1, "production")),
     );
@@ -145,7 +175,7 @@ if (process.argv[2] === "run-child") {
       sender.sendNotification(notification(DEVICE_TOKEN_PROD_1, "production")),
     );
     assert.equal(retryResult, "sent");
-    assert.notEqual(receivedHeaders[5]?.auth, receivedHeaders[6]?.auth);
+    assert.notEqual(receivedHeaders[6]?.auth, receivedHeaders[7]?.auth);
 
     const transportResult = await Effect.runPromise(
       sender.sendNotification(notification(DEVICE_TOKEN_DEV_1, "development")),
@@ -159,10 +189,31 @@ if (process.argv[2] === "run-child") {
     const preserved = await apnsFetch(`https://api.push.apple.com/3/device/${DEVICE_TOKEN_PROD_1}`, {
       method: "POST",
       headers: { "apns-push-type": "alert", "content-type": "application/json" },
-      body: JSON.stringify({ aps: { alert: { title: "OpenBot" } } }),
+      body: JSON.stringify({ aps: { alert: { title: "Pokebots" } } }),
     });
     assert.equal(preserved.status, 400);
     assert.deepEqual(await preserved.json(), { reason: "BadTopic" });
+
+    // Verify harmless GOAWAY with an outstanding stream preserves the completed response.
+    const goawayResponse = await apnsFetch(`https://api.push.apple.com/3/device/${DEVICE_TOKEN_PROD_1}`, {
+      method: "POST",
+      headers: { "apns-push-type": "alert", "content-type": "application/json" },
+      body: "{}",
+    });
+    assert.equal(goawayResponse.status, 200);
+    assert.deepEqual(await goawayResponse.json(), { reason: "ok" });
+
+    // Verify mid-flight AbortSignal cancels cleanly while server holds the stream open.
+    const abortController = new AbortController();
+    const abortedRequest = apnsFetch(`https://api.push.apple.com/3/device/${DEVICE_TOKEN_PROD_1}`, {
+      method: "POST",
+      headers: { "apns-push-type": "alert" },
+      body: "{}",
+      signal: abortController.signal,
+    });
+    await heldReady;
+    abortController.abort();
+    await assert.rejects(abortedRequest, { message: "APNs request cancelled" });
 
     // Verify oversized response rejection.
     await assert.rejects(
@@ -187,6 +238,9 @@ if (process.argv[2] === "run-child") {
     ]);
     assert.equal(queue.length, 0);
   } finally {
+    for (const res of heldResponses) {
+      if (!res.stream.destroyed) res.stream.destroy();
+    }
     await new Promise<void>((done) => server.close(() => done()));
   }
 } else {
@@ -218,6 +272,7 @@ if (process.argv[2] === "run-child") {
     "ERROR [self-hosted-framework] APNs alert response: production status=400 reason=TopicDisallowed",
     "ERROR [self-hosted-framework] APNs alert response: development status=400 reason=BadDeviceToken",
     "ERROR [self-hosted-framework] APNs alert response: development status=410 reason=Unregistered",
+    "ERROR [self-hosted-framework] APNs alert response: production status=403 reason=BadEnvironmentKeyInToken",
     "ERROR [self-hosted-framework] APNs alert response: production status=400 reason=unknown",
     "ERROR [self-hosted-framework] APNs alert response: production status=403 reason=InvalidProviderToken",
     "ERROR [self-hosted-framework] APNs alert response: development status=unavailable reason=transport_error",
@@ -263,11 +318,12 @@ if (process.argv[2] === "run-child") {
     passed: true,
     checks: [
       "4-registration fanout (2 production, 2 development) returns exact outcomes and bounded APNs alert log lines",
+      "403 BadEnvironmentKeyInToken logs allowlisted reason verbatim",
       "unknown Apple reason maps to fixed category unknown without leaking arbitrary text",
       "403 InvalidProviderToken clears cached JWT and logs allowlisted reason",
       "HTTP/2 stream abort logs status=unavailable reason=transport_error with no raw error",
       "Live Activity push emits zero alert log lines",
-      "createApnsFetch preserves response body and status, caps response size, and rejects non-APNs origins",
+      "createApnsFetch preserves response body and status including across harmless GOAWAY, aborts cleanly, caps response size, and rejects non-APNs origins",
       "self-hosted logging output contains zero tokens, IDs, secrets, URLs, payloads, or raw errors",
     ],
     infoLinesCount: infoLines.length,

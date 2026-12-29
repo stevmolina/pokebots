@@ -83,6 +83,7 @@ const APNS_REASON_CODES = [
   "TopicDisallowed",
   "BadCertificate",
   "BadCertificateEnvironment",
+  "BadEnvironmentKeyInToken",
   "ExpiredProviderToken",
   "Forbidden",
   "InvalidProviderToken",
