@@ -14,7 +14,7 @@ import {
   realpathSync,
   writeFileSync,
 } from "node:fs";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 import { createInterface } from "node:readline";
 import { AGENT_PROVIDERS, type AgentEvent } from "@pokebots/contracts/ipc";
 import { isDynamicRecord, isNumber } from "@pokebots/contracts/runtime-values";
@@ -30,6 +30,9 @@ const TOKENS_PER_TURN = 1200;
 
 /** What a host writes when its sign-in proxy starts to listen. */
 export const PROXY_STARTS = "The sign-in proxy starts.";
+/** What the bearer of the test proxy is, and what a host writes when that proxy holds a call. */
+export const PROXY_SECRET = "local-port-secret";
+export const PROXY_HOLDS = "A call is held.";
 
 export type Provider = "codex" | "claude";
 
@@ -173,6 +176,7 @@ export async function hostProcess(folder: string, script: string, provider: Prov
   const { NO_PROVIDER_CREDENTIALS } = await import("../src/backend/provider-drivers");
   const { openProviderRunner } = await import("../src/backend/runner-client/provider-runner");
   const { openAgentResume, writeAgentResume } = await import("../src/main/agent-resume-file");
+  const { openLoopbackListener } = await import("../src/backend/runner-client/runner-front");
 
   const say = (value: unknown) => process.stdout.write(`${MARK}${JSON.stringify(value)}\n`);
   const unused = () => Effect.die(new Error("Not used by this check."));
@@ -265,6 +269,10 @@ export async function hostProcess(folder: string, script: string, provider: Prov
       },
     },
   });
+  // A loopback proxy of the app, as `mcp-oauth` and `github` are: its answer names the app's build.
+  let proxy: Awaited<ReturnType<typeof openLoopbackListener>> | null = null;
+  const released = Promise.withResolvers<void>();
+  const portFile = join(folder, "proxy-port");
   const events: AgentEvent[] = [];
   agents.on("event", (event: AgentEvent) => events.push(event));
 
@@ -358,6 +366,26 @@ export async function hostProcess(folder: string, script: string, provider: Prov
       text: agents.channels.page(channelId).messages.map((entry) => entry.message.text),
     }),
     // From here on the socket loses each answer that the app sends, as it can while the app stops.
+    listen: async () => {
+      proxy = await openLoopbackListener({
+        name: "github",
+        port: existsSync(portFile) ? Number(readFileSync(portFile, "utf8")) : null,
+        secret: () => PROXY_SECRET,
+        fronts: runner.fronts,
+        handle: async (request, response) => {
+          if (request.url === "/hold") {
+            process.stderr.write(`${PROXY_HOLDS}\n`);
+            await released.promise;
+          }
+          response.end(basename(script));
+        },
+      });
+      writeFileSync(portFile, String(proxy.port));
+      proxy.ready();
+      return proxy.port;
+    },
+    /** Lets the calls that the proxy holds end. */
+    release: () => released.resolve(),
     loseAnswers: () => {
       const { send } = RunnerConnection.prototype;
       RunnerConnection.prototype.send = function (message) {
@@ -370,11 +398,14 @@ export async function hostProcess(folder: string, script: string, provider: Prov
       const stopped = runCauseEffect(agents.stop());
       say({ event: "stopping" });
       await stopped;
+      // As the app: its proxies stop before the runner does.
+      await proxy?.close();
       await Effect.runPromise(runner.close());
       database.close();
     },
     quit: async () => {
       await runCauseEffect(agents.stop());
+      await proxy?.close();
       await Effect.runPromise(runner.close());
       database.close();
     },

@@ -4,14 +4,14 @@
  * and fake CLIs. The turns of the earlier runner go on to their end, new work goes to the runner of
  * the new app, and the earlier one stops after its last work. Also a third update while two runners
  * live, the frozen runner of protocol 2, and an earlier runner that is killed while it drains.
- * No provider account and no network. Report: `.openbot-build/runner-drain-e2e/report.json`.
+ * A proxy port of the app, which one runner holds, serves the agents of both. No provider account. Report: `.openbot-build/runner-drain-e2e/report.json`.
  */
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { chmod, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
+import { basename, join, resolve } from "node:path";
 import {
   alive,
   type Build,
@@ -20,6 +20,8 @@ import {
   type Host,
   hostProcess,
   killStarted,
+  PROXY_HOLDS,
+  PROXY_SECRET,
   type Provider,
   type State,
   testCase,
@@ -249,6 +251,90 @@ async function releasedProtocol(test: Case, builds: Builds): Promise<Result> {
   return clean(test.turns().length, test, 3);
 }
 
+/** A call of an agent to a loopback proxy of the app. Gives the build of the app that answered. */
+async function callProxy(port: unknown, path = "/", secret = PROXY_SECRET): Promise<string> {
+  const response = await fetch(`http://127.0.0.1:${port}${path}`, {
+    method: "POST",
+    headers: { authorization: `Bearer ${secret}`, connection: "close" },
+    body: "{}",
+    signal: AbortSignal.timeout(20_000),
+  });
+  return response.ok ? response.text() : String(response.status);
+}
+
+/**
+ * A proxy port has one listener. The earlier runner keeps it while it drains, and the agents of both
+ * runners call it there. It moves to the new runner when the earlier one ends.
+ */
+async function proxyPort(test: Case, builds: Builds): Promise<Result> {
+  const [before, after] = [basename(builds.a.script), basename(builds.b.script)];
+  let host = await test.start(builds.a);
+  const port = await host.call("listen");
+  const first = await host.create("First");
+  const second = await host.create("Second");
+  await host.call("send", { agentId: first, text: say("long") });
+  await test.answer(host, first, "long ");
+  const old = lastPid(test, "runner");
+  assert.equal(await callProxy(port), before);
+  await host.restart();
+  // No app runs: the call waits in the earlier runner for the next one.
+  const inGap = callProxy(port);
+  host = await test.start(builds.b);
+  assert.equal(await host.call("listen"), port, "The same port.");
+  assert.equal(await inGap, after);
+  await host.call("send", { agentId: second, text: say("kept") });
+  await test.answer(host, second, "kept ");
+  const next = lastPid(test, "runner-2");
+  assert.equal(await callProxy(port), after, "Two runners live.");
+  assert.equal(await callProxy(port, "/", "wrong"), "401");
+  // A restart of the app while both live: it claims the port in the runner that holds it.
+  await host.restart();
+  const between = callProxy(port);
+  host = await test.start(builds.b);
+  assert.equal(await host.call("listen"), port, "The same port with two earlier runners.");
+  assert.equal(await between, after);
+  await test.answer(host, first, "long ");
+  await test.answer(host, second, "kept ");
+  // A call that the app answers when the earlier runner has no other work: it must not be cut.
+  const held = callProxy(port, "/hold");
+  await until("the held call", () => test.output.includes(PROXY_HOLDS));
+  test.open("long");
+  await whole(test, host, first, "long done");
+  // Nothing tells that a check of the drain passed, so two of its periods pass.
+  await Bun.sleep(1_100);
+  assert.ok(alive(old), "The earlier runner stays while a call of its port runs.");
+  let failed = 0;
+  let calls = 0;
+  const calling = (async () => {
+    while (alive(old)) {
+      calls += 1;
+      await callProxy(port).then(
+        (answer) => assert.equal(answer, after),
+        () => (failed += 1),
+      );
+      await Bun.sleep(50);
+    }
+  })();
+  await host.call("release");
+  assert.equal(await held, after);
+  await ended(old);
+  await calling;
+  // A port is closed for a moment while it moves. A client that calls then tries again.
+  assert.ok(failed <= 1, `${failed} calls failed while the port moved.`);
+  assert.equal(await callProxy(port), after);
+  // The new runner has the port now: a call waits in it while no app runs.
+  await host.restart();
+  const later = callProxy(port);
+  host = await test.start(builds.b);
+  assert.equal(await host.call("listen"), port);
+  assert.equal(await later, after);
+  assert.equal(lastPid(test, "runner-2"), next);
+  test.open("kept");
+  await whole(test, host, second, "kept done");
+  await host.quit();
+  return { ...clean(test.turns().length, test, 4), callsAtTheMove: calls, failedCallsAtTheMove: failed };
+}
+
 /** The earlier runner is killed while it drains: its turn ends as with a CLI that exited. */
 async function killedOld(test: Case, builds: Builds): Promise<Result> {
   let host = await test.start(builds.a);
@@ -310,6 +396,7 @@ async function main(): Promise<void> {
       ["claude: background work", "claude", background],
       ["claude: third update", "claude", thirdUpdate],
       ["claude: killed earlier runner", "claude", killedOld],
+      ["claude: proxy port", "claude", proxyPort],
       ["codex: change over when idle", "codex", codexWhenIdle],
       ["codex: runner of protocol 2", "codex", releasedProtocol],
     ];

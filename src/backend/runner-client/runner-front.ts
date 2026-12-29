@@ -4,6 +4,9 @@
  * request here, and this sends it to a server of the proxy on a port of its own, so the proxy checks
  * and answers it as each other request. Without a runner, or with one that has no front, the proxy
  * listens itself.
+ *
+ * A port has one listener. With two runners, the one that holds it keeps it until it ends, and the
+ * agents of both call it there: a request needs the bearer, not a runner. `leave` then moves it.
  */
 import { type ClientRequest, createServer, request as httpRequest, type RequestListener, type Server } from "node:http";
 import {
@@ -74,8 +77,14 @@ class Listener implements LoopbackListener {
     // Before the claim: the first request of the front can come right after its result.
     this.options.fronts?.add(this);
     await this.#serial(async () => {
-      const connection = this.options.fronts?.connection;
-      if (connection && (await this.#claim(connection, this.options.port))) return;
+      const { port } = this.options;
+      const connections = this.options.fronts?.connections ?? [];
+      // The runner that holds the port first: a claim on another one gives another port.
+      if (port !== null) {
+        for (const connection of connections) if (await this.#claim(connection, port, true)) return;
+      }
+      const newest = connections.at(-1);
+      if (newest && (await this.#claim(newest, port))) return;
       await this.#listenDirect(this.options.port).catch((error) =>
         this.options.port === null ? Promise.reject(error) : this.#listenDirect(null),
       );
@@ -88,10 +97,10 @@ class Listener implements LoopbackListener {
     for (const forward of held ?? []) forward();
   }
 
-  /** A runner is there: it takes over the port, which stays the same. */
+  /** A runner is there: it takes over the port, which stays the same, unless another one holds it. */
   attach(connection: RunnerConnection): Promise<void> {
     return this.#serial(async () => {
-      if (this.#closed || this.#connection === connection) return;
+      if (this.#closed || this.#connection) return;
       const direct = this.#direct;
       this.#direct = null;
       // Stops to listen at once. Its open connections go on.
@@ -101,13 +110,30 @@ class Listener implements LoopbackListener {
     });
   }
 
-  /** The runner is gone: the proxy listens on the port again. */
+  /** The runner is gone: another runner or the proxy itself listens on the port again. */
   lost(connection: RunnerConnection): Promise<void> {
     return this.#serial(async () => {
       if (this.#connection !== connection) return;
       this.#connection = null;
-      if (!this.#closed && !this.options.fronts?.kept) await this.#listenDirect(this.port);
+      if (!this.#closed && !this.options.fronts?.kept) await this.#move();
     });
+  }
+
+  /** The runner ends soon: it gives the port up, and another one takes it. */
+  leave(connection: RunnerConnection): Promise<void> {
+    return this.#serial(async () => {
+      if (this.#closed || this.#connection !== connection) return;
+      this.#connection = null;
+      await this.#frontCommand(connection, "front/close", this.port);
+      await this.#move();
+    });
+  }
+
+  async #move(): Promise<void> {
+    for (const connection of (this.options.fronts?.connections ?? []).toReversed()) {
+      if (await this.#claim(connection, this.port, true)) return;
+    }
+    await this.#listenDirect(this.port);
   }
 
   /** Runs `forward` with the port of the proxy, when the proxy can answer. */
@@ -201,12 +227,14 @@ export async function openLoopbackListener(options: LoopbackListenerOptions): Pr
 /** The listeners of the app, and the runner that they can use now. */
 export class RunnerFronts {
   readonly #listeners = new Map<RunnerFrontName, Listener>();
-  readonly #forwarded = new Map<string, ClientRequest>();
-  #connection: RunnerConnection | null = null;
+  /** The requests that the app answers now, by the id of the front. */
+  readonly #forwarded = new Map<string, { connection: RunnerConnection; request: ClientRequest }>();
+  /** The live runners, in the order of their connections. One that ends soon is not in it. */
+  readonly #connections = new Set<RunnerConnection>();
   #kept = false;
 
-  get connection(): RunnerConnection | null {
-    return this.#connection;
+  get connections(): RunnerConnection[] {
+    return [...this.#connections];
   }
 
   /** The app restarts into an update: a lost connection then leaves the fronts to the next app. */
@@ -219,15 +247,35 @@ export class RunnerFronts {
   }
 
   connected(connection: RunnerConnection): void {
-    this.#connection = connection;
+    if (this.#connections.has(connection)) return;
+    this.#connections.add(connection);
     connection.onFront((message) => this.#receive(connection, message));
     for (const listener of this.#listeners.values()) void listener.attach(connection).catch(() => undefined);
     void connection.closed.then(() => {
-      if (this.#connection === connection) this.#connection = null;
-      for (const forwarded of this.#forwarded.values()) forwarded.destroy();
-      this.#forwarded.clear();
+      this.#connections.delete(connection);
+      for (const [id, forwarded] of this.#forwarded) {
+        if (forwarded.connection !== connection) continue;
+        forwarded.request.destroy();
+        this.#forwarded.delete(id);
+      }
       for (const listener of this.#listeners.values()) void listener.lost(connection).catch(() => undefined);
     });
+  }
+
+  /**
+   * True while the app answers a call of this runner's front, which the end of the runner would cut.
+   * A stream that a client keeps open (`GET`) does not count: the client opens it again.
+   */
+  busy(connection: RunnerConnection): boolean {
+    return [...this.#forwarded.values()].some(
+      (forwarded) => forwarded.connection === connection && forwarded.request.method !== "GET",
+    );
+  }
+
+  /** Moves the ports of this runner to another one, before it stops. */
+  async leave(connection: RunnerConnection): Promise<void> {
+    this.#connections.delete(connection);
+    await Promise.all([...this.#listeners.values()].map((listener) => listener.leave(connection)));
   }
 
   add(listener: Listener): void {
@@ -242,7 +290,7 @@ export class RunnerFronts {
     const { type, id, front, method, path, body } = message;
     if (!isString(id)) return;
     if (type === "front/abort") {
-      this.#forwarded.get(id)?.destroy();
+      this.#forwarded.get(id)?.request.destroy();
       this.#forwarded.delete(id);
       return;
     }
@@ -293,7 +341,7 @@ export class RunnerFronts {
       response.on("aborted", fail);
     });
     request.on("error", fail);
-    this.#forwarded.set(id, request);
+    this.#forwarded.set(id, { connection, request });
     request.end(body);
   }
 }

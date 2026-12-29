@@ -325,7 +325,13 @@ function providerRunner(
             continue;
           }
           const epoch = opened.hello?.epoch;
-          if (opened.sessionCount === 0 && !adoptions.some((adoption) => adoption.epoch === epoch)) {
+          if (
+            opened.sessionCount === 0 &&
+            !adoptions.some((adoption) => adoption.epoch === epoch) &&
+            !fronts.busy(opened)
+          ) {
+            // Its proxy ports serve the agents of both runners, so they move before it stops.
+            await fronts.leave(opened);
             await stopSlot(slot);
             await removeRunnerCopy(options.installRoot, opened.build).catch(() => undefined);
             log("The runner of an earlier build ended its last work and stopped.");
