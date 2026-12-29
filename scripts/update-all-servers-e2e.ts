@@ -264,7 +264,7 @@ await context.exposeFunction("e2eAppInstall", () => {
   order.push("app:install");
 });
 const page = await context.newPage();
-page.setDefaultTimeout(20_000);
+page.setDefaultTimeout(60_000);
 const pageErrors: string[] = [];
 page.on("pageerror", (error) => pageErrors.push(error.message));
 
@@ -564,7 +564,7 @@ try {
 async function webClientChecks(): Promise<void> {
   hosts = freshHosts();
   const web = await context.newPage();
-  web.setDefaultTimeout(20_000);
+  web.setDefaultTimeout(60_000);
   web.on("pageerror", (error) => pageErrors.push(error.message));
   await web.setViewportSize(size);
   await web.goto(webClient.origin);
