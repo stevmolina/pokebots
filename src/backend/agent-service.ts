@@ -162,6 +162,7 @@ import {
   DEFAULT_PROVIDER_ACCOUNT_ID,
   DEFAULT_RESPONSE_STYLE,
   GITHUB_CONNECTOR_MCP_SERVER_ID,
+  HOME_MACHINE_ID,
   isContextResetMarker,
   isCustomProviderHarness,
   isReservedMcpServerName,
@@ -4780,12 +4781,25 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
   ) {
     const returning = move === "return";
     const failingOver = move === "provider-error";
-    const handedOverThreads = (previous: AgentSummary) => [
+    const handedOverThreads = (
+      previous: AgentSummary,
+      previousAccount: string | null,
+      accountChanged: boolean,
+      providerMoved: boolean,
+    ) => [
       ...(previous.threadId ? [previous.threadId] : []),
-      // A side thread that chose its own account does not move with its agent, so it keeps its session.
-      ...this.#tasks
-        .threadIdsForAgent(previous.id)
-        .filter((threadId) => threadRuntime(this.#store.database, threadId)?.providerAccountId === undefined),
+      // A side thread with its own runtime does not move with its agent, except when it shares the
+      // agent's previous provider and account (no own account) and that account changes.
+      ...this.#tasks.threadIdsForAgent(previous.id).filter((threadId) => {
+        const own = threadRuntime(this.#store.database, threadId);
+        if (own === null) return true;
+        return (
+          own.providerAccountId === undefined &&
+          own.provider === previous.provider &&
+          previousAccount !== null &&
+          (accountChanged || providerMoved)
+        );
+      }),
       ...this.channels.store.contextThreadsForAgent(previous.id),
     ];
     // A provider change waits until the agent has no work. It is checked again after the reads below.
@@ -5006,7 +5020,12 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       // steps are saved only once the switch is stored: a switch that fails keeps the session.
       // A task is a conversation of the agent, so it moves to the new provider with the agent's chat.
       const sessions = yield* lifecycleStep("read provider sessions", () =>
-        handedOverThreads(previous).flatMap((threadId) => this.#store.database.listProviderSessions(threadId)),
+        handedOverThreads(
+          previous,
+          previousAccount,
+          accountChanged,
+          requestedProvider !== providerForAgent(previous),
+        ).flatMap((threadId) => this.#store.database.listProviderSessions(threadId)),
       );
       for (const session of sessions.filter((one) => one.state === "active")) {
         const steps = yield* this.#threads.readWorkSteps(session);
@@ -5085,7 +5104,13 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     if (previous && providerChanged) {
       // Retire first, with no wait after the update: a turn that starts while a file is written
       // binds a session of the new provider, and a later retirement would close that one too.
-      for (const threadId of handedOverThreads(previous)) this.#store.database.deactivateProviderSessions(threadId);
+      for (const threadId of handedOverThreads(
+        previous,
+        previousAccount,
+        accountChanged,
+        requestedProvider !== providerForAgent(previous),
+      ))
+        this.#store.database.deactivateProviderSessions(threadId);
       for (const [session, steps] of captures) yield* this.#threads.saveWorkSteps(session, steps);
     } else if (activeSession && (input.model || input.reasoningEffort)) {
       this.#store.database.updateProviderSessionConfig(
@@ -7792,10 +7817,25 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     const titleText =
       input.text.trim() ||
       (input.attachmentDraftIds?.[0] ? (this.#mailbox.draftName(input.attachmentDraftIds[0]) ?? "") : "");
-    const agent = yield* lifecycleStep("start task", () => {
+    const { agent, initialRuntime } = yield* lifecycleStep("start task", () => {
       const current = this.listAgents().find((item) => item.id === input.agentId);
       if (!current) throw new Error(sourceText("error.agent.unknown", { id: input.agentId }));
-      return agentWithThreadRuntime(current, input.runtime ?? null);
+      // A queued agent model change applies to new threads right away while running work finishes.
+      // A runner has no server accounts, so an explicit non-home machine drops the server account id.
+      const queuedRuntime: AgentTaskRuntime | null =
+        input.runtime ??
+        (current.pendingRuntime
+          ? {
+              provider: current.pendingRuntime.provider,
+              model: current.pendingRuntime.model,
+              reasoningEffort: current.pendingRuntime.reasoningEffort,
+              ...(current.pendingRuntime.providerAccountId &&
+              (!input.runOn || input.runOn === HOME_MACHINE_ID || input.runOn === AUTO_MACHINE_ID)
+                ? { providerAccountId: current.pendingRuntime.providerAccountId }
+                : {}),
+            }
+          : null);
+      return { agent: agentWithThreadRuntime(current, queuedRuntime), initialRuntime: queuedRuntime };
     });
     const auto = input.runOn === AUTO_MACHINE_ID;
     yield* lifecycleStep("choose session machine", () => {
@@ -7818,7 +7858,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         this.#tasks.changed(task.agentId);
       });
     // Set both the runtime and the placement before any message can start a turn.
-    if (input.runtime) yield* this.#applyTaskRuntime(task, input.runtime, true).pipe(Effect.tapError(discard));
+    if (initialRuntime) yield* this.#applyTaskRuntime(task, initialRuntime, true).pipe(Effect.tapError(discard));
     if (auto) {
       yield* lifecycleStep("record Auto choice", () => setThreadAutoWaiting(this.#store.database, task.threadId)).pipe(
         Effect.tapError(discard),

@@ -48,13 +48,22 @@ import { AgentInformation } from "@/features/agents/components/agent-information
 import { AgentInstructionsFileEditor } from "@/features/agents/components/agent-instructions-file";
 import { type AgentPhotoDraft, AgentPhotoPicker } from "@/features/agents/components/agent-photo-picker";
 import { AgentPublish } from "@/features/agents/components/agent-publish";
-import { AgentRuntimeFields, useProviderAccounts } from "@/features/agents/components/agent-runtime-fields";
+import {
+  AgentRuntimeFields,
+  EFFORT_LABELS,
+  useProviderAccounts,
+} from "@/features/agents/components/agent-runtime-fields";
 import { AgentSessionSettingsSection } from "@/features/agents/components/agent-session-settings";
 import { AgentSharedTables } from "@/features/agents/components/agent-shared-tables";
 import { BloubAvatarPreview } from "@/features/agents/components/bloub-avatar";
 import { InstructionsLimit, instructionsTooLong } from "@/features/agents/components/instructions-limit";
 import { useAgentAccessLevel } from "@/features/servers/model/use-server-roles";
-import { SettingsGroupRow, SettingsRow, SettingsSection } from "@/features/settings/components/settings-content";
+import {
+  SettingsGroupRow,
+  SettingsNote,
+  SettingsRow,
+  SettingsSection,
+} from "@/features/settings/components/settings-content";
 import { RowIcon } from "@/features/settings/components/settings-row-icon";
 import {
   type MobileAgent,
@@ -151,7 +160,6 @@ function AgentForm({
     canManageAgentPlanCard,
     canManageBrowserProfiles,
     canManageAgentFolders,
-    setAgentProviderAccount,
   } = useMobileWorkspace();
   const queryClient = useQueryClient();
   // The Permissions row shows the access, as on desktop. Its page reads the same host answer. The
@@ -188,12 +196,15 @@ function AgentForm({
   // `provider-accounts-v1` reads it.
   const { queryKey: accountsKey, accounts: hostAccounts } = useProviderAccounts(agent, available && page === "runtime");
   const [account, setAccount] = useState<string | undefined>();
-  const provider = edits.provider ?? agent.provider;
+  const savedRuntime = agent.pendingRuntime ?? agent;
+  const provider = edits.provider ?? savedRuntime.provider;
   const providerAccounts = hostAccounts?.providers.find((entry) => entry.provider === provider)?.accounts ?? [];
   // A provider change returns the agent to the new provider's own sign-in.
   const savedAccount =
-    provider === agent.provider
-      ? (hostAccounts?.agents.find((entry) => entry.agentId === agent.id)?.accountId ?? DEFAULT_PROVIDER_ACCOUNT_ID)
+    provider === savedRuntime.provider
+      ? agent.pendingRuntime
+        ? (agent.pendingRuntime.providerAccountId ?? DEFAULT_PROVIDER_ACCOUNT_ID)
+        : (hostAccounts?.agents.find((entry) => entry.agentId === agent.id)?.accountId ?? DEFAULT_PROVIDER_ACCOUNT_ID)
       : DEFAULT_PROVIDER_ACCOUNT_ID;
   const accountChanged = account !== undefined && account !== savedAccount;
   const name = edits.name ?? agent.name;
@@ -211,9 +222,9 @@ function AgentForm({
     avatarSeed !== agent.avatarSeed ||
     avatarHue !== agent.avatarHue ||
     avatarColor !== agent.avatarColor ||
-    (edits.provider !== undefined && edits.provider !== agent.provider) ||
-    (edits.model !== undefined && edits.model !== agent.model) ||
-    (edits.reasoningEffort !== undefined && edits.reasoningEffort !== agent.reasoningEffort) ||
+    (edits.provider !== undefined && edits.provider !== savedRuntime.provider) ||
+    (edits.model !== undefined && edits.model !== savedRuntime.model) ||
+    (edits.reasoningEffort !== undefined && edits.reasoningEffort !== savedRuntime.reasoningEffort) ||
     accountChanged;
   const nameMissing = page === "info" && !name.trim();
   // The name error shows after the first Save, not while the person still edits.
@@ -285,7 +296,8 @@ function AgentForm({
     setSaving(true);
     setError(null);
     try {
-      if (Object.keys(edits).length > 0)
+      const accountId = account === undefined || account === DEFAULT_PROVIDER_ACCOUNT_ID ? null : account;
+      if (Object.keys(edits).length > 0 || accountChanged)
         await updateAgent(
           {
             agentId: agent.id,
@@ -298,13 +310,12 @@ function AgentForm({
             ...(edits.provider === undefined ? {} : { provider: edits.provider }),
             ...(edits.model === undefined ? {} : { model: edits.model }),
             ...(edits.reasoningEffort === undefined ? {} : { reasoningEffort: edits.reasoningEffort }),
+            ...(accountChanged ? { providerAccountId: accountId } : {}),
           },
           agent.serverId,
         );
       setEdits({});
-      if (accountChanged || (edits.provider !== undefined && edits.provider !== agent.provider)) {
-        const accountId = account === undefined || account === DEFAULT_PROVIDER_ACCOUNT_ID ? null : account;
-        if (accountChanged) await setAgentProviderAccount({ agentId: agent.id, accountId }, agent.serverId);
+      if (accountChanged || (edits.provider !== undefined && edits.provider !== savedRuntime.provider)) {
         setAccount(undefined);
         queryClient.setQueryData<HostProviderAccounts | null>(accountsKey, (current) =>
           current
@@ -423,37 +434,56 @@ function AgentForm({
         />
       ) : null}
       {page === "runtime" ? (
-        <AgentRuntimeFields
-          serverId={agent.serverId}
-          modelPickerRoute={{
-            pathname: "/agent-info/[agentId]/model-picker",
-            params: { agentId: agent.id, serverId: agent.serverId },
-          }}
-          available={available}
-          saving={saving}
-          provider={provider}
-          foreignProvider={edits.provider === undefined ? agent.foreignProvider : undefined}
-          model={edits.model ?? agent.model}
-          reasoningEffort={edits.reasoningEffort ?? agent.reasoningEffort}
-          accounts={providerAccounts}
-          accountId={account ?? savedAccount}
-          workspaceOnly={adminSettings ? workspaceAccessEnforced(adminSettings) : false}
-          onChange={(value) => {
-            change(value);
-            // An account belongs to one provider.
-            if (value.provider !== undefined) setAccount(undefined);
-          }}
-          onAccountChange={(value) => {
-            setAccount(value);
-            setError(null);
-          }}
-          // The switch saves at once, for the saved model. An unsaved model change hides it.
-          fastMode={
-            provider === agent.provider && (edits.model ?? agent.model) === agent.model
-              ? { agent, server: host, available }
-              : undefined
-          }
-        />
+        <>
+          {agent.pendingRuntime ? (
+            <SettingsNote>
+              {t("mobile.agent.calmModel.agentNextTurnDetail", {
+                running: [agent.model, agent.reasoningEffort && t(EFFORT_LABELS[agent.reasoningEffort])]
+                  .filter(Boolean)
+                  .join(" · "),
+                next: [
+                  agent.pendingRuntime.model,
+                  agent.pendingRuntime.reasoningEffort && t(EFFORT_LABELS[agent.pendingRuntime.reasoningEffort]),
+                ]
+                  .filter(Boolean)
+                  .join(" · "),
+              })}
+            </SettingsNote>
+          ) : null}
+          <AgentRuntimeFields
+            serverId={agent.serverId}
+            modelPickerRoute={{
+              pathname: "/agent-info/[agentId]/model-picker",
+              params: { agentId: agent.id, serverId: agent.serverId },
+            }}
+            available={available}
+            saving={saving}
+            provider={provider}
+            foreignProvider={edits.provider === undefined ? agent.foreignProvider : undefined}
+            model={edits.model ?? savedRuntime.model}
+            reasoningEffort={edits.reasoningEffort ?? savedRuntime.reasoningEffort}
+            accounts={providerAccounts}
+            accountId={account ?? savedAccount}
+            workspaceOnly={adminSettings ? workspaceAccessEnforced(adminSettings) : false}
+            onChange={(value) => {
+              change(value);
+              // An account belongs to one provider.
+              if (value.provider !== undefined) setAccount(undefined);
+            }}
+            onAccountChange={(value) => {
+              setAccount(value);
+              setError(null);
+            }}
+            // The switch saves at once, for the saved model. An unsaved or pending model change hides it.
+            fastMode={
+              !agent.pendingRuntime &&
+              provider === agent.provider &&
+              (edits.model ?? savedRuntime.model) === agent.model
+                ? { agent, server: host, available }
+                : undefined
+            }
+          />
+        </>
       ) : null}
       {page === "backup-models" ? <AgentBackupModelsPage agent={agent} server={host} available={available} /> : null}
       {page === "backup-model-picker" ? (

@@ -335,6 +335,12 @@ export const messages = {
   "mobile.agent.calmModel.useAgentModel": "Usa il modello dell’agente",
   "mobile.agent.calmModel.threadNote":
     "Cambia solo questa chat. L'agente e le sue altre chat mantengono il loro modello.",
+  "mobile.agent.calmModel.scopeThread": "Questa chat",
+  "mobile.agent.calmModel.scopeAgent": "Predefinito agente",
+  "mobile.agent.calmModel.agentNote":
+    "Cambia l’agente e le nuove chat. Le chat in corso terminano con il modello attuale.",
+  "mobile.agent.calmModel.agentNextTurnDetail":
+    "{running} termina il lavoro in corso. Le nuove chat usano già {next} e l’agente cambia al termine.",
   "mobile.agent.calmModel.noMatches": "Nessun modello corrisponde alla ricerca.",
   "mobile.agent.runtime.loadingModels": "Caricamento dei modelli…",
   "mobile.agent.runtime.noModels": "Nessun modello disponibile per questo provider.",

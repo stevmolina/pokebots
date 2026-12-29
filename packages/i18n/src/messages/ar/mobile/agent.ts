@@ -362,6 +362,11 @@ export const messages = {
   "mobile.agent.calmModel.undoModelChange": "التراجع عن تغيير النموذج",
   "mobile.agent.calmModel.useAgentModel": "استخدام نموذج الوكيل",
   "mobile.agent.calmModel.threadNote": "يغيّر هذه الدردشة فقط. يحتفظ الوكيل ودردشاته الأخرى بنموذجها.",
+  "mobile.agent.calmModel.scopeThread": "هذه الدردشة",
+  "mobile.agent.calmModel.scopeAgent": "افتراضي الوكيل",
+  "mobile.agent.calmModel.agentNote": "يغيّر الوكيل والدردشات الجديدة. تكمل الدردشات الجارية عملها بنموذجها الحالي.",
+  "mobile.agent.calmModel.agentNextTurnDetail":
+    "يُنهي {running} العمل الحالي. تستخدم الدردشات الجديدة {next} الآن، ويتحول الوكيل بعد الانتهاء.",
   "mobile.agent.calmModel.noMatches": "لا توجد نماذج تطابق بحثك.",
   "mobile.agent.runtime.loadingModels": "جارٍ تحميل النماذج…",
   "mobile.agent.runtime.noModels": "لا نماذج متاحة لهذا المزوّد.",

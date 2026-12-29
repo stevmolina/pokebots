@@ -2,6 +2,8 @@ import { providerDisplayName } from "@pokebots/contracts/agent-providers";
 import type { AgentTask } from "@pokebots/contracts/ipc";
 import { router } from "expo-router";
 import { createElement, type ReactNode, useMemo } from "react";
+import { DRAFT_THREAD_ID } from "@/features/chat/components/chat-thread-menu";
+import { useDraftThreadRuntime } from "@/features/chat/model/draft-thread-runtime";
 import { ProviderMark } from "@/features/servers/components/provider-mark";
 import { useMobileWorkspaceSelector } from "@/features/workspace/context/mobile-workspace-context";
 import { haptics } from "@/shared/lib/haptics";
@@ -18,9 +20,23 @@ export function useAgentModelButton(
   const found = useMobileWorkspaceSelector((current) =>
     agent ? current.agents.find((item) => item.id === agent.id && item.serverId === agent.serverId) : undefined,
   );
-  const provider = task?.runtime?.provider ?? found?.provider;
-  const model = task?.runtime?.model ?? found?.model;
-  const nextModel = task?.pendingRuntime === undefined ? undefined : (task.pendingRuntime?.model ?? found?.model);
+  const isDraft = taskId === DRAFT_THREAD_ID;
+  const draftPick = useDraftThreadRuntime(agent?.serverId ?? "", agent?.id ?? "");
+  const agentPending = found?.pendingRuntime;
+  const effective = isDraft ? (draftPick ?? agentPending ?? found) : (task?.runtime ?? found);
+  const provider = effective?.provider;
+  const model = effective?.model;
+  const nextRuntime = isDraft
+    ? undefined
+    : taskId
+      ? task?.pendingRuntime !== undefined
+        ? (task.pendingRuntime ?? agentPending ?? found)
+        : !task?.runtime
+          ? agentPending
+          : undefined
+      : agentPending;
+  const nextModel =
+    nextRuntime && (nextRuntime.model !== model || nextRuntime.provider !== provider) ? nextRuntime.model : undefined;
   return useMemo(
     () =>
       // An agent of a provider that the server names itself keeps its model on the Runtime page.

@@ -340,6 +340,12 @@ export const messages = {
   "mobile.agent.calmModel.useAgentModel": "エージェントのモデルを使う",
   "mobile.agent.calmModel.threadNote":
     "このチャットだけを変更します。エージェントと他のチャットのモデルはそのままです。",
+  "mobile.agent.calmModel.scopeThread": "このチャット",
+  "mobile.agent.calmModel.scopeAgent": "エージェントの既定",
+  "mobile.agent.calmModel.agentNote":
+    "エージェントと新しいチャットを変更します。実行中のチャットは現在のモデルで完了します。",
+  "mobile.agent.calmModel.agentNextTurnDetail":
+    "{running}が現在の作業を完了します。新しいチャットは今から{next}を使い、完了後にエージェントも切り替わります。",
   "mobile.agent.calmModel.noMatches": "検索に一致するモデルはありません。",
   "mobile.agent.runtime.loadingModels": "モデルを読み込んでいます…",
   "mobile.agent.runtime.noModels": "このプロバイダーで利用できるモデルはありません。",

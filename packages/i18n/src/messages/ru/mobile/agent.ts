@@ -359,6 +359,12 @@ export const messages = {
   "mobile.agent.calmModel.undoModelChange": "Отменить смену модели",
   "mobile.agent.calmModel.useAgentModel": "Использовать модель агента",
   "mobile.agent.calmModel.threadNote": "Меняет только этот чат. Агент и его другие чаты сохраняют свою модель.",
+  "mobile.agent.calmModel.scopeThread": "Этот чат",
+  "mobile.agent.calmModel.scopeAgent": "По умолчанию для агента",
+  "mobile.agent.calmModel.agentNote":
+    "Меняет модель агента и новых чатов. Активные чаты завершат работу на текущей модели.",
+  "mobile.agent.calmModel.agentNextTurnDetail":
+    "{running} завершит текущую работу. Новые чаты уже используют {next}, а агент переключится после завершения.",
   "mobile.agent.calmModel.noMatches": "Моделей по вашему запросу не найдено.",
   "mobile.agent.runtime.loadingModels": "Загрузка моделей…",
   "mobile.agent.runtime.noModels": "Для этого провайдера нет доступных моделей.",

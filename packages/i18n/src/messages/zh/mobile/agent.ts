@@ -322,6 +322,11 @@ export const messages = {
   "mobile.agent.calmModel.undoModelChange": "撤销模型更改",
   "mobile.agent.calmModel.useAgentModel": "使用智能体的模型",
   "mobile.agent.calmModel.threadNote": "仅更改此对话。智能体及其他对话保持原有模型。",
+  "mobile.agent.calmModel.scopeThread": "当前对话",
+  "mobile.agent.calmModel.scopeAgent": "智能体默认",
+  "mobile.agent.calmModel.agentNote": "更改智能体及新对话。运行中的对话会继续使用当前模型完成。",
+  "mobile.agent.calmModel.agentNextTurnDetail":
+    "{running}会完成当前任务。新对话现在起使用{next}，完成后智能体也会切换。",
   "mobile.agent.calmModel.noMatches": "没有匹配的模型。",
   "mobile.agent.runtime.loadingModels": "正在加载模型…",
   "mobile.agent.runtime.noModels": "该服务商没有可用模型。",

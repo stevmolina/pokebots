@@ -336,6 +336,12 @@ export const messages = {
   "mobile.agent.calmModel.undoModelChange": "Modelwijziging ongedaan maken",
   "mobile.agent.calmModel.useAgentModel": "Model van de agent gebruiken",
   "mobile.agent.calmModel.threadNote": "Wijzigt alleen deze chat. De agent en zijn andere chats houden hun model.",
+  "mobile.agent.calmModel.scopeThread": "Deze chat",
+  "mobile.agent.calmModel.scopeAgent": "Standaard van agent",
+  "mobile.agent.calmModel.agentNote":
+    "Wijzigt de agent en nieuwe chats. Lopende chats maken hun werk af op het huidige model.",
+  "mobile.agent.calmModel.agentNextTurnDetail":
+    "{running} rondt het huidige werk af. Nieuwe chats gebruiken nu al {next} en de agent schakelt daarna om.",
   "mobile.agent.calmModel.noMatches": "Geen modellen gevonden.",
   "mobile.agent.runtime.loadingModels": "Modellen laden…",
   "mobile.agent.runtime.noModels": "Geen modellen beschikbaar voor deze aanbieder.",

@@ -331,6 +331,11 @@ export const messages = defineMessages("mobile.agent", {
   "mobile.agent.calmModel.undoModelChange": "Undo model change",
   "mobile.agent.calmModel.useAgentModel": "Use the agent’s model",
   "mobile.agent.calmModel.threadNote": "Changes this chat only. The agent and its other chats keep their model.",
+  "mobile.agent.calmModel.scopeThread": "This chat",
+  "mobile.agent.calmModel.scopeAgent": "Agent default",
+  "mobile.agent.calmModel.agentNote": "Changes the agent and new chats. Running chats finish on their current model.",
+  "mobile.agent.calmModel.agentNextTurnDetail":
+    "{running} finishes current work. New chats use {next} now, and this agent switches after it finishes.",
   "mobile.agent.calmModel.noMatches": "No models match your search.",
   "mobile.agent.runtime.loadingModels": "Loading models…",
   "mobile.agent.runtime.noModels": "No models available for this provider.",
