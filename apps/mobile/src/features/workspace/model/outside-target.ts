@@ -45,6 +45,11 @@ export interface OutsideTargetSources {
   loadThreads(serverId: string, agentId: string): Promise<readonly SideThread[]>;
 }
 
+/** Taps and dismissal must resolve a channel thread to the same active channel. */
+export function channelForThread(channels: readonly ChannelThreads[], threadId: string) {
+  return channels.find((item) => !item.archived && item.threads?.some((thread) => thread.threadId === threadId));
+}
+
 /**
  * The destination that the phone can name without a request to the host: the channel of a channel
  * thread, a side thread that the phone has read, or else the agent's own chat. The phone does not
@@ -60,9 +65,7 @@ export async function outsideDestination(
   if (!serverId || !threadId) return chat;
   const known = knownSideThread(target, sources);
   if (known) return known;
-  const channel = (await sources.channels(serverId)).find(
-    (item) => !item.archived && item.threads?.some((thread) => thread.threadId === threadId),
-  );
+  const channel = channelForThread(await sources.channels(serverId), threadId);
   if (channel) return { type: "channel", serverId, channelId: channel.id };
   // The list of side threads can arrive while the channels load.
   return knownSideThread(target, sources) ?? chat;
