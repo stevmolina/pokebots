@@ -145,6 +145,10 @@
     {
       "pattern": "return join\\(input\\.appData, input\\.ownDataFolderName \\?\\? \"OpenBot\", \"provider-runtimes\"\\);$",
       "reason": "The released \"OpenBot\" data folder holds the stock build's provider tools."
+    },
+    {
+      "pattern": "\\bopt\\/OpenBot\\/(?:app|hosted)\\b",
+      "reason": "The released folder of the app in the server image. The hosts and their scripts use this path."
     }
   ]
 }

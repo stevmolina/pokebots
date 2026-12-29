@@ -97,6 +97,7 @@ Use it only on a host where you trust the other programs and users. Do not use i
 | `v<version>` | Alias for `<version>` in releases published after 0.31.0. Earlier releases use the tag without `v`. |
 | `sha-<commit>` | The release of that commit. |
 | `<version>-amd64`, `<version>-arm64` | One release for one architecture. |
+| `base-<key>` | Only the Ubuntu packages, for the build (see [Layers](#layers-and-download-size)). Do not run it. |
 
 Public images need no GHCR sign-in. If `latest` or a version without `v` returns `denied`,
 `unauthorized` or `not found`, a maintainer must check the package visibility. See
@@ -734,7 +735,8 @@ environment of Pokebots, so they can read these values.
 The release workflow (`.github/workflows/release.yml`) builds the image on a runner of each
 architecture from the AppImage of that release, after it checks the AppImage against the release
 checksums. `docker/Dockerfile` unpacks the AppImage to `/opt/OpenBot/app` and installs the packages
-of a self-hosted server from that release. The workflow starts and stops each image once, and pushes
+of a self-hosted server from that release. The build needs the named context
+`--build-context repo-docker=docker`. The workflow starts and stops each image once, and pushes
 the images to GHCR only after the GitHub Release is published.
 
 `tini` is process 1. It starts `resources/hosting/openbot-container` from the release, which checks
@@ -746,6 +748,33 @@ window. `:1` has a window manager (Openbox, from `openbot-desktop`), which tini 
 Xvfb. On a stop, tini gives the signal to Pokebots and waits for it.
 `/opt/OpenBot/hosted/mode` is `container`, so the `openbot` command talks to the control socket and
 does not use systemd.
+
+### Layers and download size
+
+A server downloads only the layers that changed. `docker/Dockerfile` puts the image in these layers,
+the most stable first. The sizes are approximate compressed sizes of `linux/amd64`.
+
+| Layer | Size | Changes |
+| --- | --- | --- |
+| Ubuntu | 31 MB | When the pinned base digest changes. |
+| Ubuntu packages and the user | 296 MB | Each week, and when `packages.txt` or the package list changes. |
+| Electron | 120 MB | When the Electron version changes. |
+| Remote desktop, Computer Use driver, voice runtime | 100 MB | When one of these runtimes changes. |
+| Dependencies (`app.asar.unpacked/node_modules`) | 30 MB | When a dependency changes. |
+| App (`app.asar`, `runner.js`, other resources) | 30 MB | Each commit. |
+
+- Only the server image moves the dependencies out of `app.asar` (`docker/split-app-asar.mjs`). Electron
+  checks the integrity of `app.asar` on macOS and Windows, not on Linux.
+- A layer keeps its digest when its files are the same. So the build gives all files one fixed time.
+  A proof run of the server image workflow builds the image twice and compares the layers.
+- The server image workflow keeps the packages layer as `base-<key>` in GHCR. The key has the ISO week,
+  so the security updates of Ubuntu come in once a week. Only a build of `main` pushes it.
+- The classic image store of Docker downloads all layers from the first changed one. So the weekly
+  package update downloads about 600 MB. The containerd image store downloads only the changed layers.
+- A release image (`release.yml`) builds its own packages layer. A server that moves to or from it
+  downloads that layer again.
+- `bun scripts/image-layers-e2e.ts <old> <new>` reports the download between two images from their
+  manifests. The server image workflow shows it in the job summary and warns over 80 MB.
 
 ## Limits
 
