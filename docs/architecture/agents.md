@@ -876,6 +876,17 @@ The `agent-tasks-v1` task and its events stay without the choice, so a joined cl
 list and keeps the last choice when an event arrives. The model picker of a side thread (and of a new thread, which
 sends the choice with its start) changes only that thread on this computer or on a server with the capability. A
 server without it keeps the agent-wide picker.
+A thread can also run on its own provider account. `providerAccountId` is part of the thread's choice, in one
+nullable column (migration 0071): NULL means "follow the agent", `default` means the provider's own sign-in, and any
+other value is the id of an account. The choice of an account changes no other thread and not the agent. A model
+change that keeps the provider keeps the account, a provider change removes it, and `inherit` returns the thread to
+the agent's account. A thread with an account uses its own provider process, because a process signs in to one
+account. The thread never moves to another account: when the account is removed, its next turn fails until a person
+chooses again. An account belongs to this server, so such a thread does not run on a runner (409). The optional
+`agent-thread-account-v1` capability (`packages/contracts/src/team-protocol/agent-thread-account-v1.ts`, host route
+`routeAgentThreadAccount` in `src/main/team-api/route-agent-thread-account.ts`) adds
+`POST /v1/agent-thread-account/{list,update,start}` for an owner or admin, as `provider-accounts-v1` does. Another
+member gets 403. The routes and events of `agent-tasks-v1` and `agent-thread-runtime-v1` do not name the account.
 `agent-thread-branches-v1` capability (`packages/contracts/src/team-protocol/agent-thread-branches-v1.ts`, host
 route `routeAgentThreadBranches` in `src/main/team-api/route-agent-threads.ts`) adds
 `POST /v1/agent-threads/{branch,branches}`. `branch` takes `{agentId, taskId|null, messageId, requestId}`, needs

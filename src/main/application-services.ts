@@ -5888,6 +5888,7 @@ export async function createApplicationServices({
         logger.warn("The routine hold could not be saved.", toLogValue(error));
       }
     },
+    resumeAgentsAfterRestart,
     relaunch: () => {
       // A development build only quits: its supervisor stops the stack, and a relaunched Electron
       // would run outside it with no renderer server.

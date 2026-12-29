@@ -21,6 +21,7 @@ import { AGENT_SPEED_ROUTES } from "@pokebots/contracts/team-protocol/agent-spee
 import { AGENT_STEER_WAITS_ROUTES } from "@pokebots/contracts/team-protocol/agent-steer-waits-v1";
 import { AGENT_TASK_LIMIT_ROUTES } from "@pokebots/contracts/team-protocol/agent-task-limit-v1";
 import { AGENT_TASKS_SUMMARIES_ROUTES } from "@pokebots/contracts/team-protocol/agent-tasks-summaries-v1";
+import { AGENT_THREAD_ACCOUNT_ROUTES } from "@pokebots/contracts/team-protocol/agent-thread-account-v1";
 import { AGENT_THREAD_LINEAGE_ROUTES } from "@pokebots/contracts/team-protocol/agent-thread-lineage-v1";
 import { AGENT_THREAD_PURPOSE_ROUTES } from "@pokebots/contracts/team-protocol/agent-thread-purpose-v1";
 import { AGENT_WAITS_ROUTES } from "@pokebots/contracts/team-protocol/agent-waits-v1";
@@ -120,6 +121,7 @@ const PASSIVE_ROUTES: ReadonlySet<string> = new Set([
   AGENT_TASKS_SUMMARIES_ROUTES.list,
   AGENT_THREAD_LINEAGE_ROUTES.list,
   AGENT_THREAD_PURPOSE_ROUTES.list,
+  AGENT_THREAD_ACCOUNT_ROUTES.list,
   ROUTINES_ONCE_ROUTES.list,
   HOST_UPDATE_ROUTES.status,
   HOST_RELEASE_ROUTES.status,

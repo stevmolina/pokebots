@@ -66,6 +66,7 @@ import {
   BROWSER_SECRET_RESPONSE_PATH,
   CHANNEL_DELETE_CAPABILITY,
   type ClientAgentSummary,
+  canAdministerServer,
   DEFAULT_PROVIDER_ACCOUNT_ID,
   decodeAgentFastModels,
   decodeAgentModelListings,
@@ -143,6 +144,10 @@ import {
   mergeAgentTasksSummary,
 } from "@pokebots/contracts/team-protocol/agent-tasks-summary-v1";
 import { AGENT_TASKS_CAPABILITY, AGENT_TASKS_ROUTES } from "@pokebots/contracts/team-protocol/agent-tasks-v1";
+import {
+  AGENT_THREAD_ACCOUNT_CAPABILITY,
+  AGENT_THREAD_ACCOUNT_ROUTES,
+} from "@pokebots/contracts/team-protocol/agent-thread-account-v1";
 import {
   AGENT_THREAD_BRANCHES_CAPABILITY,
   AGENT_THREAD_BRANCHES_ROUTES,
@@ -696,6 +701,10 @@ export function agentIpcHandlers({
       }),
     );
   };
+  /** Whether a joined server lets this user see and choose the account of one thread. The server checks it again. */
+  const mayChooseThreadAccount = (serverId: string): boolean =>
+    remoteServers.supportsCapability(serverId, AGENT_THREAD_ACCOUNT_CAPABILITY) &&
+    canAdministerServer(remoteServers.list().find((server) => server.id === serverId)?.role);
   const remoteThreadLists = new Map<string, AgentThreadLists>();
   /** The thread lists of one joined server, which reads the lists of many agents in one request. */
   const threadListsOf = (serverId: string): AgentThreadLists => {
@@ -713,6 +722,11 @@ export function agentIpcHandlers({
           }),
         ),
       list: (agentId) => readRemoteTaskList(serverId, agentId),
+      accounts: () =>
+        mayChooseThreadAccount(serverId)
+          ? (method, path, decode, body) =>
+              runCauseEffect(remoteServers.request(serverId, path, decode, { method, ...(body ? { body } : {}) }))
+          : null,
       reads: (agentId) =>
         runCauseEffect(
           remoteServers.request(serverId, AGENT_THREAD_READS_ROUTES.list, decodeRemoteTaskReadStates, {
@@ -1822,6 +1836,10 @@ export function agentIpcHandlers({
           return runCauseEffect(service.startTask(input, host.conversationSender()));
         },
         remote: (input, serverId) => {
+          const ownAccount = input.runtime?.providerAccountId !== undefined;
+          // The placement and runtime routes name no account, so the thread would run on another one.
+          if (ownAccount && input.runOn) throw new Error(sourceText("error.agent.threadAccountOnRunner"));
+          if (ownAccount && !mayChooseThreadAccount(serverId)) taskRemoteUnsupported();
           // A thread that starts on a runner needs `agent-thread-placement-v1`; the menu is hidden without it.
           if (input.runOn) {
             if (!remoteServers.supportsCapability(serverId, AGENT_THREAD_PLACEMENT_CAPABILITY)) taskRemoteUnsupported();
@@ -1851,21 +1869,21 @@ export function agentIpcHandlers({
           }
           // A thread that starts on its own model needs `agent-thread-runtime-v1`. A host without it
           // starts the thread on the agent's model; the picker is hidden there, so this is a fallback.
-          if (input.runtime && remoteServers.supportsCapability(serverId, AGENT_THREAD_RUNTIME_CAPABILITY))
+          if (input.runtime && remoteServers.supportsCapability(serverId, AGENT_THREAD_RUNTIME_CAPABILITY)) {
+            const routes = ownAccount ? AGENT_THREAD_ACCOUNT_ROUTES : AGENT_THREAD_RUNTIME_ROUTES;
             return runCauseEffect(
-              remoteServers.request(serverId, AGENT_THREAD_RUNTIME_ROUTES.start, decodeRemoteAgentTask, {
+              remoteServers.request(serverId, routes.start, decodeRemoteAgentTask, {
                 method: "POST",
                 body: {
                   agentId: input.agentId,
                   text: input.text,
                   attachmentDraftIds: input.attachmentDraftIds ?? [],
                   ...(input.clientMessageId === undefined ? {} : { clientMessageId: input.clientMessageId }),
-                  provider: input.runtime.provider,
-                  model: input.runtime.model,
-                  reasoningEffort: input.runtime.reasoningEffort,
+                  ...input.runtime,
                 },
               }),
             );
+          }
           const files = input.attachmentDraftIds?.length ? { attachmentDraftIds: input.attachmentDraftIds } : null;
           return remoteTaskRequest(
             serverId,
@@ -1957,7 +1975,13 @@ export function agentIpcHandlers({
           if (!remoteServers.supportsCapability(serverId, AGENT_THREAD_RUNTIME_CAPABILITY)) taskRemoteUnsupported();
           const queued = remoteServers.supportsCapability(serverId, AGENT_THREAD_PENDING_RUNTIME_CAPABILITY);
           if (!queued && parsed.cancelPending) taskRemoteUnsupported();
-          const routes = queued ? AGENT_THREAD_PENDING_RUNTIME_ROUTES : AGENT_THREAD_RUNTIME_ROUTES;
+          const ownAccount = parsed.providerAccountId !== undefined;
+          if (ownAccount && !mayChooseThreadAccount(serverId)) taskRemoteUnsupported();
+          const routes = ownAccount
+            ? AGENT_THREAD_ACCOUNT_ROUTES
+            : queued
+              ? AGENT_THREAD_PENDING_RUNTIME_ROUTES
+              : AGENT_THREAD_RUNTIME_ROUTES;
           return runCauseEffect(
             remoteServers.request(serverId, routes.update, acceptEmpty, {
               method: "POST",

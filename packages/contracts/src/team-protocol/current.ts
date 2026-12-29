@@ -40,6 +40,7 @@ import { AGENT_TASK_UI_BLOCKS_CAPABILITY } from "./agent-task-ui-blocks-v1";
 import { AGENT_TASKS_SUMMARIES_CAPABILITY } from "./agent-tasks-summaries-v1";
 import { AGENT_TASKS_SUMMARY_CAPABILITY } from "./agent-tasks-summary-v1";
 import { AGENT_TASKS_CAPABILITY } from "./agent-tasks-v1";
+import { AGENT_THREAD_ACCOUNT_CAPABILITY } from "./agent-thread-account-v1";
 import { AGENT_THREAD_BRANCHES_CAPABILITY } from "./agent-thread-branches-v1";
 import { AGENT_THREAD_FILES_CAPABILITY } from "./agent-thread-files-v1";
 import { AGENT_THREAD_HOME_CAPABILITY } from "./agent-thread-home-v1";
@@ -965,6 +966,7 @@ const TEAM_CAPABILITY_REGISTRY = [
   [MOBILE_CONNECTION_METRICS_CAPABILITY, V10],
   [CONVERSATION_PAGE_DELTA_CAPABILITY, V10],
   [CONVERSATION_PREVIEW_CAPABILITY, V10],
+  [AGENT_THREAD_ACCOUNT_CAPABILITY, V10],
 ] as const satisfies readonly (readonly [string, TeamCapabilityPlacement])[];
 
 export const TEAM_CURRENT_CAPABILITIES = TEAM_CAPABILITY_REGISTRY.map(([capability]) => capability);

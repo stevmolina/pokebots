@@ -1,0 +1,13 @@
+# Installs the staged image, or starts the container again when there is none.
+[Unit]
+Description=Install on request on the Pokebots VPS container
+After=docker.service
+Requires=docker.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/openbot-vps-update request
+TimeoutStartSec=45min
+# A killed run can leave the container paused or stopped. The repair needs time for a health wait.
+TimeoutStopSec=10min
+ExecStopPost=-/usr/local/sbin/openbot-vps-update resume

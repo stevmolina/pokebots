@@ -65,12 +65,15 @@ export function signInAccess(input: {
  */
 export function signInAccountId(input: {
   agentId: string;
+  /** The account that the session chose for itself. It runs on no other. */
+  threadAccountId: string | undefined;
   /** The session runs on the agent's provider. On another one it uses that provider's own sign-in. */
   ownProvider: boolean;
   /** The host has accounts after the first (`provider-accounts-v1`). */
   hasAccounts: boolean;
   accounts: HostProviderAccounts | undefined;
 }): string | null {
+  if (input.threadAccountId) return input.threadAccountId;
   if (!input.ownProvider || !input.hasAccounts) return DEFAULT_PROVIDER_ACCOUNT_ID;
   if (!input.accounts) return null;
   return (

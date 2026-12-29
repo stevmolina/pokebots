@@ -722,6 +722,7 @@ function AgentTaskChat({
         taskId,
         provider,
         agentProvider,
+        threadAccountId: task?.runtime?.providerAccountId,
         newestUserMessageId: pending.length ? null : (lastMessage?.id ?? NO_MESSAGE.id),
         hostId: (id) => id,
         resendMode: (message) =>

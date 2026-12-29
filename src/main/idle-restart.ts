@@ -10,7 +10,7 @@ import type { IdleRestart as IdleRestartStatus, IdleRestartTarget, UpdateStatus 
 import { sourceText } from "@pokebots/i18n/source";
 import { Effect, Result } from "effect";
 import type { RoutineHoldWindow } from "../backend/routine-store";
-import type { RestartReadiness } from "./update-readiness";
+import { installWithResumeMark, type RestartReadiness } from "./update-readiness";
 import type { UpdateService } from "./update-service";
 
 interface IdleRestartUpdater {
@@ -29,6 +29,11 @@ export interface IdleRestartOptions {
    * came due while they were held. `null` removes it.
    */
   recordHold: (window: RoutineHoldWindow | null) => void;
+  /**
+   * Before the restart: marks that the next start continues the turns that it stops. Work can start
+   * after the last readiness check. False takes the mark back.
+   */
+  resumeAgentsAfterRestart: (resume: boolean) => void;
   /** Starts OpenBot again through the normal shutdown. */
   relaunch: () => void;
   log: (message: string) => void;
@@ -44,6 +49,7 @@ export class IdleRestart {
   readonly #holdRoutines: () => void;
   readonly #releaseRoutines: () => void;
   readonly #recordHold: (window: RoutineHoldWindow | null) => void;
+  readonly #resumeAgentsAfterRestart: (resume: boolean) => void;
   readonly #relaunch: () => void;
   readonly #log: (message: string) => void;
   readonly #pollMs: number;
@@ -65,6 +71,7 @@ export class IdleRestart {
     this.#holdRoutines = options.holdRoutines;
     this.#releaseRoutines = options.releaseRoutines;
     this.#recordHold = options.recordHold;
+    this.#resumeAgentsAfterRestart = options.resumeAgentsAfterRestart;
     this.#relaunch = options.relaunch;
     this.#log = options.log;
     this.#pollMs = options.pollMs ?? DEFAULT_POLL_MS;
@@ -128,11 +135,17 @@ export class IdleRestart {
     this.#keepHold();
     if (status.target === "relaunch") {
       this.#log("Restarting OpenBot: no work runs.");
-      this.#relaunch();
+      this.#resumeAgentsAfterRestart(true);
+      try {
+        this.#relaunch();
+      } catch (error) {
+        this.#resumeAgentsAfterRestart(false);
+        this.#fail(status, error);
+      }
       return;
     }
     this.#log("Installing the update: no work runs.");
-    const installed = yield* Effect.result(this.#updater.installUpdate());
+    const installed = yield* Effect.result(installWithResumeMark(this.#updater, this.#resumeAgentsAfterRestart));
     if (Result.isSuccess(installed)) {
       // The updater owns the install from here, and reports its own failure, which can come after
       // this returns. A relaunch then stays possible.
@@ -140,17 +153,20 @@ export class IdleRestart {
       this.#handedOff = true;
       this.#publish(null);
     } else {
-      const error = installed.failure.cause;
       // A refusal before teardown (another macOS session runs OpenBot) leaves the update ready, and
       // the routines run again. A failure after teardown stopped the services: only a relaunch runs
       // the held routines, so the saved window stays.
-      const message = error instanceof Error ? error.message : String(error);
-      this.#log(`The restart when idle failed: ${message}`);
-      this.#restarting = false;
       if (this.#updater.getStatus().errorCode === "install_failed") this.#handedOff = true;
-      this.#end({ ...status, waitingFor: [], error: message });
+      this.#fail(status, installed.failure.cause);
     }
   });
+
+  #fail(status: IdleRestartStatus, error: unknown): void {
+    const message = error instanceof Error ? error.message : String(error);
+    this.#log(`The restart when idle failed: ${message}`);
+    this.#restarting = false;
+    this.#end({ ...status, waitingFor: [], error: message });
+  }
 
   #end(status: IdleRestartStatus | null): void {
     this.#clearTimer();

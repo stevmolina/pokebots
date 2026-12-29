@@ -96,8 +96,13 @@ export function ConversationHeader() {
     if (sideThreadOpen()) {
       const control = props.threads?.runtime;
       if (control?.pending === undefined) return undefined;
-      const running = control.current ?? agent;
-      const next = control.pending ?? agent;
+      // A thread with no account of its own uses the agent's on the agent's provider.
+      const withAccount = (runtime: BadgeRuntime | null): BadgeRuntime =>
+        runtime && !runtime.providerAccountId && runtime.provider === agent.provider
+          ? { ...runtime, providerAccountId: agent.providerAccountId }
+          : (runtime ?? agent);
+      const running = withAccount(control.current);
+      const next = withAccount(control.pending);
       return {
         running: runtimeLabel(running, next),
         next: runtimeLabel(next, running),

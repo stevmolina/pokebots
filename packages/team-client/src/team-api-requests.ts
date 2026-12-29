@@ -113,6 +113,12 @@ import {
 import { AGENT_QUEUE_TASK_ROUTES } from "@pokebots/contracts/team-protocol/agent-queue-task-v1";
 import { AGENT_TASKS_ROUTES } from "@pokebots/contracts/team-protocol/agent-tasks-v1";
 import {
+  AGENT_THREAD_ACCOUNT_ROUTES,
+  decodeAgentThreadAccounts,
+  hasOwnThreadRuntime,
+  withAgentThreadAccounts,
+} from "@pokebots/contracts/team-protocol/agent-thread-account-v1";
+import {
   AGENT_THREAD_BRANCHES_ROUTES,
   type AgentThreadBranchLink,
   isAgentThreadBranchLinks,
@@ -187,6 +193,7 @@ import {
 } from "@pokebots/contracts/team-protocol/routine-run-place-v1";
 import { SESSION_RUNNER_V2_ROUTES } from "@pokebots/contracts/team-protocol/session-runner-v2";
 import { decodeTeamProtocolV2Json, type TeamProtocolV2Json } from "@pokebots/contracts/team-protocol/v2";
+import { sourceText } from "@pokebots/i18n/source";
 import type { RemoteFileUpload } from "./file-upload";
 import {
   createOnceAgentRoutine,
@@ -400,13 +407,17 @@ export const setMessagePinned = Effect.fn("TeamClient.setMessagePinned")(functio
 /**
  * Starts a task. With files it uses `agent-thread-files-v1`, so send files only to a host that serves
  * it; `agent-tasks-v1` carries text only. With a `runtime` it uses `agent-thread-runtime-v1`, which
- * carries the files too, so send a `runtime` only to a host that serves it. With a `runOn` it uses
+ * carries the files too, so send a `runtime` only to a host that serves it. A `runtime` with an account of
+ * its own uses `agent-thread-account-v1`, which only an owner or admin can send. With a `runOn` it uses
  * `agent-thread-placement-v1`, which carries both too; send a `runOn` only to a host that serves it.
  */
 export const startAgentTask = Effect.fn("TeamClient.startAgentTask")(function* (
   request: TeamApiRequest,
   { agentId, text, attachmentDraftIds, clientMessageId, runtime, runOn }: StartAgentTaskInput,
 ): Effect.fn.Return<AgentTask, TeamRequestError> {
+  // The placement routes name no account, so the thread would run on another one.
+  if (runOn && runtime?.providerAccountId !== undefined)
+    return yield* teamCall(() => Promise.reject(new Error(sourceText("error.agent.threadAccountOnRunner"))));
   return yield* teamCall(() =>
     runOn
       ? request(
@@ -425,15 +436,20 @@ export const startAgentTask = Effect.fn("TeamClient.startAgentTask")(function* (
           },
         )
       : runtime
-        ? request("POST", AGENT_THREAD_RUNTIME_ROUTES.start, decodeAgentTask, {
-            agentId,
-            text,
-            attachmentDraftIds: attachmentDraftIds ?? [],
-            ...(clientMessageId === undefined ? {} : { clientMessageId }),
-            provider: runtime.provider,
-            model: runtime.model,
-            reasoningEffort: runtime.reasoningEffort,
-          })
+        ? request(
+            "POST",
+            runtime.providerAccountId === undefined
+              ? AGENT_THREAD_RUNTIME_ROUTES.start
+              : AGENT_THREAD_ACCOUNT_ROUTES.start,
+            decodeAgentTask,
+            {
+              agentId,
+              text,
+              attachmentDraftIds: attachmentDraftIds ?? [],
+              ...(clientMessageId === undefined ? {} : { clientMessageId }),
+              ...runtime,
+            },
+          )
         : attachmentDraftIds?.length
           ? request("POST", AGENT_THREAD_FILES_ROUTES.start, decodeAgentTask, {
               agentId,
@@ -634,16 +650,37 @@ export const listAgentThreadRuntimes = Effect.fn("TeamClient.listAgentThreadRunt
 
 /**
  * Sets the provider, model and effort of one side thread, or returns the thread to its agent with
- * `inherit`. Send it only to a host that serves `agent-thread-runtime-v1`.
+ * `inherit`. Send it only to a host that serves `agent-thread-runtime-v1`. An input that names the
+ * account uses `agent-thread-account-v1`, which only an owner or admin can send.
  */
 export const updateAgentThreadRuntime = Effect.fn("TeamClient.updateAgentThreadRuntime")(function* (
   request: TeamApiRequest,
   input: UpdateAgentTaskRuntimeInput,
   queued = false,
 ): Effect.fn.Return<void, TeamRequestError> {
-  const routes = queued ? AGENT_THREAD_PENDING_RUNTIME_ROUTES : AGENT_THREAD_RUNTIME_ROUTES;
+  const routes =
+    input.providerAccountId !== undefined
+      ? AGENT_THREAD_ACCOUNT_ROUTES
+      : queued
+        ? AGENT_THREAD_PENDING_RUNTIME_ROUTES
+        : AGENT_THREAD_RUNTIME_ROUTES;
   return yield* teamCall(() => request("POST", routes.update, ignoreResponse, { ...input }));
 });
+
+/**
+ * The thread lists with the account of each thread that chose its own. Send it only to a host that serves
+ * `agent-thread-account-v1`, as an owner or admin. Only a thread with its own runtime has one, so other
+ * lists need no read.
+ */
+export async function readAgentThreadAccounts<List extends { snapshot: AgentTasksSnapshot }>(
+  request: TeamApiRequest,
+  lists: readonly List[],
+): Promise<List[]> {
+  const agentIds = lists.filter((list) => hasOwnThreadRuntime(list.snapshot)).map((list) => list.snapshot.agentId);
+  if (agentIds.length === 0) return [...lists];
+  const accounts = await request("POST", AGENT_THREAD_ACCOUNT_ROUTES.list, decodeAgentThreadAccounts, { agentIds });
+  return lists.map((list) => ({ ...list, snapshot: withAgentThreadAccounts(list.snapshot, accounts) }));
+}
 
 /** The waiting model choices of a host that advertises agent-thread-pending-runtime-v1. */
 export const readPendingThreadRuntimes = Effect.fn("TeamClient.readPendingThreadRuntimes")(function* (

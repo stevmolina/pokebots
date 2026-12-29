@@ -158,6 +158,8 @@ export const messages = {
   "error.agent.automationPayloadTooLong": "Данные длиннее {limit} символов.",
   "error.agent.automationRateLimited":
     "Локальные скрипты запускали регулярные задачи этого агента {limit} раз за последний час. Повторите попытку позже.",
+  "error.agent.threadAccountOnRunner":
+    "Этот чат использует собственный аккаунт провайдера, который есть только на этом сервере. Сначала выберите «Использовать модель агента» или оставьте чат на этом сервере.",
   "error.agent.threadProviderNeedsMoreAccess":
     "Ветка агента с доступом «Только рабочая область» не может использовать другого провайдера. Сначала выберите «Полный доступ» в настройках агента.",
   "error.agent.workspaceOnlyMacOnly":

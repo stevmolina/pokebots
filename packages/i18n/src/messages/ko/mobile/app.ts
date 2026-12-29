@@ -26,7 +26,6 @@ export const messages = {
   "mobile.app.route.memoryChanges": "메모리",
   "mobile.app.route.messageOptions": "메시지 옵션",
   "mobile.app.route.editMessage": "메시지 수정",
-  "mobile.app.route.serverOptions": "서버 옵션",
   "mobile.app.route.members": "멤버",
   "mobile.app.route.hostedServerPlans": "클라우드 서버",
   "mobile.app.route.hostedServerSetup": "설정",

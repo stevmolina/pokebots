@@ -156,11 +156,18 @@ ARG STATE_SCHEMA=
 LABEL org.opencontainers.image.version=$VERSION org.opencontainers.image.title=OpenBot org.opencontainers.image.revision=$REVISION org.opencontainers.image.created=$CREATED run.pokebots.state-schema=$STATE_SCHEMA
 ENV OPENBOT_IMAGE_REVISION=$REVISION
 RUN printf "#!/bin/sh\\necho version=$VERSION; echo server=$SERVER; if [ -e /tmp/busy ]; then echo restart_ready=false; echo restart_blockers=agent-turn; else echo restart_ready=true; fi\\n" >/usr/bin/curl && chmod 0755 /usr/bin/curl
-RUN if [ "$STATE_SCHEMA" = 70-1 ]; then echo 'echo migrated > /data/.config/OpenBot/openbot.db; echo new > /data/.config/OpenBot/made-by-new-version' >/migrate; else echo true >/migrate; fi
+RUN if [ "$STATE_SCHEMA" = 2-1 ]; then echo 'echo migrated > /data/.config/OpenBot/openbot.db; echo new > /data/.config/OpenBot/made-by-new-version' >/migrate; else echo true >/migrate; fi
 RUN printf '#!/bin/sh\\ntrap "date > /data/.e2e-clean-stop; exit 0" TERM\\ndate >> /data/.e2e-starts\\n. /migrate\\nwhile true; do sleep 1 & wait $!; done\\n' >/app && chmod 0755 /app
 USER 1000:1000
 ENTRYPOINT ["/app"]
 `;
+
+/**
+ * Two database formats of the stand-in images. They are not the version of the real schema: when both
+ * had that number, a schema change made them equal, and the cases with a copy tested nothing.
+ */
+const OLD_FORMAT = "1-1";
+const NEW_FORMAT = "2-1";
 
 /** An update of the timer: one that works, then one that does not come back online. */
 async function autoUpdate(): Promise<void> {
@@ -189,7 +196,7 @@ async function autoUpdate(): Promise<void> {
   await waitForStart();
   const [, startsBefore] = state();
 
-  publish("0.41.0", "online", "70-1");
+  publish("0.41.0", "online", OLD_FORMAT);
   const fullBackups = completeBackups().join();
   let result = instance("auto-update", "main");
   await waitForStart();
@@ -208,7 +215,7 @@ async function autoUpdate(): Promise<void> {
   const hash = () => must(`sha256sum ${data}/.config/OpenBot/openbot.db | cut -d ' ' -f 1`);
   const before = hash();
   must(`echo kept >${data}/OpenBot/Agents/E2E/kept.md && chown 1000:1000 ${data}/OpenBot/Agents/E2E/kept.md`);
-  publish("0.42.0", "offline", "70-1");
+  publish("0.42.0", "offline", NEW_FORMAT);
   result = shell(`OPENBOT_UPDATE_HEALTH_TIMEOUT=5 ${script} auto-update main`);
   await waitForStart();
   check(
@@ -255,7 +262,7 @@ async function autoUpdate(): Promise<void> {
   // The same database format: no copy, also when the new version fails. rsync is still broken here.
   must(`echo later >>${data}/.config/OpenBot/openbot.db`);
   const latest = hash();
-  publish("0.43.0", "offline", "70-1");
+  publish("0.43.0", "offline", OLD_FORMAT);
   result = shell(`OPENBOT_UPDATE_HEALTH_TIMEOUT=5 ${script} auto-update main`);
   await waitForStart();
   check(
@@ -267,7 +274,7 @@ async function autoUpdate(): Promise<void> {
       stateCopies().length === 2,
     `${state()[0]}, database ${hash() === latest ? "same" : "changed"}, ${summary(result)}`,
   );
-  publish("0.44.0", "online", "70-1");
+  publish("0.44.0", "online", OLD_FORMAT);
   result = instance("auto-update", "main");
   await waitForStart();
   must("rm /usr/local/bin/rsync");
@@ -285,7 +292,7 @@ async function autoUpdate(): Promise<void> {
  */
 async function updateFromApp(): Promise<void> {
   const image = "localhost:5000/pokebots";
-  const publish = (revision: string, created: string, server = "online", schema = "70-1") =>
+  const publish = (revision: string, created: string, server = "online", schema = OLD_FORMAT) =>
     must(
       `before=$(docker image inspect --format '{{.Id}}' ${image}:latest)
        docker build --quiet --build-arg STATE_SCHEMA=${schema} --build-arg VERSION=0.73.0 --build-arg SERVER=${server} --build-arg REVISION=${revision} --build-arg CREATED=${created} --tag ${image}:latest /stand-in >/dev/null
@@ -338,7 +345,7 @@ async function updateFromApp(): Promise<void> {
 
   const hash = () => must(`sha256sum ${data}/.config/OpenBot/openbot.db | cut -d ' ' -f 1`);
   const before = hash();
-  publish("eeeeeeeee", "2026-12-22T13:00:00Z", "offline", "70-1");
+  publish("eeeeeeeee", "2026-12-22T13:00:00Z", "offline", NEW_FORMAT);
   request("stage");
   const offered = staged();
   result = request("install");

@@ -47,6 +47,8 @@ export interface ChatSignIn {
   provider: AgentProviderId;
   /** The agent's own provider. A side session can run on another one. */
   agentProvider: AgentProviderId;
+  /** The provider account that a side session chose for itself. */
+  threadAccountId?: string | undefined;
   /** The row of the newest message of the reader. Null when the list does not show the latest page. */
   newestUserMessageId: string | null;
   /** The host's id of a row: a message sent from this phone keeps its local row id. */
@@ -145,6 +147,7 @@ function HomeSignInCard({
   // An agent on an account after the first signs that account in, never the provider's own sign-in.
   const accountId = signInAccountId({
     agentId: chat.agentId,
+    threadAccountId: chat.threadAccountId,
     ownProvider: chat.agentProvider === provider,
     hasAccounts: admin?.accounts !== undefined,
     accounts: list.data,

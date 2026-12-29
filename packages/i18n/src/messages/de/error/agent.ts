@@ -180,6 +180,8 @@ export const messages = {
   "error.agent.automationPayloadTooLong": "Die Nutzdaten sind länger als {limit} Zeichen.",
   "error.agent.automationRateLimited":
     "Lokale Skripte haben die Routinen dieses Agenten in der letzten Stunde {limit}-mal ausgeführt. Versuche es später erneut.",
+  "error.agent.threadAccountOnRunner":
+    "Dieser Chat nutzt ein eigenes Anbieterkonto, das nur dieser Server hat. Wähle zuerst „Modell des Agenten verwenden“ oder lass den Chat auf diesem Server.",
   "error.agent.threadProviderNeedsMoreAccess":
     "Ein Thread eines Agenten mit dem Zugriff „Nur Arbeitsbereich“ kann keinen anderen Anbieter nutzen. Wähle zuerst „Voller Zugriff“ in den Agenteneinstellungen.",
   "error.agent.workspaceOnlyMacOnly":

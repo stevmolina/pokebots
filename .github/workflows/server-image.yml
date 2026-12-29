@@ -2,16 +2,21 @@ name: Server image
 
 # Builds the Custom self-hosted server image (docker/Dockerfile) from the x64 AppImage of one commit,
 # for the personal VPS servers. Runs automatically on pushes to main and publishes to GHCR after the
-# container smoke test passes, while still uploading the tarball artifact for manual loads. Official
-# releases still use release.yml. Manual proof runs stop after uploading the tested image.
+# container smoke test passes. Official releases still use release.yml. A manual proof run does not
+# publish: it uploads the tested image as a tarball artifact.
 on:
   push:
     branches:
       - main
     paths-ignore:
+      # The image uses none of these. A commit of only these makes no image, and servers follow
+      # `latest` (docker/vps-update), so they miss nothing.
       - "docs/**"
-      - "README.md"
-      - "CHANGELOG.md"
+      - "changelog.d/**"
+      - "apps/mobile/**"
+      - "apps/site-router/**"
+      # `*` does not match a slash, so this is the root only.
+      - "*.md"
   workflow_dispatch:
     inputs:
       proof:
@@ -31,8 +36,10 @@ jobs:
     name: Build x64 server image
     runs-on: ubuntu-24.04
     timeout-minutes: 45
-    env:
-      GITHUB_TOKEN: ${{ github.token }}
+    # For the push step. Of the other steps, only the runtime download gets the token.
+    permissions:
+      contents: read
+      packages: write
     steps:
       - name: Check out source
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -42,11 +49,33 @@ jobs:
       - name: Set up Bun
         uses: ./.github/actions/setup-bun
 
+      - name: Read the Electron version
+        id: electron
+        run: echo "version=$(jq -r .devDependencies.electron package.json)" >>"$GITHUB_OUTPUT"
+
+      # Each script checks what it finds here against its pin, and gets it again when the check
+      # fails.
+      - name: Cache the runtime downloads
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cache/electron
+            build/remote-desktop-runtime
+            build/cua-driver
+          key: linux-native-${{ runner.arch }}-${{ steps.electron.outputs.version }}-${{ hashFiles('native-runtime.lock.json') }}
+
       - name: Install provider control artifacts
         run: |
           bun scripts/install-codex-runtime.ts linux x64
           bun scripts/install-claude-runtime.ts linux x64
           bun scripts/install-grok-runtime.ts linux x64
+
+      # GitHub limits API calls without a token for each address, and the runners share theirs. The
+      # build below finds the files and makes no call.
+      - name: Get the remote desktop runtime
+        run: bun scripts/prepare-remote-desktop-runtime.ts linux x64
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
 
       - name: Build AppImage
         run: bun run dist:linux
@@ -74,9 +103,6 @@ jobs:
             --label "org.opencontainers.image.source=https://github.com/${GITHUB_REPOSITORY}" \
             --build-arg "VERSION=$version-custom" --build-arg "REVISION=$short" --build-arg "CREATED=$created" \
             --tag "openbot-custom:$short" image
-          docker save "openbot-custom:$short" | gzip -1 > "openbot-custom-$short.tar.gz"
-          sha256sum "openbot-custom-$short.tar.gz" > SHA256SUMS.txt
-          echo "IMAGE_FILE=openbot-custom-$short.tar.gz" >> "$GITHUB_ENV"
 
       # The image starts with the sandbox on and its control socket answers.
       - name: Start and stop the image
@@ -96,7 +122,17 @@ jobs:
           echo "The control socket did not answer." >&2
           exit 1
 
+      - name: Save the image for a proof run
+        if: inputs.proof
+        run: |
+          set -euo pipefail
+          short=${GITHUB_SHA::9}
+          docker save "openbot-custom:$short" | gzip -1 > "openbot-custom-$short.tar.gz"
+          sha256sum "openbot-custom-$short.tar.gz" > SHA256SUMS.txt
+          echo "IMAGE_FILE=openbot-custom-$short.tar.gz" >> "$GITHUB_ENV"
+
       - name: Upload the image
+        if: inputs.proof
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: server-image
@@ -107,29 +143,15 @@ jobs:
           retention-days: 3
           compression-level: 0
 
-  publish:
-    name: Publish to GHCR
-    if: github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.proof == false)
-    needs: image
-    runs-on: ubuntu-24.04
-    timeout-minutes: 15
-    permissions:
-      packages: write
-    steps:
-      - name: Download the tested image
-        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
-        with:
-          name: server-image
-
+      # Only after the image passed its start above.
       - name: Push image to GHCR
+        if: github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.proof == false)
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           image="ghcr.io/${GITHUB_REPOSITORY,,}"
           short=${GITHUB_SHA::9}
-          sha256sum --check --strict SHA256SUMS.txt
-          docker load --input "openbot-custom-$short.tar.gz"
           printf '%s' "$GH_TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
           # GHCR sometimes answers "unknown blob" after it accepts each layer. A second push then works.
           push() {

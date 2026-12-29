@@ -26,7 +26,6 @@ export const messages = {
   "mobile.app.route.memoryChanges": "ذكرى",
   "mobile.app.route.messageOptions": "خيارات الرسالة",
   "mobile.app.route.editMessage": "تعديل الرسالة",
-  "mobile.app.route.serverOptions": "خيارات الخادم",
   "mobile.app.route.members": "الأعضاء",
   "mobile.app.route.hostedServerPlans": "خادم سحابي",
   "mobile.app.route.hostedServerSetup": "الإعداد",

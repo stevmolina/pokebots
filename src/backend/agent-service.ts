@@ -370,7 +370,9 @@ import {
   agentForThread,
   agentWithThreadRuntime,
   ownChatSession,
+  processSlot,
   sessionPlacementOf,
+  threadAccountOf,
   threadRuntime,
 } from "./agent-tasks/thread-runtime";
 import { WorkerReports } from "./agent-tasks/worker-reports";
@@ -4721,7 +4723,10 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     const failingOver = move === "provider-error";
     const handedOverThreads = (previous: AgentSummary) => [
       ...(previous.threadId ? [previous.threadId] : []),
-      ...this.#tasks.threadIdsForAgent(previous.id),
+      // A side thread that chose its own account does not move with its agent, so it keeps its session.
+      ...this.#tasks
+        .threadIdsForAgent(previous.id)
+        .filter((threadId) => threadRuntime(this.#store.database, threadId)?.providerAccountId === undefined),
       ...this.channels.store.contextThreadsForAgent(previous.id),
     ];
     // A provider change waits until the agent has no work. It is checked again after the reads below.
@@ -5410,6 +5415,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     if (threadRuntime(this.#store.database, task.threadId) === null) return null;
     const current = agentForThread(this.#store.database, agent, task.threadId);
     if (!this.#usageLimits.holdsRuntime(current)) return null;
+    const ownAccount = threadAccountOf(current);
     // A thread keeps the agent's account on the agent's provider and has the default account on another.
     const asRun = (choice: AgentModelChoice): AgentModelChoice => ({
       provider: choice.provider,
@@ -5420,7 +5426,14 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     });
     const running = agentModelChoice(current);
     for (const backup of agent.backupModels.order) {
-      const choice = asRun(backup);
+      // A thread that chose its account stays on it: only another model of that account can take over.
+      if (
+        ownAccount !== null &&
+        (backup.provider !== current.provider ||
+          (backup.providerAccountId ?? DEFAULT_PROVIDER_ACCOUNT_ID) !== ownAccount)
+      )
+        continue;
+      const choice = ownAccount === null ? asRun(backup) : backup;
       // A Workspace only agent cannot run a thread on another provider (`#applyTaskRuntime` refuses it).
       if (backup.provider !== agent.provider && agent.access === "workspace") continue;
       if (sameAgentModelChoice(choice, running) || !this.#usageLimitReady(choice)) continue;
@@ -5435,6 +5448,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
           model: choice.model,
           reasoningEffort:
             option && !option.supportedReasoningEfforts.includes(effort) ? option.defaultReasoningEffort : effort,
+          ...(ownAccount === null ? {} : { providerAccountId: ownAccount }),
         },
         name: option?.name ?? choice.model,
       };
@@ -6632,7 +6646,9 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
 
   /**
    * Moves the account's agents to the provider's own sign-in, then removes the account and its
-   * credentials. Refused while one of those agents has work, as a provider change is.
+   * credentials. Refused while one of those agents has work, as a provider change is, or while a side
+   * thread that chose the account has work. An idle one keeps its choice, and its next turn asks the
+   * person for another account.
    */
   removeProviderAccount(provider: AgentProvider, accountId: string): Effect.Effect<AgentStatus, AgentLifecycleFailed> {
     return this.#endpoints
@@ -6644,6 +6660,13 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
           yield* lifecycleStep("check provider account", () => {
             if (agents.some((agent) => this.#runsTurn(agent.id) || this.#mailbox.hasUnfinishedDelivery(agent.id)))
               throw new Error(sourceText("error.provider.accountInUse"));
+            for (const agent of this.#store.list())
+              for (const taskId of this.#tasks.openTaskIds(agent.id)) {
+                const task = this.#tasks.require(agent.id, taskId);
+                if (task.runtime?.provider !== provider || task.runtime.providerAccountId !== accountId) continue;
+                if (this.#taskRuntimeBusy(task) || this.#mailbox.nextQueued(agent.id, taskId))
+                  throw new Error(sourceText("error.provider.accountInUse"));
+              }
           });
           for (const agent of agents)
             yield* this.#applyAgentUpdate({
@@ -7800,8 +7823,18 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     promptText: string,
   ): Effect.fn.Return<void> {
     if (this.#stopping || !this.#profileClients.hasSpare()) return;
-    const agent = this.#store.get(task.agentId);
-    if (!agent) return;
+    const owner = this.#store.get(task.agentId);
+    if (!owner) return;
+    // The text of a thread that chose its account goes to no other account.
+    const chosen = agentWithThreadRuntime(owner, threadRuntime(this.#store.database, task.threadId));
+    const ownAccount = threadAccountOf(chosen);
+    const agent = ownAccount === null ? owner : chosen;
+    if (
+      ownAccount !== null &&
+      ownAccount !== DEFAULT_PROVIDER_ACCOUNT_ID &&
+      !this.#providers.hasProviderAccount(providerForAgent(agent), ownAccount)
+    )
+      return;
     const started = yield* Effect.result(this.#providers.ensureProvider(agent.provider));
     if (Result.isFailure(started) || this.#stopping || !this.#profileClients.hasSpare()) return;
     const model = backgroundModel(agent, this.#agentModels(agent));
@@ -8445,6 +8478,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
                 : agentWithThreadRuntime(agent, task.pendingRuntime),
               input,
               false,
+              agent,
             );
         const next = providerForAgent(agentWithThreadRuntime(agent, runtime));
         yield* lifecycleStep("validate thread runtime", () => {
@@ -8453,6 +8487,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
               ? this.#sessionRunners?.providerRefusal(task.runOn, next)
               : null;
           if (refusal) throw new AgentSettingsRefused(refusal);
+          requireHomeAccount(task, runtime);
         });
         if (queueWhileBusy && this.#taskRuntimeBusy(task)) {
           yield* this.#validateTaskRuntime(agent, runtime);
@@ -8495,7 +8530,8 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
             yield* Effect.gen({ self: this }, function* () {
               const agent = yield* this.#taskRuntimeOwner(latest);
               const runtime =
-                pending && (yield* this.#resolveTaskRuntime(agentWithThreadRuntime(agent, pending), pending, false));
+                pending &&
+                (yield* this.#resolveTaskRuntime(agentWithThreadRuntime(agent, pending), pending, false, agent));
               yield* this.#applyTaskRuntime(latest, runtime, false, true);
             }).pipe(
               Effect.catch((failure) => {
@@ -8531,6 +8567,15 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     return lifecycleStep("validate thread runtime", () => {
       if (!runtime) return;
       this.#providers.requireProviderOn(runtime.provider);
+      const accountId = runtime.providerAccountId;
+      if (
+        accountId !== undefined &&
+        accountId !== DEFAULT_PROVIDER_ACCOUNT_ID &&
+        !this.#providers.hasProviderAccount(runtime.provider, accountId)
+      )
+        throw new AgentSettingsRefused(
+          sourceText("error.provider.accountNotFound", { provider: providerLabel(runtime.provider) }),
+        );
       if (runtime.provider !== providerForAgent(agent) && agent.access === "workspace")
         throw new AgentSettingsRefused(sourceText("error.agent.threadProviderNeedsMoreAccess"));
     });
@@ -8539,10 +8584,19 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
   readonly #resolveTaskRuntime = Effect.fn("AgentService.resolveTaskRuntime")(function* (
     this: AgentService,
     current: AgentSummary,
-    input: Partial<AgentTaskRuntime>,
+    input: Pick<UpdateAgentTaskRuntimeInput, keyof AgentTaskRuntime>,
     toolStart: boolean,
+    owner = current,
   ): Effect.fn.Return<AgentTaskRuntime, AgentLifecycleFailed> {
     const provider = input.provider ?? current.provider;
+    const ownAccount =
+      input.providerAccountId !== undefined
+        ? input.providerAccountId
+        : provider === current.provider
+          ? threadAccountOf(current)
+          : null;
+    // A thread with no account of its own runs on its agent's account, on the agent's provider only.
+    const accountId = ownAccount ?? (provider === owner.provider ? owner.providerAccountId : undefined);
     const model = yield* lifecycleStep("validate thread runtime", () => {
       if (provider !== current.provider && !input.model)
         throw new AgentSettingsRefused(
@@ -8553,9 +8607,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       const id = input.model ?? current.model;
       const found =
         this.#endpoints.available().find((option) => option.id === id && option.provider === provider) ??
-        this.#providers
-          .accountModels(provider, provider === current.provider ? current.providerAccountId : undefined)
-          .find((option) => option.id === id);
+        this.#providers.accountModels(provider, accountId).find((option) => option.id === id);
       if (!found)
         throw new AgentSettingsRefused(
           modelUnavailableError(id, provider, this.#endpoints.available(), this.#providers.status().providers ?? [])
@@ -8572,13 +8624,14 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       provider,
       model: model.id,
       reasoningEffort: model.supportedReasoningEfforts.includes(effort) ? effort : model.defaultReasoningEffort,
+      ...(ownAccount === null ? {} : { providerAccountId: ownAccount }),
     };
   }).bind(this);
 
   /**
    * Stores the runtime of one side thread. `fresh` is a thread that has no turn and no session yet. A
-   * provider change of an existing thread moves its conversation as an agent's provider change does:
-   * the work steps are read, the sessions of the old provider close, and the steps go to the new one.
+   * provider or account change of an existing thread moves its conversation as an agent's provider change
+   * does: the work steps are read, the old sessions close, and the steps go to the new one.
    *
    * Failover: a usage limit or a provider error moves the agent's runtime, not a thread's. A thread with
    * its own runtime keeps it, and its turn fails and waits as the limit says; the person picks another
@@ -8598,10 +8651,19 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     yield* lifecycleStep("validate thread runtime", () => {
       if (!fresh && this.#taskRuntimeBusy(task))
         throw new AgentSettingsRefused(sourceText("error.backend.threadStillRunning"));
+      requireHomeAccount(task, runtime);
     });
     yield* this.#validateTaskRuntime(agent, runtime);
-    const providerChanged = providerForAgent(previous) !== providerForAgent(next);
+    // The sessions of one account are not in the folder of another.
+    const providerChanged =
+      providerForAgent(previous) !== providerForAgent(next) ||
+      agentProviderAccount(previous) !== agentProviderAccount(next);
     const captures: Array<readonly [ProviderSession, string]> = [];
+    // The same account on another process: the old process closes the session before the new one opens it.
+    if (!providerChanged && !fresh && processSlot(previous) !== processSlot(next)) {
+      const session = this.#store.database.activeProviderSession(task.threadId, previous.provider);
+      if (session) yield* this.#threads.releaseLoadedSession(session.externalSessionId);
+    }
     if (providerChanged && !fresh) {
       yield* this.ensureProvider(providerForAgent(next));
       const sessions = yield* lifecycleStep("read provider sessions", () =>
@@ -8684,6 +8746,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
           agent.excludedFolders?.length ||
           work.attachments ||
           agent.pinnedAccountId ||
+          threadAccountOf(agent) !== null ||
           (agent.providerAccountId && agent.providerAccountId !== DEFAULT_PROVIDER_ACCOUNT_ID),
       ),
       // A repository address requires GitHub reachability. Never send the text to candidate machines.
@@ -8790,6 +8853,9 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         // A Workspace only agent is confined to its workspace here; a runner has no such limit.
         if (agent.access === "workspace")
           throw new AgentSettingsRefused(sourceText("error.agent.runnerNeedsFullAccess"));
+        // A runner uses its own sign-in, so it cannot run a thread that chose an account of this server.
+        if (task?.runtime?.providerAccountId !== undefined || task?.pendingRuntime?.providerAccountId !== undefined)
+          throw new AgentSettingsRefused(sourceText("error.agent.threadAccountOnRunner"));
         const provider = providerForAgent(task ? agentWithThreadRuntime(agent, task.runtime) : agent);
         const refusal = runners.refusal(target, agent.id) ?? runners.providerRefusal(target, provider);
         if (refusal !== null) throw new AgentSettingsRefused(refusal);
@@ -10095,6 +10161,12 @@ function logUnlistedEndpoints(
     provider: harness,
     endpointIds: unlisted,
   });
+}
+
+/** Refuses an account of this server for a thread on a runner, which has only its own sign-in. */
+function requireHomeAccount(task: AgentThreadRecord, runtime: AgentTaskRuntime | null): void {
+  if (task.runOn !== null && runtime?.providerAccountId !== undefined)
+    throw new AgentSettingsRefused(sourceText("error.agent.threadAccountOnRunner"));
 }
 
 /** Whether Workspace only cannot run on `provider` here: its own process needs a sandbox that this computer lacks. */

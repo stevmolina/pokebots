@@ -53,13 +53,16 @@ describe("what the card offers", () => {
 
 describe("an agent on a second account", () => {
   const accounts = { providers: [], agents: [{ agentId: "a", accountId: "work" }] };
-  const agent = { agentId: "a", ownProvider: true, hasAccounts: true, accounts };
+  const agent = { agentId: "a", threadAccountId: undefined, ownProvider: true, hasAccounts: true, accounts };
 
   it("signs in its account, never the provider's own sign-in", () => {
     expect(signInAccountId(agent)).toBe("work");
     expect(signInAccountId({ ...agent, agentId: "b" })).toBe("default");
     expect(signInAccountId({ ...agent, ownProvider: false })).toBe("default");
     expect(signInAccountId({ ...agent, accounts: undefined })).toBeNull();
+    // A session that chose its own account runs on no other.
+    expect(signInAccountId({ ...agent, threadAccountId: "home" })).toBe("home");
+    expect(signInAccountId({ ...agent, threadAccountId: "default" })).toBe("default");
   });
 
   it("offers only a sign-in that the phone can open for that account", () => {

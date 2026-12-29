@@ -49,7 +49,12 @@ import {
   type AgentProvider,
   PROCESSOR_FEATURE_MISSING,
 } from "./../agent-client";
-import { type SessionRunnerPlacement, sessionPlacementOf } from "../agent-tasks/thread-runtime";
+import {
+  processSlot,
+  type SessionRunnerPlacement,
+  sessionPlacementOf,
+  threadAccountOf,
+} from "../agent-tasks/thread-runtime";
 import { AppServerError, CodexAppServerClient } from "./../app-server-client";
 import {
   type AgentCliInfo,
@@ -385,6 +390,7 @@ interface OwnProcess {
  * starts a new one before the next turn.
  */
 interface ConfinedClient {
+  readonly agentId: string;
   readonly client: AgentClient;
   readonly key: string;
   /** The provider account it signed in to, or null for the provider's own sign-in. */
@@ -515,7 +521,7 @@ export class ProviderRuntime implements ProviderPort {
   readonly #bundledExecutables: BundledProviderExecutables;
   readonly #credentials: ProviderClientContext;
   readonly #clients = new Map<AgentProvider, AgentClient>();
-  /** By agent id. See `ConfinedClient`. */
+  /** By process slot (`processSlot`). See `ConfinedClient`. */
   readonly #confined = new Map<string, ConfinedClient>();
   readonly #confinedStarts = new Map<string, Deferred.Deferred<AgentClient, ProviderOperationFailed>>();
   /**
@@ -831,18 +837,18 @@ export class ProviderRuntime implements ProviderPort {
               (confined) => confined.client.provider === provider && confined.accountId === accountId,
             )?.client ?? null,
           isAccountBusy: (provider, accountId) =>
-            [...this.#confined].some(
-              ([agentId, confined]) =>
+            [...this.#confined.values()].some(
+              (confined) =>
                 confined.client.provider === provider &&
                 confined.accountId === accountId &&
-                this.#hooks.isAgentBusy(agentId, provider),
+                this.#hooks.isAgentBusy(confined.agentId, provider),
             ),
           stopAgentClients: (provider, accountId) =>
             Effect.forEach(
               [...this.#confined].filter(
                 ([, confined]) => confined.client.provider === provider && confined.accountId === accountId,
               ),
-              ([agentId, confined]) => this.#stopConfined(agentId, confined).pipe(Effect.ignore),
+              ([slot, confined]) => this.#stopConfined(slot, confined).pipe(Effect.ignore),
               { concurrency: "unbounded", discard: true },
             ),
           readUsage: (client, model) =>
@@ -1151,7 +1157,8 @@ export class ProviderRuntime implements ProviderPort {
       logger.info("Stopped an idle provider CLI.", { provider });
       yield* this.#releaseClient(provider, client);
     }
-    for (const [agentId, confined] of this.#confined) {
+    for (const [slot, confined] of this.#confined) {
+      const { agentId } = confined;
       if (confined.client.canReleaseProcess?.() === false) {
         confined.lastUsed = now;
         continue;
@@ -1159,7 +1166,7 @@ export class ProviderRuntime implements ProviderPort {
       if (this.#hooks.isAgentBusy(agentId, confined.client.provider)) confined.lastUsed = now;
       if (now - confined.lastUsed < PROVIDER_IDLE_RELEASE_MS) continue;
       logger.info("Stopped an idle Workspace only provider process.", { provider: confined.client.provider, agentId });
-      yield* this.#stopConfined(agentId, confined);
+      yield* this.#stopConfined(slot, confined);
     }
   }, Effect.uninterruptible);
 
@@ -2812,7 +2819,7 @@ export class ProviderRuntime implements ProviderPort {
     }
     yield* Effect.forEach(
       [...this.#confined].filter(([, confined]) => confined.client.provider === provider),
-      ([agentId, confined]) => this.#stopConfined(agentId, confined),
+      ([slot, confined]) => this.#stopConfined(slot, confined),
       { concurrency: "unbounded", discard: true },
     );
   }, Effect.uninterruptible);
@@ -3045,6 +3052,7 @@ export class ProviderRuntime implements ProviderPort {
       confined.lastUsed = Date.now();
       return confined.client;
     }
+    if (this.#threadAccountRefusal(agent) !== null) return null;
     return this.#ownProcessFor(agent) ? null : this.clientFor(providerForAgent(agent));
   }
 
@@ -3054,7 +3062,7 @@ export class ProviderRuntime implements ProviderPort {
    * turn of the agent's own chat may still use.
    */
   #confinedFor(agent: AgentSummary): ConfinedClient | undefined {
-    const confined = this.#confined.get(agent.id);
+    const confined = this.#confined.get(processSlot(agent));
     return confined && confined.client.provider === providerForAgent(agent) ? confined : undefined;
   }
 
@@ -3075,36 +3083,60 @@ export class ProviderRuntime implements ProviderPort {
     // A session on a runner keeps its provider history on that computer. Its transcript is here.
     if (sessionPlacementOf(agent)) return null;
     const provider = providerForAgent(agent);
+    if (this.#threadAccountRefusal(agent) !== null) return null;
     const account = this.#providerAccounts?.account(provider, agent.providerAccountId);
     if (!account) return this.clientFor(provider);
-    const confined = this.#confined.get(agent.id);
+    const confined = this.#confined.get(processSlot(agent));
     return confined?.accountId === account.id ? confined.client : null;
+  }
+
+  /**
+   * Why the account that this thread chose cannot run it, or null. The thread then waits for a person: the
+   * shared process, or a runner with its own sign-in, would run its turn on another account.
+   */
+  #threadAccountRefusal(agent: AgentSummary): string | null {
+    const accountId = threadAccountOf(agent);
+    if (accountId === null) return null;
+    if (sessionPlacementOf(agent)) return sourceText("error.agent.threadAccountOnRunner");
+    const provider = providerForAgent(agent);
+    return accountId === DEFAULT_PROVIDER_ACCOUNT_ID || this.hasProviderAccount(provider, accountId)
+      ? null
+      : sourceText("error.provider.accountNotFound", { provider: providerLabel(provider) });
+  }
+
+  /** The slots of the agent's own processes: its own, and one for each account that its side threads chose. */
+  #slotsOf(agentId: string): string[] {
+    return [...new Set([...this.#confined.keys(), ...this.#confinedStarts.keys()])].filter(
+      (slot) => slot === agentId || slot.startsWith(`${agentId}\u0000`),
+    );
   }
 
   /** True while this agent has a process of its own, or one starts. An exit of the shared process leaves it. */
   runsOnOwnProcess(agentId: string): boolean {
-    return this.#confined.has(agentId) || this.#confinedStarts.has(agentId);
+    return this.#slotsOf(agentId).length > 0;
   }
 
   /**
-   * Stops the agent's own process, after a start that is still running. The process runs in the
+   * Stops the agent's own processes, after a start that is still running. Each process runs in the
    * agent's workspace, and Windows refuses to remove a folder that a live process uses (`EBUSY`).
    */
   readonly stopAgentProcess = Effect.fn("ProviderRuntime.stopAgentProcess")(function* (
     this: ProviderRuntime,
     agentId: string,
   ) {
-    yield* this.#awaitConfinedStart(agentId);
-    const confined = this.#confined.get(agentId);
-    if (confined) yield* this.#stopConfined(agentId, confined);
+    for (const slot of this.#slotsOf(agentId)) {
+      yield* this.#awaitConfinedStart(slot);
+      const confined = this.#confined.get(slot);
+      if (confined) yield* this.#stopConfined(slot, confined);
+    }
   }, Effect.uninterruptible).bind(this);
 
-  /** Waits until no start of the agent's own process is running. */
+  /** Waits until no start of the own process in this slot is running. */
   readonly #awaitConfinedStart = Effect.fn("ProviderRuntime.awaitConfinedStart")(function* (
     this: ProviderRuntime,
-    agentId: string,
+    slot: string,
   ) {
-    for (let pending = this.#confinedStarts.get(agentId); pending; pending = this.#confinedStarts.get(agentId)) {
+    for (let pending = this.#confinedStarts.get(slot); pending; pending = this.#confinedStarts.get(slot)) {
       const currentStart = pending;
       yield* Deferred.await(currentStart).pipe(Effect.ignore);
     }
@@ -3115,6 +3147,8 @@ export class ProviderRuntime implements ProviderPort {
    * does not need the shared one, so its turn can still be interrupted while the shared one restarts.
    */
   requireReadyClientForAgent(agent: AgentSummary): AgentClient {
+    const refusal = this.#threadAccountRefusal(agent);
+    if (refusal !== null) throw new Error(refusal);
     const placement = sessionPlacementOf(agent);
     if (placement) {
       const client = this.#runnerClientFor(agent, placement);
@@ -3149,9 +3183,9 @@ export class ProviderRuntime implements ProviderPort {
     const placement = sessionPlacementOf(agent);
     if (placement) return this.#runnerClientFor(agent, placement) !== null;
     const provider = providerForAgent(agent);
-    if (!this.#clients.has(provider)) return false;
+    if (!this.#clients.has(provider) || this.#threadAccountRefusal(agent) !== null) return false;
     const own = this.#ownProcessFor(agent);
-    return own === null || this.#confined.get(agent.id)?.key === this.#confinedKey(provider, own);
+    return own === null || this.#confined.get(processSlot(agent))?.key === this.#confinedKey(provider, own);
   }
 
   /**
@@ -3164,6 +3198,11 @@ export class ProviderRuntime implements ProviderPort {
     agent: AgentSummary,
     deliveryId?: string,
   ) {
+    const requireThreadAccount = () => {
+      const refusal = this.#threadAccountRefusal(agent);
+      return refusal === null ? Effect.void : new ProviderOperationFailed({ cause: new Error(refusal) });
+    };
+    yield* requireThreadAccount();
     const placement = sessionPlacementOf(agent);
     if (placement) return yield* this.#ensureRunnerClient(agent, placement);
     const provider = providerForAgent(agent);
@@ -3180,17 +3219,20 @@ export class ProviderRuntime implements ProviderPort {
       yield* this.#releaseClient(provider, shared);
     }
     yield* this.ensureProvider(provider);
-    yield* this.#awaitConfinedStart(agent.id);
+    const slot = processSlot(agent);
+    yield* this.#awaitConfinedStart(slot);
     if (provider === "acp" && this.#removingCustomRuntime)
       return yield* new ProviderOperationFailed({ cause: new Error(sourceText("error.provider.registryRemoveBusy")) });
     yield* checkAgentFolders(agent);
     yield* this.#hooks.prepareWorkspace?.(agent) ?? Effect.void;
+    // The account can be removed while the steps above wait.
+    yield* requireThreadAccount();
     const own = this.#ownProcessFor(agent);
     // The agent's own process of another provider: the agent changed provider, or a side thread runs on
     // another provider than its agent. While a turn of the agent still runs, that process is in use, and
     // the thread's provider needs more access than Workspace only gives; a thread on the shared process
     // leaves it running. An idle one is stopped, as before side threads had their own provider.
-    const stale = this.#confined.get(agent.id);
+    const stale = this.#confined.get(slot);
     const current = this.#confinedFor(agent);
     if (!current && stale) {
       const inUse = this.#conversation.anyWorkingSnapshot(agent.id) !== undefined;
@@ -3198,20 +3240,20 @@ export class ProviderRuntime implements ProviderPort {
         return yield* new ProviderOperationFailed({
           cause: new Error(sourceText("error.agent.threadProviderNeedsMoreAccess")),
         });
-      if (!inUse) yield* this.#stopConfined(agent.id, stale);
+      if (!inUse) yield* this.#stopConfined(slot, stale);
     }
     const key = own ? this.#confinedKey(provider, own) : null;
     if (current && current.key === key && !(yield* this.#mustReplace(current.client))) {
       current.lastUsed = Date.now();
       return current.client;
     }
-    if (current) yield* this.#stopConfined(agent.id, current);
+    if (current) yield* this.#stopConfined(slot, current);
     if (!own || !key) return yield* providerStep(() => this.requireReadyClient(provider));
     const completion = Deferred.makeUnsafe<AgentClient, ProviderOperationFailed>();
-    this.#confinedStarts.set(agent.id, completion);
-    const exit = yield* Effect.exit(this.#startConfined(agent.id, provider, own, key));
+    this.#confinedStarts.set(slot, completion);
+    const exit = yield* Effect.exit(this.#startConfined(slot, agent.id, provider, own, key));
     yield* Deferred.done(completion, exit);
-    if (this.#confinedStarts.get(agent.id) === completion) this.#confinedStarts.delete(agent.id);
+    if (this.#confinedStarts.get(slot) === completion) this.#confinedStarts.delete(slot);
     return yield* exit;
   }, Effect.uninterruptible).bind(this);
 
@@ -3269,6 +3311,7 @@ export class ProviderRuntime implements ProviderPort {
 
   readonly #startConfined = Effect.fn("ProviderRuntime.startConfined")(function* (
     this: ProviderRuntime,
+    slot: string,
     agentId: string,
     provider: AgentProvider,
     own: OwnProcess,
@@ -3313,7 +3356,14 @@ export class ProviderRuntime implements ProviderPort {
       });
     }
     const now = Date.now();
-    this.#confined.set(agentId, { client, key, accountId: own.account?.id ?? null, lastUsed: now, startedAt: now });
+    this.#confined.set(slot, {
+      agentId,
+      client,
+      key,
+      accountId: own.account?.id ?? null,
+      lastUsed: now,
+      startedAt: now,
+    });
     this.#compactionModes.set(provider, client.contextCompaction ?? "unsupported");
     logger.info("Started an agent's own provider process.", {
       provider,
@@ -3327,11 +3377,11 @@ export class ProviderRuntime implements ProviderPort {
   /** Out of the map before it stops, so the exit reads as expected, not as a crash. */
   readonly #stopConfined = Effect.fn("ProviderRuntime.stopConfined")(function* (
     this: ProviderRuntime,
-    agentId: string,
+    slot: string,
     confined: ConfinedClient,
   ) {
     yield* providerStep(() => {
-      if (this.#confined.get(agentId) === confined) this.#confined.delete(agentId);
+      if (this.#confined.get(slot) === confined) this.#confined.delete(slot);
       this.#conversation.unloadClientThreads(confined.client);
     });
     yield* confined.client.stop().pipe(Effect.catch(() => Effect.void));
@@ -3471,8 +3521,8 @@ export class ProviderRuntime implements ProviderPort {
   #handleConfinedExit(client: AgentClient, error: Error): boolean {
     const entry = [...this.#confined].find(([, confined]) => confined.client === client);
     if (!entry) return false;
-    const [agentId] = entry;
-    this.#confined.delete(agentId);
+    const [slot, { agentId }] = entry;
+    this.#confined.delete(slot);
     if (this.#hooks.isStopping()) return true;
     Effect.runFork(client.stop().pipe(Effect.ignore, Effect.forkIn(this.#scope)));
     this.#conversation.unloadClientThreads(client);
@@ -3855,7 +3905,7 @@ export class ProviderRuntime implements ProviderPort {
     yield* this.#hooks.onClientStopped(client);
     yield* Effect.forEach(
       [...this.#confined].filter(([, confined]) => confined.client.provider === provider),
-      ([agentId, confined]) => this.#stopConfined(agentId, confined),
+      ([slot, confined]) => this.#stopConfined(slot, confined),
       { concurrency: "unbounded", discard: true },
     );
   });

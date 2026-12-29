@@ -54,4 +54,33 @@ assert.deepEqual(
   rankAgentMentions(known, "tool").map((entry) => entry.id),
   ["mapper", "notes"],
 );
+// All: every agent shows before the user types; "Go to" places show only for a typed name.
+const many = Array.from({ length: 12 }, (_, index) => agent(`helper-${index}`, "local", `Helper ${index + 1}`));
+function nativeAll(query: string, filter: "all" | "settings" = "all") {
+  return ids(
+    mobileSearchView({
+      query,
+      filter,
+      reader: { memberId: null, accountUserId: null },
+      agents: many,
+      channels: [],
+      settings: [
+        { id: "profile", title: "Profile", detail: "Settings" },
+        { id: "settingsHome", title: "Settings", detail: "", goTo: true },
+        { id: "addAgent", title: "Add agent", detail: "", goTo: true },
+      ],
+      messages: { status: "idle" },
+      files: { status: "idle" },
+      routines: { status: "idle", items: [] },
+    }),
+  );
+}
+assert.deepEqual(
+  nativeAll(""),
+  many.map((entry) => entry.id),
+);
+assert.deepEqual(nativeAll("settings"), ["setting:settingsHome", "setting:profile"]);
+assert.deepEqual(nativeAll("add agent"), ["setting:addAgent"]);
+assert.deepEqual(nativeAll("", "settings"), ["setting:profile"]);
+assert.equal(nativeAll("helper").length, 8);
 process.stdout.write("native ok\n");

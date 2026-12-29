@@ -322,11 +322,12 @@ export function createConnectCard(source: () => ConnectCardChat | undefined) {
   return { handles, shown: () => view().card !== null, Card };
 }
 
-/** The account a session runs on: the agent's, unless the session runs another provider. */
+/** The account a session runs on: its own choice, else the agent's, unless the session runs another provider. */
 export function threadAccountId(
   agent: { provider?: string | undefined; providerAccountId?: string | undefined },
   runtime: AgentTask["runtime"],
 ): string {
+  if (runtime?.providerAccountId) return runtime.providerAccountId;
   const ownProvider = !runtime || runtime.provider === agent.provider;
   return (ownProvider ? agent.providerAccountId : undefined) ?? DEFAULT_PROVIDER_ACCOUNT_ID;
 }

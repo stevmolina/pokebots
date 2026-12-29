@@ -999,6 +999,30 @@
   flex: 0 0 15px;
 }
 
+/* The account of a thread's rail entry, and what is left of its plan. */
+.provider-model-account {
+  display: flex;
+  min-width: 0;
+  flex-shrink: 0;
+  flex-direction: column;
+  padding: 0 var(--pokebots-space-1) var(--pokebots-space-2);
+  font-size: var(--pokebots-text-sm);
+}
+
+.provider-model-account > * {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.provider-model-account > strong {
+  color: var(--pokebots-text-primary);
+}
+
+.provider-model-account > span {
+  color: var(--pokebots-text-muted);
+}
+
 /* The limit chip of a spent account, under the search, as the composer hides the heading. */
 .provider-model-popover-composer .provider-model-main > .provider-model-limit {
   flex-shrink: 0;

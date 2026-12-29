@@ -144,6 +144,8 @@ export const messages = {
   "error.agent.automationPayloadTooLong": "الحمولة أطول من {limit} حرف.",
   "error.agent.automationRateLimited":
     "شغّلت السكربتات المحلية المهام الدورية لهذا الوكيل {limit} مرة في الساعة الأخيرة. أعد المحاولة لاحقًا.",
+  "error.agent.threadAccountOnRunner":
+    "تستخدم هذه المحادثة حساب مزوّد خاصًا بها لا يوجد إلا على هذا الخادم. اختر أولًا «استخدام نموذج الوكيل» أو أبقِ المحادثة على هذا الخادم.",
   "error.agent.threadProviderNeedsMoreAccess":
     "لا يمكن لمحادثة جانبية لوكيل بصلاحية «مساحة العمل فقط» استخدام مزوّد آخر. اختر «وصول كامل» في إعدادات الوكيل أولاً.",
   "error.agent.workspaceOnlyMacOnly":

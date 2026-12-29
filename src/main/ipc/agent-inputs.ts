@@ -667,18 +667,25 @@ export function parseUpdateSessionPlacement(value: unknown): UpdateSessionPlacem
   return { agentId: value.agentId, taskId, runOn: value.runOn === null ? null : parseRunOn(value.runOn) };
 }
 
-/** The provider, model and effort that a side thread picked. All three are named. */
+/** The provider, model and effort that a side thread picked. All three are named; the account is optional. */
 function parseAgentTaskRuntime(value: unknown): AgentTaskRuntime {
   if (!isObject(value)) throw new Error("Invalid thread runtime.");
   if (!isAgentProvider(value.provider)) throw new Error("Invalid agent provider.");
   if (!isAgentModel(value.model)) throw new Error("Invalid agent model.");
   if (!isReasoningEffort(value.reasoningEffort)) throw new Error("Invalid reasoning effort.");
-  return { provider: value.provider, model: value.model, reasoningEffort: value.reasoningEffort };
+  if (value.providerAccountId !== undefined && !isProviderAccountId(value.providerAccountId))
+    throw new Error("Invalid provider account.");
+  return {
+    provider: value.provider,
+    model: value.model,
+    reasoningEffort: value.reasoningEffort,
+    ...(value.providerAccountId === undefined ? {} : { providerAccountId: value.providerAccountId }),
+  };
 }
 
 /**
  * A change of one side thread's runtime. `inherit` returns the thread to its agent and names no choice.
- * A provider change names its model.
+ * A provider change names its model, and an account names its provider.
  */
 export function parseUpdateAgentTaskRuntime(value: unknown): UpdateAgentTaskRuntimeInput {
   const task = parseAgentTask(value);
@@ -690,7 +697,8 @@ export function parseUpdateAgentTaskRuntime(value: unknown): UpdateAgentTaskRunt
       value.inherit !== undefined ||
       value.provider !== undefined ||
       value.model !== undefined ||
-      value.reasoningEffort !== undefined
+      value.reasoningEffort !== undefined ||
+      value.providerAccountId !== undefined
     )
       throw new Error("Invalid thread runtime request.");
     return { ...result, cancelPending: true };
@@ -706,6 +714,12 @@ export function parseUpdateAgentTaskRuntime(value: unknown): UpdateAgentTaskRunt
   if (value.reasoningEffort !== undefined) {
     if (!isReasoningEffort(value.reasoningEffort)) throw new Error("Invalid reasoning effort.");
     result.reasoningEffort = value.reasoningEffort;
+  }
+  if (value.providerAccountId !== undefined) {
+    if (value.providerAccountId !== null && !isProviderAccountId(value.providerAccountId))
+      throw new Error("Invalid provider account.");
+    if (result.provider === undefined) throw new Error("Invalid thread runtime request.");
+    result.providerAccountId = value.providerAccountId;
   }
   if (value.inherit !== undefined) {
     if (typeof value.inherit !== "boolean") throw new Error("Invalid thread runtime request.");

@@ -49,7 +49,8 @@ import { newThreadId, OWNER_THREAD_PREFIX } from "./owner-thread";
 //
 // `provider`, `model` and `reasoning_effort` (migration 66) are the runtime that the thread picked for itself. All
 // three are null for a thread that follows its agent, or all three are set; this store keeps that rule. The agent's
-// own chat has no row, so it always runs on the agent's runtime.
+// own chat has no row, so it always runs on the agent's runtime. `provider_account_id` (migration 71) is the provider
+// account that such a thread also picked: `default` is the provider's own sign-in, and null is no account of its own.
 //
 // `purpose` (migration 70) says whether a thread that an agent started is a chat of its own. Each one starts as
 // `internal`: work that shows only inside another chat, whatever the agent asked for and whether or not it answers. Only
@@ -756,8 +757,17 @@ export class AgentThreadStore {
   /** Changes the current runtime without changing the order of threads in the list. */
   setRuntime(threadId: string, runtime: AgentTaskRuntime | null): void {
     this.#database.connection
-      .prepare(`UPDATE projection_agent_threads SET provider = ?, model = ?, reasoning_effort = ? WHERE thread_id = ?`)
-      .run(runtime?.provider ?? null, runtime?.model ?? null, runtime?.reasoningEffort ?? null, threadId);
+      .prepare(
+        `UPDATE projection_agent_threads
+         SET provider = ?, model = ?, reasoning_effort = ?, provider_account_id = ? WHERE thread_id = ?`,
+      )
+      .run(
+        runtime?.provider ?? null,
+        runtime?.model ?? null,
+        runtime?.reasoningEffort ?? null,
+        runtime?.providerAccountId ?? null,
+        threadId,
+      );
   }
 
   /**
@@ -1035,10 +1045,12 @@ function decodeThread(row: DynamicRecord): AgentThreadRecord {
 
 /** The thread's own runtime. A row with a missing part, or a part that no longer decodes, follows the agent. */
 function decodeRuntime(row: DynamicRecord): AgentTaskRuntime | null {
+  const providerAccountId = optionalStringColumn(row, "provider_account_id");
   const runtime = {
     provider: optionalStringColumn(row, "provider"),
     model: optionalStringColumn(row, "model"),
     reasoningEffort: optionalStringColumn(row, "reasoning_effort"),
+    ...(providerAccountId === null ? {} : { providerAccountId }),
   };
   return isAgentTaskRuntime(runtime) ? runtime : null;
 }

@@ -8,7 +8,8 @@
 # - openbot-vps-update-stage.timer runs `stage`: it pulls IMAGE_REF and, when that image is a newer
 #   build than the container, writes "<version> <commit> <commit time>" to status/staged.ready.
 # - The app writes an empty request file to the requests folder, which the container can write.
-#   openbot-vps-update.path sees it and runs `request` as root. `update-stage` stages now, and
+#   openbot-vps-update.path (and openbot-vps-update-install.path for an install) sees it and runs
+#   `request` as root. `update-stage` stages now, and
 #   `update-prepare` checks that an install can run while the server still serves (see "Prepare").
 #   `update-install` also installs: it stops the container, makes it again from the staged image, and
 #   waits until it is online. When it does not come back, it starts the old image again. Only an image
@@ -23,6 +24,18 @@
 # writes the word "update-prepare-v1" to status/capabilities, after the path unit watches the new
 # request file. An app reads it to know that this script prepares. An app without prepare writes only
 # `update-install`.
+#
+# Locks. The stage lock covers the slow work that a server can run beside: a pull, and the copy of a
+# live backup. The install lock covers each change of the tags, the container, staged.ready and
+# status/state, and each pause. A run takes the stage lock first and never while it holds the install
+# lock, so two runs cannot block each other. An install never waits for a pull. It waits for a live
+# backup only while the container is paused (PAUSE_LIMIT_SECONDS), and that backup then discards its
+# copy. openbot-vps-update-install.path is a unit of its own, so a stage request that still pulls
+# cannot delay the install request.
+#
+# An install that ends early (an error, a signal, a kill, a restart of the host) leaves
+# host/open-install. The next run that takes the install lock, and `resume`, which the units run after
+# each stop, then start the container again: the new build when it answers, else the old one.
 #
 # The app does not exit while it waits for the host to stop it, and the host stops the container
 # itself (`docker stop --time 60`). An install records in installs.log how
@@ -43,6 +56,9 @@
 # The container never gets the Docker socket. Root only tests a request file and removes it; it never
 # reads or follows it. Root reports in the status folder, which the container mounts read-only.
 #
+# The staged image has the tag openbot-vps:staged, so no prune takes it when a later pull moves the
+# tag of IMAGE_REF. After a prepare, a stage keeps that image for PREPARE_HOLD_SECONDS.
+#
 # Compose runs the local tag openbot-vps:current (compose.update.yaml), never IMAGE_REF itself, so a
 # pull or a `docker compose up -d` by hand never changes the image. Only an install moves the tag.
 #
@@ -52,7 +68,8 @@
 #                                           prepare or install.
 #   openbot-vps-update install              Installs only when idle. Exit 75 means try again later.
 #   openbot-vps-update backup               Makes a copy of the app state now, while the server runs.
-#   openbot-vps-update resume               Unpauses a container that a killed copy left paused.
+#   openbot-vps-update resume               Unpauses a container that a killed copy left paused, and
+#                                           starts one that a killed install left stopped.
 #   openbot-vps-update status               Shows the running and the staged build.
 #
 # The account service (https://api.pokebots.xyz) signs every app in to every server. When it is down,
@@ -77,6 +94,7 @@ CONTAINER_NAME=${CONTAINER_NAME:-openbot-openbot-1}
 IMAGE_REF=${IMAGE_REF:-ghcr.io/stevmolina/pokebots:latest}
 CURRENT_TAG=${CURRENT_TAG:-openbot-vps:current}
 PREVIOUS_TAG=${PREVIOUS_TAG:-openbot-vps:previous}
+STAGED_TAG=${STAGED_TAG:-openbot-vps:staged}
 UPDATE_DIR=${UPDATE_DIR:-/var/lib/openbot-vps-update}
 REQUESTS=$UPDATE_DIR/requests
 STATUS=$UPDATE_DIR/status
@@ -93,7 +111,13 @@ ACCOUNT_OUTAGE_TIMEOUT_SECONDS=${ACCOUNT_OUTAGE_TIMEOUT_SECONDS:-1800}
 ACCOUNT_PROBE_SECONDS=${ACCOUNT_PROBE_SECONDS:-10}
 # Each poll of a starting container asks it for its status. A short poll sees it online sooner.
 POLL_SECONDS=${POLL_SECONDS:-0.25}
+# The install lock and the stage lock (see "Locks").
 LOCK_FILE=${LOCK_FILE:-/run/openbot-vps-update.lock}
+STAGE_LOCK_FILE=${STAGE_LOCK_FILE:-${LOCK_FILE%.lock}-stage.lock}
+# openbot-instance uses the same file: Docker refuses two prunes at once.
+PRUNE_LOCK_FILE=${PRUNE_LOCK_FILE:-/run/lock/openbot-image-prune.lock}
+# The app shuts down within this time after "ready".
+PREPARE_HOLD_SECONDS=${PREPARE_HOLD_SECONDS:-600}
 UNIT_DIRECTORY=${UNIT_DIRECTORY:-/etc/systemd/system}
 INSTALLED=/usr/local/sbin/openbot-vps-update
 # The copies of the app state. Root only: they hold the same secrets as the volume.
@@ -168,15 +192,34 @@ set_state() {
   mv -f "$1.new" "$1"
 }
 
-lock() {
+lock_stage() {
+  exec 8>"$STAGE_LOCK_FILE"
+  flock 8
+}
+
+unlock_stage() {
+  exec 8>&-
+}
+
+lock_install() {
   exec 9>"$LOCK_FILE"
   flock 9
-  # A run that was killed in a copy can leave the container paused. Its lock is free now.
+  repair
+}
+
+unlock_install() {
+  exec 9>&-
+}
+
+# A run that was killed can leave the container paused or stopped. Call it with the install lock only.
+repair() {
   resume || true
+  recover || true
 }
 
 compose() {
-  (cd "$STACK_DIR" && "$DOCKER" compose "$@")
+  # A child never keeps a lock open: a child that outlives this script would hold it.
+  (cd "$STACK_DIR" && "$DOCKER" compose "$@" 8>&- 9>&-)
 }
 
 # "<version>|<commit>|<commit time>" of an image or a container. Docker prints "<no value>" for a
@@ -290,22 +333,39 @@ volume_dir() {
     "$CONTAINER_NAME" 2>/dev/null || true
 }
 
-# Pulls IMAGE_REF and writes it to staged.ready when it is a newer build than the container.
-# Each run writes the state again, so a staged image that is no longer newer goes away.
+# Pulls IMAGE_REF and writes it to staged.ready when it is a newer build than the container. The
+# caller holds the stage lock. Each run writes the state again, so a staged image that is no longer
+# newer goes away.
 stage() {
-  local pulled_id running_id status server available
+  local available
   prune_images
   available=$(free_bytes "$PULL_SPACE_DIR" 2>/dev/null || true)
   if [[ $available =~ ^[0-9]+$ ]] && [ "$available" -lt "$PULL_MIN_FREE_BYTES" ]; then
     fail "Not downloading $IMAGE_REF: $PULL_SPACE_DIR has $((available / 1048576)) MiB free, a pull needs $((PULL_MIN_FREE_BYTES / 1048576)) MiB."
   fi
-  "$DOCKER" pull --quiet "$IMAGE_REF" >/dev/null || fail "The image $IMAGE_REF did not download."
+  "$DOCKER" pull --quiet "$IMAGE_REF" >/dev/null 8>&- 9>&- || fail "The image $IMAGE_REF did not download."
   prune_images
+  # An install can have run during the pull, so read the state again with its lock.
+  lock_install
+  publish_staged
+  unlock_install
+}
+
+stage_now() {
+  local result=0
+  lock_stage
+  (stage) || result=$?
+  unlock_stage
+  return "$result"
+}
+
+publish_staged() {
+  local pulled_id running_id status server
   pulled_id=$(image_id "$IMAGE_REF")
   running_id=$(container_image)
   [ -n "$pulled_id" ] || fail "The image $IMAGE_REF cannot be read."
   if [ -z "$running_id" ]; then
-    rm -f "$STATUS/staged.ready"
+    clear_staged
     log "There is no container $CONTAINER_NAME, so nothing is staged."
     return 0
   fi
@@ -315,12 +375,16 @@ stage() {
     server=$(status_value "$status" server)
     if [ -n "$server" ]; then set_state "$HOST/server-state" "$server"; fi
   fi
+  if held_for_install; then
+    log "Keeping the prepared image $(cat "$HOST/staged-image"): its install can come at any moment."
+    return 0
+  fi
   if [ "$pulled_id" = "$running_id" ]; then
-    rm -f "$STATUS/staged.ready"
+    clear_staged
     return 0
   fi
   if [ -f "$HOST/failed-image" ] && [ "$(cat "$HOST/failed-image")" = "$pulled_id" ]; then
-    rm -f "$STATUS/staged.ready"
+    clear_staged
     log "Skipping $pulled_id: an install of it failed. A newer image clears this."
     return 0
   fi
@@ -329,13 +393,28 @@ stage() {
   read_build "$(labels "$pulled_id")"
   if newer_build "$BUILD_VERSION" "$BUILD_REVISION" "$BUILD_CREATED" \
     "$running_version" "$running_revision" "$running_created"; then
+    "$DOCKER" tag "$pulled_id" "$STAGED_TAG" || fail "The image $pulled_id did not get the tag $STAGED_TAG."
     set_state "$HOST/staged-image" "$pulled_id"
     set_state "$STATUS/staged.ready" "$BUILD_VERSION $BUILD_REVISION $BUILD_CREATED"
     log "Staged $BUILD_VERSION ${BUILD_REVISION:-?} (${BUILD_CREATED:-no time}); running $running_version ${running_revision:-?} (${running_created:-no time})."
   else
-    rm -f "$STATUS/staged.ready"
+    clear_staged
     log "Not staged: $IMAGE_REF is $BUILD_VERSION ${BUILD_REVISION:-?} (${BUILD_CREATED:-no time}), not newer than $running_version ${running_revision:-?} (${running_created:-no time})."
   fi
+}
+
+# Removes the offer and the tag that keeps its image.
+clear_staged() {
+  rm -f "$STATUS/staged.ready"
+  "$DOCKER" image rm "$STAGED_TAG" >/dev/null 2>&1 || true
+}
+
+# A prepare said "ready" for the staged image a short time ago. Another image would not be the build
+# that the update window shows.
+held_for_install() {
+  [ -e "$HOST/prepared" ] && staged_ready &&
+    [ "$(cat "$HOST/prepared")" = "$(cat "$HOST/staged-image")" ] &&
+    [ $(($(date +%s) - $(stat -c %Y -- "$HOST/prepared"))) -lt "$PREPARE_HOLD_SECONDS" ]
 }
 
 # Deletes the OpenBot images without a tag. Each pull of a new build of IMAGE_REF takes the tag from
@@ -343,8 +422,22 @@ stage() {
 # one is about 2 GB and nothing deleted them: on 2026-11-30 eleven of them, from three days of
 # builds, filled the 72 GB disk of the Resorsi VPS. Docker keeps an image that has a tag or that a
 # container uses, so the running, previous and staged images stay.
+# Docker refuses a second prune at the same time, so a run that finds one skips its own. It never
+# waits, so it holds no other lock longer.
 prune_images() {
-  "$DOCKER" image prune --force --filter "label=$IMAGE_LABEL" >/dev/null || log "Could not delete the old images."
+  (
+    exec 7>"$PRUNE_LOCK_FILE"
+    if ! flock --nonblock 7; then
+      log "info: another image prune runs, so this one is skipped."
+      exit 0
+    fi
+    if ! error=$("$DOCKER" image prune --force --filter "label=$IMAGE_LABEL" 2>&1 >/dev/null 7>&- 8>&- 9>&-); then
+      case $error in
+        *"already running"*) log "info: another image prune runs, so this one is skipped." ;;
+        *) log "Could not delete the old images." ;;
+      esac
+    fi
+  ) || log "Could not delete the old images."
 }
 
 # The complete copies of the app state, newest first. A folder gets its name only when it is complete.
@@ -361,7 +454,8 @@ prune_backups() {
   while IFS= read -r name; do
     index=$((index + 1))
     if [ "$index" -gt "$BACKUP_KEEP" ]; then
-      rm -rf --one-file-system -- "${STATE_DIR:?}/$name"
+      # An install and a live backup can prune at the same time.
+      rm -rf --one-file-system -- "${STATE_DIR:?}/$name" || true
       log "Deleted the old copy $name."
     fi
   done < <(complete_backups)
@@ -388,7 +482,7 @@ copy_state() {
   local rule filters=()
   for rule in "${STATE_FILTER[@]}"; do filters+=("--filter=$rule"); done
   rsync --archive --sparse --hard-links --numeric-ids --one-file-system --delete --modify-window=-1 \
-    "${filters[@]}" -- "$1/" "$2/"
+    "${filters[@]}" -- "$1/" "$2/" 8>&- 9>&-
 }
 
 # Succeeds when the disk has room for one more copy. The databases are nearly all of a copy.
@@ -413,7 +507,7 @@ paused_copy() (
   "$DOCKER" pause "$CONTAINER_NAME" >/dev/null || exit 1
   export -f copy_state
   # A function needs a shell of its own for `timeout`, and an array cannot be exported.
-  timeout --kill-after=5 "$PAUSE_LIMIT_SECONDS" bash -c "$(declare -p STATE_FILTER); copy_state \"\$1\" \"\$2\"" _ "$1" "$2"
+  timeout --kill-after=5 "$PAUSE_LIMIT_SECONDS" bash -c "$(declare -p STATE_FILTER); copy_state \"\$1\" \"\$2\"" _ "$1" "$2" 8>&- 9>&-
 )
 
 # Unpauses the container that paused_copy paused. The units also run it after each stop.
@@ -431,16 +525,27 @@ resume() {
   rm -f "$HOST/paused"
 }
 
-# Copies the app state of volume $1 to STATE_DIR/$2. $3 is "stopped", or "live" when the container
-# runs: then a first copy runs while it serves, and the container pauses only for the changes since.
+# Copies the app state of volume $1 to STATE_DIR/$2. $3 is "stopped" (the caller holds the install
+# lock), or "live" when the container runs: then a first copy runs while it serves, without the
+# install lock, and the container pauses only for the changes since. $4 is `changes` from before the
+# copy. When an install ran since then, the live copy is discarded and the result is 3. Each mode has
+# its own partial folder, so an install does not wait for a live copy.
 backup_state() {
-  local data=$1 stamp=$2 mode=$3 partial=$STATE_DIR/partial result=0 paused_at
+  local data=$1 stamp=$2 mode=$3 seen=${4:-} partial=$STATE_DIR/partial result=0 paused_at
+  if [ "$mode" = live ]; then partial=$STATE_DIR/partial.live; fi
   backup_space "$data" || return 1
   install -d -m 0700 "$STATE_DIR" || return 1
   rm -rf --one-file-system -- "$partial"
   install -d -m 0700 "$partial" || return 1
   copy_state "$data" "$partial" || result=$?
   if [ "$mode" = live ]; then
+    # From here to the final name, no install can start.
+    lock_install
+    if [ "$(changes)" != "$seen" ] || ! container_running; then
+      rm -rf --one-file-system -- "$partial"
+      unlock_install
+      return 3
+    fi
     # 23 and 24: a file changed or went away during the live copy. The paused copy takes it again.
     if [ "$result" -eq 0 ] || [ "$result" -eq 23 ] || [ "$result" -eq 24 ]; then
       result=0
@@ -452,9 +557,28 @@ backup_state() {
   if [ "$result" -ne 0 ] || [ ! -f "$partial/$DATABASE" ] || [ -L "$partial/$DATABASE" ] || [ ! -s "$partial/$DATABASE" ]; then
     log "The copy of the app state failed (rsync code $result, database $([ -s "$partial/$DATABASE" ] && echo there || echo missing))."
     rm -rf --one-file-system -- "$partial"
-    return 1
+    result=1
+  elif ! mv -T -- "$partial" "$STATE_DIR/$stamp"; then
+    result=1
   fi
-  mv -T -- "$partial" "$STATE_DIR/$stamp" || return 1
+  if [ "$mode" = live ]; then unlock_install; fi
+  return "$result"
+}
+
+# The name of a new copy. Two copies in one second cannot have the same name.
+new_stamp() {
+  local stamp
+  while stamp=$(date -u +%Y%m%dT%H%M%SZ) && [ -e "$STATE_DIR/$stamp" ]; do sleep 0.1; done
+  echo "$stamp"
+}
+
+# Changes each time an install or a repair touches the container.
+changes() {
+  cat "$HOST/changes" 2>/dev/null || true
+}
+
+note_change() {
+  set_state "$HOST/changes" "$(now_ms) $$ $RANDOM"
 }
 
 # Puts copy $2 back into the stopped data volume $1. Everything that a copy does not have stays.
@@ -473,15 +597,27 @@ backup_age() {
   echo $(($(date +%s) - at))
 }
 
-# Makes a copy while the server runs. The caller holds the lock, so no install runs.
+# Makes a copy while the server runs. The caller holds the stage lock, so no second copy runs.
 backup_now() {
-  local data stamp started
-  container_running || { log "No copy: $CONTAINER_NAME does not run."; return 0; }
+  local data stamp started seen result=0
+  lock_install
+  if ! container_running; then
+    unlock_install
+    log "No copy: $CONTAINER_NAME does not run."
+    return 0
+  fi
   data=$(volume_dir)
+  seen=$(changes)
+  unlock_install
   [ -n "$data" ] || fail "The data volume of $CONTAINER_NAME is not known."
   started=$(now_ms)
-  stamp=$(date -u +%Y%m%dT%H%M%SZ)
-  backup_state "$data" "$stamp" live || fail "No copy was made. The next one tries again."
+  stamp=$(new_stamp)
+  backup_state "$data" "$stamp" live "$seen" || result=$?
+  if [ "$result" -eq 3 ]; then
+    log "No copy: an install ran during it. The next one tries again."
+    return 0
+  fi
+  [ "$result" -eq 0 ] || fail "No copy was made. The next one tries again."
   prune_backups
   log "Copied the app state to $STATE_DIR/$stamp ($(du -sh "$STATE_DIR/$stamp" | cut -f 1)) in $(seconds $(($(now_ms) - started))) s."
 }
@@ -577,17 +713,21 @@ install_staged() {
   log "Installing $to over $from."
   old_previous=$(image_id "$PREVIOUS_TAG")
   if [ "$source" = shell ]; then require_idle || return 75; fi
+  rm -f "$HOST/prepared"
+  note_change
+  open_install "$running_id" "$staged_id" - "$data"
   "$DOCKER" tag "$running_id" "$PREVIOUS_TAG"
   t_stop=$(now_ms)
-  "$DOCKER" stop --time 60 "$CONTAINER_NAME" >/dev/null
+  "$DOCKER" stop --time 60 "$CONTAINER_NAME" >/dev/null 8>&- 9>&-
   t_stopped=$(now_ms)
   log "Stopped $CONTAINER_NAME in $(seconds $((t_stopped - t_stop))) s."
   if [ "$copy" -eq 1 ]; then
-    stamp=$(date -u +%Y%m%dT%H%M%SZ)
+    stamp=$(new_stamp)
     if ! backup_state "$data" "$stamp" stopped; then
-      "$DOCKER" start "$CONTAINER_NAME" >/dev/null || true
+      if "$DOCKER" start "$CONTAINER_NAME" >/dev/null; then close_install; fi
       fail "The copy failed, so nothing changed. $CONTAINER_NAME runs $from again."
     fi
+    open_install "$running_id" "$staged_id" "$stamp" "$data"
     log "Copied the app state in $(seconds $(($(now_ms) - t_stopped))) s: $to can change the databases."
   else
     log "No copy: $to has the same database format as $from."
@@ -604,7 +744,9 @@ install_staged() {
   t_started=${t_started:-$t_online}
 
   if [ "$result" = installed ]; then
-    rm -f "$STATUS/staged.ready" "$HOST/staged-image" "$HOST/failed-image"
+    close_install
+    clear_staged
+    rm -f "$HOST/staged-image" "$HOST/failed-image"
     log "Installed $to in $(seconds $((t_online - t_stop))) s from stop to $([ "$online" = 1 ] && echo online || echo answering), $(seconds $((t_online - REQUEST_MS))) s from the request, $(seconds $((t_online - INSTALL_REQUEST_MS))) s unavailable (from the install request file)."
     # The image before the previous one has no use now. A tag or a container that still uses it keeps it.
     if [ -n "$old_previous" ] && [ "$old_previous" != "$running_id" ] && [ "$old_previous" != "$staged_id" ]; then
@@ -613,8 +755,9 @@ install_staged() {
   else
     log "$CONTAINER_NAME did not come back on $to within $HEALTH_TIMEOUT_SECONDS s. Going back to $from."
     set_state "$HOST/failed-image" "$staged_id"
-    rm -f "$STATUS/staged.ready" "$HOST/staged-image"
-    "$DOCKER" stop --time 60 "$CONTAINER_NAME" >/dev/null 2>&1 || true
+    clear_staged
+    rm -f "$HOST/staged-image"
+    "$DOCKER" stop --time 60 "$CONTAINER_NAME" >/dev/null 2>&1 8>&- 9>&- || true
     if [ "$copy" -eq 0 ]; then
       log "The databases have the same format, so $from opens the data as it is."
     elif restore_state "$data" "$stamp"; then
@@ -624,6 +767,7 @@ install_staged() {
     fi
     "$DOCKER" tag "$running_id" "$CURRENT_TAG"
     if compose up -d --pull never "$COMPOSE_SERVICE" && wait_healthy "$running_id" "$online"; then
+      close_install
       log "Back on $from."
     else
       log "CRITICAL: $from did not come back. The newest copy of the app state is $(complete_backups | head -n 1)."
@@ -667,7 +811,8 @@ file_time_ms() {
 prepare_install() {
   local started data outcome=failed
   started=$(now_ms)
-  if ! staged_ready; then (stage) || true; fi
+  if ! staged_ready; then stage_now || true; fi
+  lock_install
   data=$(volume_dir)
   if ! staged_ready; then
     log "Prepare: there is no staged image to prepare for."
@@ -675,11 +820,65 @@ prepare_install() {
     log "Prepare: the data volume of $CONTAINER_NAME is not known."
   elif ! needs_copy "$(container_image)" "$(cat "$HOST/staged-image")" || backup_space "$data"; then
     outcome=ready
+    set_state "$HOST/prepared" "$(cat "$HOST/staged-image")"
   fi
   set_state "$STATUS/prepare" "$outcome $(date +%s)"
+  unlock_install
   log "Prepare $outcome in $(seconds $(($(now_ms) - started))) s. The server kept serving."
   printf '{"at":"%s","result":"%s","seconds":%s}\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$outcome" \
     "$(seconds $(($(now_ms) - started)))" >>"$HOST/prepares.log"
+}
+
+# Records an install from before the stop to its good end: old image, new image ("-" when there is
+# none), copy ("-" when there is none) and data folder. See `recover`.
+open_install() {
+  set_state "$HOST/open-install" "${1:--} ${2:--} ${3:--} ${4:--}"
+}
+
+close_install() {
+  rm -f "$HOST/open-install"
+}
+
+# Starts the container again after an install that ended early. The caller holds the install lock.
+recover() {
+  local old new stamp data current
+  [ -e "$HOST/open-install" ] || return 0
+  read -r old new stamp data <"$HOST/open-install" || return 1
+  note_change
+  current=$(container_image)
+  # A run that died in its own rollback wrote failed-image: that build does not stay.
+  if [ "$new" != - ] && [ "$current" = "$new" ] && [ "$(cat "$HOST/failed-image" 2>/dev/null || true)" != "$new" ] &&
+    container_running && wait_healthy "$new" 0; then
+    log "The install ended early. The new build answers, so it stays."
+    clear_staged
+  elif [ "$new" != - ] && { [ "$current" = "$new" ] || [ -z "$current" ]; }; then
+    log "The install ended early and the new build did not come up. Going back to $old."
+    "$DOCKER" stop --time 60 "$CONTAINER_NAME" >/dev/null 2>&1 8>&- 9>&- || true
+    # The copy is from after the stop, so it loses nothing that the old build wrote.
+    if [ "$stamp" != - ]; then
+      restore_state "$data" "$stamp" || { log "CRITICAL: the restore of $STATE_DIR/$stamp failed."; return 1; }
+    fi
+    "$DOCKER" tag "$old" "$CURRENT_TAG" && compose up -d --pull never "$COMPOSE_SERVICE" || true
+  else
+    log "The install ended early. Starting $CONTAINER_NAME again."
+    if [ "$old" != - ]; then "$DOCKER" tag "$old" "$CURRENT_TAG" || true; fi
+    "$DOCKER" restart --time 60 "$CONTAINER_NAME" >/dev/null 8>&- 9>&- ||
+      compose up -d --pull never "$COMPOSE_SERVICE" || true
+  fi
+  # A container that still does not run is tried again by the next run.
+  container_running || { log "CRITICAL: $CONTAINER_NAME does not run."; return 1; }
+  close_install
+}
+
+has_request() {
+  [ -e "$REQUESTS/$1" ] || [ -L "$REQUESTS/$1" ]
+}
+
+# OpenBot sees that a request runs while the time of the state changes.
+start_keeper() {
+  # The keeper must not hold a lock: its `sleep` outlives the request by up to 5 s.
+  (exec 8>&- 9>&-; while sleep 5; do touch -c "$STATUS/state"; done) >/dev/null 2>&1 &
+  keeper=$!
 }
 
 # The app writes `update-stage`, `update-prepare` or `update-install`. It waits while the request is
@@ -687,27 +886,27 @@ prepare_install() {
 # request runs. A prepare writes its result before it removes status/state.
 # A shell install never consumes a concurrent request from the app.
 request() {
-  local install=0 prepare=0 result=0 keeper source=app
   REQUEST_MS=$(now_ms)
   INSTALL_REQUEST_MS=$REQUEST_MS
-  lock
   if [ "${1:-}" = install ]; then
-    source=shell
     require_idle || return 75
-    install=1
-  elif [ -e "$REQUESTS/update-install" ] || [ -L "$REQUESTS/update-install" ]; then
-    install=1
-    # The app is unavailable from its shutdown, which comes just before it writes this file. The file
-    # is older than this run when the script waited for the lock.
-    INSTALL_REQUEST_MS=$(file_time_ms "$REQUESTS/update-install")
-    INSTALL_REQUEST_MS=${INSTALL_REQUEST_MS:-$REQUEST_MS}
-    [ "$INSTALL_REQUEST_MS" -le "$REQUEST_MS" ] || INSTALL_REQUEST_MS=$REQUEST_MS
-  elif [ -e "$REQUESTS/update-prepare" ] || [ -L "$REQUESTS/update-prepare" ]; then
-    prepare=1
+    install_request shell
+  elif has_request update-install; then
+    install_request app
+  elif has_request update-prepare; then
+    check_request prepare
+  elif has_request update-stage; then
+    check_request stage
   fi
-  if [ "$install" -eq 1 ]; then
-    set_state "$STATUS/state" installing
-  elif [ "$prepare" -eq 1 ]; then
+}
+
+# A stage or a prepare: the server serves all the time, so the install lock is taken only to report.
+check_request() {
+  local kind=$1 result=0 keeper
+  lock_install
+  # The other path unit can have taken it.
+  if ! has_request "update-$kind"; then return 0; fi
+  if [ "$kind" = prepare ]; then
     # Before the request file goes, so the app never reads the result of an earlier prepare.
     set_state "$STATUS/prepare" "running $(date +%s)"
     set_state "$STATUS/state" preparing
@@ -715,35 +914,63 @@ request() {
     set_state "$STATUS/state" waiting
   fi
   # Leave a different request that arrived after the selection for the next path activation.
-  if [ "$install" -eq 1 ]; then
-    if [ "$source" = app ]; then rm -rf -- "$REQUESTS/update-install"; fi
-  elif [ "$prepare" -eq 1 ]; then
-    rm -rf -- "$REQUESTS/update-prepare"
-  else
-    rm -rf -- "$REQUESTS/update-stage"
+  rm -rf -- "${REQUESTS:?}/update-$kind"
+  unlock_install
+  start_keeper
+  if [ "$kind" = prepare ]; then prepare_install; else stage_now || result=$?; fi
+  kill "$keeper" 2>/dev/null || true
+  lock_install
+  # An install that started meanwhile owns the state now.
+  case $(cat "$STATUS/state" 2>/dev/null || true) in
+    waiting | preparing) rm -f "$STATUS/state" ;;
+  esac
+  unlock_install
+  return "$result"
+}
+
+# $1 is "app" or "shell". The app has already stopped its work, so its install never downloads: with
+# nothing staged the container starts again at once, and the next tick stages. A shell install runs
+# while the app serves, so it can download first.
+install_request() {
+  local source=$1 result=0 keeper ready=0
+  if [ "$source" = shell ]; then
+    lock_install
+    if staged_ready; then ready=1; fi
+    unlock_install
+    if [ "$ready" -eq 0 ]; then stage_now || return; fi
   fi
-  # The keeper must not hold the lock (fd 9): its `sleep` would outlive the request by up to 5 s, and
-  # the next request, an install after a prepare, would wait for it while the app is down.
-  (exec 9>&-; while sleep 5; do touch -c "$STATUS/state"; done) >/dev/null 2>&1 &
-  keeper=$!
-  if [ "$prepare" -eq 1 ]; then
-    prepare_install
-  elif [ "$install" -eq 1 ] && staged_ready; then
+  lock_install
+  if [ "$source" = app ]; then
+    if ! has_request update-install; then return 0; fi
+    # The app is unavailable from its shutdown, which comes just before it writes this file. The file
+    # is older than this run when the script waited for the lock.
+    INSTALL_REQUEST_MS=$(file_time_ms "$REQUESTS/update-install")
+    INSTALL_REQUEST_MS=${INSTALL_REQUEST_MS:-$REQUEST_MS}
+    [ "$INSTALL_REQUEST_MS" -le "$REQUEST_MS" ] || INSTALL_REQUEST_MS=$REQUEST_MS
+    # Before the request file goes: a kill before this line leaves the file, and the path unit runs again.
+    open_install "$(container_image)" - - "$(volume_dir)"
+  fi
+  # The signals become an exit, so that the EXIT trap runs.
+  trap 'recover || true' EXIT
+  trap 'exit 143' TERM INT HUP
+  set_state "$STATUS/state" installing
+  if [ "$source" = app ]; then rm -rf -- "$REQUESTS/update-install"; fi
+  start_keeper
+  if staged_ready; then
     log "Installing the staged image $(cat "$HOST/staged-image") without a new download."
-  else
-    (stage) || result=$?
+    (install_staged "$source") || result=$?
+  elif [ "$source" = app ]; then
+    log "Nothing newer to install. Restarting $CONTAINER_NAME on its image."
+    rm -f "$HOST/prepared"
+    note_change
+    if "$DOCKER" restart --time 60 "$CONTAINER_NAME" >/dev/null 8>&- 9>&-; then close_install; else result=1; fi
   fi
-  if [ "$install" -eq 1 ]; then
-    if [ "$result" -eq 0 ] && [ -e "$STATUS/staged.ready" ]; then
-      (install_staged "$source") || result=$?
-    elif [ "$source" = app ]; then
-      # The app stopped its work for the install. Start it again on the same image.
-      log "Nothing newer to install. Restarting $CONTAINER_NAME on its image."
-      "$DOCKER" restart --time 60 "$CONTAINER_NAME" >/dev/null || result=1
-    fi
-  fi
+  # Nothing to do after a good end.
+  recover || result=1
+  trap - EXIT TERM INT HUP
   kill "$keeper" 2>/dev/null || true
   rm -f "$STATUS/state"
+  unlock_install
   return "$result"
 }
 
@@ -792,8 +1019,9 @@ setup() {
     esac
   done
   here=$(dirname "$(readlink -f "$0")")
-  for unit in openbot-vps-update.path openbot-vps-update.service openbot-vps-update-stage.service \
-    openbot-vps-update-stage.timer compose.update.yaml; do
+  local units=(openbot-vps-update.path openbot-vps-update.service openbot-vps-update-install.path
+    openbot-vps-update-install.service openbot-vps-update-stage.service openbot-vps-update-stage.timer)
+  for unit in "${units[@]}" compose.update.yaml; do
     [ -f "$here/$unit" ] || fail "$here/$unit is missing. Run setup from the docker/vps-update folder."
   done
   [ -f "$STACK_DIR/compose.yaml" ] || fail "There is no $STACK_DIR/compose.yaml."
@@ -806,7 +1034,7 @@ setup() {
   fi
 
   # A copy of what setup changes, so that it can be undone.
-  stamp=$(date -u +%Y%m%dT%H%M%SZ)
+  stamp=$(new_stamp)
   saved=$UPDATE_DIR/setup-backups/$stamp
   install -d -m 0700 "$saved"
   for files in "$STACK_DIR"/compose*.yaml "$STACK_DIR/.env" "$UNIT_DIRECTORY"/openbot-vps-auto-update.* \
@@ -843,8 +1071,7 @@ setup() {
   touch "$STATUS/enabled"
   chmod 0644 "$STATUS/enabled"
 
-  for unit in openbot-vps-update.path openbot-vps-update.service openbot-vps-update-stage.service \
-    openbot-vps-update-stage.timer; do
+  for unit in "${units[@]}"; do
     install -m 0644 "$here/$unit" "$UNIT_DIRECTORY/$unit"
   done
   install -m 0644 "$here/compose.update.yaml" "$STACK_DIR/compose.update.yaml"
@@ -853,6 +1080,9 @@ setup() {
   set_env_line "$STACK_DIR/.env" COMPOSE_FILE "$files:compose.update.yaml"
   chown --reference="$STACK_DIR/compose.yaml" "$STACK_DIR/compose.update.yaml" "$STACK_DIR/.env"
 
+  lock_install
+  # An image that an older script staged has no tag yet.
+  if [ -f "$HOST/staged-image" ]; then "$DOCKER" tag "$(cat "$HOST/staged-image")" "$STAGED_TAG" || true; fi
   # The running image becomes openbot-vps:current, so the next `up` keeps it.
   running_id=$(container_image)
   if [ -n "$running_id" ] && [ -z "$(image_id "$CURRENT_TAG")" ]; then "$DOCKER" tag "$running_id" "$CURRENT_TAG"; fi
@@ -860,10 +1090,10 @@ setup() {
   check_compose
 
   systemctl daemon-reload
-  systemctl enable --now openbot-vps-update.path openbot-vps-update-stage.timer
+  systemctl enable --now openbot-vps-update.path openbot-vps-update-install.path openbot-vps-update-stage.timer
   # A running path unit keeps the files it watched before. Restart it, so that it also watches
   # `update-prepare`, and only then tell the app that this host prepares.
-  systemctl restart openbot-vps-update.path
+  systemctl restart openbot-vps-update.path openbot-vps-update-install.path
   set_state "$STATUS/capabilities" "$PREPARE_CAPABILITY"
   log "Installed. The timer stages new images; Install in Server Settings > Updates installs them."
   if [ "$recreate" -eq 1 ]; then
@@ -876,6 +1106,7 @@ setup() {
   else
     log "Run 'cd $STACK_DIR && docker compose up -d' once to give the container the update folders, when it does not have them."
   fi
+  unlock_install
   if [ -d "$BACKUP_DIR/openbot-$BACKUP_NAME-mirror" ]; then
     log "$BACKUP_DIR/openbot-$BACKUP_NAME-mirror is from an older script. Nothing uses it now, so you can delete it."
   fi
@@ -887,7 +1118,10 @@ main() {
   case $command in
     setup) setup "$@" ;;
     stage)
-      lock
+      lock_stage
+      # A safety net after a restart of the host: repair what a killed run left.
+      lock_install
+      unlock_install
       # The copy first: a failed download must not stop the daily copy, and the reverse.
       local result=0
       (backup_when_due) || result=$?
@@ -897,17 +1131,17 @@ main() {
     request) request ;;
     install) request install ;;
     backup)
-      lock
+      lock_stage
       backup_now
       ;;
     resume)
-      # Another run holds the lock: a pause is its own, and it ends that pause itself.
+      # Another run holds the lock: a pause or an install is its own, and it ends that itself.
       exec 9>"$LOCK_FILE"
-      if flock --nonblock 9; then resume; fi
+      if flock --nonblock 9; then repair; fi
       ;;
     status) show_status ;;
     *)
-      sed -n '2,62p' "$0" | sed 's/^# \{0,1\}//'
+      sed -n '2,${/^#/!q;s/^# \{0,1\}//;p;}' "$0"
       [ -z "$command" ] || exit 2
       ;;
   esac

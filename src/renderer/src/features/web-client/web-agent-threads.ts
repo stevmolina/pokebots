@@ -1,4 +1,4 @@
-import type { AgentTasksSnapshot, ConversationSnapshot } from "@pokebots/contracts/ipc";
+import { type AgentTasksSnapshot, type ConversationSnapshot, canAdministerServer } from "@pokebots/contracts/ipc";
 import { guardedDecoder } from "@pokebots/contracts/ipc-decoding";
 import { AGENT_QUEUE_TASK_CAPABILITY } from "@pokebots/contracts/team-protocol/agent-queue-task-v1";
 import { AGENT_TASKS_SUMMARIES_CAPABILITY } from "@pokebots/contracts/team-protocol/agent-tasks-summaries-v1";
@@ -9,6 +9,7 @@ import {
   mergeAgentTasksSummary,
 } from "@pokebots/contracts/team-protocol/agent-tasks-summary-v1";
 import { AGENT_TASKS_CAPABILITY } from "@pokebots/contracts/team-protocol/agent-tasks-v1";
+import { AGENT_THREAD_ACCOUNT_CAPABILITY } from "@pokebots/contracts/team-protocol/agent-thread-account-v1";
 import {
   AGENT_THREAD_BRANCHES_CAPABILITY,
   withAgentThreadBranches,
@@ -138,6 +139,7 @@ function webAgentTasksPort(
   requested: () => boolean,
   queueOnlySupported: () => boolean,
   runtimeSettable: () => boolean,
+  accountSettable: () => boolean,
   runtimeQueueable: () => boolean,
   placeable: () => boolean,
   autoPlaceable: () => boolean,
@@ -170,6 +172,7 @@ function webAgentTasksPort(
     paged: () => untrack(paged),
     readsWithList: () => untrack(summarySupported),
     page: (body) => readAgentTasksSummaries(request(), body),
+    accounts: () => (untrack(accountSettable) ? request() : null),
     reads: (agentId) => run((host) => listAgentThreadReads(host, agentId)),
     list: async (agentId) => {
       const withPending = async (listed: AgentTasksSnapshot) => {
@@ -284,6 +287,9 @@ export function createWebAgentThreads(options: {
   const queueOnlySupported = () => workspace.state.capabilities.includes(MESSAGE_QUEUE_ONLY_CAPABILITY);
   const runtimeQueueable = () => workspace.state.capabilities.includes(AGENT_THREAD_PENDING_RUNTIME_CAPABILITY);
   const runtimeSettable = () => workspace.state.capabilities.includes(AGENT_THREAD_RUNTIME_CAPABILITY);
+  const accountSettable = () =>
+    workspace.state.capabilities.includes(AGENT_THREAD_ACCOUNT_CAPABILITY) &&
+    canAdministerServer(workspace.state.host?.role);
   const placeable = () => workspace.state.capabilities.includes(AGENT_THREAD_PLACEMENT_CAPABILITY);
   const autoPlaceable = () => workspace.state.capabilities.includes(AGENT_THREAD_AUTO_CAPABILITY);
   const runnerV2 = () => workspace.state.capabilities.includes(SESSION_RUNNER_V2_CAPABILITY);
@@ -299,6 +305,7 @@ export function createWebAgentThreads(options: {
     requested,
     queueOnlySupported,
     runtimeSettable,
+    accountSettable,
     runtimeQueueable,
     placeable,
     autoPlaceable,
@@ -320,6 +327,7 @@ export function createWebAgentThreads(options: {
     aroundReadable: () => workspace.state.capabilities.includes(MESSAGE_PINS_CAPABILITY),
     listsPaged: paged,
     runtimeSettable,
+    accountSettable,
     refreshPendingRuntime: runtimeQueueable,
     purposed,
     placeable,

@@ -156,6 +156,8 @@ export const messages = {
   "error.agent.automationPayloadTooLong": "Veri yükü {limit} karakterden daha uzun.",
   "error.agent.automationRateLimited":
     "Yerel betikler bu ajanın rutinlerini son bir saat içinde {limit} kez çalıştırdı. Daha sonra tekrar deneyin.",
+  "error.agent.threadAccountOnRunner":
+    "Bu sohbet, yalnızca bu sunucuda bulunan kendi sağlayıcı hesabını kullanıyor. Önce “Ajanın modelini kullan”ı seçin veya sohbeti bu sunucuda bırakın.",
   "error.agent.threadProviderNeedsMoreAccess":
     '"Yalnızca çalışma alanı" erişimine sahip bir ajanın iş parçacığı başka bir sağlayıcı kullanamaz. Önce ajan ayarlarında "Tam erişim"i seçin.',
   "error.agent.workspaceOnlyMacOnly":

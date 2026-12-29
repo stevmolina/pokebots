@@ -153,6 +153,9 @@ describe("sign-in card", () => {
     expect(threadAccountId(agent, null)).toBe(agent.providerAccountId);
     expect(threadAccountId(agent, runtime)).toBe(agent.providerAccountId);
     expect(threadAccountId(agent, { ...runtime, provider: "claude" })).toBe("default");
+    // A session that chose its own account runs on no other.
+    expect(threadAccountId(agent, { ...runtime, providerAccountId: "b0123456789abcdef" })).toBe("b0123456789abcdef");
+    expect(threadAccountId(agent, { ...runtime, providerAccountId: "default" })).toBe("default");
   });
 
   it("does not run it again when the sign-in started somewhere else", () => {

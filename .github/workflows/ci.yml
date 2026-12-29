@@ -708,6 +708,10 @@ jobs:
         if: ${{ !cancelled() && matrix.shard == 2 }}
         run: bash .github/scripts/ci-retry.sh "Team API and reverse actions E2E" bun scripts/start-agent-task-e2e.ts
 
+      - name: Run the thread provider account E2E test
+        if: ${{ !cancelled() && matrix.shard == 2 }}
+        run: bash .github/scripts/ci-retry.sh "Team API and reverse actions E2E" bun scripts/thread-provider-account-e2e.ts
+
       - name: Run the brain context at chat start E2E test
         if: ${{ !cancelled() && matrix.shard == 2 }}
         run: bash .github/scripts/ci-retry.sh "Team API and reverse actions E2E" bun scripts/brain-start-context-e2e.ts
@@ -1005,6 +1009,7 @@ jobs:
             .openbot-build/library-folders-e2e/
             .openbot-build/agent-workflow-gate-e2e/
             .openbot-build/start-agent-task-e2e/
+            .openbot-build/thread-provider-account-e2e/
             .openbot-build/brain-start-context-e2e/
             .openbot-build/rooms-listening-e2e/
             .openbot-build/remote-coding-task-smoke/

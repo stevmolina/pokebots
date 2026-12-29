@@ -21,7 +21,14 @@ import {
   ProviderTurnActiveError,
 } from "../agent-client";
 import type { AgentStore } from "../agent-store";
-import { agentForOwnChat, agentForThread, sessionPlacementOf, threadRuntime } from "../agent-tasks/thread-runtime";
+import {
+  agentForOwnChat,
+  agentForThread,
+  processSlot,
+  sessionPlacementOf,
+  threadAccountOf,
+  threadRuntime,
+} from "../agent-tasks/thread-runtime";
 import { sessionRunOn, threadAwaitsAuto } from "../agent-threads/session-placement";
 import type { ChannelService } from "../channel-service";
 import type { CodingTurnBlock } from "../coding-completion/coding-chats";
@@ -615,8 +622,6 @@ export class DrainScheduler {
         .filter((other) => other !== ownTaskId && this.#laneRunning({ agentId, taskId: other })).length;
       if (running >= this.#tasks.limit(agentId)) return "task-limit";
     }
-    // The agent's own process restarts when its access or account changed. A turn of another lane
-    // runs on it, so this lane waits for that turn to end.
     const agent = this.#store.list().find((candidate) => candidate.id === agentId);
     // The runtime that this lane's turn would use: its thread's own provider, or the agent's.
     const laneAgent =
@@ -631,10 +636,20 @@ export class DrainScheduler {
         : agentForOwnChat(this.#store.database, agent);
       if (this.#hooks.runnerAway(placed)) return "runner-away";
     }
+    // The agent's own process restarts when its access or account changed. A turn of another lane can
+    // run on it, so this lane waits for that turn to end. A thread that chose its account has a process
+    // apart, which only the threads on the same account share.
+    const processAgent = laneAgent && threadAccountOf(laneAgent) !== null ? laneAgent : agent;
     if (
       agent &&
-      !this.#providers.agentClientCurrent(agent) &&
-      this.#lanesOf(agentId).some((other) => other.taskId !== taskId && this.#laneRunning(other))
+      processAgent &&
+      !this.#providers.agentClientCurrent(processAgent) &&
+      this.#lanesOf(agentId).some(
+        (other) =>
+          other.taskId !== taskId &&
+          this.#laneRunning(other) &&
+          this.#laneProcessSlot(agent, other) === processSlot(processAgent),
+      )
     )
       return "agent-client-changing";
     // A routine run whose provider did not start waits for its next start, and the routine runs
@@ -673,6 +688,14 @@ export class DrainScheduler {
       if (laneAgent.backupModels?.automatic && this.#usageLimits.holdsRuntime(laneAgent)) return "usage-limit";
     } else if (!this.#usageLimits.mayDrain(agentId) && !this.#usageLimits.mayTry(agentId)) return "usage-limit";
     return null;
+  }
+
+  /** The slot of the process that a turn of this lane runs on. */
+  #laneProcessSlot(agent: AgentSummary, lane: Lane): string {
+    const taskId = laneTaskId(lane);
+    return processSlot(
+      taskId === null ? agent : agentForThread(this.#store.database, agent, this.#tasks.threadId(taskId)),
+    );
   }
 
   /** Whether the thread of this task runs on its own provider and model. */

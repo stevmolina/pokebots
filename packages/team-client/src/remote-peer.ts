@@ -37,6 +37,7 @@ import {
 import { AGENT_TASKS_SUMMARIES_ROUTES } from "@pokebots/contracts/team-protocol/agent-tasks-summaries-v1";
 import { AGENT_TASKS_SUMMARY_ROUTES } from "@pokebots/contracts/team-protocol/agent-tasks-summary-v1";
 import { AGENT_TASKS_ROUTES } from "@pokebots/contracts/team-protocol/agent-tasks-v1";
+import { AGENT_THREAD_ACCOUNT_ROUTES } from "@pokebots/contracts/team-protocol/agent-thread-account-v1";
 import { AGENT_THREAD_PENDING_RUNTIME_ROUTES } from "@pokebots/contracts/team-protocol/agent-thread-pending-runtime-v1";
 import { AGENT_THREAD_READS_ROUTES } from "@pokebots/contracts/team-protocol/agent-thread-reads-v1";
 import {
@@ -207,6 +208,7 @@ const THREAD_READS: ReadonlySet<string> = new Set([
   AGENT_TASKS_SUMMARY_ROUTES.summary,
   AGENT_TASKS_SUMMARIES_ROUTES.list,
   AGENT_THREAD_PENDING_RUNTIME_ROUTES.list,
+  AGENT_THREAD_ACCOUNT_ROUTES.list,
   AGENT_THREAD_READS_ROUTES.list,
 ]);
 

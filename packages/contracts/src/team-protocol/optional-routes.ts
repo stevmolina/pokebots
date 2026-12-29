@@ -34,6 +34,7 @@ import { AGENT_TASK_LIMIT_CODECS } from "./agent-task-limit-v1";
 import { AGENT_TASKS_SUMMARIES_CODECS } from "./agent-tasks-summaries-v1";
 import { AGENT_TASKS_SUMMARY_CODECS } from "./agent-tasks-summary-v1";
 import { AGENT_TASKS_CODECS } from "./agent-tasks-v1";
+import { AGENT_THREAD_ACCOUNT_CODECS } from "./agent-thread-account-v1";
 import { AGENT_THREAD_BRANCHES_CODECS } from "./agent-thread-branches-v1";
 import { AGENT_THREAD_FILES_CODECS } from "./agent-thread-files-v1";
 import { AGENT_THREAD_LINEAGE_CODECS } from "./agent-thread-lineage-v1";
@@ -399,6 +400,7 @@ const CODECS: ReadonlyMap<string, OptionalRouteCodec> = new Map([
   ...LIVE_VOICE_THREAD_CODECS,
   ...AGENT_THREAD_RUNTIME_CODECS,
   ...AGENT_THREAD_PENDING_RUNTIME_CODECS,
+  ...AGENT_THREAD_ACCOUNT_CODECS,
   ...AGENT_THREAD_PLACEMENT_CODECS,
   ...AGENT_THREAD_AUTO_CODECS,
   ...AGENT_THREAD_PURPOSE_CODECS,

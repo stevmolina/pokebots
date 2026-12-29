@@ -20,6 +20,8 @@
 //      `custom-auto-update-race-e2e.ts` runs the job script itself.
 //   7. The automatic install switch: it starts at night only, once, and waits for agent turns and for
 //      background work with no limit. A hosted server installs when idle, at any hour.
+//   8. The restart when idle marks before its install or relaunch, so work that started after the last
+//      check continues, and a restart that does not happen takes the mark back.
 // `bun run test:update-resume`. Writes .openbot-build/update-resume-e2e/report.json.
 import assert from "node:assert/strict";
 import { EventEmitter } from "node:events";
@@ -31,6 +33,7 @@ import { AGENT_PROVIDERS, type UpdateStatus } from "@pokebots/contracts/ipc";
 import { Effect } from "effect";
 import type { AgentBrowserHost } from "../src/backend/agent/turn-lifecycle";
 import { AGENT_RESUME_FILE, clearAgentResume, openAgentResume, writeAgentResume } from "../src/main/agent-resume-file";
+import { IdleRestart } from "../src/main/idle-restart";
 import { createNightWindow, type NightWindow, nightHourFrom } from "../src/main/night-window";
 import { createPokebotsUpdateJob } from "../src/main/pokebots-update-job";
 import { RequestedUpdate } from "../src/main/requested-update";
@@ -724,6 +727,128 @@ async function checkMacUpdate() {
   await stop();
 }
 
+/**
+ * The restart when idle: a turn that starts after the last readiness check continues after it. The
+ * mark is there at the restart, and a restart that does not happen takes it back.
+ */
+async function checkIdleRestart() {
+  const first = await start("codex");
+  const chat = await createAgent("Idle");
+  const resumeAgentsAfterRestart = (resume: boolean) => {
+    first.service.continueTurnsAfterStop(resume);
+    if (resume) writeAgentResume(first.resumeFile, first.service.restartSnapshot());
+    else clearAgentResume(first.resumeFile);
+  };
+  const work = await send(chat.id, "HOLD idle work");
+  await waitFor("the turn to run", () => current?.mailbox.getDelivery(work)?.delivery.turnId);
+  let phase: UpdateStatus["phase"] = "ready";
+  const marked: boolean[] = [];
+  const mark = () => void marked.push(readFileSync(first.resumeFile, "utf8").includes(work));
+  let refuses = true;
+  let restart: () => void = () => {
+    mark();
+    throw new Error("The relaunch did not start.");
+  };
+  let waits: string | null | undefined;
+  const idle = new IdleRestart({
+    updater: {
+      getStatus: () => ({
+        phase,
+        currentVersion: "0.74.0",
+        availableVersion: "0.75.0",
+        progress: null,
+        checkedAt: null,
+        message: null,
+        errorCode: null,
+      }),
+      installUpdate: () =>
+        Effect.suspend(() => {
+          mark();
+          if (refuses) return Effect.fail(new UpdateOperationFailure({ cause: new Error("Refused.") }));
+          phase = "installing";
+          return Effect.void;
+        }),
+      setIdleRestart: (status) => {
+        waits = status?.error;
+      },
+    },
+    // What the last check saw, before the turn started.
+    describeReadiness: () => ({ safeToRestart: true, reasons: [] }),
+    holdRoutines: () => {},
+    releaseRoutines: () => {},
+    recordHold: () => {},
+    resumeAgentsAfterRestart,
+    relaunch: () => restart(),
+    log: () => {},
+  });
+
+  await check("idle restart: a restart that does not happen takes the mark back", async () => {
+    for (const target of ["relaunch", "update"] as const) {
+      waits = null;
+      idle.request(target);
+      await waitFor(`the failed ${target}`, () => waits);
+      assert.equal(existsSync(first.resumeFile), false, target);
+    }
+    assert.deepEqual(marked, [true, true], "The mark, with the running turn, is there at each restart.");
+  });
+
+  await check("idle restart: work that starts before the quit continues one time", async () => {
+    let quitting: Promise<void> | null = null;
+    restart = () => {
+      mark();
+      quitting = stop();
+    };
+    idle.request("relaunch");
+    await waitFor("the relaunch", () => quitting);
+    await quitting;
+    assert.equal(marked.at(-1), true, "The mark is there before the quit.");
+    const before = allTurns().length;
+    const next = await start("codex");
+    assert.equal(await settled(work), "completed");
+    const after = allTurns().slice(before);
+    assert.equal(after.length, 1, "One turn runs after the restart.");
+    assert.ok(after[0]?.text.includes(NOTE));
+    assert.equal(existsSync(next.resumeFile), false, "The mark is used.");
+  });
+
+  await check("idle restart: the install of a downloaded update keeps the mark", async () => {
+    refuses = false;
+    const later = new IdleRestart({
+      updater: {
+        getStatus: () => ({
+          phase,
+          currentVersion: "0.74.0",
+          availableVersion: "0.75.0",
+          progress: null,
+          checkedAt: null,
+          message: null,
+          errorCode: null,
+        }),
+        installUpdate: () =>
+          Effect.sync(() => {
+            phase = "installing";
+          }),
+        setIdleRestart: () => {},
+      },
+      describeReadiness: () => ({ safeToRestart: true, reasons: [] }),
+      holdRoutines: () => {},
+      releaseRoutines: () => {},
+      recordHold: () => {},
+      resumeAgentsAfterRestart: (resume) => (resume ? writeAgentResume(path) : clearAgentResume(path)),
+      relaunch: () => {},
+      log: () => {},
+    });
+    const path = join(root, "idle-mark.json");
+    phase = "ready";
+    later.request("update");
+    await waitFor("the install", () => phase === "installing");
+    assert.equal(existsSync(path), true);
+    later.dispose();
+    idle.dispose();
+  });
+  await stop();
+}
+
 try {
   await writeFile(fakeCodex, FAKE_CODEX, { mode: 0o755 });
   await writeFile(fakeOpenCode, FAKE_OPENCODE, { mode: 0o755 });
@@ -850,6 +975,7 @@ try {
   await checkProvider("codex");
   await checkProvider("opencode");
   await checkMacUpdate();
+  await checkIdleRestart();
   await checkNight();
   report.passed = true;
 } catch (error) {

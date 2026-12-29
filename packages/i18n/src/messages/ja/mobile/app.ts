@@ -26,7 +26,6 @@ export const messages = {
   "mobile.app.route.memoryChanges": "メモリー",
   "mobile.app.route.messageOptions": "メッセージのオプション",
   "mobile.app.route.editMessage": "メッセージを編集",
-  "mobile.app.route.serverOptions": "サーバーのオプション",
   "mobile.app.route.members": "メンバー",
   "mobile.app.route.hostedServerPlans": "クラウドサーバー",
   "mobile.app.route.hostedServerSetup": "セットアップ",

@@ -1,6 +1,7 @@
 import { type AgentProviderId, agentProviderDescriptor, isAgentProvider } from "./agent-providers";
 import { INPUT_LIMITS } from "./input-limits";
 import { type AgentModelId, type AgentReasoningEffort, isAgentModel, isReasoningEffort } from "./ipc-agent-identity";
+import { isProviderAccountId } from "./ipc-agent-status";
 import { integerInRange, isBoundedString, isIdentifier, isNullableBoundedString } from "./ipc-bounded-values";
 import {
   type ConversationReadState,
@@ -129,6 +130,13 @@ export interface AgentTaskRuntime {
   provider: AgentProviderId;
   model: AgentModelId;
   reasoningEffort: AgentReasoningEffort;
+  /**
+   * The provider account that the thread chose for itself; `DEFAULT_PROVIDER_ACCOUNT_ID` is the provider's
+   * own sign-in. The thread never runs on another account while it is set. Absent means no choice: the
+   * agent's account on the agent's provider, and the own sign-in of another provider. A joined server
+   * sends it through the optional `agent-thread-account-v1` capability, to an owner or admin only.
+   */
+  providerAccountId?: string;
 }
 
 export function isAgentTaskRuntime(value: unknown): value is AgentTaskRuntime {
@@ -136,7 +144,8 @@ export function isAgentTaskRuntime(value: unknown): value is AgentTaskRuntime {
     isDynamicRecord(value) &&
     isAgentProvider(value.provider) &&
     isAgentModel(value.model) &&
-    isReasoningEffort(value.reasoningEffort)
+    isReasoningEffort(value.reasoningEffort) &&
+    (value.providerAccountId === undefined || isProviderAccountId(value.providerAccountId))
   );
 }
 
@@ -144,14 +153,26 @@ export function isAgentTaskRuntime(value: unknown): value is AgentTaskRuntime {
  * Changes the runtime of one side thread. `inherit` returns the thread to its agent's runtime and
  * excludes the other fields. A provider change names the model too. A change of the model or the
  * effort alone keeps the thread's other choices (or the agent's, for a thread that follows its agent).
+ * `providerAccountId` comes with a provider: an account sets it, and null removes the thread's own
+ * account. Without it, the thread keeps its account on the same provider and drops it on another one.
  */
 export interface UpdateAgentTaskRuntimeInput extends AgentTaskInput {
   provider?: AgentProviderId;
   model?: AgentModelId;
   reasoningEffort?: AgentReasoningEffort;
+  providerAccountId?: string | null;
   inherit?: boolean;
   /** Cancels a waiting change without touching the current choice. */
   cancelPending?: boolean;
+}
+
+/** The account that a runtime change leaves the thread with, or undefined for no account of its own. */
+export function changedThreadAccount(
+  input: Pick<UpdateAgentTaskRuntimeInput, "provider" | "providerAccountId">,
+  current: AgentTaskRuntime | null | undefined,
+): string | undefined {
+  if (input.providerAccountId !== undefined) return input.providerAccountId ?? undefined;
+  return input.provider === undefined || input.provider === current?.provider ? current?.providerAccountId : undefined;
 }
 
 /**

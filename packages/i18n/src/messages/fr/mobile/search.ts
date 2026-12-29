@@ -44,4 +44,10 @@ export const messages = {
   "mobile.search.authorText": "{author} : {text}",
   "mobile.search.fileDetail": "{name} · {size}",
   "mobile.search.routinePaused": "En pause",
+  "mobile.search.kind.agent": "Agent",
+  "mobile.search.kind.channel": "Canal",
+  "mobile.search.kind.message": "Message",
+  "mobile.search.kind.file": "Fichier",
+  "mobile.search.kind.routine": "Routine",
+  "mobile.search.kind.setting": "Réglage",
 } as const satisfies PartialTranslation<typeof source>;

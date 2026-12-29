@@ -11,7 +11,6 @@ import ArrowUp from "lucide-react-native/icons/arrow-up";
 import CalendarClock from "lucide-react-native/icons/calendar-clock";
 import ChartArea from "lucide-react-native/icons/chart-area";
 import Check from "lucide-react-native/icons/check";
-import ChevronDown from "lucide-react-native/icons/chevron-down";
 import CircleX from "lucide-react-native/icons/circle-x";
 import EyeOff from "lucide-react-native/icons/eye-off";
 import ListChecks from "lucide-react-native/icons/list-checks";
@@ -21,6 +20,7 @@ import Search from "lucide-react-native/icons/search";
 import Settings from "lucide-react-native/icons/settings";
 import SlidersHorizontal from "lucide-react-native/icons/sliders-horizontal";
 import UsersRound from "lucide-react-native/icons/users-round";
+import X from "lucide-react-native/icons/x";
 import {
   type PropsWithChildren,
   type ReactNode,
@@ -41,7 +41,11 @@ import {
   type TextInputInstance,
   View,
 } from "react-native";
-import { KeyboardAwareScrollView, useReanimatedKeyboardAnimation } from "react-native-keyboard-controller";
+import {
+  KeyboardAwareScrollView,
+  type KeyboardAwareScrollViewRef,
+  useReanimatedKeyboardAnimation,
+} from "react-native-keyboard-controller";
 import Animated, {
   cubicBezier,
   Easing,
@@ -60,8 +64,14 @@ import { useCSSVariable } from "uniwind";
 import { BloubAvatar } from "@/features/agents/components/bloub-avatar";
 import { openChatFromPane, useChatListPane } from "@/features/agents/components/chat-list-pane-context";
 import { reportMobileNotification } from "@/features/analytics/failure-reports";
-import { MobileSearchResults, SearchCaption } from "@/features/search/components/mobile-search-results";
+import { previewBatch4 } from "@/features/design-preview/model/preview-tokens";
+import {
+  MobileSearchFilters,
+  MobileSearchResults,
+  SearchCaption,
+} from "@/features/search/components/mobile-search-results";
 import { setHomeSearchOpener } from "@/features/search/model/home-search-request";
+import type { MobileSearchFilter } from "@/features/search/model/mobile-search";
 import { useAppDrawer } from "@/features/servers/components/app-drawer-context";
 import { TaskListRow } from "@/features/servers/components/task-list-row";
 import { taskStartId } from "@/features/servers/model/task-start-id";
@@ -425,8 +435,10 @@ export function useHomeSearch(): HomeSearch {
   };
 }
 
-/** The room between the status bar and the first result. */
-const RESULTS_TOP_GAP = 8;
+/** The room between the status bar and the filters, or the first line of a page with no filters. */
+const RESULTS_TOP_GAP = previewBatch4.searchChipsTop;
+/** The soft edge under the filters. The name in the first row starts lower, so it stays sharp. */
+const FILTERS_EDGE = 16;
 
 /**
  * The home list under the search. It goes back and fades as the results come in over it, and comes
@@ -478,7 +490,6 @@ export function HomeSearchResults({
   /** The height of the home bar under the status bar. */
   barHeight: number;
 }) {
-  const insets = useSafeAreaInsets();
   const reduced = useReducedMotion();
   const { progress, closing } = search;
   const style = useAnimatedStyle(() => {
@@ -503,11 +514,38 @@ export function HomeSearchResults({
       // back the first-render opacity of 0 when the animated value has not reached React.
       style={search.settled ? undefined : style}
     >
+      <HomeSearchLayer search={search} />
+    </Animated.View>
+  );
+}
+
+/** The filters and the results that scroll under them. It leaves with the search, so each search starts at All. */
+function HomeSearchLayer({ search }: { search: HomeSearch }) {
+  const insets = useSafeAreaInsets();
+  const scroll = useRef<KeyboardAwareScrollViewRef>(null);
+  const [filter, setFilter] = useState<MobileSearchFilter>("all");
+  // The filters grow with the text size of the phone.
+  const [filtersHeight, setFiltersHeight] = useState<number>(previewBatch4.searchChipHeight);
+  // A task is not a search, so it has no filters.
+  const filtered = !search.target && !search.targetMatches;
+  const top = insets.top + RESULTS_TOP_GAP;
+  const edgeTop = filtered ? top + filtersHeight : 0;
+  // Other results start at their first row, not where the last ones were scrolled to.
+  const shown = `${filter}:${search.query}`;
+  const lastShown = useRef(shown);
+  useEffect(() => {
+    if (lastShown.current === shown) return;
+    lastShown.current = shown;
+    scroll.current?.scrollTo({ y: 0, animated: false });
+  }, [shown]);
+  return (
+    <>
       <KeyboardAwareScrollView
+        ref={scroll}
         style={{ flex: 1 }}
         contentInsetAdjustmentBehavior="never"
         contentContainerStyle={{
-          paddingTop: insets.top + RESULTS_TOP_GAP,
+          paddingTop: filtered ? top + filtersHeight + previewBatch4.searchFirstRowTop : top,
           paddingBottom: HOME_SEARCH_HEIGHT + Math.max(insets.bottom, 12) + 24,
           paddingLeft: insets.left,
           paddingRight: insets.right,
@@ -518,20 +556,33 @@ export function HomeSearchResults({
         keyboardShouldPersistTaps="handled"
         showsVerticalScrollIndicator={false}
       >
-        <HomeSearchBody search={search} />
+        <HomeSearchBody search={search} filter={filter} />
       </KeyboardAwareScrollView>
-      {/* Results scroll up under the status bar with the edge of the other screens. It ends at the
-          status bar, so the first heading is clear of the blur when the list is at the top. */}
-      <SheetScrollEdgeEffect style={{ position: "absolute", top: 0, left: 0, right: 0, height: insets.top }} />
-    </Animated.View>
+      {/* Results scroll up under the status bar with the edge of the other screens. With filters, the
+          surface behind them is solid, so no name shows between the chips, and the edge is under them. */}
+      {filtered ? <View className="absolute inset-x-0 top-0 bg-background" style={{ height: edgeTop }} /> : null}
+      <SheetScrollEdgeEffect
+        style={{ position: "absolute", top: edgeTop, left: 0, right: 0, height: filtered ? FILTERS_EDGE : insets.top }}
+      />
+      {filtered ? (
+        <View
+          className="absolute"
+          style={{ top, left: insets.left, right: insets.right }}
+          onLayout={({ nativeEvent }) => setFiltersHeight(nativeEvent.layout.height)}
+        >
+          <MobileSearchFilters value={filter} onChange={setFilter} />
+        </View>
+      ) : null}
+    </>
   );
 }
 
 /**
- * What the results show: the agents for `@name`, the task that Return starts, the agents that can
- * take the typed text, and the search results of the text.
+ * What the results show: the agents for `@name`, the task that Return starts, or the search results.
+ * All has more under its results: the open chats, the agents that can take the typed text, and "Go to"
+ * before the user types.
  */
-function HomeSearchBody({ search }: { search: HomeSearch }) {
+function HomeSearchBody({ search, filter }: { search: HomeSearch; filter: MobileSearchFilter }) {
   const { t } = useText();
   const motion = useTransitionMode("searchTransitions");
   const text = search.query.trim();
@@ -540,7 +591,28 @@ function HomeSearchBody({ search }: { search: HomeSearch }) {
   const showThreads = useMobileWorkspaceSelector((current) =>
     current.servers.some((server) => current.canUseTasks(server.id)),
   );
-  const idle = <HomeSearchIdle onLeave={search.leave} showThreads={showThreads} />;
+  const chats = useSearchChats(text);
+  const after = (
+    <>
+      {showThreads ? <SearchTasks query={text} chats={chats} onLeave={search.leave} /> : null}
+      {text ? null : <HomeSearchShortcuts onLeave={search.leave} showThreads={showThreads} />}
+      {text && search.canUseTasks && agents.length > 0 ? (
+        <>
+          <SearchCaption label={t("mobile.search.thread.newTextFor", { text })} />
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            keyboardShouldPersistTaps="handled"
+            contentContainerClassName="gap-3.5 px-5 pt-1 pb-1.5"
+          >
+            {agents.map((agent) => (
+              <AgentChip key={agent.id} agent={agent} onPress={() => search.chooseTarget(agent, text)} />
+            ))}
+          </ScrollView>
+        </>
+      ) : null}
+    </>
+  );
   return (
     <BlurSwap swapKey={targetMatches ? "targets" : "search"} mode={motion}>
       {targetMatches ? (
@@ -560,26 +632,18 @@ function HomeSearchBody({ search }: { search: HomeSearch }) {
         </View>
       ) : (
         <>
-          {target ? <TaskEditorPage agent={target} search={search} /> : null}
-          {!target && text && search.canUseTasks && agents.length > 0 ? (
-            <>
-              <SearchCaption label={t("mobile.search.thread.newTextFor", { text })} />
-              <ScrollView
-                horizontal
-                showsHorizontalScrollIndicator={false}
-                keyboardShouldPersistTaps="handled"
-                contentContainerClassName="gap-3.5 px-5 pt-1 pb-1.5"
-              >
-                {agents.map((agent) => (
-                  <AgentChip key={agent.id} agent={agent} onPress={() => search.chooseTarget(agent, text)} />
-                ))}
-              </ScrollView>
-            </>
-          ) : null}
-          {!target && text && showThreads ? <SearchTasks query={text} onLeave={search.leave} /> : null}
           {/* Text to an agent is a task, not a search. */}
-          {target ? null : (
-            <MobileSearchResults query={search.query} active={search.open} idle={idle} onLeave={search.leave} />
+          {target ? (
+            <TaskEditorPage agent={target} search={search} />
+          ) : (
+            <MobileSearchResults
+              query={search.query}
+              filter={filter}
+              active={search.open}
+              after={after}
+              hasOtherResults={showThreads && chats.length > 0}
+              onLeave={search.leave}
+            />
           )}
         </>
       )}
@@ -628,7 +692,7 @@ function TaskTargetRow({ agent, onPress }: { agent: MobileAgent; onPress: () => 
   );
 }
 
-/** The field at the bottom of home. It rides on the keyboard, and a close button comes in beside it. */
+/** The field at the bottom of home. It rides on the keyboard, and a close button comes in after it. */
 export function HomeSearchBar({
   search,
   leading,
@@ -735,60 +799,6 @@ export function HomeSearchBar({
       style={[{ bottom: bottomGap, left: insets.left + sideInset, right: insets.right + sideInset }, barStyle]}
     >
       {leading && !search.open ? <Animated.View layout={layout}>{leading}</Animated.View> : null}
-      {search.mounted ? (
-        // While the results leave, the button is out of the layout, so the field grows under it as its
-        // glass dissolves. Glass does not render under a parent with opacity below 1, so only the
-        // solid capsule fades as a whole.
-        <Animated.View
-          entering={reduced ? undefined : closeButtonGrow}
-          pointerEvents={search.open ? "auto" : "none"}
-          accessibilityElementsHidden={!search.open}
-          importantForAccessibility={search.open ? "auto" : "no-hide-descendants"}
-          style={search.open ? undefined : { position: "absolute", left: 0, zIndex: 1 }}
-        >
-          <Animated.View
-            style={{
-              opacity: search.open || liquidGlass ? 1 : 0,
-              transform: [{ scale: search.open || reduced ? 1 : 0.9 }],
-              transitionProperty: ["opacity", "transform"],
-              transitionDuration: CLOSE.duration,
-              transitionTimingFunction: CSS_EASE_SMOOTH,
-            }}
-          >
-            <GlassCapsule
-              liquidGlass={liquidGlass}
-              fallbackBackground={fieldBackground}
-              width={fieldHeight}
-              height={fieldHeight}
-              animateGlass
-              glassHidden={!search.open}
-            >
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel={t("mobile.search.close")}
-                className="flex-1 items-center justify-center"
-                hitSlop={4}
-                style={({ pressed }) => ({ opacity: pressed ? 0.55 : 1 })}
-                onPress={() => {
-                  void haptics.impact("soft");
-                  search.closeSearch();
-                }}
-              >
-                <Animated.View
-                  style={{
-                    opacity: search.open ? 1 : 0,
-                    transitionProperty: "opacity",
-                    transitionDuration: 240,
-                    transitionTimingFunction: CSS_EASE_SMOOTH,
-                  }}
-                >
-                  <ChevronDown color={String(foreground)} size={22} strokeWidth={2.2} />
-                </Animated.View>
-              </Pressable>
-            </GlassCapsule>
-          </Animated.View>
-        </Animated.View>
-      ) : null}
       <Animated.View className="min-w-0 flex-1" layout={layout}>
         <GlassCapsule
           height={fieldHeight}
@@ -928,6 +938,60 @@ export function HomeSearchBar({
           </Animated.View>
         </GlassCapsule>
       </Animated.View>
+      {search.mounted ? (
+        // While the results leave, the button is out of the layout, so the field grows under it as its
+        // glass dissolves. Glass does not render under a parent with opacity below 1, so only the
+        // solid capsule fades as a whole.
+        <Animated.View
+          entering={reduced ? undefined : closeButtonGrow}
+          pointerEvents={search.open ? "auto" : "none"}
+          accessibilityElementsHidden={!search.open}
+          importantForAccessibility={search.open ? "auto" : "no-hide-descendants"}
+          style={search.open ? undefined : { position: "absolute", end: 0, zIndex: 1 }}
+        >
+          <Animated.View
+            style={{
+              opacity: search.open || liquidGlass ? 1 : 0,
+              transform: [{ scale: search.open || reduced ? 1 : 0.9 }],
+              transitionProperty: ["opacity", "transform"],
+              transitionDuration: CLOSE.duration,
+              transitionTimingFunction: CSS_EASE_SMOOTH,
+            }}
+          >
+            <GlassCapsule
+              liquidGlass={liquidGlass}
+              fallbackBackground={fieldBackground}
+              width={fieldHeight}
+              height={fieldHeight}
+              animateGlass
+              glassHidden={!search.open}
+            >
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={t("mobile.search.close")}
+                className="flex-1 items-center justify-center"
+                hitSlop={4}
+                style={({ pressed }) => ({ opacity: pressed ? 0.55 : 1 })}
+                onPress={() => {
+                  void haptics.impact("soft");
+                  search.closeSearch();
+                }}
+              >
+                <Animated.View
+                  style={{
+                    opacity: search.open ? 1 : 0,
+                    transitionProperty: "opacity",
+                    transitionDuration: 240,
+                    transitionTimingFunction: CSS_EASE_SMOOTH,
+                  }}
+                >
+                  <X color={String(foreground)} size={22} strokeWidth={2.2} />
+                </Animated.View>
+              </Pressable>
+            </GlassCapsule>
+          </Animated.View>
+        </Animated.View>
+      ) : null}
     </Animated.View>
   );
 }
@@ -1037,15 +1101,13 @@ interface Shortcut {
   href: Href;
 }
 
-/** Before the user types: the pages to go to, and the agents of the server. */
-function HomeSearchIdle({ onLeave, showThreads }: { onLeave: () => void; showThreads: boolean }) {
+/** The pages to go to, under the agents while the user has not typed. A typed name finds them as results. */
+function HomeSearchShortcuts({ onLeave, showThreads }: { onLeave: () => void; showThreads: boolean }) {
   const { t } = useText();
-  const pane = useChatListPane();
   const serverId = useMobileWorkspaceSelector((current) => current.activeServer.id);
   const hasServer = useMobileWorkspaceSelector((current) =>
     current.servers.some((server) => server.id === current.activeServer.id),
   );
-  const agents = useMobileWorkspaceSelector((current) => current.activeAgents);
   const hasHiddenChats = useMobileWorkspaceSelector((current) => current.hiddenAgents.length > 0);
   const shortcuts = useMemo<Shortcut[]>(
     () => [
@@ -1095,13 +1157,8 @@ function HomeSearchIdle({ onLeave, showThreads }: { onLeave: () => void; showThr
     ],
     [t, hasServer, hasHiddenChats, serverId, showThreads],
   );
-  const openChat = (agent: MobileAgent) => {
-    onLeave();
-    openSearchedChat(pane, agent.id);
-  };
   return (
     <View className="pb-2">
-      {showThreads ? <SearchTasks onLeave={onLeave} /> : null}
       <SearchCaption label={t("mobile.search.goTo")} />
       <View className="flex-row flex-wrap gap-2 px-4 pt-1.5">
         {shortcuts.map((shortcut) => (
@@ -1115,21 +1172,6 @@ function HomeSearchIdle({ onLeave, showThreads }: { onLeave: () => void; showThr
           />
         ))}
       </View>
-      {agents.length > 0 ? (
-        <>
-          <SearchCaption label={t("mobile.search.filter.agents")} />
-          <ScrollView
-            horizontal
-            showsHorizontalScrollIndicator={false}
-            keyboardShouldPersistTaps="handled"
-            contentContainerClassName="gap-3.5 px-5 pt-1 pb-1.5"
-          >
-            {agents.map((agent) => (
-              <AgentChip key={agent.id} agent={agent} onPress={() => openChat(agent)} />
-            ))}
-          </ScrollView>
-        </>
-      ) : null}
     </View>
   );
 }
@@ -1253,26 +1295,36 @@ function TaskEditorPage({ agent, search }: { agent: MobileAgent; search: HomeSea
 /** The most tasks that a search section shows. */
 const SEARCH_TASK_LIMIT = 5;
 
-/**
- * Tasks in the search: with a query, the tasks whose title has it; without one, the tasks that
- * need the person. Nothing when no task fits.
- */
-function SearchTasks({ query, onLeave }: { query?: string; onLeave: () => void }) {
-  const { t } = useText();
+/** The chats that `SearchTasks` shows for `text`: those whose title has it, or without it those that need the person. */
+function useSearchChats(text: string) {
   // The query cache holds the lists that `useAgentChats` reads.
-  const { agents, servers } = useAllServerTasks({ enabled: false });
+  const { agents } = useAllServerTasks({ enabled: false });
   const chats = taskChats(useAgentChats(agents));
-  const names = useMemo(() => new Map(servers.map((server) => [server.id, server.name])), [servers]);
-  const many = servers.length > 1;
-  const needle = query?.toLocaleLowerCase();
-  const shown = chats
+  const needle = text.toLocaleLowerCase();
+  return chats
     .filter((chat) => (needle ? chat.task.title.toLocaleLowerCase().includes(needle) : chat.state === "needsYou"))
     .sort((a, b) => b.changedAt - a.changedAt)
     .slice(0, SEARCH_TASK_LIMIT);
+}
+
+/** Tasks in the search, from `useSearchChats`. Nothing when no task fits. */
+function SearchTasks({
+  query,
+  chats: shown,
+  onLeave,
+}: {
+  query: string;
+  chats: ReturnType<typeof useSearchChats>;
+  onLeave: () => void;
+}) {
+  const { t } = useText();
+  const { servers } = useAllServerTasks({ enabled: false });
+  const names = useMemo(() => new Map(servers.map((server) => [server.id, server.name])), [servers]);
+  const many = servers.length > 1;
   if (shown.length === 0) return null;
   return (
     <View>
-      <SearchCaption label={t(needle ? "mobile.app.route.threads" : "common.chatActivity.needsYou")} />
+      <SearchCaption label={t(query ? "mobile.app.route.threads" : "common.chatActivity.needsYou")} />
       {shown.map((chat) => {
         const { serverId } = chat.agent;
         return (

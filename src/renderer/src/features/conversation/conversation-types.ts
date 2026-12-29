@@ -787,15 +787,20 @@ export interface ThreadStarts {
   cancel: (startId: string) => void;
 }
 
+/** A model choice for a thread. An account sets it, null gives the choice back to the agent, and none keeps it. */
+type ThreadRuntimeChoice = Omit<AgentTaskRuntime, "providerAccountId"> & { providerAccountId?: string | null };
+
 /** The model of the open thread, and the action that changes it. */
 export interface ThreadRuntimeControl {
   /** The thread's own choice, or null while it follows its agent. */
   current: AgentTaskRuntime | null;
   pending?: AgentTaskRuntime | null;
+  /** The user can choose the provider account of this thread. */
+  accountChoice: boolean;
   onInherit?: () => void;
   onUndo?: () => void;
   /** Changes the open thread, or the new thread before its first message. Resolves false when refused. */
-  onChange: (runtime: AgentTaskRuntime) => Promise<boolean>;
+  onChange: (runtime: ThreadRuntimeChoice) => Promise<boolean>;
 }
 
 /** The actions of the queue of a side thread, as in the agent's own chat. An edit goes through the message box. */
