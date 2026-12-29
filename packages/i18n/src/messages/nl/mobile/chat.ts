@@ -391,6 +391,12 @@ export const messages = {
   "mobile.chat.mcpSignIn.continueNamed": "Vraag de agent {name} opnieuw te testen",
   "mobile.chat.mcpSignIn.message": "Ik heb ingelogd bij de MCP-server {name}. Test het opnieuw.",
   "mobile.chat.mcpSignIn.unavailable": "Log in bij {name} in Pokebots op je computer, via Serverinstellingen, MCP.",
+  "mobile.chat.providerSignIn.title": "{provider} verbinden",
+  "mobile.chat.providerSignIn.connect": "Verbinden",
+  "mobile.chat.providerSignIn.connected": "Verbonden",
+  "mobile.chat.providerSignIn.askAdmin": "Vraag een eigenaar of beheerder van deze server om {provider} te verbinden.",
+  "mobile.chat.providerSignIn.runOnServer": "Op de server uitvoeren",
+  "mobile.chat.providerSignIn.sendAgain": "Opnieuw versturen",
   "mobile.chat.browserSecret.signInBlockedTitle": "Log in op je computer",
   "mobile.chat.browserSecret.signInBlockedBody":
     "Deze site accepteert geen aanmelding vanaf de server. Open deze chat in de Pokebots-desktopapp op je computer en log daar in.",

@@ -422,6 +422,12 @@ export const messages = {
   "mobile.chat.mcpSignIn.message": "MCP サーバー {name} にサインインしました。もう一度テストしてください。",
   "mobile.chat.mcpSignIn.unavailable":
     "パソコンの Pokebots で、サーバー設定の MCP から {name} にサインインしてください。",
+  "mobile.chat.providerSignIn.title": "{provider} を接続",
+  "mobile.chat.providerSignIn.connect": "接続",
+  "mobile.chat.providerSignIn.connected": "接続しました",
+  "mobile.chat.providerSignIn.askAdmin": "このサーバーのオーナーか管理者に {provider} の接続を依頼してください。",
+  "mobile.chat.providerSignIn.runOnServer": "サーバーで実行",
+  "mobile.chat.providerSignIn.sendAgain": "再送信",
   "mobile.chat.browserSecret.signInBlockedTitle": "お使いのコンピューターでサインインしてください",
   "mobile.chat.browserSecret.signInBlockedBody":
     "このサイトはサーバーからのサインインを受け付けません。お使いのコンピューターの Pokebots デスクトップアプリでこのチャットを開き、そこでサインインしてください。",

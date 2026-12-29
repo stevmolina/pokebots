@@ -419,6 +419,12 @@ export const messages = {
   "mobile.chat.mcpSignIn.continueNamed": "לבקש מהסוכן לבדוק את {name} שוב",
   "mobile.chat.mcpSignIn.message": "התחברתי לשרת ה-MCP {name}. אפשר לבדוק אותו שוב.",
   "mobile.chat.mcpSignIn.unavailable": "יש להתחבר ל-{name} ב-Pokebots במחשב שלך, בהגדרות השרת, MCP.",
+  "mobile.chat.providerSignIn.title": "חיבור {provider}",
+  "mobile.chat.providerSignIn.connect": "חיבור",
+  "mobile.chat.providerSignIn.connected": "מחובר",
+  "mobile.chat.providerSignIn.askAdmin": "יש לבקש מבעלים או ממנהל של השרת הזה לחבר את {provider}.",
+  "mobile.chat.providerSignIn.runOnServer": "הפעלה בשרת",
+  "mobile.chat.providerSignIn.sendAgain": "שליחה שוב",
   "mobile.chat.browserSecret.signInBlockedTitle": "יש להתחבר במחשב שלך",
   "mobile.chat.browserSecret.signInBlockedBody":
     "האתר הזה לא מקבל התחברות מהשרת. יש לפתוח את הצ׳אט הזה באפליקציית Pokebots למחשב, ולהתחבר שם.",

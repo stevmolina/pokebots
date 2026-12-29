@@ -67,6 +67,7 @@ import { ChatMarkdown, chatMarkdownHasTable } from "@/features/chat/components/c
 import { ChatMcpSignInCard } from "@/features/chat/components/chat-mcp-sign-in-card";
 import { ChatMemoryChanges } from "@/features/chat/components/chat-memory-changes";
 import { ChatPlan } from "@/features/chat/components/chat-plan";
+import { ChatSignInFailure } from "@/features/chat/components/chat-provider-sign-in";
 import { ChatQuestionPrompt } from "@/features/chat/components/chat-question-prompt";
 import {
   RoutineGroupsContext,
@@ -1271,7 +1272,17 @@ const MessageRow = memo(function MessageRow({
         </ChatMessageGesture>
       )}
       {pulls && pullKeys.length > 0 ? <PullRequestCards {...pulls} keys={pullKeys} /> : null}
-      {message.author === "user" && message.status === "failed" ? <TurnFailure reason={message.failureReason} /> : null}
+      {message.author === "user" && message.status === "failed" ? (
+        message.failureReason ? (
+          <ChatSignInFailure
+            reason={message.failureReason}
+            message={message}
+            fallback={<TurnFailure reason={message.failureReason} />}
+          />
+        ) : (
+          <TurnFailure reason={undefined} />
+        )
+      ) : null}
       {outbox ? <ChatOutboxStatus status={outbox} /> : null}
       {messageActions.open && shared.screenReaderEnabled ? (
         <ChatMessageActionsButton align={message.author === "user" ? "end" : "start"} onOpen={messageActions.open} />

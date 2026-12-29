@@ -229,10 +229,14 @@ export class OutboxStore {
       files: readonly ChatAttachment[];
       createArtifact?: boolean;
       busy?: BusySendAction;
+      /** A fixed id for a message that can be asked for twice, such as a resend after a sign-in. */
+      clientMessageId?: string;
     },
     replaces: readonly string[] = [],
   ): OutboxMessage {
-    const clientMessageId = this.options.randomId();
+    const clientMessageId = input.clientMessageId ?? this.options.randomId();
+    const existing = this.find(clientMessageId);
+    if (existing) return existing;
     // Composer file ids restart in each chat, and an outbox outlives the chat that wrote it.
     const files = input.files.map((file, index) => ({
       ...file,

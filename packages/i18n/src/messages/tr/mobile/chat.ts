@@ -422,6 +422,12 @@ export const messages = {
   "mobile.chat.mcpSignIn.message": "{name} MCP sunucusunda oturum açtım. Yeniden test et.",
   "mobile.chat.mcpSignIn.unavailable":
     "Bilgisayarınızdaki Pokebots'ta Sunucu ayarları, MCP bölümünden {name} için oturum açın.",
+  "mobile.chat.providerSignIn.title": "{provider} bağla",
+  "mobile.chat.providerSignIn.connect": "Bağla",
+  "mobile.chat.providerSignIn.connected": "Bağlandı",
+  "mobile.chat.providerSignIn.askAdmin": "Bu sunucunun sahibinden veya yöneticisinden {provider} bağlamasını isteyin.",
+  "mobile.chat.providerSignIn.runOnServer": "Sunucuda çalıştır",
+  "mobile.chat.providerSignIn.sendAgain": "Yeniden gönder",
   "mobile.chat.browserSecret.signInBlockedTitle": "Bilgisayarınızda oturum açın",
   "mobile.chat.browserSecret.signInBlockedBody":
     "Bu site sunucudan oturum açmayı kabul etmiyor. Bu sohbeti bilgisayarınızdaki Pokebots masaüstü uygulamasında açın ve orada oturum açın.",
