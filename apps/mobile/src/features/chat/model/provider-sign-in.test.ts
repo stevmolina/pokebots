@@ -1,10 +1,12 @@
 import { localizeSourceText, sourceText } from "@pokebots/i18n/mobile";
 import { describe, expect, it } from "vitest";
 import {
+  accountSignInMethod,
   createSignInAttempts,
   isHomeSignInExpired,
   isRunnerSignInExpired,
   signInAccess,
+  signInAccountId,
   signInResendId,
   signInResendMode,
 } from "./provider-sign-in";
@@ -49,6 +51,27 @@ describe("what the card offers", () => {
   });
 });
 
+describe("an agent on a second account", () => {
+  const accounts = { providers: [], agents: [{ agentId: "a", accountId: "work" }] };
+  const agent = { agentId: "a", ownProvider: true, hasAccounts: true, accounts };
+
+  it("signs in its account, never the provider's own sign-in", () => {
+    expect(signInAccountId(agent)).toBe("work");
+    expect(signInAccountId({ ...agent, agentId: "b" })).toBe("default");
+    expect(signInAccountId({ ...agent, ownProvider: false })).toBe("default");
+    expect(signInAccountId({ ...agent, accounts: undefined })).toBeNull();
+  });
+
+  it("offers only a sign-in that the phone can open for that account", () => {
+    const signedOut = { state: "signed-out", keyAccount: false, relay: true, code: true };
+    expect(accountSignInMethod(signedOut)).toBe("relay");
+    expect(accountSignInMethod({ ...signedOut, relay: false })).toBe("account-code");
+    expect(accountSignInMethod({ ...signedOut, relay: false, code: false })).toBe("text");
+    expect(accountSignInMethod({ ...signedOut, keyAccount: true })).toBe("text");
+    expect(accountSignInMethod({ ...signedOut, state: "connected" })).toBe("text");
+  });
+});
+
 describe("the resend", () => {
   const safe = {
     isLastRow: true,
@@ -56,13 +79,12 @@ describe("the resend", () => {
     own: true,
     hasFiles: false,
     canSend: true,
-    repeatSafe: true,
     id: signInResendId("delivery-1"),
   };
 
-  it("runs by itself only when a repeat stores nothing", () => {
-    expect(signInResendMode(safe)).toBe("auto");
-    expect(signInResendMode({ ...safe, repeatSafe: false })).toBe("tap");
+  // A turn that ran tools and wrote nothing looks like this too, and the phone cannot tell.
+  it("never runs by itself, also when nothing follows the message", () => {
+    expect(signInResendMode(safe)).toBe("tap");
   });
 
   it("leaves a message with a newer message, work or files to the person", () => {
@@ -71,15 +93,15 @@ describe("the resend", () => {
     expect(signInResendId("outbox:local")).toBeNull();
   });
 
-  it("is claimed once, and only after a sign-in that the card started succeeded", () => {
+  it("says Connected only after a sign-in that the card started", () => {
     const attempts = createSignInAttempts();
     attempts.succeed("a");
-    expect(attempts.claim("a")).toBe(false);
+    expect(attempts.phase("a")).toBeUndefined();
     attempts.start("a");
-    expect(attempts.claim("a")).toBe(false);
     attempts.succeed("a");
-    expect(attempts.claim("a")).toBe(true);
+    expect(attempts.phase("a")).toBe("connected");
+    attempts.resent("a");
     attempts.succeed("a");
-    expect(attempts.claim("a")).toBe(false);
+    expect(attempts.phase("a")).toBe("resent");
   });
 });

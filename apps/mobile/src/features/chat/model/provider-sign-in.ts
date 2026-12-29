@@ -1,5 +1,5 @@
 import { agentProviderName } from "@pokebots/contracts/agent-providers";
-import type { AgentProviderId } from "@pokebots/contracts/ipc";
+import { type AgentProviderId, DEFAULT_PROVIDER_ACCOUNT_ID, type HostProviderAccounts } from "@pokebots/contracts/ipc";
 import { sourceText } from "@pokebots/i18n/mobile";
 
 /**
@@ -59,6 +59,43 @@ export function signInAccess(input: {
   return input.row.canSignIn && input.row.runtimeReady ? "connect" : "computer";
 }
 
+/**
+ * The account that the chat's turns run on, or null when the phone cannot tell. The host does not send
+ * it with the agent: only its list of accounts names the agents on an account after the first.
+ */
+export function signInAccountId(input: {
+  agentId: string;
+  /** The session runs on the agent's provider. On another one it uses that provider's own sign-in. */
+  ownProvider: boolean;
+  /** The host has accounts after the first (`provider-accounts-v1`). */
+  hasAccounts: boolean;
+  accounts: HostProviderAccounts | undefined;
+}): string | null {
+  if (!input.ownProvider || !input.hasAccounts) return DEFAULT_PROVIDER_ACCOUNT_ID;
+  if (!input.accounts) return null;
+  return (
+    input.accounts.agents.find((entry) => entry.agentId === input.agentId)?.accountId ?? DEFAULT_PROVIDER_ACCOUNT_ID
+  );
+}
+
+/**
+ * The sign-in page of an account after the first, as its settings page opens it. `text` keeps the error
+ * text: the account is connected again, or the phone has no sign-in for it.
+ */
+export function accountSignInMethod(input: {
+  state: string | undefined;
+  /** An API key has no sign-in page. */
+  keyAccount: boolean;
+  /** The host relays this provider's browser sign-in. */
+  relay: boolean;
+  /** The host has the code sign-in for this provider. */
+  code: boolean;
+}): "relay" | "account-code" | "text" {
+  if (!input.state || input.state === "connected" || input.keyAccount) return "text";
+  if (input.relay) return "relay";
+  return input.code && (input.state === "signed-out" || input.state === "error") ? "account-code" : "text";
+}
+
 const CLIENT_MESSAGE_ID = /^[a-zA-Z0-9_-]{1,128}$/u;
 
 /**
@@ -70,11 +107,15 @@ export function signInResendId(failedMessageId: string): string | null {
   return CLIENT_MESSAGE_ID.test(id) ? id : null;
 }
 
-/** `auto` runs the message again, `tap` offers Send again, and `none` leaves it to the person. */
-export type SignInResendMode = "auto" | "tap" | "none";
+/**
+ * `tap` offers Send again, and `none` leaves the message to the person. The card never sends by itself:
+ * a turn can run tools and write nothing, and the phone has no record that proves no step ran. The host
+ * sends no trace, and the phone keeps progress lines in memory only.
+ */
+export type SignInResendMode = "tap" | "none";
 
 export function signInResendMode(input: {
-  /** Nothing follows the message: no newer message, and no work of its turn. */
+  /** Nothing follows the message: no newer message, and no answer of its turn. */
   isLastRow: boolean;
   /** A turn runs, or a message waits on this phone or in the queue. */
   busy: boolean;
@@ -83,21 +124,16 @@ export function signInResendMode(input: {
   /** The phone cannot upload the files of a sent message again. */
   hasFiles: boolean;
   canSend: boolean;
-  /** `canRetryMessage`: the host stores a repeated `clientMessageId` once. */
-  repeatSafe: boolean;
   id: string | null;
 }): SignInResendMode {
   if (!input.isLastRow || input.busy || !input.own || input.hasFiles || !input.canSend || !input.id) return "none";
-  return input.repeatSafe ? "auto" : "tap";
+  return "tap";
 }
 
-/**
- * `connected` is a sign-in that ended well and that no card acted on yet. `done` shows Connected,
- * and `resent` also says that the message runs again.
- */
-export type SignInPhase = "started" | "connected" | "done" | "resent";
+/** `connected` shows Connected, and `resent` also says that the message runs again. */
+export type SignInPhase = "started" | "connected" | "resent";
 
-/** The sign-ins that a card started, for this run of the app only: after a restart nothing resends. */
+/** The sign-ins that a card started, for this run of the app only: after a restart no card says Connected. */
 export function createSignInAttempts() {
   const phases = new Map<string, SignInPhase>();
   const listeners = new Set<() => void>();
@@ -119,12 +155,6 @@ export function createSignInAttempts() {
     /** The sign-in page reports that the sign-in it ran for `key` ended well. */
     succeed(key: string) {
       if (phases.get(key) === "started") set(key, "connected");
-    },
-    /** True once for each successful sign-in: the caller then acts on it. */
-    claim(key: string): boolean {
-      if (phases.get(key) !== "connected") return false;
-      set(key, "done");
-      return true;
     },
     resent(key: string) {
       set(key, "resent");

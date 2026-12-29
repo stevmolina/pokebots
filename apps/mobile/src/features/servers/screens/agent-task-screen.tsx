@@ -232,7 +232,6 @@ function AgentTaskChat({
     canAutoPlaceSession,
     knownServerChecks,
     canAttachThreadFiles,
-    canRetryMessage,
     attachmentSupport,
     loadAgentTasks,
     loadAgentTaskConversation,
@@ -717,6 +716,7 @@ function AgentTaskChat({
     agentId,
     taskId,
     provider,
+    agentProvider: target.provider,
     newestUserMessageId: pending.length ? null : (lastMessage?.id ?? NO_MESSAGE.id),
     hostId: (id) => id,
     resendMode: (message) =>
@@ -726,7 +726,6 @@ function AgentTaskChat({
         own: Boolean(message.mine || !message.sender),
         hasFiles: Boolean(message.attachments?.length),
         canSend: canUseChatActions(server, canSend) && !closed,
-        repeatSafe: canRetryMessage(serverId),
         id: signInResendId(message.id),
       }),
     resend: (message) => {

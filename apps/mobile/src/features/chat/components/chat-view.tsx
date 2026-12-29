@@ -796,6 +796,7 @@ export function ChatView({
           agentId: target.id,
           taskId: null,
           provider: failureAgent.provider,
+          agentProvider: failureAgent.provider,
           newestUserMessageId: detached
             ? null
             : (messages.findLast((row) => row.kind === "message" && row.author === "user")?.id ?? null),
@@ -807,7 +808,6 @@ export function ChatView({
               own: Boolean(message.mine || !message.sender),
               hasFiles: Boolean(message.attachments?.length),
               canSend: canAct,
-              repeatSafe: workspace().canRetryMessage(target.serverId),
               id: signInResendId(hostMessageId(message.id)),
             }),
           resend: (message) => {
