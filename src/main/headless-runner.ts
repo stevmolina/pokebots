@@ -1,5 +1,5 @@
 // The headless server runner: `SessionRunnerClient` with the provider
-// CLIs of this machine (Claude, Codex and Antigravity) and the v2 HTTPS transport,
+// CLIs of this machine and the v2 HTTPS transport,
 // with no Electron and no window.
 import { hostname } from "node:os";
 import { join } from "node:path";
@@ -36,8 +36,8 @@ import type { SessionRunnerMetricsDeps } from "./session-runner-metrics";
 
 const logger = createOpenBotLogger("headless-runner");
 
-/** The providers a headless runner offers: this machine's own sign-ins of Claude and Codex. */
-const HEADLESS_RUNNER_PROVIDERS: readonly AgentProvider[] = ["claude", "codex", "antigravity"];
+/** The providers a headless runner offers: only this machine's own sign-ins. */
+const HEADLESS_RUNNER_PROVIDERS: readonly AgentProvider[] = ["claude", "codex", "antigravity", "muse", "grok"];
 
 /** How long the runner waits between poll reconnects, from 1 s to 30 s with jitter. */
 const POLL_RETRY_BASE_MS = 1_000;
@@ -99,7 +99,7 @@ interface RunnerProviderSet {
   stopProviders(): Promise<void>;
 }
 
-/** The providers of this machine (Claude, Codex and Antigravity), on a private profile in the runner dir. */
+/** The providers of this machine, on a private profile in the runner dir. */
 function createRunnerProviders(dir: string, stopping: { current: boolean }): RunnerProviderSet {
   const database = new OpenBotDatabase(join(dir, "profile"));
   const store = new AgentStore(join(dir, "profile"), join(dir, "home"), database);

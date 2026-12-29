@@ -3,13 +3,13 @@ import type { AgentClient } from "../agent-client";
 import type { DynamicToolResult } from "../protocol";
 import { RemoteSessionClient } from "./remote-session-client";
 
-// What a trusted runner session (`owner-server`) may reach through the home. Claude and Codex
+// What a trusted runner session (`owner-server`) may reach through the home. Claude, Codex, Grok and Muse
 // read their MCP tools themselves on a local run; on a runner those servers were stripped, so
 // the home serves discovery and calls instead, the way Antigravity's `tool_call` path already
 // does. Every other provider keeps today's refusal. Pure, so tests read it without a router.
 
 /** The providers whose runner sessions the home lends MCP tools to, when it trusts the runner. */
-const HOME_MCP_PROVIDERS: ReadonlySet<string> = new Set(["claude", "codex"]);
+const HOME_MCP_PROVIDERS: ReadonlySet<string> = new Set(["claude", "codex", "muse", "grok"]);
 
 /**
  * The agent whose MCP tools `client` may use through the home, or null. Null when the session
