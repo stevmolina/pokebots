@@ -5,9 +5,12 @@
 //   1. The `out/**` and `resources/**` of the built app are the files of this checkout, so a manifest
 //      from a build on another computer names the right files.
 //   2. A manifest for a changed copy of them, signed with a test key, served on this computer.
-//   3. `scripts/custom-app-delta.mjs` makes the new app. An ad hoc signature, then `open`.
-//   4. The app writes `started` with the new commit: Electron accepted the new app.asar, and the main
-//      process read its commit from `build-identity.json`.
+//   3. The built app is signed with the job's signing step (the workflow made the certificate) and
+//      opened, so it makes its keychain item.
+//   4. `scripts/custom-app-delta.mjs` makes the new app, signed the same way.
+//   5. The new app writes `started` with the new commit: Electron accepted the new app.asar, macOS
+//      asked for no keychain password, and the main process read its commit from
+//      `build-identity.json`.
 //
 //   bun scripts/custom-app-delta-mac-proof.ts [<out hashes of a Linux build>]
 // Writes .openbot-build/custom-app-delta-mac-proof/report.json.
@@ -39,7 +42,6 @@ const repo = resolve(import.meta.dirname, "..");
 const app = "/Applications/Pokebots.app";
 const out = join(repo, ".openbot-build", "custom-app-delta-mac-proof");
 const state = join(homedir(), ".local", "state", "pokebots-autoupdate");
-const marker = join(state, "started");
 const root = mkdtempSync(join(tmpdir(), "pokebots-delta-proof-"));
 assert(process.env.GITHUB_ACTIONS, "This replaces the installed app, so it runs only on GitHub.");
 
@@ -136,7 +138,61 @@ await new Promise<void>((done) => server.listen(0, "127.0.0.1", done));
 const address = server.address();
 assert(address && typeof address === "object");
 
-// 3. The helper, as the job runs it.
+const pause = (ms: number) => new Promise((done) => setTimeout(done, ms));
+const running = () => {
+  try {
+    execFileSync("pgrep", ["-f", `${app}/Contents/`]);
+    return true;
+  } catch {
+    return false;
+  }
+};
+/** Waits until no process of the app runs. While one holds the single-instance lock, a new app quits. */
+async function quit(pid?: number) {
+  if (pid) process.kill(pid);
+  for (let turn = 0; running(); turn += 1) {
+    assert(turn < 60, "The app does not quit.");
+    await pause(500);
+  }
+}
+/** The signing step of the update job, with the certificate that the workflow made. */
+const sign = (target: string) =>
+  execFileSync("bash", [join(repo, "scripts", "custom-build-install.sh"), "--sign", target], { cwd: repo });
+/** Opens the installed app, waits for its start marker and checks that it stays. Returns its pid. */
+async function open(commit: string): Promise<number> {
+  const marker = join(state, "started");
+  mkdirSync(state, { recursive: true });
+  rmSync(marker, { force: true });
+  const started = performance.now();
+  execFileSync("open", [app]);
+  while (!(existsSync(marker) && readFileSync(marker, "utf8").includes("\n"))) {
+    if (performance.now() - started > 60_000) {
+      // A keychain prompt or a crash report shows on the screen.
+      mkdirSync(out, { recursive: true });
+      execFileSync("screencapture", ["-x", join(out, "failed.png")]);
+      assert.fail("The app wrote no start marker.");
+    }
+    await pause(500);
+  }
+  const [pid, reported] = readFileSync(marker, "utf8").trim().split(" ");
+  assert.equal(reported, commit, "The app reported another commit.");
+  await pause(3_000);
+  process.kill(Number(pid), 0);
+  return Number(pid);
+}
+
+// 3. The built app, signed as on a Mac with the job, makes its keychain item. The item of the ad hoc
+// app of the step before goes: macOS asks for the password when another signer reads it.
+await quit();
+try {
+  execFileSync("security", ["delete-generic-password", "-s", "OpenBot Safe Storage"], { stdio: "ignore" });
+} catch {
+  // The ad hoc app made no item.
+}
+sign(app);
+await quit(await open(built.commit));
+
+// 4. The helper, as the job runs it.
 const env = {
   ...process.env,
   POKEBOTS_DELTA_TEST: "1",
@@ -156,83 +212,19 @@ const applyMs = Math.round(performance.now() - started);
 server.close();
 
 started = performance.now();
-execFileSync("codesign", [
-  "--force",
-  "--sign",
-  "-",
-  "--entitlements",
-  join(repo, "build", "custom", "entitlements.custom.plist"),
-  target,
-]);
-execFileSync("codesign", ["--verify", "--strict", target]);
+sign(target);
 const signMs = Math.round(performance.now() - started);
 assert(!existsSync(join(target, "Contents", "Resources", deleted.slice("resources/".length))));
 
-/** What the runner knows about an app that did not report its start. */
-function diagnose() {
-  mkdirSync(out, { recursive: true });
-  const show = (command: string) => {
-    try {
-      logger.info(command, { output: execFileSync("bash", ["-c", `${command} 2>&1`], { encoding: "utf8" }) });
-    } catch (error) {
-      logger.warn(command, { error: String(error) });
-    }
-  };
-  show("pgrep -fl Pokebots");
-  show("ls -t ~/Library/Logs/DiagnosticReports | head");
-  show('head -c 6000 "$(ls -t ~/Library/Logs/DiagnosticReports/Pokebots* | head -1)"');
-  show(`codesign -dv ${app}`);
-  show(`screencapture -x "${join(out, "failed.png")}"`);
-  show("pkill -f /Applications/Pokebots.app; sleep 2");
-  show(
-    `${app}/Contents/MacOS/Pokebots >/tmp/pokebots-direct.log 2>&1 & pid=$!; sleep 20; kill $pid && echo "still ran" || { wait $pid; echo "ended with $?"; }; tail -60 /tmp/pokebots-direct.log; cat ${marker}`,
-  );
-}
-
-// 4. The new app starts and reports the new commit.
-const pause = (ms: number) => new Promise((done) => setTimeout(done, ms));
-// The app of the step before must be gone: while it holds the single-instance lock, a new one quits.
-const running = () => {
-  try {
-    execFileSync("pgrep", ["-f", `${app}/Contents/`]);
-    return true;
-  } catch {
-    return false;
-  }
-};
-for (let turn = 0; running(); turn += 1) {
-  assert(turn < 40, "The app of the step before does not quit.");
-  await pause(500);
-}
-// An ad hoc signature names one build, so macOS would ask for the password before the new app reads
-// the keychain item of the first one. The job on a Mac signs with one certificate and gets no prompt.
-// The runner has no certificate, so the item goes and the new app makes its own.
-try {
-  execFileSync("security", ["delete-generic-password", "-s", "OpenBot Safe Storage"], { stdio: "ignore" });
-} catch {
-  // The first app made no item.
-}
+// 5. The new app starts with no keychain prompt, and reports the new commit.
 rmSync(app, { recursive: true });
 execFileSync("ditto", [target, app]);
-mkdirSync(state, { recursive: true });
-rmSync(marker, { force: true });
 started = performance.now();
-execFileSync("open", [app]);
-while (!(existsSync(marker) && readFileSync(marker, "utf8").includes("\n"))) {
-  if (performance.now() - started > 60_000) {
-    diagnose();
-    assert.fail("The new app wrote no start marker.");
-  }
-  await pause(500);
-}
+const pid = await open(commit);
 const startMs = Math.round(performance.now() - started);
-const [pid, reported] = readFileSync(marker, "utf8").trim().split(" ");
-assert.equal(reported, commit, "The app reported another commit.");
-await pause(3_000);
-process.kill(Number(pid), 0);
 mkdirSync(out, { recursive: true });
 execFileSync("screencapture", ["-x", join(out, "opened.png")]);
-process.kill(Number(pid));
+await quit(pid);
 assert.equal(identity().commit, commit);
 
 const report = { ...counts, serverBytes: downloadedBytes, applyMs, signMs, startMs, linux };
