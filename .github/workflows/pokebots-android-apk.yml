@@ -85,8 +85,12 @@ jobs:
         run: bunx expo prebuild --platform android --no-install
 
       # Expo signs this file with the public debug key. The next job replaces that signature.
+      # Gradle writes into packages that the runtime version hashes, so the app gets the value of the
+      # clean checkout. An empty value lets Expo compute it.
       - name: Build the arm64 release APK
         working-directory: apps/mobile/android
+        env:
+          EXPO_UPDATES_FINGERPRINT_OVERRIDE: ${{ steps.runtime.outputs.runtime }}
         run: ./gradlew assembleRelease -PreactNativeArchitectures=arm64-v8a --max-workers=2
 
       - name: Check that the app can get over-the-air updates

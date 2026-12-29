@@ -768,7 +768,9 @@ store build:
 - A native dependency, and a file in the root `patches/` folder.
 - The share extension code (`src/features/share/extension/share-sender.ts`).
 
-The build number of a store build is not in the fingerprint: each build has a new one.
+The build number of a store build is not in the fingerprint: each build has a new one. The release
+workflows compute the fingerprint before the native build and give it to the build
+(`EXPO_UPDATES_FINGERPRINT_OVERRIDE`), because Gradle changes files of some packages while it builds.
 
 `mobile:release:patch` changes `version`, so it starts a new runtime version. An update goes only to
 the store version that `app.json` has now.

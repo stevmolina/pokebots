@@ -232,8 +232,12 @@ jobs:
         if: steps.upload.outputs.needed == 'true'
         run: bash scripts/apple-release.sh ios-project
 
+      # The app gets the runtime version of the clean checkout, because the build can write into the
+      # packages that it hashes. An empty value lets Expo compute it.
       - name: Build without any key
         if: steps.upload.outputs.needed == 'true'
+        env:
+          EXPO_UPDATES_FINGERPRINT_OVERRIDE: ${{ steps.runtime.outputs.runtime }}
         run: bash scripts/apple-release.sh ios-archive
 
       - name: Sign
