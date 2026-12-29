@@ -227,7 +227,14 @@ interface Release {
 
 async function publish(
   name: string,
-  options: { broken?: boolean; sequence?: number; contract?: string; key?: KeyObject } = {},
+  options: {
+    broken?: boolean;
+    sequence?: number;
+    contract?: string;
+    key?: KeyObject;
+    /** Runs after the slow signing, immediately before the app can see the update. */
+    beforeUpload?: () => Promise<void>;
+  } = {},
 ): Promise<Release> {
   released += 1;
   const release = {
@@ -245,6 +252,7 @@ async function publish(
     ipcContractVersion: options.contract ?? contract,
     privateKey: options.key ?? signing.privateKey,
   });
+  await options.beforeUpload?.();
   uploads.set(name, { signed, ...(await upload(signed)) });
   // The script also serves the channel when the sequence went down, as a bad server would.
   await cp(join(published, "commits", `${release.commit}.json`), join(published, "channels", "main.json"));
@@ -457,11 +465,17 @@ try {
   }
 
   // 2. A good update, while a draft is in the message box.
-  await page.locator(MESSAGE_BOX).click();
-  await page.keyboard.type(TYPED);
-  const typedAt = Date.now();
-  const downloadsSince = Date.now();
-  const first = await publish("v2", { sequence: buildNumber + 100 });
+  let typedAt = 0;
+  let downloadsSince = 0;
+  const first = await publish("v2", {
+    sequence: buildNumber + 100,
+    beforeUpload: async () => {
+      await page.locator(MESSAGE_BOX).click();
+      await page.keyboard.type(TYPED);
+      typedAt = Date.now();
+      downloadsSince = typedAt;
+    },
+  });
   const publishedAt = Date.now();
   await until("the download", async () => (await readState()).pending === first.commit, 30_000);
   assert.ok((await blockers(page)).includes("typing"));
@@ -548,6 +562,8 @@ try {
   report.error = error instanceof Error ? (error.stack ?? error.message) : String(error);
   await session?.page.screenshot({ path: join(OUT, "failed.png") }).catch(() => undefined);
   logger.error("failed", { error: report.error });
+  logger.error("last requests", { last: requests.slice(-12).map(({ path, bytes }) => `${path} ${bytes}`) });
+  logger.error("state", { state: await readState().catch(() => null) });
   process.exitCode = 1;
 } finally {
   if (session) await stop(session);
