@@ -674,6 +674,10 @@ jobs:
         if: ${{ !cancelled() && matrix.shard == 1 }}
         run: bash .github/scripts/ci-retry.sh "Team API and reverse actions E2E" bun run test:runner-codex
 
+      - name: Run the restart during a Codex turn E2E test
+        if: ${{ !cancelled() && matrix.shard == 1 }}
+        run: bash .github/scripts/ci-retry.sh "Team API and reverse actions E2E" bun run test:runner-restart
+
       - name: Run the ACP subagent card E2E test
         if: ${{ !cancelled() && matrix.shard == 1 }}
         run: bash .github/scripts/ci-retry.sh "Team API and reverse actions E2E" bun run test:acp-subagents
@@ -1037,6 +1041,7 @@ jobs:
             .openbot-build/update-resume-e2e/
             .openbot-build/pokebots-runner-e2e/
             .openbot-build/runner-codex-e2e/
+            .openbot-build/runner-restart-e2e/
             .openbot-build/acp-subagents-e2e/
             .openbot-build/memory-changes-e2e/
             .openbot-build/codex-subagent-steps-e2e/

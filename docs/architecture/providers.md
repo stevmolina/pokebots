@@ -1924,8 +1924,27 @@ packaged app runs Codex itself. A development app runs `scripts/pokebots-runner.
 
 The host side is `src/backend/runner-client/`. `BrokerAgentClient` stands in for the Codex client, and
 a lost socket is the same exit as a CLI that ended. The host sends the environment of each CLI when the
-runner asks (`context/resolve`); it stays in memory. The app stops the runner at each end or restart,
-so the normal resume runs.
+runner asks (`context/resolve`); it stays in memory. The app stops the runner at each end.
+
+A restart into an update leaves the runner alive, so the running turns of the shared Codex client go
+on (`src/backend/agent/runner-handoff.ts`):
+
+1. `AgentService.stop` writes the resume mark as before, then `RunnerHandoff.handOff` sends
+   `prepare-restart`, waits at most 5 s for open tool calls, stops reading events and writes, in one
+   transaction, the messages of the running turns and one record: epoch, session, last event, chats and
+   the turn maps of `TurnLifecycle`. This is the cursor: an orderly old host hands over its state, so
+   the next host replays no saved event.
+2. `AgentService.initialize` reads and deletes the record before recovery. The record comes from an
+   older app, so `runner-turns.ts` defines its shape: a value that does not fit exactly is refused, and
+   a new field of an entry of a turn map does not compile without the schema. When the record, the runner, the
+   epoch, the session and the active turns of the database match, the chats stay open and the client of
+   the app's own sign-in takes the session: it restores the maps, then asks for the later events. In
+   all other cases the runner stops first, and the normal resume runs.
+3. A tool call that comes again gets its kept answer. With none, only a tool that reads, or one that
+   waited for a person, runs again. The others answer that the result is unknown.
+
+A routine run, a compaction or a quiet-turn timer in progress, and a turn of another account, use the
+normal resume. The adopted turn keeps the CLI and the environment of the earlier app.
 
 ## Protocol compatibility
 

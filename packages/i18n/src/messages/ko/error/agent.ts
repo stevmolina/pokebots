@@ -2,6 +2,8 @@ import type { PartialTranslation } from "../../../message";
 import type { messages as source } from "../../en/error/agent";
 
 export const messages = {
+  "error.agent.toolResultUnknown":
+    "이 도구가 실행되는 동안 Pokebots가 다시 시작되어 결과를 알 수 없습니다. 다시 호출하기 전에 무엇이 변경되었는지 확인하세요.",
   "error.agent.historyUnavailable":
     "이 요청에서는 기록을 사용할 수 없어요. 최근 기록을 다시 읽거나, 채널 작업에는 channel_history를 사용하세요.",
   "error.agent.historyArgumentsInvalid":

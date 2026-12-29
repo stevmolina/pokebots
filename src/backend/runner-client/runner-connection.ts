@@ -4,7 +4,12 @@
  */
 import { randomUUID } from "node:crypto";
 import { createConnection, type Socket } from "node:net";
-import { RUNNER_LINE_LIMIT_BYTES, RUNNER_PROTOCOL, type RunnerHostMessage } from "@pokebots/contracts/runner-protocol";
+import {
+  RUNNER_LINE_LIMIT_BYTES,
+  RUNNER_PROTOCOL,
+  type RunnerBrokerMessage,
+  type RunnerHostMessage,
+} from "@pokebots/contracts/runner-protocol";
 import { type DynamicRecord, isDynamicRecord, isString } from "@pokebots/contracts/runtime-values";
 import { AgentProcessExitError } from "../agent-client";
 import { decodeRunnerError } from "./runner-errors";
@@ -14,6 +19,13 @@ export interface RunnerEndpoint {
   socket: string;
   token: string;
   pid: number;
+}
+
+export type RunnerHello = Extract<RunnerBrokerMessage, { type: "hello" }>;
+
+/** The broker is our own, over our private socket, so its sessions are not checked one by one. */
+function isRunnerHello(message: unknown): message is RunnerHello {
+  return isDynamicRecord(message) && isString(message.epoch) && Array.isArray(message.sessions);
 }
 
 export interface RunnerSessionHandler {
@@ -48,6 +60,7 @@ export class RunnerConnection {
   readonly #sessions = new Map<string, RunnerSessionHandler>();
   #next = 0;
   #greeted: (() => void) | null = null;
+  #hello: RunnerHello | null = null;
   #stopped = false;
 
   private constructor(private readonly socket: Socket) {
@@ -83,6 +96,11 @@ export class RunnerConnection {
         connection.send({ type: "hello", protocol: RUNNER_PROTOCOL, build, token: endpoint.token }),
       );
     });
+  }
+
+  /** What the broker said at the `hello`: its epoch and the sessions that it holds. */
+  get hello(): RunnerHello | null {
+    return this.#hello;
   }
 
   send(message: RunnerHostMessage): void {
@@ -157,6 +175,7 @@ export class RunnerConnection {
     }
     if (!isDynamicRecord(message)) return;
     if (message.type === "hello") {
+      if (isRunnerHello(message)) this.#hello = message;
       this.#greeted?.();
       return;
     }

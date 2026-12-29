@@ -77,6 +77,15 @@ export class TurnTraces {
     if (event.completed && event.failed) step.failed = true;
   }
 
+  /** The traces of these turns, as they are, for the next app (`TurnLifecycle.exportRunnerTurns`). */
+  snapshot(turnIds: ReadonlySet<string>) {
+    return new Map([...this.#turns].filter(([turnId]) => turnIds.has(turnId)));
+  }
+
+  restore(traces: ReturnType<TurnTraces["snapshot"]>): void {
+    for (const [turnId, trace] of traces) this.#turns.set(turnId, trace);
+  }
+
   /** A nested child inherits only PR attribution, never tool or approval permissions. */
   nestedTurn(child: string): string | undefined {
     for (const [turnId, trace] of this.#turns) if (trace.nestedChildren.has(child)) return turnId;

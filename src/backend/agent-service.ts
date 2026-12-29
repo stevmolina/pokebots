@@ -193,7 +193,7 @@ import { ContextResetBusyError } from "@pokebots/contracts/team-protocol/context
 import type { QueueEditRequest } from "@pokebots/contracts/team-protocol/queue-edit-v1";
 import type { ShiplySession } from "@pokebots/contracts/team-protocol/shiply-v1";
 import { sourceText } from "@pokebots/i18n/source";
-import { createOpenBotLogger, redactText } from "@pokebots/logging";
+import { createOpenBotLogger, redactText, toLogValue } from "@pokebots/logging";
 import { type CauseCode, classifyFailure, isCauseCode } from "@pokebots/telemetry";
 import { Cause, Deferred, Effect, Exit, Fiber, Result, Schema, Scope, Semaphore } from "effect";
 import { AgentMemories } from "./agent/agent-memories";
@@ -299,6 +299,7 @@ import {
   toRoutineOperationFailed,
 } from "./agent/routine-scheduler";
 import { localTimezone } from "./agent/routine-tools";
+import { RunnerHandoff } from "./agent/runner-handoff";
 import { buildRuntimeSnapshot } from "./agent/runtime-snapshot";
 import type { ScreenCaptureHost } from "./agent/screen-capture";
 import { SessionSettings } from "./agent/session-settings";
@@ -441,6 +442,7 @@ import type { RoutineFlowTools } from "./routine-flows/routine-flow-tools";
 import { RoutineRecords } from "./routine-records";
 import type { ImportedRoutineRun, RoutineHoldWindow } from "./routine-store";
 import { type RoutineDueSource, RoutineTimer } from "./routine-timer";
+import { BrokerAgentClient } from "./runner-client/broker-agent-client";
 import type { AutoPlacement, SessionRunnerPort } from "./session-runner/session-runner-port";
 import { readSharedRoomLaunchMark } from "./shared-room-proposals";
 import type { SidebarLayoutStore } from "./sidebar-layout-store";
@@ -797,6 +799,11 @@ type ChatFacts = ThreadSettlementFacts & {
   launchedAt?: number | undefined;
 };
 
+/** The app saved what this event changed, so `pokebots-runner` can drop the turns before it. */
+function acknowledge(client: AgentClient, notification: AppServerNotification): void {
+  if (client instanceof BrokerAgentClient) client.handled(notification);
+}
+
 export class AgentService extends EventEmitter<AgentServiceEvents> {
   readonly channels: ChannelService;
   readonly messaging: MessagingThreads;
@@ -904,6 +911,9 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
   #initialized = false;
   #stopping = false;
   #turnsContinueAfterStop = false;
+  readonly #handoff: RunnerHandoff;
+  /** The handlers of provider events that still run. */
+  #eventsInWork = 0;
   #refreshUpdateCheckpoint: (() => void) | undefined;
 
   constructor(options: AgentServiceOptions) {
@@ -1321,15 +1331,19 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
               if (this.#scope.state._tag === "Closed") return;
               try {
                 this.#turn.handleStreamingDelta(notification, client);
+                acknowledge(client, notification);
               } catch (error) {
                 Effect.runFork(Effect.logError(Cause.die(error)));
               }
               return;
             }
+            this.#eventsInWork += 1;
             Effect.runFork(
-              this.#turn
-                .handleNotification(notification, client)
-                .pipe(Effect.forkIn(this.#scope, { startImmediately: true })),
+              this.#turn.handleNotification(notification, client).pipe(
+                Effect.tap(() => Effect.sync(() => acknowledge(client, notification))),
+                Effect.ensuring(Effect.sync(() => (this.#eventsInWork -= 1))),
+                Effect.forkIn(this.#scope, { startImmediately: true }),
+              ),
             );
           });
           client.on("request", (request) =>
@@ -1353,6 +1367,8 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
                   : reportOriginalFailure(cause, (failure) => this.#emitError("delivery_reconcile_failed", failure)),
               ),
             );
+            // A runner that no provider took over must not run a chat beside the recovery.
+            yield* this.#handoff.abandonUnused();
             // A failed reconcile must not skip the channels and drains below (#2214).
             yield* this.#boot
               .reconcileUnresolvedDeliveries()
@@ -2566,7 +2582,30 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         settleModelMoves: () => this.#endpoints.runExclusive(() => Effect.void),
       },
     });
+    this.#handoff = new RunnerHandoff({
+      runner: credentials.codexRunner,
+      database: store.database,
+      mailbox,
+      conversation: this.#conversation,
+      attention: this.#attention,
+      turn: this.#turn,
+      codexClient: () => this.#providers.currentClient("codex"),
+      working: () => this.#eventsInWork > 0 || this.#drain.pendingTasks().length > 0,
+      adopted: (thread, client) => this.#codexIdleSessions.busy(thread.externalThreadId, client),
+      abandoned: (turnIds, client) => {
+        if (!client) {
+          this.#boot.continueDeliveriesOf(({ turnId }) => turnId !== null && turnIds.has(turnId));
+          return;
+        }
+        Effect.runFork(
+          this.#turn
+            .interruptTurnsOf(client, { keepRecoverable: true })
+            .pipe(Effect.forkIn(this.#scope, { startImmediately: true })),
+        );
+      },
+    });
     this.#tools = new OpenBotToolRouter({
+      answerAgain: (request) => this.#handoff.answerAgain(request),
       capturedSteps: (session) => this.#threads.capturedWorkSteps(session).pipe(toToolOperationFailed),
       store,
       mailbox,
@@ -6366,11 +6405,14 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
           (failure) => new AgentLifecycleFailed({ operation: "recover remote coding jobs", cause: failure.cause }),
         ),
       );
+    // Before the recovery, which must leave the adopted turns open.
+    const adopted = yield* this.#handoff.adopt();
     yield* lifecycleStep("recover agent state", () => {
       // Before the recovery loads a chat, so no loaded copy has the old senders.
       this.#repairThreadOwnership();
       this.#boot.recoverPersistedTurns(
         options.continueTurns === true ? openTurnsResume() : options.continueTurns || undefined,
+        adopted,
       );
       this.#hostedSites.restore();
       // Before the timer reads the due routines, so an agent hidden by an earlier version starts none.
@@ -7094,6 +7136,17 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     const refresh = this.#refreshUpdateCheckpoint;
     this.#refreshUpdateCheckpoint = undefined;
     refresh?.();
+    // Before anything that ends a turn. The checkpoint above stays, in case the next app cannot adopt.
+    const inRunner = this.#turnsHeldForRestart()
+      ? yield* this.#handoff.handOff().pipe(
+          Effect.catchCause((cause) =>
+            Effect.sync(() => {
+              logger.warn("The running turns could not move to the next app.", toLogValue(Cause.squash(cause)));
+              return new Set<string>();
+            }),
+          ),
+        )
+      : new Set<string>();
     yield* this.#memoryReview.dispose();
     const channelStop = yield* Effect.forkChild(
       this.channels
@@ -7122,7 +7175,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     this.#attention.clearApprovals();
     const clients = [...(yield* this.#providers.dispose()), ...this.#profileClients.release()];
     for (const [agentId, snapshot] of this.#conversation.activeSnapshots()) {
-      if (!snapshot.activeTurnId) continue;
+      if (!snapshot.activeTurnId || inRunner.has(snapshot.activeTurnId)) continue;
       const agent = this.#store.get(agentId);
       const session = agent && snapshot.threadId ? this.#runningSession(agent, snapshot.threadId) : undefined;
       if (session) this.#images.interrupt(agentId, session, snapshot.activeTurnId);

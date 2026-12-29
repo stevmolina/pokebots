@@ -2,6 +2,8 @@ import type { PartialTranslation } from "../../../message";
 import type { messages as source } from "../../en/error/agent";
 
 export const messages = {
+  "error.agent.toolResultUnknown":
+    "O Pokebots reiniciou enquanto esta ferramenta estava em execução, por isso o resultado é desconhecido. Verifique o que ela alterou antes de chamá-la novamente.",
   "error.agent.historyUnavailable":
     "O histórico está indisponível para esta solicitação. Leia o histórico recente novamente ou use channel_history para trabalho em canais.",
   "error.agent.historyArgumentsInvalid":

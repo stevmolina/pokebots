@@ -2744,6 +2744,26 @@ export class AttentionRegistry {
     }
   }
 
+  /** True while this request waits for a person, so the tool behind it did nothing yet. */
+  waitsForPerson(client: AgentClient, requestId: RequestId): boolean {
+    return [this.#prompts, this.#approvals].some((pending) => pending.get(requestId)?.client === client);
+  }
+
+  /**
+   * Drops the requests of a client that moves to the next app. The provider still waits for them, so
+   * nothing is answered and no card changes.
+   */
+  forgetRunnerClient(client: AgentClient): void {
+    for (const [requestId, pending] of this.#prompts) {
+      if (pending.client !== client) continue;
+      clearTimeout(pending.autoAnswer?.timer);
+      clearTimeout(pending.detach?.timer);
+      this.#prompts.delete(requestId);
+    }
+    for (const [requestId, pending] of this.#approvals)
+      if (pending.client === client) this.#approvals.delete(requestId);
+  }
+
   /** Cancels the takeovers of one lost provider client, or of all clients when none is given. */
   clearBrowserTakeovers(client?: AgentClient): void {
     for (const [requestId, pending] of this.#takeovers) {
