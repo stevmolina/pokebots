@@ -43,7 +43,7 @@ const PROJECT_ROOT = resolve(import.meta.dirname, "..");
 const OUT = join(PROJECT_ROOT, ".openbot-build", "renderer-bundle-e2e");
 const RENDERER = join(PROJECT_ROOT, "out", "renderer");
 const INSTANCE_ID = developmentInstanceIdForWorktree(`${PROJECT_ROOT}#renderer-bundle`);
-const CHECK_MS = 2_000;
+const CHECK_MS = 500;
 const AGENT = scaleAgentId(0);
 const CHAT_ROW = `[data-chat-id="${AGENT}"] > button`;
 const MESSAGE_BOX = `[aria-label="Message Scale 1"]`;
@@ -145,6 +145,8 @@ const updateHandler: RequestListener = (request, response) => {
 const OIDC_REQUEST_TOKEN = "request-token";
 const OIDC_TOKEN = "oidc-token";
 let publishUrl = "";
+/** Makes the next channel upload fail, as a job that stops in the middle. */
+let failChannel = false;
 const publishHandler: RequestListener = (request, response) => {
   const chunks: Buffer[] = [];
   request.on("data", (chunk: Buffer) => chunks.push(chunk));
@@ -170,6 +172,10 @@ const publishHandler: RequestListener = (request, response) => {
         const found = await Promise.all(keys.map(stored));
         return answer(200, { missing: keys.filter((_, index) => found[index] === null) });
       }
+      if (key === "channels/main.json" && failChannel) {
+        failChannel = false;
+        return answer(500);
+      }
       const there = await stored(key);
       if (key.startsWith("files/") && there) return answer(200);
       if (key.startsWith("commits/") && there) return answer(there.equals(body) ? 200 : 409);
@@ -186,7 +192,12 @@ const publishHandler: RequestListener = (request, response) => {
 const sequenceOf = (envelope: Buffer): number =>
   JSON.parse(Buffer.from(JSON.parse(envelope.toString("utf8")).payload, "base64").toString("utf8")).sequence;
 const upload = (signed: string) =>
-  uploadUpdate(signed, publishUrl, { url: `${publishUrl}/token?run=1`, token: OIDC_REQUEST_TOKEN });
+  uploadUpdate(
+    signed,
+    publishUrl,
+    { url: `${publishUrl}/token?run=1`, token: OIDC_REQUEST_TOKEN },
+    { url: updates.url, publicKeys: [publicKey] },
+  );
 const uploads = new Map<string, { signed: string } & Awaited<ReturnType<typeof uploadUpdate>>>();
 
 const signing = generateKeyPairSync("ed25519");
@@ -232,6 +243,8 @@ async function publish(
     sequence?: number;
     contract?: string;
     key?: KeyObject;
+    /** An earlier run stored the commit and failed before the channel. This run made other bytes. */
+    halfPublished?: boolean;
     /** Runs after the slow signing, immediately before the app can see the update. */
     beforeUpload?: () => Promise<void>;
   } = {},
@@ -242,18 +255,38 @@ async function publish(
     sequence: options.sequence ?? (buildNumber ?? 0) + released,
     folder: await buildUi(name, options.broken),
   };
-  const signed = join(root, `signed-${name}`);
-  await signUpdate({
-    rendererFolder: release.folder,
-    folder: signed,
-    commit: release.commit,
-    createdAt: new Date().toISOString(),
-    sequence: release.sequence,
-    ipcContractVersion: options.contract ?? contract,
-    privateKey: options.key ?? signing.privateKey,
-  });
+  const sign = async (folderName: string, rendererFolder: string, createdAt: string) => {
+    const signed = join(root, `signed-${folderName}`);
+    await signUpdate({
+      rendererFolder,
+      folder: signed,
+      commit: release.commit,
+      createdAt,
+      sequence: release.sequence,
+      ipcContractVersion: options.contract ?? contract,
+      privateKey: options.key ?? signing.privateKey,
+      compressionLevel: 1,
+    });
+    return signed;
+  };
+  let signed = await sign(name, release.folder, "2026-12-29T00:00:00.000Z");
+  const firstRun = signed;
+  if (options.halfPublished) {
+    failChannel = true;
+    await assert.rejects(upload(signed), /channels\/main.json: HTTP 500/u);
+    signed = await sign(`${name}-rebuild`, await buildUi(`${name}-rebuild`), "2026-12-29T00:00:01.000Z");
+  }
   await options.beforeUpload?.();
-  uploads.set(name, { signed, ...(await upload(signed)) });
+  const result = await upload(signed);
+  uploads.set(name, { signed: firstRun, ...result });
+  if (options.halfPublished) {
+    assert.ok(result.recovered && result.channelUpdated, "The second run did not recover.");
+    assert.deepEqual(
+      await readFile(join(published, "channels", "main.json")),
+      await readFile(join(firstRun, "channels", "main.json")),
+      "The channel does not have the stored manifest.",
+    );
+  }
   // The script also serves the channel when the sequence went down, as a bad server would.
   await cp(join(published, "commits", `${release.commit}.json`), join(published, "channels", "main.json"));
   return release;
@@ -454,6 +487,14 @@ try {
         ),
     ],
   ];
+  // Before the first publish the server has no channel: one line in the log, and only that request.
+  await appChecked();
+  await appChecked();
+  const failures = (await readFile(join(OUT, "first.log"), "utf8")).split("The UI update check failed").length - 1;
+  assert.equal(failures, 1, "The app logs each missing channel.");
+  assert.ok(requests.every((entry) => entry.path === "channels/main.json"));
+  record("no published update is one log line", { checks: requests.length, lines: failures });
+
   // The first publish needs a channel folder.
   await mkdir(join(published, "channels"), { recursive: true });
   for (const [name, release] of refusals) {
@@ -505,10 +546,11 @@ try {
 
   // The time with nothing to wait for. The draft from before is only in storage now.
   await until("an idle window", async () => (await blockers(page)).length === 0, 60_000);
-  const second = await publish("v3", { sequence: buildNumber + 101 });
+  const second = await publish("v3", { sequence: buildNumber + 101, halfPublished: true });
   const idleAt = Date.now();
   await showsUi(page, "v3");
   record("time from publish to new UI in an idle window", { ms: Date.now() - idleAt, checkIntervalMs: CHECK_MS });
+  record("a second run after a half-finished publish gives the channel the stored manifest");
   await until("the confirmed start", async () => (await readState()).activating === null, 30_000);
 
   // 4. A UI that never reports its start.

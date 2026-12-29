@@ -10,7 +10,8 @@
 // `upload` sends that folder to the publish Worker at `UPDATES_PUBLISH_URL`. It does not need the
 // signing key: the Worker checks the GitHub OIDC token of the job. Order: the files that the server
 // does not have, then `commits/<sha>.json`, and last `channels/main.json`. So a reader never gets a
-// manifest whose files are missing.
+// manifest whose files are missing. When an earlier run stored another manifest for the commit,
+// that one goes to the channel: it is read from `UPDATES_PUBLIC_URL` and its signature is checked.
 import { execFileSync } from "node:child_process";
 import { createPrivateKey, createPublicKey, type KeyObject, sign } from "node:crypto";
 import { mkdir, readdir, readFile, writeFile } from "node:fs/promises";
@@ -19,11 +20,13 @@ import { constants, zstdCompressSync } from "node:zlib";
 import { createOpenBotLogger } from "@pokebots/logging";
 import { z } from "zod";
 import { sha256, signingKeyId, verifyManifest } from "../src/main/renderer-bundle-manifest";
+import { UPDATE_SIGNING_PUBLIC_KEYS } from "../src/main/update-signing-keys";
 import { buildSequence, ipcContractVersion } from "./ipc-contract-version";
 import { readScriptArguments } from "./script-arguments";
 
 const PROJECT_ROOT = resolve(import.meta.dirname, "..");
 const AUDIENCE = "pokebots-updates";
+const PUBLIC_URL = "https://updates.pokebots.xyz";
 // GitHub OIDC tokens live for a few minutes only.
 const TOKEN_MAX_AGE_MS = 3 * 60_000;
 const MISSING_LIMIT = 1_000;
@@ -39,6 +42,8 @@ export interface SignInput {
   sequence: number;
   ipcContractVersion: string;
   privateKey: KeyObject;
+  /** zstd level of the files. A test takes a fast one. */
+  compressionLevel?: number;
 }
 
 export async function signUpdate(input: SignInput) {
@@ -85,7 +90,7 @@ export async function signUpdate(input: SignInput) {
     await writeFile(path, body);
   };
   for (const [hash, bytes] of contents) {
-    await write(`files/${hash}.zst`, zstdCompressSync(bytes, { params: { [constants.ZSTD_c_compressionLevel]: 15 } }));
+    await write(`files/${hash}.zst`, zstdCompressSync(bytes, { params: { [constants.ZSTD_c_compressionLevel]: input.compressionLevel ?? 15 } }));
   }
   await write(`commits/${input.commit}.json`, envelope);
   await write("channels/main.json", envelope);
@@ -116,8 +121,32 @@ function tokenSource(request: TokenRequest): () => Promise<string> {
   };
 }
 
+/** Where apps read, and the keys that they accept. */
+export interface PublicChannel {
+  url: string;
+  publicKeys: readonly string[];
+}
+
+/** The manifest that an earlier run stored for this commit, with a signature that an app accepts. */
+async function storedCommit({ url, publicKeys }: PublicChannel, commit: string): Promise<Buffer> {
+  const response = await fetch(`${url.replace(/\/$/u, "")}/commits/${commit}.json`, {
+    signal: AbortSignal.timeout(30_000),
+  });
+  if (!response.ok) throw new Error(`The stored manifest of ${commit} is not readable: HTTP ${response.status}.`);
+  const envelope = Buffer.from(await response.arrayBuffer());
+  if (verifyManifest(envelope.toString("utf8"), publicKeys).commit !== commit) {
+    throw new Error(`The stored manifest of ${commit} names another commit.`);
+  }
+  return envelope;
+}
+
 /** Sends a folder that `signUpdate` wrote to the publish Worker. */
-export async function uploadUpdate(folder: string, publishUrl: string, tokenRequest: TokenRequest) {
+export async function uploadUpdate(
+  folder: string,
+  publishUrl: string,
+  tokenRequest: TokenRequest,
+  channelToRead: PublicChannel = { url: PUBLIC_URL, publicKeys: UPDATE_SIGNING_PUBLIC_KEYS },
+) {
   const token = tokenSource(tokenRequest);
   async function send(method: "POST" | "PUT", key: string, body: Buffer, accepted: readonly number[]) {
     const bearer = await token();
@@ -165,10 +194,13 @@ export async function uploadUpdate(folder: string, publishUrl: string, tokenRequ
       }
     }),
   );
-  await send("PUT", `commits/${manifest.commit}.json`, envelope, [200, 201]);
+  // 409: an earlier run stored other bytes for this commit. A commit manifest never changes.
+  const stored = await send("PUT", `commits/${manifest.commit}.json`, envelope, [200, 201, 409]);
+  const recovered = stored.status === 409;
+  const published = recovered ? await storedCommit(channelToRead, manifest.commit) : envelope;
   // 409: a newer update is there already, so this job is an old one and has nothing more to do.
-  const channel = await send("PUT", "channels/main.json", envelope, [200, 409]);
-  return { files: keys.length, uploadedFiles, uploadedBytes, channelUpdated: channel.status === 200 };
+  const channel = await send("PUT", "channels/main.json", published, [200, 409]);
+  return { files: keys.length, uploadedFiles, uploadedBytes, recovered, channelUpdated: channel.status === 200 };
 }
 
 if (import.meta.main) {
@@ -201,7 +233,8 @@ if (import.meta.main) {
     const result = await uploadUpdate(resolve(first), env("UPDATES_PUBLISH_URL"), {
       url: env("ACTIONS_ID_TOKEN_REQUEST_URL"),
       token: env("ACTIONS_ID_TOKEN_REQUEST_TOKEN"),
-    });
+    }, { url: process.env.UPDATES_PUBLIC_URL || PUBLIC_URL, publicKeys: UPDATE_SIGNING_PUBLIC_KEYS });
+    if (result.recovered) logger.info("An earlier run stored this commit. The channel gets that stored manifest.");
     if (result.channelUpdated) logger.info("Published the update.", result);
     else logger.info("A newer update is published already. The channel stays.", result);
   } else {

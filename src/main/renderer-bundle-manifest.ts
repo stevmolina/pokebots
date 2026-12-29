@@ -58,9 +58,9 @@ export function sha256(bytes: Uint8Array | string): string {
   return createHash("sha256").update(bytes).digest("hex");
 }
 
-/** The name of a public key in a manifest, made from the key itself. */
+/** The name of a public key in a manifest: made from its base64 text, as in `update-signing-keys.ts`. */
 export function signingKeyId(publicKey: KeyObject): string {
-  return sha256(publicKey.export({ type: "spki", format: "der" })).slice(0, 16);
+  return sha256(publicKey.export({ type: "spki", format: "der" }).toString("base64")).slice(0, 16);
 }
 
 /** The payload of a manifest that one of `publicKeys` signed. Throws for any other input. */

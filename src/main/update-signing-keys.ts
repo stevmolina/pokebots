@@ -6,4 +6,6 @@
  * To get the entry of a private key:
  * `openssl pkey -in key.pem -pubout -outform DER | base64`
  */
-export const UPDATE_SIGNING_PUBLIC_KEYS: readonly string[] = [];
+export const UPDATE_SIGNING_PUBLIC_KEYS: readonly string[] = [
+  "MCowBQYDK2VwAyEAFTEUiowNd0sIPx/7dirxnzbBIQa6RaVVuae1IKJ4pkU=",
+];

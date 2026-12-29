@@ -23,7 +23,7 @@ env:
   GIT_CONFIG_VALUE_0: main
 
 # E2E lanes (Browser smoke, Service E2E, Signal E2E, Team API and reverse actions E2E,
-# Provider fakes E2E) run each test through .github/scripts/ci-retry.sh: a failure runs
+# Provider fakes E2E, UI update E2E) run each test through .github/scripts/ci-retry.sh: a failure runs
 # once more in the same job and writes "RETRIED: <lane>" to the job summary. A test that
 # still fails blocks the run. See docs/development-checks.md (Flaky E2E tests).
 
@@ -294,6 +294,44 @@ jobs:
           path: .openbot-build/browser-*
           if-no-files-found: ignore
           # `.openbot-build` is a hidden folder, and the action skips hidden files by default.
+          include-hidden-files: true
+
+  # A UI update through the built app (`scripts/renderer-bundle-e2e.ts`). Its own job, so that no
+  # other lane gets longer: no job keeps a built app that it can use.
+  ui-update-e2e:
+    name: UI update E2E
+    needs: detect
+    if: needs.detect.outputs.desktop == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # The test counts the commits, as the publisher does.
+          fetch-depth: 0
+          filter: tree:0
+
+      - parallel:
+          - name: Set up Bun
+            uses: ./.github/actions/setup-bun
+
+          - name: Install a virtual display
+            shell: bash
+            run: |
+              sudo apt-get update
+              sudo apt-get install --no-install-recommends --yes xvfb
+
+      - name: Run the UI update E2E
+        run: bash .github/scripts/ci-retry.sh "UI update E2E" xvfb-run -a bun scripts/renderer-bundle-e2e.ts
+
+      - name: Upload the UI update E2E report
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ui-update-e2e
+          path: .openbot-build/renderer-bundle-e2e
+          if-no-files-found: ignore
           include-hidden-files: true
 
   tests-desktop:
@@ -1700,7 +1738,7 @@ jobs:
     # fails this one.
     name: All required checks pass
     if: always()
-    needs: [detect, check, catalogs, browser, tests-desktop, service-e2e, reverse-actions-e2e, provider-fakes-e2e, surfaces, api, storybook]
+    needs: [detect, check, catalogs, browser, tests-desktop, ui-update-e2e, service-e2e, reverse-actions-e2e, provider-fakes-e2e, surfaces, api, storybook]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -1727,7 +1765,7 @@ jobs:
     # `apps/auth-api`, which `api` already covers: mobile, the site router, the
     # team client and the remote stack all consume the account API, so a red
     # Surfaces is the signal that this deploy is the thing about to break them.
-    needs: [check, catalogs, browser, tests-desktop, service-e2e, reverse-actions-e2e, provider-fakes-e2e, api, storybook, surfaces]
+    needs: [check, catalogs, browser, tests-desktop, ui-update-e2e, service-e2e, reverse-actions-e2e, provider-fakes-e2e, api, storybook, surfaces]
     runs-on: ubuntu-latest
     timeout-minutes: 15
     environment: cloudflare-production
