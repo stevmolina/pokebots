@@ -153,24 +153,41 @@ export function applyTaskEvent(
     const key = queryKeys.agentTasks(scope, serverId, event.snapshot.agentId);
     const stored = queryClient.getQueryData<AgentTasksSnapshot>(key);
     const current = withStoredBranches(event.snapshot, stored);
+    // A list read started before this event can finish after it. Cancel only on
+    // transitions so progress updates cannot starve the read of branch links.
+    const superseded =
+      queryClient.getQueryState(key)?.fetchStatus === "fetching" &&
+      (!stored ||
+        stored.tasks.length !== current.tasks.length ||
+        current.tasks.some((task) => {
+          const previous = stored.tasks.find((item) => item.id === task.id);
+          return (
+            !previous ||
+            previous.state !== task.state ||
+            previous.activeTurnId !== task.activeTurnId ||
+            previous.outcome !== task.outcome
+          );
+        }));
+    if (superseded) void queryClient.cancelQueries({ queryKey: key, exact: true });
     queryClient.setQueryData(key, current);
     // The event carries no branch link. A task that the list did not have can be a branch from
     // another device, so the list loads again with the links. The event carries no worker link either: a
     // thread that the agent started can start a new turn as a worker, so its list loads again too. Nor does
     // it say what a thread is for, so a change that can change that loads the list again.
     if (
-      stored &&
-      event.snapshot.tasks.some((task) => {
-        const entry = stored.tasks.find((held) => held.id === task.id);
-        return (
-          !entry ||
-          (purposed && purposeMayChange(entry, task)) ||
-          (task.origin === "agent" &&
-            task.worker === undefined &&
-            task.activeTurnId !== null &&
-            task.activeTurnId !== entry.activeTurnId)
-        );
-      })
+      superseded ||
+      (stored &&
+        event.snapshot.tasks.some((task) => {
+          const entry = stored.tasks.find((held) => held.id === task.id);
+          return (
+            !entry ||
+            (purposed && purposeMayChange(entry, task)) ||
+            (task.origin === "agent" &&
+              task.worker === undefined &&
+              task.activeTurnId !== null &&
+              task.activeTurnId !== entry.activeTurnId)
+          );
+        }))
     )
       void queryClient.invalidateQueries({ queryKey: key, exact: true });
     // The lists hold back a thread with no purpose yet (`agentChats`), so read it until it has one. A read

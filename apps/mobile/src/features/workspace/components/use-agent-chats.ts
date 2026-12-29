@@ -14,7 +14,6 @@ import { type MobileAgentWaitReason, WAIT_RANK } from "@/features/workspace/mode
 import { useChatVisits, visitClock } from "@/features/workspace/model/chat-visits";
 import { type AgentChat, agentChats, visitedChats } from "@/features/workspace/model/chats";
 import { queryKeys } from "@/features/workspace/model/query-keys";
-import { showsOnline } from "@/features/workspace/model/server-status";
 import {
   useChatReopenedAt,
   useChatSettledBy,
@@ -41,21 +40,22 @@ type LiveChats = Record<
 >;
 
 /**
- * What runs and waits on the servers that are online. The selector returns a key, so a progress line or
- * a streamed word does not render the lists again.
+ * What runs and waits on each server, including one that is reconnecting. The selector returns a key, so
+ * a progress line or a streamed word does not render the lists again. `online` is only the action gate.
  */
-function useLiveChats(): LiveChats {
+function useLiveChats(): { chats: LiveChats; online: ReadonlySet<string> } {
   const liveState = useMobileWorkspaceSelector(selectLiveState);
+  const serverKey = useMobileWorkspaceSelector((workspace) => workspace.servers.map((server) => server.id).join("\n"));
   const onlineKey = useMobileWorkspaceSelector((workspace) =>
     workspace.servers
-      .filter((server) => showsOnline(server))
+      .filter((server) => server.state === "online")
       .map((server) => server.id)
       .join("\n"),
   );
   const select = useCallback(() => {
     const { activityByServer, backgroundWorkByServer, failedChatsByServer, threadWaitsByServer } = liveState.get();
     const live: LiveChats = {};
-    for (const serverId of onlineKey ? onlineKey.split("\n") : []) {
+    for (const serverId of serverKey ? serverKey.split("\n") : []) {
       const own: LiveChats[string]["own"] = {};
       const activities = activityByServer[serverId] ?? {};
       for (const agentId of Object.keys(activities).sort()) {
@@ -83,9 +83,11 @@ function useLiveChats(): LiveChats {
       };
     }
     return JSON.stringify(live);
-  }, [liveState, onlineKey]);
+  }, [liveState, serverKey]);
   const key = useSyncExternalStore(liveState.subscribe, select);
-  return useMemo((): LiveChats => JSON.parse(key), [key]);
+  const chats = useMemo((): LiveChats => JSON.parse(key), [key]);
+  const online = useMemo(() => new Set(onlineKey ? onlineKey.split("\n") : []), [onlineKey]);
+  return { chats, online };
 }
 
 /** The last reply time of each own chat, by server and agent. It stays while a server is away. */
@@ -161,7 +163,7 @@ export function useAgentChats(agents: readonly MobileAgent[], withVisits = true)
   const threadSnoozes = useThreadSnoozes();
   const mainMessageAt = useMainMessageTimes();
   const now = useMinuteClock();
-  const live = useLiveChats();
+  const { chats: live, online } = useLiveChats();
   const listed = useMemo(() => new Set(agents.map((agent) => agent.serverId)), [agents]);
   const raised = useRaisedWaits([...listed]);
   useWaitingAgentTasks(useMemo(() => new Set([...listed].filter((id) => enabled.tasks.has(id))), [listed, enabled]));
@@ -177,7 +179,7 @@ export function useAgentChats(agents: readonly MobileAgent[], withVisits = true)
     const unreadTasks = new Set(unreadThreads);
     const unreadOwn = new Set(unreadAgents);
     return agentChats(agents, {
-      live: (serverId) => live[serverId] !== undefined,
+      live: (serverId) => online.has(serverId),
       tasks: (agent) => byAgent.get(snoozeKey(agent.serverId, agent.id)) ?? NO_TASKS,
       activity: (agent) => {
         const own = live[agent.serverId]?.own[agent.id];
@@ -217,6 +219,7 @@ export function useAgentChats(agents: readonly MobileAgent[], withVisits = true)
     snoozeNow,
     mainMessageAt,
     live,
+    online,
     raised,
     queueWaits,
   ]);
