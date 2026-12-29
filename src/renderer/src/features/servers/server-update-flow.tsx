@@ -379,7 +379,13 @@ export async function requestServerUpdate(
       status = await target.calls.getUpdateStatus(id);
     }
     note(target, status);
-    if (installable(status)) return answer((await launch(target, status, mode)) ? "started" : "unreachable");
+    if (installable(status)) {
+      if (await launch(target, status, mode)) return answer("started");
+      flush();
+      // A start that the host or the user's role refused gets the same answer again, so it is not repeated.
+      const outcome = untrack(() => outcomes[id]?.state);
+      return answer(outcome === "refused" || outcome === "denied" ? "refused" : "unreachable");
+    }
     if (status.errorCode === "install_failed")
       return refuse(t("server.update.status.installFailed", { name: target.name }), "failed");
     if (upgrades(status)) {

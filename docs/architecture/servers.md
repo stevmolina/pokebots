@@ -1110,6 +1110,7 @@ host advertises a capability only when its `TeamApiAdmin` member exists.
 | `host-admin-v1` | Server name and logo | `hostAdmin` |
 | `host-update-v1` | Check for, download and restart into an app update; cancel a restart that waits | `hostAdmin` |
 | `host-update-timed-v1` | Update with a restart that gives running agents 15 seconds, after which their turns continue (`/v1/admin/host/update/start-timed`). Owner or admin. Pokebots only | `hostAdmin` |
+| `host-update-progress-v1` | The step, percent and seconds of a restart of the running update (`/v1/admin/host/update/progress`). Any member. Protocol 10 only. Pokebots only | `hostAdmin` |
 | `host-provider-update-v1` | Read and set the host's "Update providers automatically" switch (`/v1/admin/host/update/providers`; an empty body reads). Owner or admin. Pokebots only | `hostAdmin` |
 | `host-timezone-v1` | Read and set the server timezone | `hostAdmin` |
 | `host-turn-limits-v1` | Read and set the turns at the same time on the host (1 to 128, unlimited, or automatic) and the default task limit of an agent (1 to 64). Owner or admin. Protocol 9 only | `hostAdmin` |
@@ -2012,13 +2013,20 @@ is negotiated; older hosts keep the administrator-only panel.
 
 ### Update all servers with one click
 
-**Update all** in the sidebar updates this app and each joined server that the user owns or administers.
-`update-all-servers.ts` saves one request for each server in the storage of the app, then asks each online
-server for a new version at that moment, because the last read can be from before the release. A server
-that is offline keeps its request and gets it when it connects again, also after the app restarted into
-its own update. The app waits at most 10 s for the answers before it restarts. A request ends when the
-server starts the update, when it refuses, after one hour with no newer version, or after 7 days. The web
-client is connected to one server at a time, so it asks that server only.
+**Update all** in the sidebar, on desktop and web, asks each joined server that the user owns or
+administers, and each one where the user is a permitted member. The servers update at the same time, and
+the desktop app goes last. `update-all-servers.ts` saves one request for each server in the storage of
+the client, then asks each online server for a new version at that moment, because the last read can be
+from before the release. A server that is offline keeps its request and gets it when it connects again,
+also after the app restarted into its own update. The app waits at most 10 s for the answers before it
+restarts. A request ends when the server starts the update, when it or the user's role refuses, after one
+hour with no newer version, or after 7 days. The web client asks a server that it did not open through the
+status connection of that server.
+
+The list has one line for each server, from `server-update-items.ts`. `runningServerUpdate`
+(`@pokebots/team-client/server-updates`) gives the step, the percent and the time left from the status and
+`host-update-progress-v1`. A restarting server cannot answer, so the client counts down from the last time
+that the host gave. A host without the capability shows the phase only.
 
 These requests use `host-update-timed-v1` (Pokebots only). A `when-idle` restart can wait for hours on a
 busy server. A timed restart is a person's request: the backup copy runs while the agents work, and the
