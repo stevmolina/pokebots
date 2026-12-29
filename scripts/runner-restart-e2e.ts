@@ -194,7 +194,8 @@ async function openApproval(test: Case): Promise<Result> {
     ["accept"],
     "One answer.",
   );
-  assert.equal(state.text.at(-1), "ask done");
+  // A tool call ends one message of an ACP agent, so the answer can be in two.
+  assert.equal(state.text.slice(test.provider === "opencode" ? -2 : -1).join(""), "ask done");
   await host.quit();
   const repeated = state.approvals.length - 1 + (decisions.length - 1);
   return { cards: state.approvals.length, interrupted: test.interrupted(state), lostCharacters: 0, repeated };

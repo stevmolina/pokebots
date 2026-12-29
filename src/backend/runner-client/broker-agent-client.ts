@@ -530,10 +530,11 @@ export class BrokerAgentClient extends EventEmitter<ClientEvents> {
   readonly readHistory = (request: ProviderHistoryRequest, consume: ProviderHistoryConsumer) => {
     if (this.provider === "codex") return readCodexHistory(this, request, consume);
     this.#reader ??= this.#inHost();
-    const read = this.#reader.readHistory;
-    return read
-      ? read(request, consume)
-      : Effect.fail(providerFailure(new Error("This provider has no history reader.")));
+    // Called on the reader: the ACP reader uses its own options.
+    return (
+      this.#reader.readHistory?.(request, consume) ??
+      Effect.fail(providerFailure(new Error("This provider has no history reader.")))
+    );
   };
 
   readonly nativeHomeRuleDirectories = (cwd: string) =>

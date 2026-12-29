@@ -111,7 +111,8 @@ const answer = (message) => {
     case "session/prompt": return void turn(message);
     case "_session/steering": {
       const sessionId = params.sessionId;
-      const own = (params.prompt || []).map((part) => part.text || "").join("").replace(/^[\\s\\S]*<\\/openbot-developer-instructions>/, "").trim();
+      const own = (params.prompt || []).map((part) => part.text || "").join("").replace(/^[\\s\\S]*<\\/openbot-developer-instructions>/, "")
+        .replace(/<openbot_steer>[\\s\\S]*<\\/openbot_steer>/, "").trim();
       if (!open.has(sessionId)) return reply({ outcome: "promptRequired", reason: "noRunningTurn" });
       log({ steer: own });
       steers.set(sessionId, [...(steers.get(sessionId) || []), own]);
