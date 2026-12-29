@@ -1877,24 +1877,9 @@ export class ProviderRuntime implements ProviderPort {
     }
     for (const [provider, client] of [...this.#clients]) {
       if (!(client instanceof BrokerAgentClient) || !client.stale) continue;
-      if (
-        this.#providerStarts.has(provider) ||
-        this.#providerConnectionCommands.has(provider) ||
-        this.#cliLogin.has(provider) ||
-        this.isReplacingCli(provider) ||
-        (provider === "codex" && this.#codexLogin.pending)
-      )
-        continue;
+      if (this.#providerIsChanging(provider)) continue;
       if (client.perChat) {
-        if (this.#draining.has(provider)) continue;
-        this.#draining.set(provider, client);
-        // As a released provider: its next client starts now, and the status stays as it is.
-        this.#clients.delete(provider);
-        this.#released.add(provider);
-        logger.info("New work of a provider goes to the runner of this build.", { provider });
-        // A CLI with no work does not stay in the earlier runner.
-        yield* client.releaseIdleThreads?.().pipe(Effect.ignore) ?? Effect.void;
-        yield* this.ensureProvider(provider).pipe(Effect.ignore);
+        yield* this.#leaveEarlierRunner(provider);
         continue;
       }
       // One process for all chats, which holds each session that it loaded: it moves when it is idle.
@@ -1906,6 +1891,38 @@ export class ProviderRuntime implements ProviderPort {
     }
     yield* runner.retire();
   }, Effect.uninterruptible);
+
+  /** True while a start, a sign-in or a CLI change of the provider holds its client. */
+  #providerIsChanging(provider: AgentProvider): boolean {
+    return (
+      this.#providerStarts.has(provider) ||
+      this.#providerConnectionCommands.has(provider) ||
+      this.#cliLogin.has(provider) ||
+      this.isReplacingCli(provider) ||
+      (provider === "codex" && this.#codexLogin.pending)
+    );
+  }
+
+  /**
+   * One CLI for each chat: the client of an earlier runner drains, and a new one takes the new work.
+   * A turn that starts calls this too, so it does not wait for the next check.
+   */
+  readonly #leaveEarlierRunner = Effect.fn("ProviderRuntime.leaveEarlierRunner")(function* (
+    this: ProviderRuntime,
+    provider: AgentProvider,
+  ) {
+    const client = this.#clients.get(provider);
+    if (!(client instanceof BrokerAgentClient) || !client.perChat || !client.stale) return;
+    if (this.#draining.has(provider) || this.#providerIsChanging(provider)) return;
+    this.#draining.set(provider, client);
+    // As a released provider: its next client starts now, and the status stays as it is.
+    this.#clients.delete(provider);
+    this.#released.add(provider);
+    logger.info("New work of a provider goes to the runner of this build.", { provider });
+    // A CLI with no work does not stay in the earlier runner.
+    yield* client.releaseIdleThreads?.().pipe(Effect.ignore) ?? Effect.void;
+    yield* this.ensureProvider(provider).pipe(Effect.ignore);
+  });
 
   /** True when a chat of this process has a terminal that the end of the process would stop. */
   readonly #holdsBackgroundTerminal = Effect.fn("ProviderRuntime.holdsBackgroundTerminal")(function* (
@@ -3318,6 +3335,7 @@ export class ProviderRuntime implements ProviderPort {
     const placement = sessionPlacementOf(agent);
     if (placement) return yield* this.#ensureRunnerClient(agent, placement);
     const provider = providerForAgent(agent);
+    yield* this.#leaveEarlierRunner(provider);
     const draining = yield* this.#drainingClientFor(agent.id, provider);
     if (draining) return draining;
     const shared = this.#clients.get(provider);
