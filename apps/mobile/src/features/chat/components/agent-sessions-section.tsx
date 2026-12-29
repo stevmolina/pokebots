@@ -29,6 +29,8 @@ interface AgentChatSwitcherProps {
   onOpen: (id: string) => void;
   onNew: (() => void) | undefined;
   onAll?: (() => void) | undefined;
+  /** Sessions that exist only on this phone, shown so their unsent text can be opened again. */
+  pending?: readonly { id: string; title: string }[];
   /** When set, the screen owns search in its native navigation header. */
   search?: string | undefined;
   /** The pages of Settled and the search results. The screen adds one at the end of its scroll. */
@@ -41,7 +43,16 @@ function useChatsOf(agent: MobileAgent): AgentChat[] {
   return useAgentChats(agents, false);
 }
 
-export function AgentChatSwitcher({ agent, activeId, onOpen, onNew, onAll, search, pages }: AgentChatSwitcherProps) {
+export function AgentChatSwitcher({
+  agent,
+  activeId,
+  onOpen,
+  onNew,
+  onAll,
+  search,
+  pages,
+  pending,
+}: AgentChatSwitcherProps) {
   const { t } = useText();
   const [localSearch, setLocalSearch] = useState("");
   const query = search ?? localSearch;
@@ -51,6 +62,16 @@ export function AgentChatSwitcher({ agent, activeId, onOpen, onNew, onAll, searc
     <View className="gap-1">
       {search === undefined ? <ChatListSearch value={localSearch} onChange={setLocalSearch} /> : null}
       {onNew ? <NewChatRow onNew={onNew} /> : null}
+      {pending?.map((session) => (
+        <SettingsRow
+          key={session.id}
+          disclosure={false}
+          checked={session.id === activeId}
+          onPress={() => onOpen(session.id)}
+        >
+          <Typography.Paragraph numberOfLines={1}>{session.title}</Typography.Paragraph>
+        </SettingsRow>
+      ))}
       {query.trim() && items.length === 0 ? <SettingsNote>{t("mobile.search.emptyTitle")}</SettingsNote> : null}
       {items.map((item) => {
         if (item.kind === "header")

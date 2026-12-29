@@ -1,9 +1,10 @@
 import { INPUT_LIMITS } from "@pokebots/contracts/input-limits";
-import { HOME_MACHINE_ID } from "@pokebots/contracts/ipc";
+import { type AgentTaskRuntime, HOME_MACHINE_ID, isAgentTaskRuntime } from "@pokebots/contracts/ipc";
 import { isBoolean, isDynamicRecord, isString } from "@pokebots/contracts/runtime-values";
 import type { BusySendAction } from "@/features/workspace/model/workspace-types";
 import type { ChatMessage } from "./chat-messages";
 import type { ImageDimensions } from "./image-dimensions";
+import { isLocalSessionId, isUnstartedSession } from "./local-session";
 
 /**
  * Where an outbox message goes. A channel message keeps the member it names at its start, as the
@@ -16,6 +17,12 @@ export type OutboxTarget =
       serverId: string;
       agentId: string;
       taskId: string | null;
+      /**
+       * This phone's id for a session the host has not created. It stays until the host's id arrives.
+       * Older saves omit it, and an older bundle ignores it: the queue version stays 1.
+       */
+      localId?: string;
+      runtime?: AgentTaskRuntime;
       /** The draft machine choice at send time. Older queued starts use the home. */
       runOn?: string;
       reopen: boolean;
@@ -128,7 +135,12 @@ export function channelChatId(channelId: string, threadRootId: string | undefine
 }
 
 export function outboxTargetKey(target: OutboxTarget): string {
-  if (target.kind === "task") return JSON.stringify(["task", target.serverId, target.agentId, target.taskId]);
+  if (target.kind === "task") {
+    // The host id wins. Each unstarted session uses its own local id, so one failed start does not
+    // hold the next. A save from before local ids has neither, and those messages still share a queue.
+    const session = target.taskId ?? target.localId ?? null;
+    return JSON.stringify(["task", target.serverId, target.agentId, session]);
+  }
   return outboxChatKey({
     kind: target.kind,
     serverId: target.serverId,
@@ -141,6 +153,8 @@ export function queuedTaskRunOn(
   messages: readonly OutboxMessage[],
   serverId: string,
   agentId: string,
+  /** When set, only that unstarted session. Omitted, the first queued start of the agent, as before. */
+  localId?: string,
 ): string | undefined {
   for (const { target, state } of messages) {
     if (
@@ -148,11 +162,39 @@ export function queuedTaskRunOn(
       target.kind === "task" &&
       target.taskId === null &&
       target.serverId === serverId &&
-      target.agentId === agentId
+      target.agentId === agentId &&
+      (localId === undefined || target.localId === localId)
     )
       return target.runOn ?? HOME_MACHINE_ID;
   }
   return undefined;
+}
+
+/** One unstarted session the person can open again: a queued send, or text still in the composer. */
+export interface PendingLocalSession {
+  id: string;
+  title: string;
+}
+
+export function pendingLocalSessions(
+  messages: readonly OutboxMessage[],
+  drafts: readonly { taskId: string; text: string }[],
+  serverId: string,
+  agentId: string,
+): PendingLocalSession[] {
+  const titles = new Map<string, string>();
+  for (const { target, state, text, files } of messages) {
+    if (state === "sent" || target.kind !== "task" || target.taskId !== null || !target.localId) continue;
+    if (target.serverId !== serverId || target.agentId !== agentId || titles.has(target.localId)) continue;
+    const title = text.trim() || files[0]?.name;
+    if (title) titles.set(target.localId, title);
+  }
+  for (const draft of drafts) {
+    if (!isUnstartedSession(draft.taskId) || titles.has(draft.taskId)) continue;
+    const title = draft.text.trim();
+    if (title) titles.set(draft.taskId, title);
+  }
+  return [...titles].map(([id, title]) => ({ id, title }));
 }
 
 /** Whether a send of this message cannot store it twice. */
@@ -207,16 +249,22 @@ function decodeTarget(value: unknown): OutboxTarget | null {
     isNullableString(value.taskId) &&
     isBoolean(value.reopen) &&
     isNullableString(value.expectedTurnId)
-  )
+  ) {
+    const localId =
+      value.taskId === null && isString(value.localId) && isLocalSessionId(value.localId) ? value.localId : undefined;
     return {
       kind: "task",
       serverId: value.serverId,
       agentId: value.agentId,
       taskId: value.taskId,
+      // A bad local id is ignored. The message stays, in the older shared queue, instead of being dropped.
+      ...(localId ? { localId } : {}),
+      ...(localId && isAgentTaskRuntime(value.runtime) ? { runtime: value.runtime } : {}),
       ...(value.taskId === null && isString(value.runOn) && value.runOn ? { runOn: value.runOn } : {}),
       reopen: value.reopen,
       expectedTurnId: value.expectedTurnId,
     };
+  }
   if (
     value.kind === "channel" &&
     isString(value.channelId) &&

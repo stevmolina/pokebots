@@ -28,9 +28,10 @@ import { withUploadCancel } from "@/features/workspace/model/upload-cancels";
 import type { MobileWorkspaceContextValue } from "@/features/workspace/model/workspace-types";
 import { currentText } from "@/shared/lib/text";
 import { pendingSendServers, setBackgroundSendServers } from "../model/background-send";
+import { useTaskComposerDrafts } from "../model/composer-drafts";
 import { draftMachineId, draftRunOn, setDraftRunOn } from "../model/draft-run-on";
 import { draftThreadRuntime, setDraftThreadRuntime } from "../model/draft-thread-runtime";
-import { type OutboxMessage, queuedTaskRunOn } from "../model/outbox";
+import { type OutboxMessage, pendingLocalSessions, queuedTaskRunOn } from "../model/outbox";
 import { createOutboxFiles } from "../model/outbox-files";
 import {
   type OutboxDelivery,
@@ -150,11 +151,28 @@ export function useOutbox(kind: "chat" | "task" = "chat"): { store: OutboxStore;
 }
 
 /** The saved draft choice remains visible when the app restarts while the first send is queued. */
-export function useQueuedTaskRunOn(serverId: string, agentId: string, isDraft: boolean): string | undefined {
+export function useQueuedTaskRunOn(
+  serverId: string,
+  agentId: string,
+  isDraft: boolean,
+  localId?: string,
+): string | undefined {
   const store = useContext(OutboxContext)?.task;
   if (!store) throw new Error("OutboxProvider is missing.");
   return useSyncExternalStore(store.subscribe, () =>
-    isDraft ? queuedTaskRunOn(store.snapshot().messages, serverId, agentId) : undefined,
+    isDraft ? queuedTaskRunOn(store.snapshot().messages, serverId, agentId, localId) : undefined,
+  );
+}
+
+/** New sessions this account still has on this phone, from its own outbox and composer. */
+export function usePendingLocalSessions(serverId: string, agentId: string): { id: string; title: string }[] {
+  const store = useContext(OutboxContext)?.task;
+  if (!store) throw new Error("OutboxProvider is missing.");
+  const messages = useSyncExternalStore(store.subscribe, () => store.snapshot().messages);
+  const drafts = useTaskComposerDrafts(serverId, agentId);
+  return useMemo(
+    () => pendingLocalSessions(messages, drafts, serverId, agentId),
+    [messages, drafts, serverId, agentId],
   );
 }
 
@@ -328,7 +346,11 @@ async function deliverTaskMessage(
         const input = { agentId, text: message.text, attachmentDraftIds, clientMessageId: message.clientMessageId };
         if (taskId === null) {
           // A model picked for this new thread goes with its start, on a host that keeps it.
-          const runtime = workspace.canSetThreadRuntime(serverId) ? draftThreadRuntime(serverId, agentId) : undefined;
+          const runtime = target.localId
+            ? target.runtime
+            : workspace.canSetThreadRuntime(serverId)
+              ? draftThreadRuntime(serverId, agentId)
+              : undefined;
           const pick = target.runOn ?? HOME_MACHINE_ID;
           // An account is signed in on the server, so a thread with its own account starts there.
           const runOn =
@@ -339,8 +361,9 @@ async function deliverTaskMessage(
             { ...input, ...(runtime ? { runtime } : {}), ...(runOn ? { runOn } : {}) },
             serverId,
           );
-          if (runtime) setDraftThreadRuntime(serverId, agentId, null);
-          if (draftRunOn(serverId, agentId) === pick) setDraftRunOn(serverId, agentId, null);
+          if (!target.localId && runtime) setDraftThreadRuntime(serverId, agentId, null);
+          if (draftRunOn(serverId, agentId, target.localId) === pick)
+            setDraftRunOn(serverId, agentId, null, target.localId);
           addStartedTask(queryClient, scope, serverId, task);
           return { messageId: task.id };
         }

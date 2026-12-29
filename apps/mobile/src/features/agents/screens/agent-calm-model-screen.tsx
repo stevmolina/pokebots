@@ -31,10 +31,10 @@ import { localModelName, withAccountModels } from "@/features/agents/model/agent
 import { modelSheetProviders, modelSheetRows, shortModelName } from "@/features/agents/model/model-sheet";
 import { currentMachineId, isAutoPlacement, offeredMachines } from "@/features/agents/model/run-on";
 import { useQueryScope } from "@/features/auth/context/mobile-session-context";
-import { DRAFT_THREAD_ID } from "@/features/chat/components/chat-thread-menu";
 import { useQueuedTaskRunOn } from "@/features/chat/context/outbox-context";
 import { draftMachineId, useDraftRunOn } from "@/features/chat/model/draft-run-on";
 import { setDraftThreadRuntime, useDraftThreadRuntime } from "@/features/chat/model/draft-thread-runtime";
+import { isLocalSessionId, isUnstartedSession } from "@/features/chat/model/local-session";
 import { PreviewChips } from "@/features/design-preview/components/preview-page";
 import { PreviewGlass } from "@/features/design-preview/components/preview-parts";
 import { ProviderMark } from "@/features/servers/components/provider-mark";
@@ -65,7 +65,7 @@ const SEARCH_HEIGHT = 48;
  */
 export function AgentCalmModelScreen() {
   const { t } = useText();
-  // `taskId` opens the sheet from inside a thread (or `DRAFT_THREAD_ID`). `scope` lets the caller start
+  // `taskId` opens the sheet from inside a thread, or a new session. `scope` lets the caller start
   // on the agent default while still allowing a switch to this thread.
   const {
     agentId,
@@ -109,8 +109,8 @@ function CalmModelList({
   const canScopeThread = taskId !== undefined && taskId !== "" && workspace.canSetThreadRuntime(serverId);
   const [scope, setScope] = useState<ModelEditScope>(canScopeThread ? initialScope : "agent");
   const threadScope = canScopeThread && scope === "thread";
-  const isDraft = taskId === DRAFT_THREAD_ID;
-  const draftPick = useDraftThreadRuntime(serverId, agent.id);
+  const isDraft = isUnstartedSession(taskId);
+  const draftPick = useDraftThreadRuntime(serverId, agent.id, taskId);
   const taskList = useQuery({
     queryKey: queryKeys.agentTasks(queryScope, serverId, agent.id),
     queryFn: () => workspace.loadAgentTasks(agent.id, serverId),
@@ -133,8 +133,8 @@ function CalmModelList({
   const placementScope = available && workspace.canChooseSessionMachine(serverId);
   const supportsAuto = workspace.canAutoPlaceSession(serverId);
   const session = taskId || null;
-  const runOnPick = useDraftRunOn(serverId, agent.id);
-  const queuedPick = useQueuedTaskRunOn(serverId, agent.id, isDraft);
+  const runOnPick = useDraftRunOn(serverId, agent.id, taskId);
+  const queuedPick = useQueuedTaskRunOn(serverId, agent.id, isDraft, isLocalSessionId(taskId) ? taskId : undefined);
   const placements = useQuery({
     queryKey: queryKeys.sessionPlacements(queryScope, serverId, agent.id),
     queryFn: () => workspace.loadSessionPlacements(agent.id, serverId),
@@ -267,7 +267,12 @@ function CalmModelList({
   async function saveThreadRuntime(runtime: AgentTaskRuntime): Promise<void> {
     if (isDraft) {
       const providerAccountId = changedThreadAccount(runtime, draftPick);
-      setDraftThreadRuntime(serverId, agent.id, { ...runtime, ...(providerAccountId ? { providerAccountId } : {}) });
+      setDraftThreadRuntime(
+        serverId,
+        agent.id,
+        { ...runtime, ...(providerAccountId ? { providerAccountId } : {}) },
+        taskId,
+      );
       return;
     }
     await updateThread(runtime);
@@ -498,7 +503,7 @@ function CalmModelList({
               disclosure={false}
               onPress={() => {
                 setAccountPick(null);
-                setDraftThreadRuntime(serverId, agent.id, null);
+                setDraftThreadRuntime(serverId, agent.id, null, taskId);
               }}
             >
               <Typography.Paragraph>{t("mobile.agent.calmModel.useAgentModel")}</Typography.Paragraph>
