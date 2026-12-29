@@ -9,8 +9,7 @@ const net = require("node:net");
 const path = require("node:path");
 const readline = require("node:readline");
 
-const flag = (name) =>
-  process.argv.find((argument) => argument.startsWith(`--${name}=`))?.slice(name.length + 3);
+const flag = (name) => process.argv.find((argument) => argument.startsWith(`--${name}=`))?.slice(name.length + 3);
 const dir = flag("dir");
 const socketPath = path.join(dir, "runner.sock");
 const endpoint = path.join(dir, "runner.json");
@@ -50,7 +49,18 @@ function startCli(id, context) {
     env: context.environment,
     stdio: ["pipe", "pipe", "ignore"],
   });
-  const session = { id, cli, seq: 0, events: [], turns: new Map(), callbacks: new Map(), cliIds: new Map(), attached: true, requests: new Map(), next: 0 };
+  const session = {
+    id,
+    cli,
+    seq: 0,
+    events: [],
+    turns: new Map(),
+    callbacks: new Map(),
+    cliIds: new Map(),
+    attached: true,
+    requests: new Map(),
+    next: 0,
+  };
   sessions.set(id, session);
   const write = (message) => cli.stdin.write(`${JSON.stringify(message)}\n`);
   session.write = write;
@@ -74,10 +84,17 @@ function startCli(id, context) {
       if (session.attached) send(callback);
     } else if (message.method) {
       const { threadId, turn } = message.params ?? {};
-      if (message.method === "turn/started") session.turns.set(turn.id, { threadId, turnId: turn.id, completed: false });
+      if (message.method === "turn/started")
+        session.turns.set(turn.id, { threadId, turnId: turn.id, completed: false });
       if (message.method === "turn/completed") session.turns.get(turn.id).completed = true;
       session.seq += 1;
-      const event = { type: "event", session: id, seq: session.seq, at: Date.now(), body: { method: message.method, params: message.params } };
+      const event = {
+        type: "event",
+        session: id,
+        seq: session.seq,
+        at: Date.now(),
+        body: { method: message.method, params: message.params },
+      };
       session.events.push(event);
       if (session.attached) send(event);
     } else {
@@ -109,7 +126,9 @@ const creating = new Map();
 function receive(socket, message) {
   const fields = HOST[message.type];
   if (!fields) return violation(`unknown message ${message.type}`);
-  const extra = Object.keys(message).find((key) => key !== "type" && !fields.includes(key) && !fields.includes(`${key}?`));
+  const extra = Object.keys(message).find(
+    (key) => key !== "type" && !fields.includes(key) && !fields.includes(`${key}?`),
+  );
   const missing = fields.find((field) => !field.endsWith("?") && !(field in message));
   if (extra || missing) return violation(`${message.type}: ${extra ? `extra ${extra}` : `missing ${missing}`}`);
   if (message.type === "hello") {
@@ -158,7 +177,8 @@ function receive(socket, message) {
   }
   if (!session) return void send({ type: "error", code: "unknown-session", ...(commandId ? { commandId } : {}) });
   if (message.type === "request") {
-    const requestId = `peer-${(session.next += 1)}`;
+    session.next += 1;
+    const requestId = `peer-${session.next}`;
     session.requests.set(requestId, (reply) =>
       send(
         reply.error
@@ -176,9 +196,7 @@ function receive(socket, message) {
     const cliId = session.cliIds.get(message.callback);
     if (accepted)
       session.write(
-        message.type === "respond"
-          ? { id: cliId, result: message.result }
-          : { id: cliId, error: message.error },
+        message.type === "respond" ? { id: cliId, result: message.result } : { id: cliId, error: message.error },
       );
     result({ accepted });
   } else if (message.type === "ack") {
@@ -209,6 +227,10 @@ const server = net.createServer((socket) => {
 server.listen(socketPath, () => {
   fs.chmodSync(socketPath, 0o600);
   const next = `${endpoint}.tmp`;
-  fs.writeFileSync(next, JSON.stringify({ pid: process.pid, build: flag("build"), protocol: 2, socket: socketPath, token }), { mode: 0o600 });
+  fs.writeFileSync(
+    next,
+    JSON.stringify({ pid: process.pid, build: flag("build"), protocol: 2, socket: socketPath, token }),
+    { mode: 0o600 },
+  );
   fs.renameSync(next, endpoint);
 });

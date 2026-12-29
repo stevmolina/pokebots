@@ -1853,7 +1853,9 @@ export class ProviderRuntime implements ProviderPort {
       Effect.runFork(
         this.#drainRunners().pipe(
           Effect.catchCause((cause) =>
-            Effect.sync(() => logger.warn("A runner did not drain.", { message: redactText(String(Cause.squash(cause))) })),
+            Effect.sync(() =>
+              logger.warn("A runner did not drain.", { message: redactText(String(Cause.squash(cause))) }),
+            ),
           ),
           Effect.ensuring(Effect.sync(() => (this.#drainingRunners = false))),
           Effect.forkIn(this.#scope),

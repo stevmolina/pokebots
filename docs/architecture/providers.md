@@ -1929,8 +1929,7 @@ also run by each `electron-vite` build), so a Mac small update and a server imag
 the app code. It runs with the managed Bun of the provider runtimes (`native-runtime.lock.json`), so
 the script adds no native part. The setting downloads that Bun. Until it is there, the providers run
 in the app. Each start copies Bun and the script to `~/.openbot/runner/<hash>/`, so an update can replace the
-app while the runner runs, and removes the copies that no runner uses. A new app that speaks another
-runner protocol stops the earlier runner, logs it and resumes the turns.
+app while the runner runs, and removes the copies that no runner uses.
 
 While only turns that the runner keeps are running, an update and a restart when idle do not wait for
 them, nor for background work of Claude that the runner keeps (`RunnerHandoff.kept`, the same
@@ -1984,9 +1983,42 @@ body is 4 MiB at most, 64 requests can wait with 32 MiB of bodies, and 256 can b
 During a restart a request waits up to 15 s for the next app. A request that the old app got and did
 not answer is not sent again, because its tool can have run: it gets a JSON-RPC error that says that
 the result is unknown. A stream that is open (SSE) is cut, as a broken connection, and the MCP client
-opens it again. When the runner ends, the app listens on the ports itself. An earlier runner with no
+opens it again. When the runner ends, another runner listens on the ports, or the app itself when
+there is none. An earlier runner with no
 front answers `unknown-session`, and the app listens itself. The HTTP bridge of Pokebots tools is in
 its client, so it needs no front.
+
+### Change to a new runner
+
+An update can change the runner while turns run in it. The build of a runner is the hash of its
+script and Bun, not the app version, so an update that changes neither has nothing to change over.
+Else the new app adopts the sessions of the earlier runner as above, starts the runner of its own
+build in the second folder (`<userData>/runner` and `runner-2`), and drains the earlier one
+(`ProviderRunner`, `ProviderRuntime.drainRunners`):
+
+- A chat never has a CLI in two runners. Claude has one CLI for each chat, so new work goes to the new
+  runner at once. An agent with a turn, background work or an open callback in the earlier runner
+  stays there until that ends.
+- **Limit:** Codex has one process for all chats and stays in the earlier runner until it has no turn,
+  background work, background terminal or callback. Two `codex app-server` processes on one Codex home
+  run separate threads, but each holds a writer lock on the threads that it loaded and frees one about
+  60 s after `thread/unsubscribe`. A token refresh in two processes at once is not proven safe.
+- The earlier runner stops when no client is left in it and no call of its proxy ports runs. The app
+  then removes its copy. One with work after 24 hours is named in the log, not stopped.
+- At most two runners live. With two earlier ones, the newer takes new work until the older ends.
+- A runner of this build that does not start leaves the earlier one with all the work.
+- A proxy port has one listener, so it stays in the runner that holds it, and the agents of both
+  runners call it there. Before that runner stops, the app closes its front and opens the port in
+  another runner. A call in that moment finds the port closed.
+
+#### Protocol versions
+
+The app must speak the protocol of the runner of the earlier release (`RUNNER_PROTOCOL_OLDEST_PEER`).
+`hello` and `stop` never change. With no new number, a change can only add an optional field that an
+older peer can ignore, or a message that the runner sends and an older app ignores. All other changes
+need a new number, and the app must go on to speak the earlier one. An older runner is stopped, and
+its turns resume. `scripts/runner-protocol-2-peer.js` is a frozen runner of protocol 2 that
+`bun run test:runner-drain` runs as the earlier one, so a break fails that test.
 
 ## Protocol compatibility
 
