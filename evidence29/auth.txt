@@ -1,0 +1,3 @@
+Passed 8 checks. Artifact: .openbot-build/workos-oidc-e2e.json
+Passed 18 scenario groups. Artifact: .openbot-build/workos-account-signin-e2e.json
+Passed 4 client checks. Artifact: .openbot-build/workos-client-signin/report.json
