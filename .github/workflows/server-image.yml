@@ -36,7 +36,7 @@ jobs:
     name: Build x64 server image
     runs-on: ubuntu-24.04
     timeout-minutes: 45
-    # For the push step. No other step gets the token in its environment.
+    # For the push step. Of the other steps, only the runtime download gets the token.
     permissions:
       contents: read
       packages: write
@@ -54,7 +54,7 @@ jobs:
         run: echo "version=$(jq -r .devDependencies.electron package.json)" >>"$GITHUB_OUTPUT"
 
       # Each script checks what it finds here against its pin, and gets it again when the check
-      # fails. A hit also saves the GitHub API call, which this job makes without a token.
+      # fails.
       - name: Cache the runtime downloads
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
@@ -69,6 +69,13 @@ jobs:
           bun scripts/install-codex-runtime.ts linux x64
           bun scripts/install-claude-runtime.ts linux x64
           bun scripts/install-grok-runtime.ts linux x64
+
+      # GitHub limits API calls without a token for each address, and the runners share theirs. The
+      # build below finds the files and makes no call.
+      - name: Get the remote desktop runtime
+        run: bun scripts/prepare-remote-desktop-runtime.ts linux x64
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
 
       - name: Build AppImage
         run: bun run dist:linux
