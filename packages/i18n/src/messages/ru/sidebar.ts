@@ -188,6 +188,7 @@ export const messages = {
   "sidebar.waiting.hint.takeover": "Выберите, чтобы взять управление",
   "sidebar.thread.reconnecting": "Переподключение",
   "sidebar.thread.settle": "Завершить",
+  "sidebar.thread.settleAll": "Завершить все",
   "sidebar.thread.settledAll": {
     one: "Завершён {count} чат",
     few: "Завершены {count} чата",

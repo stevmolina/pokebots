@@ -161,6 +161,7 @@ export const messages = {
   "sidebar.waiting.hint.takeover": "Selecciona para intervenir",
   "sidebar.thread.reconnecting": "Reconectando",
   "sidebar.thread.settle": "Resolver",
+  "sidebar.thread.settleAll": "Resolver todo",
   "sidebar.thread.settledAll": { one: "Se resolvió {count} chat", other: "Se resolvieron {count} chats" },
   "sidebar.thread.unsettle": "Reabrir",
   "sidebar.snooze.menu": "Posponer",

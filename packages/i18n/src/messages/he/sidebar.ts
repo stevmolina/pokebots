@@ -168,6 +168,7 @@ export const messages = {
   "sidebar.waiting.hint.takeover": "יש לבחור כדי להשתלט",
   "sidebar.thread.reconnecting": "מתחבר מחדש",
   "sidebar.thread.settle": "סגירה",
+  "sidebar.thread.settleAll": "סגירת הכול",
   "sidebar.thread.settledAll": {
     one: "נסגר צ'אט אחד ({count})",
     two: "נסגרו שני צ'אטים ({count})",

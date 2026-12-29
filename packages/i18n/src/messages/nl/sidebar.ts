@@ -151,6 +151,7 @@ export const messages = {
   "sidebar.waiting.hint.takeover": "Selecteer om over te nemen",
   "sidebar.thread.reconnecting": "Verbindt opnieuw",
   "sidebar.thread.settle": "Afronden",
+  "sidebar.thread.settleAll": "Alles afronden",
   "sidebar.thread.settledAll": { one: "{count} chat afgerond", other: "{count} chats afgerond" },
   "sidebar.thread.unsettle": "Heropenen",
   "sidebar.snooze.menu": "Snoozen",

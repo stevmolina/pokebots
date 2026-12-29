@@ -162,6 +162,7 @@ export const messages = defineMessages("sidebar", {
   "sidebar.waiting.hint.takeover": "Select to take over",
   "sidebar.thread.reconnecting": "Reconnecting",
   "sidebar.thread.settle": "Settle",
+  "sidebar.thread.settleAll": "Settle all",
   "sidebar.thread.settledAll": { one: "Settled {count} chat", other: "Settled {count} chats" },
   "sidebar.thread.unsettle": "Unsettle",
   "sidebar.snooze.menu": "Snooze",

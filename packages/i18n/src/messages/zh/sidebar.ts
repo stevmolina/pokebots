@@ -148,6 +148,7 @@ export const messages = {
   "sidebar.waiting.hint.takeover": "选择即可接管",
   "sidebar.thread.reconnecting": "正在重新连接",
   "sidebar.thread.settle": "归入已处理",
+  "sidebar.thread.settleAll": "全部归入已处理",
   "sidebar.thread.settledAll": { one: "已归入 {count} 个聊天", other: "已归入 {count} 个聊天" },
   "sidebar.thread.unsettle": "重新打开",
   "sidebar.snooze.menu": "延后处理",

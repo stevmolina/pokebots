@@ -1715,8 +1715,33 @@
 
 /* The heading holds the toggle, or only the label for Working. Both have the look of a folder label. */
 .sidebar-work-head {
+  display: flex;
+  align-items: baseline;
+}
+
+.sidebar-work-head > h2 {
+  min-width: 0;
+  flex: 1;
   margin: 0;
   font: inherit;
+}
+
+/* The action of Done, at the end of its heading and quiet until the pointer is on it. */
+.sidebar-chat .sidebar-work-settle-all.ui-button {
+  height: auto;
+  min-height: 0;
+  flex: none;
+  border: 0;
+  padding: var(--pokebots-space-1) var(--pokebots-space-2);
+  color: var(--pokebots-text-muted);
+  font-size: var(--pokebots-text-sm);
+  line-height: var(--pokebots-leading-sm);
+  font-weight: var(--pokebots-weight-regular);
+}
+
+.sidebar-chat .sidebar-work-settle-all.ui-button:is(:hover, :focus-visible) {
+  background: transparent;
+  color: var(--pokebots-text-primary);
 }
 
 .sidebar-work-section > .sidebar-section-collapse {

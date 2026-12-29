@@ -10,6 +10,7 @@ import type { ChatPhase } from "@pokebots/team-client/chat-state";
 import type { AgentProfile } from "@pokebots/ui/data";
 import { Sidebar } from "@pokebots/ui/features/sidebar/Sidebar";
 import type { SidebarAgentThreads } from "@pokebots/ui/features/sidebar/sidebar-types";
+import { Toaster } from "@pokebots/ui/toast";
 import { render } from "@solidjs/web";
 import { createMemo, createSignal } from "solid-js";
 import { mergeAllMachinesSidebar } from "../src/renderer/src/features/servers/all-machines-sidebar";
@@ -218,6 +219,7 @@ function Fixture() {
           onCreateAgent: noop,
         }}
       />
+      <Toaster />
     </div>
   );
 }

@@ -188,6 +188,7 @@ export const messages = {
   "sidebar.waiting.hint.takeover": "Wybierz, aby przejąć",
   "sidebar.thread.reconnecting": "Łączenie ponownie",
   "sidebar.thread.settle": "Zamknij",
+  "sidebar.thread.settleAll": "Zamknij wszystko",
   "sidebar.thread.settledAll": {
     one: "Zamknięto {count} czat",
     few: "Zamknięto {count} czaty",
