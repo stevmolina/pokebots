@@ -3,12 +3,13 @@ import { errorReference } from "@pokebots/user-errors";
 import type { QueryClient } from "@tanstack/react-query";
 import { type QueryScope, queryKeys } from "./query-keys";
 import { sessionMarks } from "./session-freshness";
-
 /** 403 or 404 from the mobile transport. A network failure and a 401 are not access loss. */
-function isAccessLoss(error: unknown): boolean {
+export function isAccessLoss(error: unknown): boolean {
   const reference = errorReference(error);
   return reference?.startsWith("http/403") === true || reference?.startsWith("http/404") === true;
 }
+
+export const restoredLists = new WeakSet<AgentTasksSnapshot>();
 
 /**
  * A confirmed host list dropped these tasks. Their pages are not shown or sealed again.
@@ -56,7 +57,7 @@ export async function readTaskList(
     const snapshot = await read();
     if (!valid() || sessionMarks.isListGone(serverId, agentId)) throw new Error("Expired task list");
     const latest = queryClient.getQueryData<AgentTasksSnapshot>(queryKey);
-    if (latest && latest !== before) return latest;
+    if (latest && latest !== before && !restoredLists.has(latest)) return latest;
     dropDepartedTaskPages(queryClient, scope, serverId, queryClient.getQueryData(queryKey), snapshot);
     return snapshot;
   } catch (error) {
@@ -81,21 +82,25 @@ export async function readTaskPage(
   queryClient: QueryClient,
   scope: QueryScope,
   serverId: string,
+  agentId: string,
   taskId: string,
   read: () => Promise<ConversationSnapshot>,
 ): Promise<ConversationSnapshot> {
-  if (sessionMarks.page(serverId, taskId) === "gone") throw new Error("The chat is no longer on the server.");
+  const refused = () => sessionMarks.isListGone(serverId, agentId) || sessionMarks.page(serverId, taskId) === "gone";
+  if (refused()) throw new Error("The chat is no longer on the server.");
   const valid = sessionMarks.guard(serverId);
   const key = queryKeys.agentTaskConversation(scope, serverId, taskId);
   const before = queryClient.getQueryData<ConversationSnapshot>(key);
   try {
     const page = await read();
-    if (!valid() || sessionMarks.page(serverId, taskId) === "gone") throw new Error("Expired task page");
+    if (!valid() || refused()) throw new Error("Expired task page");
     const latest = queryClient.getQueryData<ConversationSnapshot>(key);
     if (latest && latest !== before && latest.revision > page.revision) return latest;
     sessionMarks.mark(serverId, taskId, "current");
     return page;
   } catch (error) {
+    if (valid() && !refused() && !isAccessLoss(error) && queryClient.getQueryData(key) === before && before)
+      sessionMarks.mark(serverId, taskId, "saved");
     if (valid() && isAccessLoss(error)) {
       sessionMarks.mark(serverId, taskId, "gone");
       queueMicrotask(() =>

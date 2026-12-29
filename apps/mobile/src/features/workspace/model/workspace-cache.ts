@@ -78,7 +78,7 @@ export interface WorkspaceCache {
 }
 
 /** Task lists and the newest pages of recent threads. Not part of the server file an old build reads. */
-interface CachedSessions {
+export interface CachedSessions {
   savedAt: number;
   lists: AgentTasksSnapshot[];
   pages: { taskId: string; conversation: ConversationSnapshot }[];

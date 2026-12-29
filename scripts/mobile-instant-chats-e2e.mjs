@@ -227,6 +227,144 @@ try {
   await measure("encryptedRead", async () => assert.equal((await cache.read(SERVER)).conversations.length, 1));
   writeFileSync(file, "broken");
   assert.equal(await cache.read(SERVER), null);
+  const task = {
+    id: "session",
+    agentId: AGENT,
+    threadId: "thread",
+    title: "Fixture",
+    origin: "user",
+    state: "running",
+    activeTurnId: "turn",
+    progress: null,
+    error: null,
+    hold: null,
+    outcome: null,
+    queuedMessages: [],
+    createdAt: "2026-01-01",
+    updatedAt: "2026-01-02",
+    closedAt: null,
+  };
+  const copy = {
+    savedAt: Date.now(),
+    lists: [{ agentId: AGENT, tasks: [task], limit: 4 }],
+    pages: [{ taskId: task.id, conversation: { ...page, threadId: task.threadId } }],
+  };
+  const many = Array.from({ length: 11 }, (_, i) => ({
+    ...task,
+    id: `session-${i}`,
+    activeTurnId: i === 10 ? "turn" : null,
+    state: i === 10 ? "running" : "closed",
+  }));
+  const oversized = {
+    ...copy,
+    lists: [{ ...copy.lists[0], tasks: many, limit: 11 }],
+    pages: many.map((item, i) => ({
+      taskId: item.id,
+      conversation: i === 0 ? { ...page, messages: [{ ...page.messages[0], text: "x".repeat(1600000) }] } : page,
+    })),
+  };
+  assert.ok(await cache.writeSessions(SERVER, oversized));
+  const bounded = await cache.readSessions(SERVER);
+  assert.equal(bounded.pages[0].taskId, "session-10");
+  assert.ok(bounded.pages.length <= 8 && bounded.pages.length > 1);
+  assert.ok(!bounded.pages.some((item) => item.taskId === "session-0"));
+  assert.ok(await cache.write(SERVER, server));
+  assert.equal((await cache.read(SERVER)).conversations.length, 1);
+  assert.deepEqual(await cache.readSessions(SERVER), bounded);
+  assert.ok(await cache.writeSessions(SERVER, copy));
+  const reopened = createWorkspaceCache(SCOPE);
+  assert.deepEqual(await reopened.readSessions(SERVER), copy);
+  const { createChatQueryClient } = await import("../apps/mobile/scripts/chat-query-client.ts");
+  const { readTaskList, readTaskPage } = await import(
+    "../apps/mobile/src/features/workspace/model/session-requests.ts"
+  );
+  const {
+    hydrateSessions,
+    collectSessions,
+    tasksToPrefetch,
+    SESSION_PREFETCH_LIMIT,
+    removeSessionMessage,
+    sessionSignature,
+  } = await import("../apps/mobile/src/features/workspace/model/session-copy.ts");
+  const plan = tasksToPrefetch(
+    [{ ...copy.lists[0], tasks: [{ ...task, id: "hidden", purpose: "internal" }, ...many] }],
+    SESSION_PREFETCH_LIMIT,
+  );
+  assert.equal(plan.length, 6);
+  assert.equal(plan[0].id, "session-10");
+  assert.ok(!plan.some((item) => item.id === "hidden"));
+  const { queryKeys } = await import("../apps/mobile/src/features/workspace/model/query-keys.ts");
+  const { sessionMarks } = await import("../apps/mobile/src/features/workspace/model/session-freshness.ts");
+  const { client } = createChatQueryClient();
+  const scope = ["synthetic", SCOPE, 1];
+  const listKey = queryKeys.agentTasks(scope, SERVER, AGENT);
+  const pageKey = queryKeys.agentTaskConversation(scope, SERVER, task.id);
+  hydrateSessions(client, scope, SERVER, await reopened.readSessions(SERVER));
+  assert.equal(sessionMarks.page(SERVER, task.id), "saved");
+  assert.deepEqual(client.getQueryData(pageKey), copy.pages[0].conversation);
+  const stale = Promise.withResolvers();
+  const late = readTaskPage(client, scope, SERVER, AGENT, task.id, () => stale.promise);
+  const empty = await readTaskList(client, scope, SERVER, AGENT, async () => ({ ...copy.lists[0], tasks: [] }));
+  client.setQueryData(listKey, empty);
+  stale.resolve(copy.pages[0].conversation);
+  await assert.rejects(late, /Expired task page/);
+  hydrateSessions(client, scope, SERVER, copy);
+  assert.equal(client.getQueryData(pageKey), undefined);
+  assert.equal(sessionMarks.page(SERVER, task.id), "gone");
+  assert.ok(await cache.writeSessions(SERVER, collectSessions(client, scope, SERVER)));
+  assert.deepEqual((await reopened.readSessions(SERVER)).pages, []);
+  sessionMarks.forgetServer(SERVER);
+  client.clear();
+  hydrateSessions(client, scope, SERVER, copy);
+  const unseen = Promise.withResolvers();
+  const unseenPage = readTaskPage(client, scope, SERVER, AGENT, "not-on-list", () => unseen.promise);
+  const refuse = async () => {
+    throw Object.assign(new Error("denied"), { status: 403 });
+  };
+  await assert.rejects(readTaskList(client, scope, SERVER, AGENT, refuse), /denied/);
+  hydrateSessions(client, scope, SERVER, copy);
+  assert.equal(client.getQueryData(listKey), undefined);
+  assert.equal(client.getQueryData(pageKey), undefined);
+  unseen.resolve(copy.pages[0].conversation);
+  await assert.rejects(unseenPage, /Expired task page/);
+  assert.equal(sessionMarks.isListGone(SERVER, AGENT), true);
+  sessionMarks.forgetServer(SERVER);
+  const started = Promise.withResolvers();
+  const lateList = readTaskList(client, scope, SERVER, AGENT, () => started.promise);
+  client.setQueryData(listKey, { ...copy.lists[0] });
+  started.resolve(empty);
+  assert.deepEqual(await lateList, copy.lists[0]);
+  hydrateSessions(client, scope, SERVER, copy);
+  await assert.rejects(
+    readTaskPage(client, scope, SERVER, AGENT, task.id, async () => {
+      throw new Error("offline");
+    }),
+    /offline/,
+  );
+  assert.ok(client.getQueryData(pageKey));
+  const signature = sessionSignature(collectSessions(client, scope, SERVER));
+  const pendingPage = Promise.withResolvers();
+  const outstanding = client
+    .fetchQuery({ queryKey: pageKey, queryFn: () => pendingPage.promise, staleTime: 0 })
+    .catch(() => undefined);
+  await removeSessionMessage(client, scope, SERVER, task.id, page.messages[0].id);
+  pendingPage.resolve(copy.pages[0].conversation);
+  await outstanding;
+  const cleaned = collectSessions(client, scope, SERVER);
+  assert.notEqual(sessionSignature(cleaned), signature);
+  assert.ok(await cache.writeSessions(SERVER, cleaned));
+  assert.deepEqual((await reopened.readSessions(SERVER)).pages[0].conversation.messages, []);
+  const old = readTaskPage(client, scope, SERVER, AGENT, task.id, async () => copy.pages[0].conversation);
+  sessionMarks.clear();
+  await assert.rejects(old, /Expired task page/);
+  assert.equal(sessionMarks.page(SERVER, task.id), undefined);
+  client.clear();
+  assert.equal(await createWorkspaceCache("other").readSessions(SERVER), null);
+  await cache.remove(SERVER);
+  assert.equal(await reopened.readSessions(SERVER), null);
+  assert.ok(await cache.writeSessions(SERVER, copy));
+  await cache.retain([]);
+  assert.equal(await reopened.readSessions(SERVER), null);
   const pending = cache.write(SERVER, server);
   await deleteWorkspaceCache(SCOPE);
   await pending;

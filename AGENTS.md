@@ -47,7 +47,9 @@ adding a module or moving ownership between workspaces.
 - Workspaces, conversations, attachments, browser data, and team data stay on the computer that
   runs OpenBot. Providers, visited pages, and plugins can use the network. Exception: a signed-in
   phone keeps an encrypted, read-only copy of the agents, sections, recent chats, channels and drawer
-  values of its servers (`apps/mobile/src/features/workspace/model/workspace-cache.ts`). The copy stays
+  values of its servers (`apps/mobile/src/features/workspace/model/workspace-cache.ts`). Recent and active
+  task lists and task pages are a separate encrypted file with its own budget, not inside that server file.
+  The saved copy is what the phone last showed, not a promise that the server still has it. The copy stays
   on that phone, the host stays the source of truth, and sign-out, session expiry and server removal delete it.
   The phone also keeps the newest backdrop page that an agent set for its user with `set_backdrop`
   (`apps/mobile/src/features/settings/model/chat-backdrop.ts`); sign-out, session expiry and server

@@ -106,6 +106,8 @@ import { useMobileWorkspace, useMobileWorkspaceSelector } from "@/features/works
 import type { MobileAgentActivity } from "@/features/workspace/model/agent-activity";
 import { queryKeys } from "@/features/workspace/model/query-keys";
 import { canUseChatActions, showsOnline } from "@/features/workspace/model/server-status";
+import { removeSessionMessage } from "@/features/workspace/model/session-copy";
+import { sessionMarks, useSessionRevision } from "@/features/workspace/model/session-freshness";
 import { hostAwaitsQuestion } from "@/features/workspace/model/thread-waits";
 import type { BusySendAction } from "@/features/workspace/model/workspace-types";
 import type { MenuAction } from "@/shared/components/menu-view";
@@ -255,19 +257,26 @@ function AgentTaskChat({
   const server = servers.find((item) => item.id === serverId);
   const online = showsOnline(server);
   const enabled = server?.state === "online" && canUseTasks(serverId);
+  useSessionRevision();
+  const listGone = sessionMarks.isListGone(serverId, agentId);
+  const pageMark = isDraft ? undefined : listGone ? "gone" : sessionMarks.page(serverId, taskId);
   const serverAgents = useMemo(() => agents.filter((item) => item.serverId === serverId), [agents, serverId]);
   const list = useQuery({
     queryKey: queryKeys.agentTasks(queryScope, serverId, agentId),
-    enabled,
+    enabled: enabled && !listGone,
     retry: false,
+    staleTime: 0,
     queryFn: () => loadAgentTasks(agentId, serverId),
   });
   const conversation = useQuery({
     queryKey: queryKeys.agentTaskConversation(queryScope, serverId, taskId),
-    enabled: enabled && !isDraft,
+    enabled: enabled && !isDraft && pageMark !== "gone",
     retry: false,
+    staleTime: 0,
     queryFn: () => loadAgentTaskConversation({ agentId, taskId }, serverId),
   });
+  const cachedPage = conversation.data;
+  const visible = listGone || pageMark === "gone" ? undefined : cachedPage;
   const task = list.data?.tasks.find((item) => item.id === taskId);
   const modelButton = useAgentModelButton({ id: agentId, serverId }, taskId, task);
   // The reader's membership marks their own messages, which they can delete, and names the other members.
@@ -280,19 +289,19 @@ function AgentTaskChat({
   const busySend = useBusySend({ serverId, agentId, busy: activeTurnId !== null, steers });
   const messages = useMemo(
     () =>
-      conversation.data
+      visible
         ? withQuestionContext(
-            projectChatMessages(conversation.data.messages, memberId, accountUserId, progressUpdates, activeTurnId),
+            projectChatMessages(visible.messages, memberId, accountUserId, progressUpdates, activeTurnId),
             activeTurnId,
           )
         : NO_MESSAGES,
-    [conversation.data, memberId, accountUserId, progressUpdates, activeTurnId],
+    [visible, memberId, accountUserId, progressUpdates, activeTurnId],
   );
   const branching = useBranchThread({
     serverId,
     agentId,
     sourceTaskId: taskId,
-    messages: task ? conversation.data?.messages : undefined,
+    messages: task ? visible?.messages : undefined,
     activeTurnId,
   });
   const branch = branching.branch;
@@ -300,8 +309,7 @@ function AgentTaskChat({
   // of a listed source; an archived one can be missing, so the link's title is the fallback, and a link
   // with no title is a deleted source. The agent's own chat shows the agent's name, as on desktop.
   const link = task?.branch ?? null;
-  const dividerAfterId =
-    link && conversation.data ? branchDividerRowId(conversation.data.messages, messages, link.throughMessageId) : null;
+  const dividerAfterId = link && visible ? branchDividerRowId(visible.messages, messages, link.throughMessageId) : null;
   const sourceTitle =
     link === null
       ? null
@@ -331,14 +339,14 @@ function AgentTaskChat({
   // While the server connects or resumes, the host marks are not read yet, and the thread can show
   // the messages that the phone kept.
   const connecting = Boolean(server?.initialConnectionPending) || (online && server?.state !== "online");
-  if (unreadLine === null && openingUnread.firstUnread !== undefined && !connecting && (isDraft || conversation.data))
+  if (unreadLine === null && openingUnread.firstUnread !== undefined && !connecting && (isDraft || visible))
     setUnreadLine({ messageId: openingUnread.firstUnread });
   const unreadLineMessageId = unreadLine?.messageId ?? null;
   // The line shows above the first of these messages that has a row. The set stays the same object
   // while its ids stay, as the list asks: a streamed reply changes the messages on each chunk.
   const lastUnreadLineIds = useRef<ReadonlySet<string> | null>(null);
   const unreadLineMessageIds = useMemo(() => {
-    const entries = conversation.data?.messages ?? [];
+    const entries = visible?.messages ?? [];
     const start = unreadLineMessageId ? entries.findIndex((message) => message.id === unreadLineMessageId) : -1;
     lastUnreadLineIds.current =
       start < 0
@@ -348,7 +356,7 @@ function AgentTaskChat({
             entries.slice(start).map((message) => message.id),
           );
     return lastUnreadLineIds.current;
-  }, [unreadLineMessageId, conversation.data?.messages]);
+  }, [unreadLineMessageId, visible?.messages]);
   // The thread opens at the NEW line once, after a message that it opens at. A thread that showed
   // before the line does not move to it later, under the reader. While the marks of this visit load,
   // the list waits only when the kept marks show the thread as unread, and not while the server
@@ -368,11 +376,11 @@ function AgentTaskChat({
   const lastTurnSummaries = useRef<ReadonlyMap<string, TurnStepsSummary> | undefined>(undefined);
   const showThinking = useThinkingDisplayPreference((state) => state.enabled);
   const allTurnSummaries = useMemo(() => {
-    lastTurnSummaries.current = conversation.data
-      ? finishedTurnSummaries(conversation.data.messages, activeTurnId, turnLines, lastTurnSummaries.current)
+    lastTurnSummaries.current = visible
+      ? finishedTurnSummaries(visible.messages, activeTurnId, turnLines, lastTurnSummaries.current)
       : undefined;
     return lastTurnSummaries.current;
-  }, [conversation.data, activeTurnId, turnLines]);
+  }, [visible, activeTurnId, turnLines]);
   // With the thinking display off, only a turn with no answer keeps its steps row. A separate memo
   // keeps the map while a streamed word leaves the summaries the same.
   const answerlessSummaries = useMemo(() => answerlessTurnSummaries(allTurnSummaries), [allTurnSummaries]);
@@ -404,7 +412,7 @@ function AgentTaskChat({
   );
   // The composer answers only after the person chooses it in the form. A private answer has its own field.
   const answersQuestion = Boolean(questionForm.question && !questionForm.question.isSecret && questionForm.replyInChat);
-  const threadId = conversation.data?.threadId ?? null;
+  const threadId = visible?.threadId ?? null;
   // A draft has no provider thread yet, so it shows no ring.
   const contextMeter = useComposerContextMeter({
     serverId,
@@ -470,8 +478,8 @@ function AgentTaskChat({
     agentId,
     task ? taskId : null,
     // The mark waits for the NEW line, which reads the mark that the thread had when it opened.
-    isFocused && appActive && conversation.data && unreadLine !== null
-      ? (latestReadBoundaryMessage(conversation.data.messages)?.id ?? null)
+    isFocused && appActive && visible && unreadLine !== null
+      ? (latestReadBoundaryMessage(visible.messages)?.id ?? null)
       : null,
     task?.updatedAt ?? null,
   );
@@ -502,7 +510,17 @@ function AgentTaskChat({
   const attachments = useChatAttachments([], undefined, () => attachmentSupport(serverId));
   // The card's open progress, shared with the composer, as in the agent's chat.
   const menuProgress = useSharedValue(0);
-  const ready = isDraft || Boolean(conversation.data);
+  const ready = isDraft || Boolean(visible);
+  const savedCopy =
+    isDraft || pageMark === "gone" || (online && pageMark === "current") || !visible
+      ? null
+      : conversation.isFetching
+        ? "updating"
+        : !online
+          ? "waiting"
+          : conversation.isError
+            ? "failed"
+            : "saved";
   const rowsShown = useRowsAfterOpenTransition();
   const lastUserId = messages.findLast((row) => row.kind === "message" && row.author === "user")?.id ?? null;
   const motion = useChatMotion(
@@ -516,7 +534,7 @@ function AgentTaskChat({
     focus !== null || opensAtUnread,
   );
   // A message that the thread shows no row for opens the thread at its latest message.
-  const focusMissing = focus !== null && Boolean(conversation.data) && chatRowIndex(messages, focus) < 0;
+  const focusMissing = focus !== null && Boolean(visible) && chatRowIndex(messages, focus) < 0;
   useEffect(() => {
     if (!focusMissing) return;
     setFocus(null);
@@ -529,7 +547,11 @@ function AgentTaskChat({
     if (shownWithoutFocus) setUnreadOpening("done");
   }, [shownWithoutFocus]);
   const closed = task?.state === "closed";
-  const canSend = (canUseTasks(serverId) || knownChecks?.canUseTasks(serverId) === true) && (isDraft || Boolean(task));
+  const canSend =
+    !listGone &&
+    pageMark !== "gone" &&
+    (canUseTasks(serverId) || knownChecks?.canUseTasks(serverId) === true) &&
+    (isDraft || Boolean(task));
   const destination: Extract<OutboxTarget, { kind: "task" }> = {
     kind: "task",
     serverId,
@@ -614,8 +636,9 @@ function AgentTaskChat({
   // The host deletes only from an open task. Its thread does not follow the agent's chat events.
   const deleteTaskMessage = useCallback(
     async (message: ChatBubbleMessage) => {
-      await removeMessage?.(message.id);
-      await queryClient.invalidateQueries({ queryKey: queryKeys.agentTaskConversation(queryScope, serverId, taskId) });
+      if (!removeMessage) return;
+      await removeMessage(message.id);
+      await removeSessionMessage(queryClient, queryScope, serverId, taskId, message.id);
     },
     [removeMessage, queryClient, queryScope, serverId, taskId],
   );
@@ -903,16 +926,19 @@ function AgentTaskChat({
             online={online}
             activity={activity}
             historyState={
-              ready
-                ? "ready"
-                : server?.initialConnectionPending
-                  ? "connecting"
-                  : !enabled
-                    ? "waiting"
-                    : conversation.isError
-                      ? "error"
-                      : "loading"
+              pageMark === "gone"
+                ? "error"
+                : ready
+                  ? "ready"
+                  : server?.initialConnectionPending
+                    ? "connecting"
+                    : !enabled || !online
+                      ? "waiting"
+                      : conversation.isError
+                        ? "error"
+                        : "loading"
             }
+            historyError={pageMark === "gone" ? t("mobile.chat.history.unavailable") : undefined}
             appActive={appActive}
             activeTurnId={activeTurnId}
             questionForm={questionForm}
@@ -968,6 +994,24 @@ function AgentTaskChat({
         >
           {pullOn ? <ChatEndPullRing pull={endPull} target={target} /> : null}
           <View style={{ paddingLeft: insets.left, paddingRight: insets.right }}>
+            {savedCopy ? (
+              <Typography.Paragraph
+                type="body-xs"
+                numberOfLines={2}
+                accessibilityLiveRegion="polite"
+                className="py-1.5 text-text-secondary"
+              >
+                {t(
+                  savedCopy === "updating"
+                    ? "mobile.chat.history.savedUpdating"
+                    : savedCopy === "waiting"
+                      ? "mobile.chat.history.savedWaiting"
+                      : savedCopy === "failed"
+                        ? "mobile.chat.history.savedFailed"
+                        : "mobile.chat.history.saved",
+                )}
+              </Typography.Paragraph>
+            ) : null}
             <ConnectionStatus server={server} usable={canSend} />
           </View>
           {showBrowserRequests
