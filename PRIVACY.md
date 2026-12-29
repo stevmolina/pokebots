@@ -2399,8 +2399,10 @@ account session of the phone. The account service sends nothing when that sessio
 the device signed out, or when the membership was removed. Otherwise it sends the notification to
 Apple with "OpenBot" as its only text. The account service receives only the push token, the session
 ID, the sealed bytes, the sound name, and the time. Apple receives the same values without the
-session ID. They cannot read the agent name or the text. The account service stores nothing from these requests and does not log them. Apple can
-keep its own delivery logs under its own policy.
+session ID. They cannot read the agent name or the text. The account service stores nothing from these requests and does not log them. For alert transport
+diagnostics, server logs record only the Apple environment (`production` or `development`), the
+bounded HTTP status, and an allowlisted Apple reason category, with no token, identifier, or
+payload. Apple can keep its own delivery logs under its own policy.
 
 On the phone, the notification extension of the app opens the notification with keys that the app
 keeps in its App Group, and iOS shows the agent name and the text. A notification that the extension
