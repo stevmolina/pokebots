@@ -755,7 +755,7 @@ export class BootRecovery {
   recoverPersistedTurns(resume?: AgentResume, adopted: readonly RunnerThread[] = []): void {
     // `pokebots-runner` still runs these turns, so they stay open and nothing continues them.
     for (const thread of adopted) this.#adoptedThreads.add(thread.publicThreadId);
-    const adoptedTurns = new Set<string | null>(adopted.map((thread) => thread.turnId));
+    const adoptedTurns = new Set<string | null>(adopted.flatMap((thread) => thread.turnId ?? []));
     const unresolved = this.#mailbox
       .unresolvedDeliveries()
       .filter(({ delivery }) => !adoptedTurns.has(delivery.turnId));

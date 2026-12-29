@@ -38,12 +38,13 @@ import type { AcpArgv, AcpExtensionMethod } from "./acp-sign-in";
 import { CODEX_VARIABLE_PROVIDER, readCodexModelSource } from "./agent/codex-model-source";
 import { readMuseAccount } from "./agent/muse-login";
 import { claudeModelName, modelsAfterOpenCodeDiscoveryFailure, serviceTierFields } from "./agent/provider-models";
+import { shownToolGroups } from "./agent/tool-catalog";
 import type { TurnContext } from "./agent/turn-context";
 import type { AgentClient } from "./agent-client";
 import { ANTIGRAVITY_TOKEN_FILE, importAntigravityToken } from "./antigravity-token-import";
 import { readAntigravityEmail, readAntigravityQuota } from "./antigravity-usage";
 import { CodexAppServerClient, codexEnvironment } from "./app-server-client";
-import { ClaudeAgentClient } from "./claude-client";
+import { ClaudeAgentClient, claudeThreadSetup } from "./claude-client";
 import {
   type AgentCliInfo,
   antigravityTakesStateFolders,
@@ -126,7 +127,8 @@ import {
 } from "./process-confinement";
 import { type AccountReadResult, isCodexLoginType, type ModelListResponse } from "./protocol";
 import { type ProviderClientOperationError, providerCall, providerFailure } from "./provider-client-effects";
-import type { CodexRunner } from "./runner-client/codex-runner";
+import { CLAUDE_THREAD_SETUP, isClaudeThreadSetupInput } from "./runner-client/claude-thread-setup";
+import type { ProviderRunner } from "./runner-client/provider-runner";
 
 /** One command OpenBot runs against a provider's own CLI, waiting for the process to exit. */
 interface ProviderCliCommand {
@@ -733,8 +735,8 @@ export interface ProviderClientContext {
    * for the same reason as `reportMcpDrops`: without it each client keeps its own.
    */
   readonly codexTurnContext?: TurnContext;
-  /** With `POKEBOTS_RUNNER=codex`, where each Codex client lives. Absent, it runs in this process. */
-  readonly codexRunner?: CodexRunner;
+  /** With `POKEBOTS_RUNNER`, where the clients of its providers live. Absent, they run in this process. */
+  readonly providerRunner?: ProviderRunner;
   /**
    * The environment variables of a provider on this server, read at each spawn. Each process of the
    * provider gets them after OpenBot's own values, except the names that the host refuses
@@ -1145,13 +1147,18 @@ export const BUILT_IN_PROVIDER_DRIVERS: readonly BuiltInProviderDriver[] = [
           overrides,
           modelAddressVariable,
         );
-      if (!context.codexRunner) return inHost();
-      return context.codexRunner.client(
+      if (!context.providerRunner?.runs("codex")) return inHost();
+      return context.providerRunner.client(
         {
-          executable: cli.executable,
+          provider: "codex",
           requestTimeoutMs,
-          environment: () => codexEnvironment(extraEnv),
-          configOverrides: overrides,
+          context: () => ({
+            executable: cli.executable,
+            requestTimeoutMs,
+            environment: codexEnvironment(extraEnv),
+            configOverrides: overrides,
+            ...(modelAddressVariable ? { modelAddressVariable } : {}),
+          }),
           modelAddressVariable,
           shared: context.accountEnvironment === undefined,
         },
@@ -1184,23 +1191,65 @@ export const BUILT_IN_PROVIDER_DRIVERS: readonly BuiltInProviderDriver[] = [
     // `claudeModelName` says why Claude Code's own model names are not used.
     catalog: { modelName: claudeModelName, modelFields: serviceTierFields, relistWhileRunning: true },
     resolveCli: resolveClaudeCli,
-    createClient: (cli, requestTimeoutMs, context) =>
-      new ClaudeAgentClient(
-        cli,
-        undefined,
-        undefined,
-        requestTimeoutMs,
-        context.mcpServers,
-        context.reportMcpDrops,
-        context.mcpToolRuntimes,
-        context.mcpEndpoint,
-        context.providerStateDirectory,
-        claudeAgentEnvironment(context),
-        undefined,
-        claudeFallbackApiKey(context),
-        context.claudeUserSetup,
-        context.claudeAiTools,
-      ),
+    createClient: (cli, requestTimeoutMs, context) => {
+      const agentEnvironment = claudeAgentEnvironment(context);
+      const fallbackApiKey = claudeFallbackApiKey(context);
+      const inHost = () =>
+        new ClaudeAgentClient(
+          cli,
+          undefined,
+          undefined,
+          requestTimeoutMs,
+          context.mcpServers,
+          context.reportMcpDrops,
+          context.mcpToolRuntimes,
+          context.mcpEndpoint,
+          context.providerStateDirectory,
+          agentEnvironment,
+          undefined,
+          fallbackApiKey,
+          context.claudeUserSetup,
+          context.claudeAiTools,
+        );
+      if (!context.providerRunner?.runs("claude")) return inHost();
+      return context.providerRunner.client(
+        {
+          provider: "claude",
+          requestTimeoutMs,
+          context: () => {
+            const environment = { ...process.env };
+            const tools = shownToolGroups();
+            return {
+              cli: { ...cli },
+              requestTimeoutMs,
+              stateDirectory: context.providerStateDirectory,
+              environment,
+              agentEnvironment: agentEnvironment(environment),
+              fallbackApiKey: fallbackApiKey?.() ?? null,
+              userSetup: context.claudeUserSetup?.() ?? false,
+              claudeAiTools: context.claudeAiTools?.() ?? false,
+              agentComputerTools: tools.computer,
+              deviceTools: tools.devices,
+            };
+          },
+          shared: context.accountEnvironment === undefined,
+          answer: (method, params) =>
+            method === CLAUDE_THREAD_SETUP && isClaudeThreadSetupInput(params)
+              ? claudeThreadSetup(
+                  {
+                    cli,
+                    mcpServers: context.mcpServers,
+                    reportMcpDrops: context.reportMcpDrops,
+                    mcpToolRuntimes: context.mcpToolRuntimes,
+                    mcpEndpoint: context.mcpEndpoint,
+                  },
+                  params,
+                )
+              : null,
+        },
+        inHost,
+      );
+    },
     authState: (account) => ({ kind: "claude", email: account?.email ?? null }),
     validateAccount: () => undefined,
   },

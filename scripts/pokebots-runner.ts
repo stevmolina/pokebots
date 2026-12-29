@@ -1,16 +1,21 @@
 /**
  * `pokebots-runner`: the process that owns provider children, so that an app restart does not end
- * them. The app starts it only with `POKEBOTS_RUNNER=codex`. `bun run build:pokebots-runner`
+ * them. The app starts it only with `POKEBOTS_RUNNER`. `bun run build:pokebots-runner`
  * compiles it to one executable.
  *
  *   pokebots-runner --dir=<private folder> [--build=<id>] [--idle-exit-ms=<n>] …
  */
 import { type DynamicRecord, isDynamicRecord, isNumber, isString } from "@pokebots/contracts/runtime-values";
+import { Effect } from "effect";
+import { showAgentComputerTools, showDeviceTools } from "../src/backend/agent/tool-catalog";
 import { TurnContext } from "../src/backend/agent/turn-context";
 import { CodexAppServerClient } from "../src/backend/app-server-client";
+import { ClaudeAgentClient } from "../src/backend/claude-client";
+import { type ProviderClientOperationError, providerFailure } from "../src/backend/provider-client-effects";
+import { CLAUDE_THREAD_SETUP, isClaudeThreadSetup } from "../src/backend/runner-client/claude-thread-setup";
 import { startRunnerBroker } from "../src/runner/runner-broker";
 import { runnerLog } from "../src/runner/runner-log";
-import type { RunnerClient } from "../src/runner/runner-session";
+import type { RunnerClient, RunnerClientListener } from "../src/runner/runner-session";
 
 const MIB = 1024 * 1024;
 
@@ -38,11 +43,16 @@ function strings(value: unknown): Record<string, string> {
   return result;
 }
 
-/** Codex only. The CLI gets the environment of the host and nothing of this process. */
+/** The CLI gets the environment of the host and nothing of this process. */
 function createClient(spec: DynamicRecord, context: DynamicRecord): RunnerClient {
+  if (spec.provider === "codex") return codexClient(context);
+  if (spec.provider === "claude") return claudeClient(context);
+  throw new Error("The runner cannot make this provider client.");
+}
+
+function codexClient(context: DynamicRecord): RunnerClient {
   const { executable, requestTimeoutMs, environment, configOverrides, modelAddressVariable } = context;
-  if (spec.provider !== "codex" || !isString(executable))
-    throw new Error("The runner cannot make this provider client.");
+  if (!isString(executable)) throw new Error("The runner cannot make this provider client.");
   return new CodexAppServerClient(
     executable,
     isNumber(requestTimeoutMs) ? requestTimeoutMs : undefined,
@@ -52,6 +62,68 @@ function createClient(spec: DynamicRecord, context: DynamicRecord): RunnerClient
     isString(modelAddressVariable) ? modelAddressVariable : undefined,
     {},
   );
+}
+
+/** The host sends the context again before each request, so a changed setting applies as in the host. */
+function claudeClient(first: DynamicRecord): RunnerClient {
+  let context = first;
+  const { cli, requestTimeoutMs, stateDirectory } = first;
+  if (!isDynamicRecord(cli) || !isString(cli.executable))
+    throw new Error("The runner cannot make this provider client.");
+  const source = cli.source === "system" || cli.source === "managed" ? cli.source : undefined;
+  const show = () => {
+    showAgentComputerTools(() => context.agentComputerTools === true);
+    showDeviceTools(() => context.deviceTools === true);
+  };
+  show();
+  let listener: RunnerClientListener | null = null;
+  const client: ClaudeAgentClient = new ClaudeAgentClient(
+    {
+      executable: cli.executable,
+      version: isString(cli.version) ? cli.version : "",
+      ...(source ? { source } : {}),
+      ...(isString(cli.launchPath) ? { launchPath: cli.launchPath } : {}),
+    },
+    undefined,
+    undefined,
+    isNumber(requestTimeoutMs) ? requestTimeoutMs : undefined,
+    undefined,
+    undefined,
+    undefined,
+    undefined,
+    isString(stateDirectory) ? stateDirectory : undefined,
+    () => strings(context.agentEnvironment),
+    undefined,
+    () => (isString(context.fallbackApiKey) ? context.fallbackApiKey : null),
+    () => context.userSetup === true,
+    () => context.claudeAiTools === true,
+    {
+      environment: () => strings(context.environment),
+      threadSetup: (input) =>
+        client
+          .askHost(CLAUDE_THREAD_SETUP, input)
+          .pipe(
+            Effect.flatMap((setup) =>
+              isClaudeThreadSetup(setup)
+                ? Effect.succeed(setup)
+                : Effect.fail<ProviderClientOperationError>(
+                    providerFailure(new Error("The app sent no thread setup.")),
+                  ),
+            ),
+          ),
+      stateChanged: () => listener?.stateChanged(),
+      processChanged: (pid, running) => listener?.processChanged(pid, running),
+    },
+  );
+  return Object.assign(client, {
+    watch: (next: RunnerClientListener) => {
+      listener = next;
+    },
+    updateContext: (next: DynamicRecord) => {
+      context = next;
+      show();
+    },
+  });
 }
 
 const dir = flags.get("dir");

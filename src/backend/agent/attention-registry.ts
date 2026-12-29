@@ -481,6 +481,8 @@ interface PendingBrowserTakeover {
   providerRequestId: RequestId;
   secret?: PreparedBrowserSecret | undefined;
   submitting?: boolean;
+  /** The card is on the screen, so the call waits for the person. */
+  shown?: true;
   /** The saved login that OpenBot filled without the card, so the agent does not credit the user. */
   vaultLoginId?: string;
   /** Why OpenBot did not fill a saved login, so the agent can tell the user and correct its call. */
@@ -1630,6 +1632,7 @@ export class AttentionRegistry {
             this.#resolveBrowserTakeover(requestId, pending, "cancel");
           } else {
             this.#routines.markNeedsAttention(turnId);
+            pending.shown = true;
             this.#emit({ type: "browser-takeover-requested", request: takeover });
           }
         }
@@ -2179,10 +2182,15 @@ export class AttentionRegistry {
       actionId: autoAnswer.actionId,
       at: new Date(Date.now() + autoAnswer.afterMs).toISOString(),
     };
+    // A call that comes again after an app restart has a card in the chat, which keeps its block id.
+    const keptBlockId =
+      request.redelivered && agentId && publicThreadId && turnId
+        ? this.#questionMessage(agentId, publicThreadId, questionPromptMessageId(turnId, request.id))?.uiBlock?.blockId
+        : undefined;
     // Store only what the contract reads back: a block it refuses would make the whole page unreadable.
     const uiBlock = normalizeConversationUiBlock({
       version: UI_BLOCK_VERSION,
-      blockId: block.blockId,
+      blockId: keptBlockId ?? block.blockId,
       spec: block.spec,
       state: auto ? { status: "pending", autoAnswer: auto } : { status: "pending" },
       ...(block.vault ? { vault: { kind: block.vault.kind } } : {}),
@@ -2746,7 +2754,15 @@ export class AttentionRegistry {
 
   /** True while this request waits for a person, so the tool behind it did nothing yet. */
   waitsForPerson(client: AgentClient, requestId: RequestId): boolean {
-    return [this.#prompts, this.#approvals].some((pending) => pending.get(requestId)?.client === client);
+    if ([this.#prompts, this.#approvals].some((pending) => pending.get(requestId)?.client === client)) return true;
+    return [...this.#takeovers.values()].some(
+      (pending) =>
+        pending.client === client &&
+        pending.providerRequestId === requestId &&
+        pending.shown === true &&
+        !pending.submitting &&
+        !pending.detached,
+    );
   }
 
   /**
@@ -2762,6 +2778,12 @@ export class AttentionRegistry {
     }
     for (const [requestId, pending] of this.#approvals)
       if (pending.client === client) this.#approvals.delete(requestId);
+    for (const [requestId, pending] of this.#takeovers) {
+      // A detached card has no call that could come again, so it ends with this app.
+      if (pending.client !== client || pending.detached) continue;
+      pending.secret?.cancel();
+      this.#takeovers.delete(requestId);
+    }
   }
 
   /** Cancels the takeovers of one lost provider client, or of all clients when none is given. */
@@ -3071,6 +3093,16 @@ export class AttentionRegistry {
       this.#conversation.emitConversation(snapshot, "prompt.requested", { turnId, requestId });
     }
     return messageId;
+  }
+
+  #questionMessage(agentId: string, publicThreadId: string, messageId: string): ConversationMessage | null | undefined {
+    // A long chat has only its newest messages in memory.
+    return (
+      this.#conversation
+        .ensureSnapshot(agentId, publicThreadId)
+        .messages.find((candidate) => candidate.id === messageId) ??
+      this.#storedMessage(agentId, publicThreadId, messageId)
+    );
   }
 
   /** Opens the card of a question again that this chat already has. Null when the chat has no such card. */

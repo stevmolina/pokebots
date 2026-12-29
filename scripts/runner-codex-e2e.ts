@@ -40,7 +40,7 @@ const { runCauseEffect } = await import("../src/backend/effect-boundary");
 const { MailboxStore } = await import("../src/backend/mailbox-store");
 const { OpenBotDatabase } = await import("../src/backend/openbot-database");
 const { NO_PROVIDER_CREDENTIALS } = await import("../src/backend/provider-drivers");
-const { openCodexRunner } = await import("../src/backend/runner-client/codex-runner");
+const { openProviderRunner } = await import("../src/backend/runner-client/provider-runner");
 
 /**
  * The text of a turn selects what it does. It logs each line that it gets, its parent and the names
@@ -240,7 +240,7 @@ async function startHost(name: string, options: { switchOn: boolean; commands: r
   };
   const runnerLines: string[] = [];
   const runner = await Effect.runPromise(
-    openCodexRunner({
+    openProviderRunner({
       environment: options.switchOn ? { POKEBOTS_RUNNER: "codex" } : {},
       dir: runnerDir,
       installRoot: join(root, "installed"),
@@ -263,7 +263,7 @@ async function startHost(name: string, options: { switchOn: boolean; commands: r
     credentials: {
       ...NO_PROVIDER_CREDENTIALS,
       providerEnvironment: () => variables,
-      ...(runner ? { codexRunner: runner } : {}),
+      ...(runner ? { providerRunner: runner } : {}),
     },
   });
 

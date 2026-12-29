@@ -161,7 +161,7 @@ async function hostProcess(folder: string, binary: string): Promise<void> {
   const { MailboxStore } = await import("../src/backend/mailbox-store");
   const { OpenBotDatabase } = await import("../src/backend/openbot-database");
   const { NO_PROVIDER_CREDENTIALS } = await import("../src/backend/provider-drivers");
-  const { openCodexRunner } = await import("../src/backend/runner-client/codex-runner");
+  const { openProviderRunner } = await import("../src/backend/runner-client/provider-runner");
   const { openAgentResume, writeAgentResume } = await import("../src/main/agent-resume-file");
 
   const say = (value: unknown) => process.stdout.write(`${MARK}${JSON.stringify(value)}\n`);
@@ -199,7 +199,7 @@ async function hostProcess(folder: string, binary: string): Promise<void> {
   };
 
   const runner = await Effect.runPromise(
-    openCodexRunner({
+    openProviderRunner({
       environment: { POKEBOTS_RUNNER: "codex" },
       dir: join(folder, "runner"),
       installRoot: join(folder, "installed"),
@@ -218,7 +218,7 @@ async function hostProcess(folder: string, binary: string): Promise<void> {
     preferredProvider: "codex",
     offProviders: AGENT_PROVIDERS.filter((provider) => provider !== "codex"),
     busyMessageMode: () => "queue",
-    credentials: { ...NO_PROVIDER_CREDENTIALS, codexRunner: runner },
+    credentials: { ...NO_PROVIDER_CREDENTIALS, providerRunner: runner },
   });
   const events: AgentEvent[] = [];
   agents.on("event", (event: AgentEvent) => events.push(event));

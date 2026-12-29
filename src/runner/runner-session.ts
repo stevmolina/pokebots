@@ -9,16 +9,35 @@
  * Callbacks (a tool call, an approval, a question) go `held` -> `delivered` -> answered. The first
  * answer wins.
  */
-import type { RunnerBrokerMessage, RunnerCallbackId, RunnerSessionState } from "@pokebots/contracts/runner-protocol";
-import { isDynamicRecord, isString } from "@pokebots/contracts/runtime-values";
+import type {
+  RunnerBackground,
+  RunnerBrokerMessage,
+  RunnerCallbackId,
+  RunnerSessionState,
+} from "@pokebots/contracts/runner-protocol";
+import { type DynamicRecord, isDynamicRecord, isString } from "@pokebots/contracts/runtime-values";
 import { Effect } from "effect";
 import type { AgentClient } from "../backend/agent-client";
 import type { AppServerNotification, AppServerRequest, RpcError } from "../backend/protocol";
 import { encodeRunnerError } from "../backend/runner-client/runner-errors";
 import { runnerLog } from "./runner-log";
 
-/** A provider client, with the pid of its process while it runs. */
-export type RunnerClient = AgentClient & { readonly pid?: number | undefined };
+/** A provider client, with what the broker reads of it beside the members of `AgentClient`. */
+export type RunnerClient = AgentClient & {
+  /** The pid of its one process while it runs. */
+  readonly pid?: number | undefined;
+  /** For a client with a process for each thread. */
+  watch?(listener: RunnerClientListener): void;
+  backgroundState?(): RunnerBackground;
+  /** Takes newer values of the answer to `context/resolve`. */
+  updateContext?(context: DynamicRecord): void;
+};
+
+export interface RunnerClientListener {
+  /** `backgroundState` can have changed. */
+  stateChanged(): void;
+  processChanged(pid: number, running: boolean): void;
+}
 
 export interface RunnerRingLimits {
   readonly turnBytes: number;
@@ -71,6 +90,9 @@ export class RunnerSession {
   readonly #loose = ring(null, null);
   readonly #callbacks = new Map<RunnerCallbackId, Callback>();
   readonly #threads = new Set<string>();
+  readonly #pids = new Set<number>();
+  /** The last background state that the host got. */
+  #background = "";
   #seq = 0;
   #sink: RunnerSink | null = null;
   #holding = false;
@@ -92,6 +114,15 @@ export class RunnerSession {
     // Not logged here: the host redacts it with the secrets that it knows, and logs it.
     client.on("diagnostic", (message) => this.#send({ type: "diagnostic", session: id, message }));
     client.once("exit", (error) => this.#exited(error));
+    client.watch?.({
+      stateChanged: () => this.#publishState(),
+      processChanged: (pid, running) => {
+        if (running) this.#pids.add(pid);
+        else this.#pids.delete(pid);
+        this.#send({ type: "process", session: id, pid, ...(running ? {} : { ended: true }) });
+        this.options.changed();
+      },
+    });
   }
 
   get exited(): boolean {
@@ -101,18 +132,43 @@ export class RunnerSession {
   /** True while a new host still needs something from this session, or the client still works. */
   get busy(): boolean {
     if (this.#turns.size > 0 || this.#callbacks.size > 0) return true;
+    const background = this.client.backgroundState?.();
+    if (background) return background.holding.length > 0;
     return [...this.#threads].some((thread) => (this.client.runningBackgroundWork?.(thread).length ?? 0) > 0);
   }
 
-  /** Tells the host that the client runs, and the pid of its process. */
+  /** Tells the host that the client runs, and the pids of its processes. */
   started(): void {
-    this.#send({ type: "state", session: this.id, running: this.client.running });
+    this.#sendState();
     const { pid } = this.client;
     if (pid !== undefined) this.#send({ type: "process", session: this.id, pid });
+    for (const thread of this.#pids) this.#send({ type: "process", session: this.id, pid: thread });
+  }
+
+  #sendState(): void {
+    const background = this.client.backgroundState?.();
+    this.#background = JSON.stringify(background ?? null);
+    this.#send({
+      type: "state",
+      session: this.id,
+      running: this.client.running,
+      ...(background ? { background } : {}),
+    });
+  }
+
+  /** Before the events that follow the change, so the host reads the new values when it handles them. */
+  #publishState(): void {
+    if (this.#exit !== null) return;
+    const background = this.client.backgroundState?.();
+    if (!background || JSON.stringify(background) === this.#background) return;
+    this.#sendState();
+    this.options.changed();
   }
 
   state(): RunnerSessionState {
+    const background = this.client.backgroundState?.();
     return {
+      ...(background ? { background } : {}),
       session: this.id,
       provider: this.client.provider,
       running: this.client.running,
@@ -220,6 +276,7 @@ export class RunnerSession {
       this.#turns.set(JSON.stringify([turn.threadId, turn.turnId]), ring(turn.threadId, turn.turnId));
     }
     const kept = this.#ringOf(turn);
+    this.#publishState();
     this.#seq += 1;
     const line = JSON.stringify({
       type: "event",

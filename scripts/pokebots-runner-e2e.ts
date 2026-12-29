@@ -10,6 +10,7 @@ import { createConnection } from "node:net";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { createInterface } from "node:readline";
+import { RUNNER_PROTOCOL } from "@pokebots/contracts/runner-protocol";
 import { type DynamicRecord, isDynamicRecord, isNumber, isString } from "@pokebots/contracts/runtime-values";
 
 const DEADLINE_MS = 20_000;
@@ -131,7 +132,12 @@ const commandId = {
   stale: "e.6",
 };
 
-const hello = (endpoint: Endpoint, token = endpoint.token) => ({ type: "hello", protocol: 1, build: "e2e", token });
+const hello = (endpoint: Endpoint, token = endpoint.token) => ({
+  type: "hello",
+  protocol: RUNNER_PROTOCOL,
+  build: "e2e",
+  token,
+});
 const isType = (type: string) => (message: DynamicRecord) => message.type === type;
 const result = (commandId: string) => (message: DynamicRecord) =>
   message.type === "result" && message.commandId === commandId;

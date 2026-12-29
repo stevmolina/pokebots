@@ -128,6 +128,11 @@ export function showDeviceTools(shown: () => boolean): void {
   deviceToolsShown = shown;
 }
 
+/** What `catalogFor` shows now, so that `pokebots-runner` can list the same tools. */
+export function shownToolGroups(): { computer: boolean; devices: boolean } {
+  return { computer: agentComputerToolsShown(), devices: deviceToolsShown() };
+}
+
 /** The deferred tools of an agent on `provider`. */
 function catalogFor(provider: AgentProviderId): ToolCatalog {
   const base = OWN_WEB_SEARCH_PROVIDERS.has(provider) ? OWN_WEB_SEARCH_CATALOG : BUILTIN_TOOL_CATALOG;

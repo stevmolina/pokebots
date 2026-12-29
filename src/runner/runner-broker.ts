@@ -284,10 +284,14 @@ class Broker implements RunnerBroker {
         this.#lease = this.#startLease(this.options.updateLeaseMs);
         for (const session of this.#sessions.values()) session.holdCallbacks();
         return;
-      case "context":
-        this.#contexts.get(message.session)?.(message.context);
-        this.#contexts.delete(message.session);
+      case "context": {
+        const waiting = this.#contexts.get(message.session);
+        if (waiting) {
+          this.#contexts.delete(message.session);
+          waiting(message.context);
+        } else this.#sessions.get(message.session)?.client.updateContext?.(message.context);
         return;
+      }
       case "ack":
         this.#sessions.get(message.session)?.acknowledge(message.seq);
         return;
@@ -441,18 +445,22 @@ class Broker implements RunnerBroker {
 function callMember(client: RunnerClient, member: RunnerMember, args: unknown[]): Effect.Effect<unknown, unknown> {
   const [first, second, third] = args;
   const text = isString(first) ? first : "";
+  if (member === "releaseIdleThreads") return client.releaseIdleThreads?.() ?? Effect.void;
+  if (member === "releaseQuietBackgroundThreads") return client.releaseQuietBackgroundThreads?.() ?? Effect.void;
   const effect =
-    member === "releaseThread"
-      ? client.releaseThread?.(text, second === true, third === true)
-      : member === "holdsBackgroundWork"
-        ? client.holdsBackgroundWork?.(text)
-        : member === "replaceForNextTurn"
-          ? client.replaceForNextTurn?.(Array.isArray(first) ? first.filter(isString) : [])
-          : member === "archiveThread"
-            ? client.archiveThread?.(text)
-            : member === "nameThread"
-              ? client.nameThread?.(text, isString(second) ? second : "")
-              : client.nativeHomeRuleDirectories?.(text);
+    member === "wakesAfterBackgroundWork"
+      ? client.wakesAfterBackgroundWork?.(text)
+      : member === "releaseThread"
+        ? client.releaseThread?.(text, second === true, third === true)
+        : member === "holdsBackgroundWork"
+          ? client.holdsBackgroundWork?.(text)
+          : member === "replaceForNextTurn"
+            ? client.replaceForNextTurn?.(Array.isArray(first) ? first.filter(isString) : [])
+            : member === "archiveThread"
+              ? client.archiveThread?.(text)
+              : member === "nameThread"
+                ? client.nameThread?.(text, isString(second) ? second : "")
+                : client.nativeHomeRuleDirectories?.(text);
   return effect ?? Effect.void;
 }
 

@@ -29,6 +29,7 @@ function isRunnerHello(message: unknown): message is RunnerHello {
 }
 
 export interface RunnerSessionHandler {
+  readonly provider: RunnerProvider;
   receive(message: DynamicRecord): void;
   /** The socket closed: the broker and its CLIs are gone for this host. */
   lost(error: Error): void;
@@ -48,9 +49,18 @@ interface Waiting {
   reject(error: Error): void;
 }
 
+/** The providers whose clients can live in `pokebots-runner`. */
+export const RUNNER_PROVIDERS = ["codex", "claude"] as const;
+export type RunnerProvider = (typeof RUNNER_PROVIDERS)[number];
+
+const LOST_PROCESS: Record<RunnerProvider, string> = {
+  codex: "Codex App Server exited with code unknown.",
+  claude: "Claude Code process exited with code unknown.",
+};
+
 /** The error of a CLI that ended with no exit status, which a lost socket looks like. */
-export function lostRunnerError(): Error {
-  return new AgentProcessExitError("Codex App Server exited with code unknown.");
+export function lostRunnerError(provider: RunnerProvider = "codex"): Error {
+  return new AgentProcessExitError(LOST_PROCESS[provider]);
 }
 
 export class RunnerConnection {
@@ -122,7 +132,7 @@ export class RunnerConnection {
    */
   submit(input: RunnerCommandInput, resolve: (value: unknown) => void, reject: (error: Error) => void): void {
     if (this.socket.destroyed || this.socket.writableEnded) {
-      reject(lostRunnerError());
+      reject(this.#lostError(input.session));
       return;
     }
     this.#next += 1;
@@ -197,12 +207,15 @@ export class RunnerConnection {
     if (isString(message.session)) this.#sessions.get(message.session)?.receive(message);
   }
 
+  #lostError(session: string): Error {
+    return lostRunnerError(this.#sessions.get(session)?.provider);
+  }
+
   #lost(): void {
-    const error = lostRunnerError();
-    for (const waiting of this.#waiting.values()) waiting.reject(error);
+    for (const waiting of this.#waiting.values()) waiting.reject(this.#lostError(waiting.session));
     this.#waiting.clear();
     const sessions = [...this.#sessions.values()];
     this.#sessions.clear();
-    for (const session of sessions) session.lost(error);
+    for (const session of sessions) session.lost(lostRunnerError(session.provider));
   }
 }

@@ -1,9 +1,10 @@
 /**
- * The switch `POKEBOTS_RUNNER=codex`: owns the `pokebots-runner` of this profile and gives the Codex
- * clients that live in it. Off by default, and always off on Windows.
+ * The switch `POKEBOTS_RUNNER`, a list of `codex` and `claude`: owns the `pokebots-runner` of this
+ * profile and gives the clients of those providers that live in it. Off by default, and always off on
+ * Windows.
  *
  * A restart into an update leaves the runner alive (`keepForRestart`). The next app finds it at its
- * start (`found`) and takes its session over (`adopt`) or stops it (`discard`), before it starts a
+ * start (`found`) and takes its sessions over (`adopt`) or stops it (`discard`), before it starts a
  * CLI of its own.
  */
 import { existsSync } from "node:fs";
@@ -12,13 +13,16 @@ import { join } from "node:path";
 import { createOpenBotLogger, redactText } from "@pokebots/logging";
 import { Effect } from "effect";
 import type { AgentClient } from "../agent-client";
-import { BrokerAgentClient, type CodexRunnerSpawn } from "./broker-agent-client";
-import type { RunnerConnection, RunnerHello } from "./runner-connection";
+import { BrokerAgentClient, type RunnerSpawn } from "./broker-agent-client";
+import { RUNNER_PROVIDERS, type RunnerConnection, type RunnerHello, type RunnerProvider } from "./runner-connection";
 import { findLeftoverRunner, type RunnerCommand, startRunner, stopLeftoverRunner } from "./runner-process";
 
-/** The session of the runner that the next client takes over, and what the app does when it does. */
+/** A session of the runner that the next client takes over, and what the app does when it does. */
 export interface RunnerAdoption {
+  readonly provider: RunnerProvider;
   readonly session: string;
+  /** The background work of the session, as the runner said at the `hello`. */
+  readonly background?: unknown;
   /** The app saved all events up to here. */
   readonly seq: number;
   /** The turns of the runner that no chat knows. They are stopped. */
@@ -29,14 +33,18 @@ export interface RunnerAdoption {
   stopped(client: AgentClient): void;
 }
 
-export interface CodexRunner {
-  client(spawn: CodexRunnerSpawn, inHost: () => AgentClient): AgentClient;
+export interface ProviderRunner {
+  /** True when the switch puts the clients of the provider in the runner. */
+  runs(provider: RunnerProvider): boolean;
+  client(spawn: RunnerSpawn, inHost: () => AgentClient): AgentClient;
   /** The runner that an earlier app left, until `adopt` or `discard`. */
   found(): RunnerHello | null;
-  /** The next client that starts takes this session over. */
+  /** The next client of the provider that starts takes this session over. */
   adopt(adoption: RunnerAdoption): void;
-  /** True while `adopt` waits for a client. */
-  adopting(): boolean;
+  /** The adoptions that wait for a client. */
+  adopting(): RunnerAdoption[];
+  /** Stops the sessions of the adoptions that still wait, and drops them. */
+  abandon(): Effect.Effect<void>;
   /** Stops the found runner and its CLIs, and waits for their end. */
   discard(): Effect.Effect<void>;
   /** Stops one session of the found runner and waits for the end of its CLI. */
@@ -47,7 +55,7 @@ export interface CodexRunner {
   close(): Effect.Effect<void>;
 }
 
-export interface CodexRunnerOptions {
+export interface ProviderRunnerOptions {
   readonly environment?: NodeJS.ProcessEnv;
   readonly platform?: NodeJS.Platform;
   /** The private folder of the runner of this profile. */
@@ -65,16 +73,17 @@ const logger = createOpenBotLogger("pokebots-runner");
 
 const STOP_LIMIT_MS = 10_000;
 
-/** Null when the switch is off or no runner is there; Codex then runs in the host. */
-export const openCodexRunner = Effect.fn("CodexRunner.open")(function* (options: CodexRunnerOptions) {
+/** Null when the switch is off or no runner is there; the providers then run in the host. */
+export const openProviderRunner = Effect.fn("ProviderRunner.open")(function* (options: ProviderRunnerOptions) {
   const environment = options.environment ?? process.env;
   const log = options.log ?? ((message: string) => logger.warn(message));
   if ((options.platform ?? process.platform) === "win32") return null;
-  const enabled = (environment.POKEBOTS_RUNNER ?? "").split(",").includes("codex");
-  const command = enabled
+  const listed = (environment.POKEBOTS_RUNNER ?? "").split(",");
+  const providers = new Set(RUNNER_PROVIDERS.filter((provider) => listed.includes(provider)));
+  const command = providers.size
     ? options.commands.find((candidate) => existsSync("binary" in candidate ? candidate.binary : candidate.script))
     : undefined;
-  if (enabled && !command) log("The runner is not there. Codex runs in the app.");
+  if (providers.size && !command) log("The runner is not there. The providers run in the app.");
   // Also with the switch off: a runner that a crashed host left must not run a session beside this host.
   const left = yield* Effect.tryPromise(async () => {
     if (command) return findLeftoverRunner(options.dir, options.build);
@@ -88,11 +97,12 @@ export const openCodexRunner = Effect.fn("CodexRunner.open")(function* (options:
       }),
     ),
   );
-  return command ? codexRunner(options, command, log, left) : null;
+  return command ? providerRunner(options, providers, command, log, left) : null;
 });
 
-function codexRunner(
-  options: CodexRunnerOptions,
+function providerRunner(
+  options: ProviderRunnerOptions,
+  providers: ReadonlySet<RunnerProvider>,
   command: RunnerCommand,
   log: (message: string) => void,
   left: RunnerConnection | null,
@@ -102,7 +112,7 @@ function codexRunner(
   let closed = false;
   let kept = false;
   let found = left;
-  let adoption: RunnerAdoption | null = null;
+  const adoptions = new Map<RunnerProvider, RunnerAdoption>();
   if (left) {
     current = Promise.resolve(left);
     const opened = current;
@@ -141,32 +151,43 @@ function codexRunner(
   const fail = (cause: unknown): Promise<void> => {
     if (closed) return Promise.resolve();
     if (!failed) {
-      log(`The runner failed. Codex runs in the app. ${redactText(cause instanceof Error ? cause.message : "")}`);
+      log(
+        `The runner failed. The providers run in the app. ${redactText(cause instanceof Error ? cause.message : "")}`,
+      );
       failed = stop();
     }
     return failed;
   };
 
-  const takeAdoption = () => {
-    const taken = adoption;
-    adoption = null;
+  const takeAdoption = (provider: RunnerProvider) => {
+    const taken = adoptions.get(provider) ?? null;
+    adoptions.delete(provider);
     return taken;
   };
   const source = { connection, fail, takeAdoption };
   return {
-    client: (spawn: CodexRunnerSpawn, inHost: () => AgentClient): AgentClient =>
+    runs: (provider: RunnerProvider) => providers.has(provider),
+    client: (spawn: RunnerSpawn, inHost: () => AgentClient): AgentClient =>
       failed ? inHost() : new BrokerAgentClient(source, spawn, inHost),
     found: () => found?.hello ?? null,
     adopt: (next: RunnerAdoption) => {
-      adoption = next;
+      adoptions.set(next.provider, next);
       found = null;
     },
-    adopting: () => adoption !== null,
+    adopting: () => [...adoptions.values()],
+    abandon: () =>
+      Effect.promise(async () => {
+        const unused = [...adoptions.values()];
+        adoptions.clear();
+        const opened = await current?.catch(() => null);
+        for (const { session } of unused)
+          await opened?.command({ type: "client/stop", session }, STOP_LIMIT_MS).catch(() => undefined);
+      }),
     discard: () =>
       Effect.promise(async () => {
-        if (!found && !adoption) return;
+        if (!found && adoptions.size === 0) return;
         found = null;
-        adoption = null;
+        adoptions.clear();
         await stop();
       }),
     stopSession: (session: string) =>
@@ -187,5 +208,5 @@ function codexRunner(
         (await current?.catch(() => null))?.close();
         current = null;
       }),
-  } satisfies CodexRunner;
+  } satisfies ProviderRunner;
 }
