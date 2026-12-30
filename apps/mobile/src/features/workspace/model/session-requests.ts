@@ -1,3 +1,4 @@
+import { INPUT_LIMITS } from "@pokebots/contracts/input-limits";
 import type { AgentTasksSnapshot, ConversationSnapshot } from "@pokebots/contracts/ipc";
 import { errorReference } from "@pokebots/user-errors";
 import type { QueryClient } from "@tanstack/react-query";
@@ -21,16 +22,18 @@ export function dropDepartedTaskPages(
   serverId: string,
   before: AgentTasksSnapshot | undefined,
   after: AgentTasksSnapshot,
-): void {
-  // A fresh list can restore access. A task missing from the old list needs a new page read.
-  for (const task of after.tasks) {
-    if (sessionMarks.page(serverId, task.id) === "gone" && !before?.tasks.some((previous) => previous.id === task.id))
-      sessionMarks.confirmTask(serverId, task.id);
+): boolean {
+  // A confirmed host list clears soft `gone` (and refused `gone` after reconnect) and acknowledges started tasks.
+  if (!sessionMarks.isListGone(serverId, after.agentId)) {
+    for (const task of after.tasks) sessionMarks.confirmTask(serverId, task.id);
   }
-  if (!before) return;
+  if (!before) return false;
   const kept = new Set(after.tasks.map((task) => task.id));
-  const departed = before.tasks.filter((task) => !kept.has(task.id));
-  if (!departed.length) return;
+  const missingStarted = before.tasks.some((task) => !kept.has(task.id) && sessionMarks.isStarted(serverId, task.id));
+  // A full list hit the host cap (`INPUT_LIMITS.agentTasks`), so missing tasks may be outside the window.
+  if (after.tasks.length >= INPUT_LIMITS.agentTasks) return missingStarted;
+  const departed = before.tasks.filter((task) => !kept.has(task.id) && !sessionMarks.isStarted(serverId, task.id));
+  if (!departed.length) return missingStarted;
   for (const task of departed) sessionMarks.mark(serverId, task.id, "gone");
   queueMicrotask(() => {
     for (const task of departed)
@@ -39,6 +42,7 @@ export function dropDepartedTaskPages(
         exact: true,
       });
   });
+  return missingStarted;
 }
 
 /** A list read. 403 and 404 drop that agent's saved tasks. Any other failure keeps them. */
@@ -102,7 +106,7 @@ export async function readTaskPage(
     if (valid() && !refused() && !isAccessLoss(error) && queryClient.getQueryData(key) === before && before)
       sessionMarks.mark(serverId, taskId, "saved");
     if (valid() && isAccessLoss(error)) {
-      sessionMarks.mark(serverId, taskId, "gone");
+      sessionMarks.refuseTask(serverId, taskId);
       queueMicrotask(() =>
         queryClient.removeQueries({
           queryKey: queryKeys.agentTaskConversation(scope, serverId, taskId),
