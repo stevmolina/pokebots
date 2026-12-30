@@ -207,7 +207,10 @@ export function ComposerVoiceControls(props: {
           disabled={props.blocked || props.phase !== "idle"}
           onClick={() => props.onStart()}
         >
-          <Show when={props.phase !== "idle"} fallback={<Mic aria-hidden="true" />}>
+          <Show
+            when={props.phase === "preparing" || props.phase === "requesting"}
+            fallback={<Mic aria-hidden="true" />}
+          >
             <LoaderCircle class="composer-spinner" aria-hidden="true" />
           </Show>
         </Button>

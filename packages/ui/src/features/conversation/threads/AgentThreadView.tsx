@@ -53,6 +53,7 @@ import {
   type ComposerPendingImage,
 } from "@pokebots/ui/features/conversation/ComposerAttachmentRow";
 import {
+  type ComposerDictationFailure,
   ComposerEditor,
   type ComposerPasteResult,
   type ComposerSelection,
@@ -162,6 +163,8 @@ export interface AgentThreadVoice {
   blocked: boolean;
   /** What was said so far. */
   liveText: string;
+  finalizing?: boolean | undefined;
+  failure?: ComposerDictationFailure | undefined;
   levels: readonly number[];
   elapsedSeconds: number;
   /** The download progress of the speech model, in percent, while it is prepared. */
@@ -1735,7 +1738,11 @@ export function AgentThreadView(props: AgentThreadViewProps) {
               quoteRequest={quoteRequest()}
               skillPickerRequest={skillPickerRequest()}
               onOpenQuote={props.onOpenQuote}
-              dictation={{ text: props.voice?.liveText ?? "", final: voicePhase() === "transcribing" }}
+              dictation={{
+                text: props.voice?.liveText ?? "",
+                final: props.voice?.finalizing ?? voicePhase() === "transcribing",
+                failure: props.voice?.failure,
+              }}
               disabled={sending() || voicePhase() === "transcribing"}
               sendShortcut={props.sendShortcut}
               onSubmit={() => void send()}

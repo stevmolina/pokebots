@@ -10,6 +10,7 @@ import {
   useConversationController,
 } from "../src/features/conversation/conversation-controller-context";
 import { composerDraftKey } from "../src/features/conversation/conversation-keys";
+import { conversationRuntime } from "../src/features/conversation/conversation-runtime";
 import {
   ConversationViewScopeContext,
   createConversationViewScope,
@@ -36,6 +37,7 @@ interface VoiceInputState {
   modelProgress?: number;
   draft?: string;
   liveText?: string;
+  retryable?: boolean;
   error?: () => string;
   /** The recording stopped at the time limit. */
   limitReached?: boolean;
@@ -82,7 +84,9 @@ const STATES: VoiceInputState[] = [
     levels: SPEECH_LEVELS,
     liveText: DICTATION,
   },
+  { title: "Transcribing without a preview", phase: "transcribing", elapsedSeconds: 2 },
   { title: "Transcribing", phase: "transcribing", elapsedSeconds: 7, liveText: DICTATION },
+  { title: "Retry the same recording", retryable: true },
   { title: "Transcript in the draft", draft: DICTATION },
   { title: "Stopped at the time limit", draft: DICTATION, limitReached: true },
   { title: "Microphone blocked", error: () => currentText().t("composer.voice.blocked") },
@@ -99,8 +103,24 @@ function VoiceInputComposer(props: { state: VoiceInputState }) {
   onSettled(() => {
     const target = { agentId: conversationProps.agent?.id ?? "", serverId: conversationProps.server?.id ?? "local" };
     const { draft, phase, elapsedSeconds, levels, modelProgress, liveText, error, limitReached } = props.state;
-    if (draft) controller.setDrafts({ [target.agentId]: { text: draft, attachments: [], replyToMessageId: null } });
+    if (draft)
+      controller.setDrafts({ [composerDraftKey(target)]: { text: draft, attachments: [], replyToMessageId: null } });
+    if (phase === "transcribing") controller.setVoiceFinalTarget(target);
     if (phase) controller.setVoicePhase(phase);
+    if (props.state.retryable) {
+      controller.setVoiceRecordingFailure({
+        target,
+        message: currentText().t("composer.voice.transcribeFailed"),
+        runtime: conversationRuntime(conversationProps),
+        managed: undefined,
+        audioDurationSeconds: 7,
+        atLimit: false,
+        transcribe: async () => {
+          await new Promise((resolve) => setTimeout(resolve, 1500));
+          return { text: DICTATION };
+        },
+      });
+    }
     if (elapsedSeconds !== undefined) controller.setVoiceElapsedSeconds(elapsedSeconds);
     if (levels) controller.setVoiceLevels(levels);
     if (modelProgress !== undefined) controller.setVoiceModelProgress(modelProgress);

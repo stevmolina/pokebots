@@ -81,6 +81,9 @@ export const messages = {
   "composer.voice.preparing": "音声モデルをダウンロードしています",
   "composer.voice.requesting": "マイクへのアクセスを要求しています",
   "composer.voice.transcribing": "音声プロンプトを文字起こししています",
+  "composer.voice.finishing": "完了処理中…",
+  "composer.voice.transcribingInline": "文字起こし中…",
+  "composer.voice.discardTranscript": "録音を破棄",
   "composer.voice.start": "音声でプロンプトを作成",
   "composer.voice.blocked":
     "マイクへのアクセスがブロックされています。システム設定で Pokebots にマイクの使用を許可してください。",
