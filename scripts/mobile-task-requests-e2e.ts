@@ -4,6 +4,7 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
+import { INPUT_LIMITS } from "@pokebots/contracts/input-limits";
 import type { AgentTask, AgentTasksSnapshot } from "@pokebots/contracts/ipc";
 import {
   AGENT_TASKS_SUMMARIES_CAPABILITY,
@@ -24,8 +25,9 @@ import type { TeamApiRequest } from "@pokebots/team-client/team-api-requests";
 import { plugin } from "bun";
 import { createChatQueryClient } from "../apps/mobile/scripts/chat-query-client";
 import { queryKeys } from "../apps/mobile/src/features/workspace/model/query-keys";
+import { sessionMarks } from "../apps/mobile/src/features/workspace/model/session-freshness";
 import { readTaskList, readTaskPage } from "../apps/mobile/src/features/workspace/model/session-requests";
-import { applyTaskEvent } from "../apps/mobile/src/features/workspace/model/task-cache";
+import { addStartedTask, applyTaskEvent } from "../apps/mobile/src/features/workspace/model/task-cache";
 
 const require = createRequire(import.meta.url);
 const src = resolve(import.meta.dirname, "../apps/mobile/src");
@@ -394,6 +396,213 @@ assert.equal(active.client.getQueryData(pageKey), undefined);
 assert.equal(active.client.getQueryData(taskListKey), undefined);
 stalePage.resolve(heldPage);
 await assert.rejects(latePage, /Expired task page/);
+active.client.clear();
+
+// --- Bug 2: False "gone" marks, permanent "gone" trap, and dead retry ---
+const flushMicrotasks = () => new Promise<void>((done) => queueMicrotask(done));
+sessionMarks.forgetServer("srv");
+const bug2Agent = "agent-bug2";
+const bug2ListKey = queryKeys.agentTasks(scope, "srv", bug2Agent);
+const oldTask: AgentTask = { ...idle, id: "task-old", agentId: bug2Agent, threadId: "thread-old" };
+const startedTask: AgentTask = {
+  ...running,
+  id: "task-started",
+  agentId: bug2Agent,
+  threadId: "thread-started",
+};
+const startedPageKey = queryKeys.agentTaskConversation(scope, "srv", startedTask.id);
+const startedPage = {
+  agentId: bug2Agent,
+  threadId: startedTask.threadId,
+  activeTurnId: startedTask.activeTurnId,
+  revision: 2,
+  messages: [],
+  pageInfo: { hasOlder: false, olderCursor: null },
+  references: {},
+};
+
+// 1a. Out-of-order agent-tasks-changed right after addStartedTask does NOT mark the new task gone.
+active.client.setQueryData(bug2ListKey, { agentId: bug2Agent, tasks: [oldTask], limit: 5 });
+addStartedTask(active.client, scope, "srv", startedTask);
+assert.equal(sessionMarks.isStarted("srv", startedTask.id), true);
+active.client.setQueryData(startedPageKey, startedPage);
+applyTaskEvent(active.client, scope, "srv", {
+  type: "agent-tasks-changed",
+  snapshot: { agentId: bug2Agent, tasks: [oldTask], limit: 5 },
+});
+await flushMicrotasks();
+assert.equal(sessionMarks.page("srv", startedTask.id), undefined);
+assert.deepEqual(active.client.getQueryData(startedPageKey), startedPage);
+assert.deepEqual(
+  await readTaskPage(active.client, scope, "srv", bug2Agent, startedTask.id, async () => startedPage),
+  startedPage,
+);
+assert.equal(sessionMarks.page("srv", startedTask.id), "current");
+
+// Once the host list includes startedTask, its started shield clears and a later real removal marks it gone.
+applyTaskEvent(active.client, scope, "srv", {
+  type: "agent-tasks-changed",
+  snapshot: { agentId: bug2Agent, tasks: [startedTask, oldTask], limit: 5 },
+});
+assert.equal(sessionMarks.isStarted("srv", startedTask.id), false);
+applyTaskEvent(active.client, scope, "srv", {
+  type: "agent-tasks-changed",
+  snapshot: { agentId: bug2Agent, tasks: [oldTask], limit: 5 },
+});
+await flushMicrotasks();
+assert.equal(sessionMarks.page("srv", startedTask.id), "gone");
+assert.equal(active.client.getQueryData(startedPageKey), undefined);
+
+// 1b. A task pushed past INPUT_LIMITS.agentTasks (50) is NOT marked gone by the list cap.
+const cappedTasks: AgentTask[] = Array.from({ length: INPUT_LIMITS.agentTasks }, (_, index) => ({
+  ...oldTask,
+  id: `cap-${index}`,
+  threadId: `thread-cap-${index}`,
+}));
+const overflowTask: AgentTask = { ...oldTask, id: "cap-overflow", threadId: "thread-cap-overflow" };
+const droppedCapKey = queryKeys.agentTaskConversation(scope, "srv", "cap-49");
+active.client.setQueryData(bug2ListKey, { agentId: bug2Agent, tasks: cappedTasks, limit: 5 });
+active.client.setQueryData(droppedCapKey, { ...startedPage, threadId: "thread-cap-49" });
+applyTaskEvent(active.client, scope, "srv", {
+  type: "agent-tasks-changed",
+  snapshot: { agentId: bug2Agent, tasks: [overflowTask, ...cappedTasks.slice(0, -1)], limit: 5 },
+});
+await flushMicrotasks();
+assert.equal(sessionMarks.page("srv", "cap-49"), undefined);
+assert.ok(active.client.getQueryData(droppedCapKey));
+
+// 2a. A soft "gone" mark clears when the task reappears in a confirmed host list (no reconnect needed).
+applyTaskEvent(active.client, scope, "srv", {
+  type: "agent-tasks-changed",
+  snapshot: { agentId: bug2Agent, tasks: [startedTask, oldTask], limit: 5 },
+});
+assert.equal(sessionMarks.page("srv", startedTask.id), undefined);
+assert.deepEqual(
+  await readTaskPage(active.client, scope, "srv", bug2Agent, startedTask.id, async () => startedPage),
+  startedPage,
+);
+
+// Even if the task was already in before.tasks when marked gone, the next confirmed host list clears it.
+sessionMarks.mark("srv", startedTask.id, "gone");
+applyTaskEvent(active.client, scope, "srv", {
+  type: "agent-tasks-changed",
+  snapshot: { agentId: bug2Agent, tasks: [startedTask, oldTask], limit: 5 },
+});
+assert.equal(sessionMarks.page("srv", startedTask.id), undefined);
+
+// 2b. A live agent-task-conversation event clears soft "gone" and marks the page "current".
+sessionMarks.mark("srv", startedTask.id, "gone");
+active.client.removeQueries({ queryKey: startedPageKey, exact: true });
+applyTaskEvent(active.client, scope, "srv", {
+  type: "agent-task-conversation",
+  taskId: startedTask.id,
+  snapshot: startedPage,
+});
+assert.equal(sessionMarks.page("srv", startedTask.id), "current");
+assert.deepEqual(active.client.getQueryData(startedPageKey), startedPage);
+
+// 2c. An explicit 404/403 page refusal is NOT cleared by background list ticks or late conversation events.
+await assert.rejects(
+  readTaskPage(active.client, scope, "srv", bug2Agent, startedTask.id, async () => {
+    throw Object.assign(new Error("missing"), { status: 404 });
+  }),
+  /missing/,
+);
+await flushMicrotasks();
+assert.equal(sessionMarks.page("srv", startedTask.id), "gone");
+assert.equal(active.client.getQueryData(startedPageKey), undefined);
+applyTaskEvent(active.client, scope, "srv", {
+  type: "agent-tasks-changed",
+  snapshot: { agentId: bug2Agent, tasks: [startedTask, oldTask], limit: 5 },
+});
+assert.equal(sessionMarks.page("srv", startedTask.id), "gone");
+applyTaskEvent(active.client, scope, "srv", {
+  type: "agent-task-conversation",
+  taskId: startedTask.id,
+  snapshot: startedPage,
+});
+assert.equal(sessionMarks.page("srv", startedTask.id), "gone");
+assert.equal(active.client.getQueryData(startedPageKey), undefined);
+
+// Unconfirmed saved copy must not resurrect a gone page either.
+sessionMarks.mark("srv", startedTask.id, "saved");
+assert.equal(sessionMarks.page("srv", startedTask.id), "gone");
+
+// A normal readTaskPage while refused fails locally without contacting the server.
+let readCalls = 0;
+await assert.rejects(
+  readTaskPage(active.client, scope, "srv", bug2Agent, startedTask.id, async () => {
+    readCalls += 1;
+    return startedPage;
+  }),
+  /no longer on the server/,
+);
+assert.equal(readCalls, 0);
+
+// 3a. Explicit retry clears local gone so the server is actually queried; a real 404 marks it gone again.
+sessionMarks.retryTask("srv", startedTask.id);
+await assert.rejects(
+  readTaskPage(active.client, scope, "srv", bug2Agent, startedTask.id, async () => {
+    readCalls += 1;
+    throw Object.assign(new Error("still missing"), { status: 404 });
+  }),
+  /still missing/,
+);
+assert.equal(readCalls, 1);
+assert.equal(sessionMarks.page("srv", startedTask.id), "gone");
+
+// When the server serves the page again, explicit retry loads it and marks it "current".
+sessionMarks.retryTask("srv", startedTask.id);
+const retriedPage = await readTaskPage(active.client, scope, "srv", bug2Agent, startedTask.id, async () => {
+  readCalls += 1;
+  return startedPage;
+});
+assert.equal(readCalls, 2);
+assert.deepEqual(retriedPage, startedPage);
+assert.equal(sessionMarks.page("srv", startedTask.id), "current");
+
+// 3b. Revoked agent list blocks live events; reconnect (unconfirmServer) allows a fresh list to restore.
+sessionMarks.loseList("srv", bug2Agent, [startedTask.id]);
+active.client.removeQueries({ queryKey: startedPageKey, exact: true });
+applyTaskEvent(active.client, scope, "srv", {
+  type: "agent-tasks-changed",
+  snapshot: { agentId: bug2Agent, tasks: [startedTask, oldTask], limit: 5 },
+});
+applyTaskEvent(active.client, scope, "srv", {
+  type: "agent-task-conversation",
+  taskId: startedTask.id,
+  snapshot: startedPage,
+});
+assert.equal(sessionMarks.isListGone("srv", bug2Agent), true);
+assert.equal(sessionMarks.page("srv", startedTask.id), "gone");
+assert.equal(active.client.getQueryData(startedPageKey), undefined);
+
+// Reconnect lets a confirmed host list clear the prior refusal.
+sessionMarks.unconfirmServer("srv");
+applyTaskEvent(active.client, scope, "srv", {
+  type: "agent-tasks-changed",
+  snapshot: { agentId: bug2Agent, tasks: [startedTask, oldTask], limit: 5 },
+});
+assert.equal(sessionMarks.isListGone("srv", bug2Agent), false);
+assert.equal(sessionMarks.page("srv", startedTask.id), undefined);
+
+// Explicit list retry clears a revoked list and task mark so the server is re-queried.
+sessionMarks.loseList("srv", bug2Agent, [startedTask.id]);
+sessionMarks.recheckList("srv", bug2Agent);
+sessionMarks.retryTask("srv", startedTask.id);
+assert.equal(sessionMarks.isListGone("srv", bug2Agent), false);
+assert.equal(sessionMarks.page("srv", startedTask.id), undefined);
+const restoredList = await readTaskList(active.client, scope, "srv", bug2Agent, async () => ({
+  agentId: bug2Agent,
+  tasks: [startedTask, oldTask],
+  limit: 5,
+}));
+assert.deepEqual(
+  restoredList.tasks.map((entry) => entry.id),
+  [startedTask.id, oldTask.id],
+);
+
+sessionMarks.forgetServer("srv");
 active.client.clear();
 
 mkdirSync(out, { recursive: true });

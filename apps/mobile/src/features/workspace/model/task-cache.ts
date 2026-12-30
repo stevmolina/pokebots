@@ -9,6 +9,7 @@ import type {
 import { agentsOfLostParents, purposeMayChange } from "@pokebots/team-client/chat-lineage";
 import type { QueryClient } from "@tanstack/react-query";
 import { type QueryScope, queryKeys } from "./query-keys";
+import { sessionMarks } from "./session-freshness";
 import { dropDepartedTaskPages } from "./session-requests";
 
 type TaskDelta = Extract<AgentEvent, { type: "agent-task-conversation-delta" }>;
@@ -172,13 +173,14 @@ export function applyTaskEvent(
     if (superseded) void queryClient.cancelQueries({ queryKey: key, exact: true });
     queryClient.setQueryData(key, current);
     // The event is the host's list. A task that left it is deleted or outside the host window.
-    dropDepartedTaskPages(queryClient, scope, serverId, stored, current);
+    const missingStarted = dropDepartedTaskPages(queryClient, scope, serverId, stored, current);
     // The event carries no branch link. A task that the list did not have can be a branch from
     // another device, so the list loads again with the links. The event carries no worker link either: a
     // thread that the agent started can start a new turn as a worker, so its list loads again too. Nor does
     // it say what a thread is for, so a change that can change that loads the list again.
     if (
       superseded ||
+      missingStarted ||
       (stored &&
         event.snapshot.tasks.some((task) => {
           const entry = stored.tasks.find((held) => held.id === task.id);
@@ -215,14 +217,21 @@ export function applyTaskEvent(
         queryKey: queryKeys.agentThreadReads(scope, serverId, event.snapshot.agentId),
       });
   } else if (event.type === "agent-task-conversation") {
+    // A revoked agent list stays closed until a reconnect or explicit retry clears it.
+    if (sessionMarks.isListGone(serverId, event.snapshot.agentId)) return;
     // The text that waits for the next frame is older than this snapshot or in it: it goes in first,
     // and a delta that the snapshot already has changes nothing.
     if (pendingTaskDeltas.size) flushTaskDeltas();
+    if (sessionMarks.page(serverId, event.taskId) === "gone") {
+      sessionMarks.confirmTask(serverId, event.taskId);
+      if (sessionMarks.page(serverId, event.taskId) === "gone") return;
+    }
     // A delta raises the revision, so an older snapshot loses.
     queryClient.setQueryData<ConversationSnapshot>(
       queryKeys.agentTaskConversation(scope, serverId, event.taskId),
       (stored) => (stored && event.snapshot.revision < stored.revision ? stored : event.snapshot),
     );
+    sessionMarks.mark(serverId, event.taskId, "current");
   } else if (event.type === "agent-task-conversation-delta") {
     queueTaskDelta(queryClient, scope, serverId, event);
   }
@@ -250,6 +259,7 @@ export function withKnownPurposes(
 
 /** Adds a task that this phone started to the cached list, so it shows before its list event arrives. */
 export function addStartedTask(queryClient: QueryClient, scope: QueryScope, serverId: string, task: AgentTask): void {
+  sessionMarks.startTask(serverId, task.id);
   queryClient.setQueryData<AgentTasksSnapshot>(queryKeys.agentTasks(scope, serverId, task.agentId), (stored) =>
     stored && !stored.tasks.some((entry) => entry.id === task.id)
       ? { ...stored, tasks: [task, ...stored.tasks] }

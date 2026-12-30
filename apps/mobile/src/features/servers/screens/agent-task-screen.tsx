@@ -287,6 +287,18 @@ function AgentTaskChat({
   const cachedPage = conversation.data;
   const visible = listGone || pageMark === "gone" ? undefined : cachedPage;
   const task = list.data?.tasks.find((item) => item.id === taskId);
+  const retryHistory = useCallback(() => {
+    if (isDraft) return;
+    if (listGone) {
+      sessionMarks.recheckList(serverId, agentId);
+      void list.refetch();
+    }
+    if (sessionMarks.page(serverId, taskId) === "gone") {
+      sessionMarks.retryTask(serverId, taskId);
+      if (!listGone && !task) void list.refetch();
+    }
+    void conversation.refetch();
+  }, [agentId, conversation, isDraft, list, listGone, serverId, task, taskId]);
   const modelButton = useAgentModelButton({ id: agentId, serverId }, taskId, task);
   // The reader's membership marks their own messages, which they can delete, and names the other members.
   const memberId = server?.membershipId ?? null;
@@ -1034,7 +1046,7 @@ function AgentTaskChat({
             muted={muted}
             showStarter={false}
             topInset={insets.top}
-            onRetryHistory={() => void conversation.refetch()}
+            onRetryHistory={retryHistory}
           />
         </ChatSignInContext>
         <Animated.View
