@@ -527,7 +527,7 @@
     "test:keep-previous-assets": "bun apps/auth-api/scripts/keep-previous-assets-e2e.ts",
     "test:mobile-connected-devices": "bun scripts/mobile-connected-devices-e2e.ts",
     "test:mobile-share-sender": "bun scripts/mobile-share-sender-e2e.ts",
-    "test:mobile-managed-dictation": "bun scripts/mobile-managed-dictation-e2e.ts",
+    "test:mobile-managed-dictation": "bun scripts/type-checker.ts -p tests/cloud-voice/tsconfig.json && bun tests/cloud-voice/mobile-managed-dictation-e2e.ts",
     "test:mobile-ota": "bun apps/mobile-updates/scripts/mobile-ota-e2e.ts",
     "test:update-publisher": "bun apps/update-publisher/scripts/update-publisher-e2e.ts",
     "test:mobile-ota-notes": "bun scripts/mobile-ota-release-notes-e2e.ts",
