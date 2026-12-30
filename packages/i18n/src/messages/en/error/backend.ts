@@ -104,6 +104,14 @@ export const messages = defineMessages("error.backend", {
   "error.backend.channelTaskNotFound": "Channel task not found.",
   "error.backend.channelTaskComplete": "This task is already complete.",
   "error.backend.channelTaskNotStopped": "Only a stopped or failed task can be cancelled.",
+  "error.backend.channelTaskAlreadyContinued":
+    "This task has already continued. Refresh the room to see its current state.",
+  "error.backend.roomTaskProviderUnavailable":
+    "Enable or update the agent’s provider in Settings, or choose another agent.",
+  "error.backend.roomTaskUsageLimit":
+    "The agent reached its usage limit. Continue after restoring usage, or choose another agent.",
+  "error.backend.roomTaskRecipientLimit":
+    "This agent reached its usage limit. Choose another agent or wait for its usage to reset.",
   "error.backend.channelSelectAgent": "Select an agent.",
   "error.backend.channelLeadRequired": "Choose an available channel lead or assign this task to a member.",
   "error.backend.channelRoutingTooLong":

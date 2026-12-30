@@ -9,6 +9,8 @@ export const messages = {
   "channel.stoppedTask.reassignLabel": "Przydziel ponownie zatrzymane zadanie: {name}",
   "channel.stoppedTask.reassign": "Przekaż",
   "channel.stoppedTask.cancel": "Anuluj zadanie",
+  "channel.stoppedTask.noReassignment": "Żaden inny agent na tym serwerze nie może przejąć tego zadania.",
+  "channel.stoppedTask.actionFailed": "Nie udało się zaktualizować zadania. Spróbuj ponownie.",
   "channel.stoppedTask.assignmentLoop":
     "{names} przekazywali sobie to zadanie zbyt wiele razy. Zatrzymano je, aby uniknąć pętli.",
   "channel.stoppedTask.assignmentLoopMembers":

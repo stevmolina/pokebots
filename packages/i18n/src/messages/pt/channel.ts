@@ -9,6 +9,8 @@ export const messages = {
   "channel.stoppedTask.reassignLabel": "Reatribuir a tarefa interrompida de {name}",
   "channel.stoppedTask.reassign": "Reatribuir",
   "channel.stoppedTask.cancel": "Cancelar tarefa",
+  "channel.stoppedTask.noReassignment": "Nenhum outro agente neste servidor pode assumir esta tarefa.",
+  "channel.stoppedTask.actionFailed": "Não foi possível atualizar esta tarefa. Tente novamente.",
   "channel.stoppedTask.assignmentLoop":
     "{names} passaram esta tarefa entre si vezes demais. Ela parou para evitar um loop.",
   "channel.stoppedTask.assignmentLoopMembers":

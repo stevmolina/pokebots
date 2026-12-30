@@ -99,6 +99,14 @@ export const messages = {
   "error.backend.channelTaskNotFound": "Kanaaltaak niet gevonden.",
   "error.backend.channelTaskComplete": "Deze taak is al voltooid.",
   "error.backend.channelTaskNotStopped": "Alleen een gestopte of mislukte taak kan worden geannuleerd.",
+  "error.backend.channelTaskAlreadyContinued":
+    "Deze taak is al hervat. Vernieuw de kamer om de huidige status te zien.",
+  "error.backend.roomTaskProviderUnavailable":
+    "Schakel de provider van de agent in of werk die bij in Instellingen, of kies een andere agent.",
+  "error.backend.roomTaskUsageLimit":
+    "De agent heeft de gebruikslimiet bereikt. Ga verder zodra er weer gebruik mogelijk is of kies een andere agent.",
+  "error.backend.roomTaskRecipientLimit":
+    "Deze agent heeft de gebruikslimiet bereikt. Kies een andere agent of wacht tot de limiet wordt gereset.",
   "error.backend.channelSelectAgent": "Kies een agent.",
   "error.backend.channelLeadRequired": "Kies een beschikbare kanaalleider of wijs deze taak toe aan een lid.",
   "error.backend.channelRoutingTooLong":

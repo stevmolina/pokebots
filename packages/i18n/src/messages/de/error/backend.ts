@@ -101,6 +101,14 @@ export const messages = {
   "error.backend.channelTaskNotFound": "Kanalaufgabe nicht gefunden.",
   "error.backend.channelTaskComplete": "Diese Aufgabe ist bereits abgeschlossen.",
   "error.backend.channelTaskNotStopped": "Nur eine gestoppte oder fehlgeschlagene Aufgabe kann abgebrochen werden.",
+  "error.backend.channelTaskAlreadyContinued":
+    "Diese Aufgabe wurde bereits fortgesetzt. Aktualisiere den Raum, um ihren aktuellen Status zu sehen.",
+  "error.backend.roomTaskProviderUnavailable":
+    "Aktiviere oder aktualisiere den Anbieter des Agenten in den Einstellungen oder wähle einen anderen Agenten.",
+  "error.backend.roomTaskUsageLimit":
+    "Der Agent hat sein Nutzungslimit erreicht. Setze die Aufgabe fort, sobald wieder Nutzung verfügbar ist, oder wähle einen anderen Agenten.",
+  "error.backend.roomTaskRecipientLimit":
+    "Dieser Agent hat sein Nutzungslimit erreicht. Wähle einen anderen Agenten oder warte, bis das Limit zurückgesetzt wird.",
   "error.backend.channelSelectAgent": "Wähle einen Agenten.",
   "error.backend.channelLeadRequired": "Wähle eine verfügbare Kanalleitung oder weise diese Aufgabe einem Mitglied zu.",
   "error.backend.channelRoutingTooLong":

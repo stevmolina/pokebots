@@ -100,6 +100,14 @@ export const messages = {
   "error.backend.channelTaskNotFound": "Tâche de canal introuvable.",
   "error.backend.channelTaskComplete": "Cette tâche est déjà terminée.",
   "error.backend.channelTaskNotStopped": "Seule une tâche arrêtée ou en échec peut être annulée.",
+  "error.backend.channelTaskAlreadyContinued":
+    "Cette tâche a déjà repris. Actualisez le salon pour voir son état actuel.",
+  "error.backend.roomTaskProviderUnavailable":
+    "Activez ou mettez à jour le fournisseur de l’agent dans les paramètres, ou choisissez un autre agent.",
+  "error.backend.roomTaskUsageLimit":
+    "L’agent a atteint sa limite d’utilisation. Reprenez lorsque son quota est rétabli ou choisissez un autre agent.",
+  "error.backend.roomTaskRecipientLimit":
+    "Cet agent a atteint sa limite d’utilisation. Choisissez un autre agent ou attendez la réinitialisation de son quota.",
   "error.backend.channelSelectAgent": "Sélectionnez un agent.",
   "error.backend.channelLeadRequired":
     "Choisissez un responsable de canal disponible ou attribuez cette tâche à un membre.",

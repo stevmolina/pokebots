@@ -9,6 +9,8 @@ export const messages = {
   "channel.stoppedTask.reassignLabel": "הקצאה מחדש של המשימה שנעצרה של {name}",
   "channel.stoppedTask.reassign": "הקצאה מחדש",
   "channel.stoppedTask.cancel": "ביטול המשימה",
+  "channel.stoppedTask.noReassignment": "אין סוכן אחר בשרת הזה שיכול לקחת את המשימה.",
+  "channel.stoppedTask.actionFailed": "לא ניתן לעדכן את המשימה. כדאי לנסות שוב.",
   "channel.stoppedTask.assignmentLoop": "{names} העבירו את המשימה ביניהם יותר מדי פעמים. היא נעצרה כדי למנוע לולאה.",
   "channel.stoppedTask.assignmentLoopMembers":
     "החברים העבירו את המשימה ביניהם יותר מדי פעמים. היא נעצרה כדי למנוע לולאה.",

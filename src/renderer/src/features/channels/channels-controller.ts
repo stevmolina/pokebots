@@ -472,6 +472,12 @@ export function createChannelsController(env: ChannelsEnvironment) {
         });
     }
   }
+  /** Recovery belongs to its task card and can run while other channel commands are pending. */
+  async function recoverTask(input: Extract<ChannelCommand, { taskId: string }>): Promise<void> {
+    const account = env.scopeKey();
+    await env.port().agent.channelCommand(input);
+    if (!disposed && account === env.scopeKey()) await refreshAfter();
+  }
   /**
    * Sends a message and gives back a page that holds it. Unlike `command`, a failure throws and
    * leaves the channel error alone: the conversation shows the message as not sent, with its own
@@ -785,6 +791,7 @@ export function createChannelsController(env: ChannelsEnvironment) {
       };
     },
     command,
+    recoverTask,
     send,
     perform,
     loadOlder,

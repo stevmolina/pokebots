@@ -97,6 +97,14 @@ export const messages = {
   "error.backend.channelTaskNotFound": "Attività del canale non trovata.",
   "error.backend.channelTaskComplete": "Questa attività è già completata.",
   "error.backend.channelTaskNotStopped": "Si può annullare solo un'attività interrotta o non riuscita.",
+  "error.backend.channelTaskAlreadyContinued":
+    "L’attività è già ripresa. Aggiorna la stanza per vedere lo stato attuale.",
+  "error.backend.roomTaskProviderUnavailable":
+    "Attiva o aggiorna il fornitore dell’agente nelle impostazioni oppure scegli un altro agente.",
+  "error.backend.roomTaskUsageLimit":
+    "L’agente ha raggiunto il limite di utilizzo. Continua quando la quota sarà di nuovo disponibile oppure scegli un altro agente.",
+  "error.backend.roomTaskRecipientLimit":
+    "Questo agente ha raggiunto il limite di utilizzo. Scegli un altro agente o attendi il ripristino della quota.",
   "error.backend.channelSelectAgent": "Seleziona un agente.",
   "error.backend.channelLeadRequired":
     "Scegli un responsabile del canale disponibile o assegna questa attività a un membro.",

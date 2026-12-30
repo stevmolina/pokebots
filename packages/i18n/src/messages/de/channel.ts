@@ -9,6 +9,8 @@ export const messages = {
   "channel.stoppedTask.reassignLabel": "Gestoppte Aufgabe von {name} neu zuweisen",
   "channel.stoppedTask.reassign": "Neu zuweisen",
   "channel.stoppedTask.cancel": "Aufgabe abbrechen",
+  "channel.stoppedTask.noReassignment": "Kein anderer Agent auf diesem Server kann diese Aufgabe übernehmen.",
+  "channel.stoppedTask.actionFailed": "Die Aufgabe konnte nicht aktualisiert werden. Versuche es erneut.",
   "channel.stoppedTask.assignmentLoop":
     "{names} haben diese Aufgabe zu oft untereinander weitergegeben. Sie wurde gestoppt, um eine Schleife zu verhindern.",
   "channel.stoppedTask.assignmentLoopMembers":

@@ -2055,6 +2055,24 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
             this.#mailbox.laneActive(agentId, null) ||
             this.#conversation.workingTaskSnapshots(agentId).some((snapshot) => snapshot.activeTurnId))),
       usageLimited: (agentId) => this.#channelHeld(agentId),
+      roomTaskStartFailure: (agentId) => {
+        const agent = this.#store.get(agentId);
+        if (!agent) return null;
+        const choice = agentModelChoice(agent);
+        const accountId = choice.providerAccountId ?? DEFAULT_PROVIDER_ACCOUNT_ID;
+        const provider = this.getStatus().providers?.find((status) => status.id === choice.provider);
+        const account = provider?.accounts?.find((status) => status.id === accountId);
+        if (this.#mayFailOver(agentId)) return null;
+        if (
+          accountId === DEFAULT_PROVIDER_ACCOUNT_ID
+            ? provider?.state === "sign-in-required"
+            : account?.state === "signed-out"
+        )
+          return sourceText("error.provider.signInExpired", { provider: providerLabel(choice.provider) });
+        if (provider?.off || provider?.state === "not-installed" || provider?.state === "outdated")
+          return sourceText("error.backend.roomTaskProviderUnavailable");
+        return null;
+      },
       retry: (agentId) => this.#usageLimits.retry(agentId),
       skipAtLimit: (task) => this.#channelRoutines.skipAtLimit(task.channelId, task.requestMessageId),
       quietRoutineRequest: (requestMessageId) => this.#channelRoutines.quietRun(requestMessageId),

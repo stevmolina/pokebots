@@ -9,6 +9,8 @@ export const messages = {
   "channel.stoppedTask.reassignLabel": "Riassegna l'attività interrotta di {name}",
   "channel.stoppedTask.reassign": "Riassegna",
   "channel.stoppedTask.cancel": "Annulla attività",
+  "channel.stoppedTask.noReassignment": "Nessun altro agente su questo server può prendere in carico questa attività.",
+  "channel.stoppedTask.actionFailed": "Impossibile aggiornare questa attività. Riprova.",
   "channel.stoppedTask.assignmentLoop":
     "{names} si sono passati questa attività troppe volte. È stata interrotta per evitare un ciclo.",
   "channel.stoppedTask.assignmentLoopMembers":

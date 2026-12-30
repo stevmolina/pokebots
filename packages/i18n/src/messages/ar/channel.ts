@@ -9,6 +9,8 @@ export const messages = {
   "channel.stoppedTask.reassignLabel": "إعادة إسناد المهمة المتوقفة لـ {name}",
   "channel.stoppedTask.reassign": "إعادة الإسناد",
   "channel.stoppedTask.cancel": "إلغاء المهمة",
+  "channel.stoppedTask.noReassignment": "لا يمكن لأي وكيل آخر على هذا الخادم تولي هذه المهمة.",
+  "channel.stoppedTask.actionFailed": "تعذر تحديث هذه المهمة. حاول مرة أخرى.",
   "channel.stoppedTask.assignmentLoop":
     "تبادل {names} هذه المهمة فيما بينهم مرات كثيرة جدًا. توقفت لمنع تكرارها بلا نهاية.",
   "channel.stoppedTask.assignmentLoopMembers":

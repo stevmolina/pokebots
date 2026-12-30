@@ -9,6 +9,8 @@ export const messages = {
   "channel.stoppedTask.reassignLabel": "Переназначить остановленную задачу {name}",
   "channel.stoppedTask.reassign": "Переназначить",
   "channel.stoppedTask.cancel": "Отменить задачу",
+  "channel.stoppedTask.noReassignment": "Ни один другой агент на этом сервере не может взять эту задачу.",
+  "channel.stoppedTask.actionFailed": "Не удалось обновить задачу. Попробуйте ещё раз.",
   "channel.stoppedTask.assignmentLoop":
     "{names} передавали эту задачу друг другу слишком много раз. Она остановлена, чтобы не зациклиться.",
   "channel.stoppedTask.assignmentLoopMembers":

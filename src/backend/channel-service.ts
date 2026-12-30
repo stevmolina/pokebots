@@ -86,6 +86,7 @@ import { receivedThread, sentThread } from "./shared-room-threads";
 import { extractJsonObject, StructuredOutputError } from "./structured-output";
 
 const logger = createOpenBotLogger("channel-service");
+const ROOM_TASK_USAGE_LIMIT = sourceText("error.backend.roomTaskUsageLimit");
 
 export interface ChannelHooks {
   agents(): AgentSummary[];
@@ -99,6 +100,8 @@ export interface ChannelHooks {
    * An agent that may try one turn, after `retry`, is not held.
    */
   usageLimited?(agentId: string): boolean;
+  /** A known provider problem that prevents a shared-room recovery command from starting work. */
+  roomTaskStartFailure?(agentId: string): string | null;
   /** A person wrote to this agent while a spent plan may hold it, so it may start one turn. */
   retry?(agentId: string): void;
   /**
@@ -1530,19 +1533,36 @@ export class ChannelService {
     const selected = tasks.find((task) => task.id === command.taskId);
     if (!selected) return yield* channelFailure(new Error(sourceText("error.backend.channelTaskNotFound")));
     if (terminal(selected)) return yield* channelFailure(new Error(sourceText("error.backend.channelTaskComplete")));
+    const room = storedSharedRoom(channel);
+    const recoveryAvailable =
+      selected.state === "paused" ||
+      selected.state === "failed" ||
+      (room !== null && selected.state === "queued" && selected.error === ROOM_TASK_USAGE_LIMIT);
     // `cancel` ends the whole run of the task, from its root: a parent waits for each task it
     // delegated, so a parent of a cancelled child would wait for ever. The messages stay.
     if (command.type === "cancel") {
-      // Cancel is the way out of a stopped run; Stop is the one for active work.
-      if (selected.state !== "paused" && selected.state !== "failed")
+      // Cancel also ends a room task that cannot start until usage returns.
+      if (!recoveryAvailable)
         return yield* channelFailure(new Error(sourceText("error.backend.channelTaskNotStopped")));
       return yield* this.#cancelTasks(channel, descendants(tasks, selected.rootTaskId), operationId);
     }
+    if (room && command.type !== "stop" && !recoveryAvailable)
+      return yield* channelFailure(new Error(sourceText("error.backend.channelTaskAlreadyContinued")));
     if (command.type === "reassign") {
       if (!command.recipientAgentId)
         return yield* channelFailure(new Error(sourceText("error.backend.channelSelectAgent")));
       const recipientAgentId = command.recipientAgentId;
       yield* channelSync(() => this.requireMember(channel, recipientAgentId));
+    }
+    if (room && command.type !== "stop") {
+      const owner = command.type === "reassign" ? command.recipientAgentId : selected.ownerAgentId;
+      if (owner) {
+        if (command.type === "resume") yield* channelSync(() => this.requireMember(channel, owner));
+        const failure = this.hooks.roomTaskStartFailure?.(owner);
+        if (failure) return yield* channelFailure(new Error(failure));
+        if (command.type === "reassign" && this.hooks.usageLimited?.(owner) && !this.hooks.usageLimitBackup?.(owner))
+          return yield* channelFailure(new Error(sourceText("error.backend.roomTaskRecipientLimit")));
+      }
     }
     // `stop` and `resume` hold the whole run below the selected task. `reassign` gives one task
     // another owner, but it must start the rest of the stopped run with it: a parent waits for each
@@ -1555,7 +1575,6 @@ export class ChannelService {
         : branch;
     if (command.type !== "stop" && affected.some((task) => task.rootTaskId.startsWith(SHARED_ROOM_GUEST_PREFIX))) {
       // A task for another person starts again only while they can still use my bots with tools.
-      const room = storedSharedRoom(channel);
       if (room?.connection === "removed")
         return yield* channelFailure(new Error(sourceText("error.team.sharedRoomRemoved")));
       if (room && room.settings.guests !== "work")
@@ -1574,6 +1593,16 @@ export class ChannelService {
       }),
     );
     const result = yield* channelSync(() => this.store.update(channel, { tasks: updated }, operationId));
+    // A person pressing Continue can have restored usage before the next provider reading. Give
+    // this task one try, as a new message does, and show its card again if the provider refuses.
+    if (
+      room &&
+      command.type === "resume" &&
+      selected.ownerAgentId &&
+      this.hooks.usageLimited?.(selected.ownerAgentId) &&
+      !this.hooks.usageLimitBackup?.(selected.ownerAgentId)
+    )
+      this.#tryTasks.add(selected.id);
     this.publish(channel.id);
     yield* this.interruptTasks(channel.id, affected);
     yield* this.wake(channel.id);
@@ -2403,7 +2432,12 @@ export class ChannelService {
         pendingRevision: null,
         pendingOutcome: null,
       };
-      yield* channelSync(() => this.store.update(channel, { assignments: [assignment] }));
+      yield* channelSync(() =>
+        this.store.update(channel, {
+          assignments: [assignment],
+          tasks: task.error === ROOM_TASK_USAGE_LIMIT ? [{ ...task, error: null }] : [],
+        }),
+      );
       // The request message belongs to the task that the request created, not to a child task that
       // only inherits the id. A send commits its uploads before it is accepted, so `committing`
       // now only serves a task an earlier version queued with its drafts still open: it turns
@@ -2771,10 +2805,24 @@ export class ChannelService {
       // The ready backup keeps this assignment and its delivery, including the interrupted work.
       return skipped ? false : this.requeueForContinuation(deliveryId);
     }
-    this.store.update(this.store.get(assignment.channelId), {
+    const channel = this.store.get(assignment.channelId);
+    // A room task can be reassigned or cancelled while it waits for the next usage window.
+    // The marker leaves the task queued so a usage reset can still start it automatically.
+    const needsRecovery = storedSharedRoom(channel) !== null && !this.hooks.usageLimitBackup?.(assignment.agentId);
+    this.store.update(channel, {
       assignments: [{ ...assignment, state: "interrupted" }],
       tasks:
-        skipped ?? (task && current ? [{ ...task, state: "queued", revision: task.revision + 1, error: null }] : []),
+        skipped ??
+        (task && current
+          ? [
+              {
+                ...task,
+                state: "queued",
+                revision: task.revision + 1,
+                error: needsRecovery ? ROOM_TASK_USAGE_LIMIT : null,
+              },
+            ]
+          : []),
     });
     this.resolveAssignmentTerminal(assignment.id);
     this.publish(assignment.channelId);
