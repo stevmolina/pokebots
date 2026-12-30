@@ -397,7 +397,7 @@ export const OPENBOT_TOOL_DEFINITIONS: readonly OpenBotToolDefinition[] = [
   {
     name: "create_server_install_command",
     description:
-      'Make a one-time command that installs the Pokebots server in Docker on Linux and signs it in to the user\'s account. Get the SSH address from the user. Run the command over SSH on standard input, with access to Docker. Success ends with "Pokebots is connected to your account." It works once, for 15 minutes: never save, show or share it.',
+      'Make a one-time command to install Pokebots in Docker on Linux and link the user\'s account. Get the SSH address from the user. Run the command over SSH on standard input with Docker access. Success ends with "Pokebots is connected to your account." It works once, for 15 minutes: never save, show or share it.',
     shape: serverInstallCommandToolSchema.shape,
   },
   {
