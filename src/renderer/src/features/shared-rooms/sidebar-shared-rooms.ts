@@ -1,4 +1,6 @@
+import type { RoomsResult } from "@pokebots/contracts/rooms";
 import type { SidebarSharedRooms } from "@pokebots/ui/features/sidebar/sidebar-types";
+import { createSignal, onCleanup } from "solid-js";
 import type { ChannelsController } from "../channels/channels-controller";
 
 /** What the sidebar of either client shows of shared rooms. Nothing on a server without them. */
@@ -39,4 +41,39 @@ export function roomsPageChats(channels: ChannelsController) {
     openChat: (channelId: string) => void channels.open(channelId),
     openWithBots: (roomId: string, name: string) => rooms.show({ kind: "open", roomId, name }),
   };
+}
+
+/** Read the linked Rooms profile on demand, separate from the machine that is open. */
+export function createSidebarRoomsCode(accountId: () => string | null, read: () => Promise<RoomsResult | undefined>) {
+  const [profile, setProfile] = createSignal<{ account: string; code: string } | null>(null);
+  let pending: { account: string } | null = null;
+  onCleanup(() => {
+    pending = null;
+  });
+
+  function code(): string | null {
+    const current = profile();
+    return current && current.account === accountId() ? current.code : null;
+  }
+
+  function load(): void {
+    const account = accountId();
+    if (!account || code() || pending?.account === account) return;
+    const request = { account };
+    pending = request;
+    void read().then(
+      (result) => {
+        if (pending !== request) return;
+        pending = null;
+        if (accountId() === account && result?.connected && result.profileCode) {
+          setProfile({ account, code: result.profileCode });
+        }
+      },
+      () => {
+        if (pending === request) pending = null;
+      },
+    );
+  }
+
+  return { code, load };
 }

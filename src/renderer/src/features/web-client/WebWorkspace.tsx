@@ -292,6 +292,7 @@ import {
 import { readRemoteWorkspaceFrame } from "../servers/remote-workspace-frame";
 import { decodeRoomsResultFromHost } from "./web-rooms";
 // Copying a selection with a formula in it gives its LaTeX source, as on desktop.
+import { readWebSingleMachine, webShowsAllMachines, writeWebSingleMachine } from "./web-server-order";
 import "katex/contrib/copy-tex";
 // Copying a selection gives clean HTML, as on desktop.
 import "../../selection-copy";
@@ -437,7 +438,12 @@ import type { HostClaudeUserSetupCalls } from "../settings/provider-claude-user-
 import type { HostProviderEnvironmentCalls } from "../settings/provider-environment";
 import type { HostModelVisibilityCalls } from "../settings/provider-model-visibility";
 import type { HostPromptCacheTtlCalls } from "../settings/provider-prompt-cache";
-import { roomsPageChats, sharedRoomsIdentity, sidebarSharedRooms } from "../shared-rooms/sidebar-shared-rooms";
+import {
+  createSidebarRoomsCode,
+  roomsPageChats,
+  sharedRoomsIdentity,
+  sidebarSharedRooms,
+} from "../shared-rooms/sidebar-shared-rooms";
 import { AppShortcuts } from "../shortcuts/AppShortcuts";
 import { onShortcutCommand } from "../shortcuts/shortcut-commands";
 import { shortcutPlatform } from "../shortcuts/shortcut-platform";
@@ -3443,9 +3449,14 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
     const agent = conversationAgent();
     return ask && agent ? { agentId: agent.id, ask } : undefined;
   });
-  /** Show bots from every connected server in one unified sidebar by default when multiple servers exist. */
-  const [allMachinesActive, setAllMachinesActive] = createSignal(true);
-  const allMachinesOn = () => allMachinesActive() && servers().length > 1;
+  /** Show bots from every connected server in one unified sidebar by default. */
+  const [singleMachine, setSingleMachine] = createSignal(() => readWebSingleMachine(props.accountId));
+  const allMachinesOn = () => webShowsAllMachines(servers(), workspace.state.host?.hostId, singleMachine());
+  function selectMachineView(serverId: string | null) {
+    setSingleMachine(serverId);
+    writeWebSingleMachine(props.accountId, serverId);
+    if (serverId !== null) selectServer(serverId);
+  }
   const topOrders = createSidebarTopOrders(`openbot:web-sidebar-top-order:${props.accountId}`);
   const topOrderView = () => (allMachinesOn() ? ALL_MACHINES_VIEW : (server()?.id ?? ""));
   const allMachinesOrder = createAllMachinesSectionOrder(`openbot:web-all-machines-section-order:${props.accountId}`);
@@ -4296,6 +4307,10 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
         version: null,
       })),
   ];
+  const accountRoomsCode = createSidebarRoomsCode(
+    () => props.accountId,
+    async () => workspace.runtime.directRooms?.({ kind: "profile" }),
+  );
   const sidebarPages = (): SidebarPages => ({
     current: sidebarPage(),
     pinned: layout.railPinned(),
@@ -4338,6 +4353,8 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
     onMarketplace: workspace.state.status === "online" ? openMarketplace : undefined,
     onSettings: openAccountSettings,
     account: account(),
+    accountRoomsCode: accountRoomsCode.code(),
+    onOpenAccountMenu: accountRoomsCode.load,
     accountSwitcher: {
       listSavedAccounts: props.accountSwitcher.listSavedAccounts,
       addAccount: () => void addAccount(),
@@ -4870,13 +4887,10 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
                       servers: servers(),
                       view: layout.serverView(),
                       onViewChange: layout.setServerView,
-                      onSelect: (id) => {
-                        setAllMachinesActive(false);
-                        selectServer(id);
-                      },
+                      onSelect: selectMachineView,
                       allMachines:
-                        servers().length > 1
-                          ? { active: allMachinesOn(), onSelect: () => setAllMachinesActive(true) }
+                        servers().length > 0
+                          ? { active: allMachinesOn(), onSelect: () => selectMachineView(null) }
                           : undefined,
                       onAdd: () => hostedServers.openAddServer("server_rail"),
                       addCreatesServer: hostedServers.available(),
@@ -4897,13 +4911,7 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
                         })),
                         activeServerId: workspace.state.host?.hostId ?? "",
                         filter: null,
-                        onFilterChange: (serverId) => {
-                          if (serverId === null) setAllMachinesActive(true);
-                          else {
-                            setAllMachinesActive(false);
-                            selectServer(serverId);
-                          }
-                        },
+                        onFilterChange: selectMachineView,
                         attention: view.attention,
                         agentServers: view.agentServers,
                         sectionServers: view.sectionServers,

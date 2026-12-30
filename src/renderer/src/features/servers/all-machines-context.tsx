@@ -91,8 +91,12 @@ const AllMachines = createSimpleContext({
     const { servers, activeServerId, localServerHidden, retryServerConnection } = useServers();
     const { dynamicIslandCoordinator } = useDynamicIsland();
     const { centralAuth } = useAuth();
-    const [chosen, setChosen] = createSignal(read(ALL_MACHINES_STORAGE_KEY) === "true");
-    const [chosenFilter, setChosenFilter] = createSignal(read(FILTER_STORAGE_KEY) || null);
+    const savedView = read(ALL_MACHINES_STORAGE_KEY);
+    const [chosen, setChosen] = createSignal(savedView !== "false");
+    // A legacy filter is deliberate only when All machines was deliberately enabled.
+    const [chosenFilter, setChosenFilter] = createSignal(
+      savedView === "true" ? read(FILTER_STORAGE_KEY) || null : null,
+    );
     const { sectionOrder, saveSectionOrder } = createAllMachinesSectionOrder(SECTION_ORDER_STORAGE_KEY);
     const [collapsedSectionIds, setCollapsedSectionIds] = createSignal<string[]>(
       (read(SECTIONS_STORAGE_KEY) ?? "").split("\n").filter(Boolean),
@@ -103,8 +107,8 @@ const AllMachines = createSimpleContext({
      */
     const [pendingCreateServerId, setPendingCreateServerId] = createSignal<string | null>(null);
     const [pendingRoom, setPendingRoom] = createSignal<PendingRoom | null>(null);
-    const active = () => chosen() && platform.chatWindow === null;
     const orderedServers = createMemo(() => orderServers(servers(), localServerHidden()));
+    const active = () => chosen() && platform.chatWindow === null && orderedServers().length > 0;
     const accountId = () => {
       const auth = centralAuth();
       return auth.status === "signed_in" ? auth.user.id : null;

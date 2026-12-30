@@ -5,13 +5,15 @@ import {
 } from "@pokebots/contracts/ipc";
 import type { ThreadItem } from "@pokebots/ui/features/conversation/threads/thread-types";
 import { Sidebar } from "@pokebots/ui/features/sidebar/Sidebar";
+import type { SidebarPages } from "@pokebots/ui/features/sidebar/sidebar-pages";
 import type { SidebarAgentThreads } from "@pokebots/ui/features/sidebar/sidebar-types";
-import { cleanup, fireEvent, render, screen } from "@solidjs/testing-library";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@solidjs/testing-library";
 import { createSignal } from "solid-js";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { requireFixture, STORY_AGENTS } from "../../../stories/fixtures";
 import { storySidebarPages } from "../../../stories/sidebar-pages-story";
 import { StaticI18nProvider } from "../../i18n-context";
+import { createSidebarRoomsCode } from "../shared-rooms/sidebar-shared-rooms";
 
 const sampleAgents = [
   {
@@ -71,6 +73,9 @@ function renderChatSidebar(
     selectedSession?: string;
     serverUpdate?: { version: string; running: boolean; onOpen: () => void };
     reconnect?: { count: number; name: string; onRetry: () => void };
+    account?: () => SidebarPages["account"];
+    roomsCode?: () => string | null;
+    onOpenAccountMenu?: () => void;
   },
 ) {
   const onSelectAgent = vi.fn();
@@ -148,7 +153,12 @@ function renderChatSidebar(
                 }
               : undefined
           }
-          pages={storySidebarPages()}
+          pages={{
+            ...storySidebarPages(),
+            account: notices?.account?.(),
+            accountRoomsCode: notices?.roomsCode?.(),
+            onOpenAccountMenu: notices?.onOpenAccountMenu,
+          }}
         />
       </StaticI18nProvider>
     );
@@ -160,6 +170,77 @@ function renderChatSidebar(
 afterEach(() => {
   cleanup();
   vi.useRealTimers();
+});
+
+describe("SidebarChat account menu", () => {
+  it("keeps a late Rooms profile reply out of a different account", async () => {
+    const [account, setAccount] = createSignal("first");
+    const first = Promise.withResolvers<{ connected: boolean; profileCode: string }>();
+    const next = Promise.withResolvers<{ connected: boolean; profileCode: string }>();
+    const read = vi.fn().mockReturnValueOnce(first.promise).mockReturnValueOnce(next.promise);
+    render(() => {
+      const profile = createSidebarRoomsCode(account, read);
+      return (
+        <>
+          <button type="button" onClick={profile.load}>
+            Open account
+          </button>
+          <output>{profile.code() ?? "No public code"}</output>
+        </>
+      );
+    });
+    const opener = screen.getByRole("button", { name: "Open account" });
+    expect(read).not.toHaveBeenCalled();
+    fireEvent.click(opener);
+    expect(read).toHaveBeenCalledTimes(1);
+
+    setAccount("next");
+    await waitFor(() => expect(account()).toBe("next"));
+    fireEvent.click(opener);
+    expect(read).toHaveBeenCalledTimes(2);
+    first.resolve({ connected: true, profileCode: "FIRST-CODE" });
+    await first.promise;
+    expect(screen.queryByText("FIRST-CODE")).toBeNull();
+
+    next.resolve({ connected: true, profileCode: "NEXT-ACCOUNT-CODE" });
+    expect(await screen.findByText("NEXT-ACCOUNT-CODE")).toBeTruthy();
+  });
+
+  it("copies the exact public ID and drops it when the account changes", async () => {
+    const first = { name: "First account", email: "first@example.test", avatarUrl: null };
+    const next = { name: "Next account", email: "next@example.test", avatarUrl: null };
+    const [account, setAccount] = createSignal(first);
+    const [code, setCode] = createSignal<string | null>("7K3M-Q9TD-ABCD-EFGH");
+    const writeText = vi.fn(async (_value: string) => undefined);
+    const clipboard = Object.getOwnPropertyDescriptor(navigator, "clipboard");
+    Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText } });
+
+    try {
+      const onOpenAccountMenu = vi.fn();
+      renderChatSidebar(builderThreads, false, { account, roomsCode: code, onOpenAccountMenu });
+      expect(onOpenAccountMenu).not.toHaveBeenCalled();
+      fireEvent.pointerDown(screen.getByRole("button", { name: "First account: profile, machines and settings" }), {
+        pointerType: "mouse",
+        button: 0,
+      });
+      const copy = await screen.findByRole("menuitem", { name: "Copy your ID 7K3M-Q9TD-ABCD-EFGH" });
+      expect(onOpenAccountMenu).toHaveBeenCalledTimes(1);
+      expect(copy.textContent).toContain("Your ID 7K3M-Q9TD-ABCD-EFGH");
+      fireEvent.pointerUp(copy, { pointerType: "mouse", button: 0 });
+      await waitFor(() => expect(writeText).toHaveBeenCalledExactlyOnceWith("7K3M-Q9TD-ABCD-EFGH"));
+
+      setCode(null);
+      setAccount(next);
+      expect(await within(screen.getByRole("menu")).findByText("Next account")).toBeTruthy();
+      expect(screen.queryByRole("menuitem", { name: /Copy your ID/ })).toBeNull();
+
+      setCode("ZXCV-1234");
+      expect(await screen.findByRole("menuitem", { name: "Copy your ID ZXCV-1234" })).toBeTruthy();
+    } finally {
+      if (clipboard) Object.defineProperty(navigator, "clipboard", clipboard);
+      else Reflect.deleteProperty(navigator, "clipboard");
+    }
+  });
 });
 
 describe("SidebarChat desktop topbar notices", () => {

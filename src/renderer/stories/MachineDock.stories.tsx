@@ -11,7 +11,7 @@ const meta = {
 } satisfies Meta;
 export default meta;
 function DockStory() {
-  const [active, setActive] = createSignal("demo-0");
+  const [active, setActive] = createSignal("");
   const menu = UnifiedRows.args?.serverMenu;
   const names = ["Personal VPS", "Work", "Travel", "Development server with a long name", "Lab", "Lab", "Archive"];
   return (
@@ -21,6 +21,7 @@ function DockStory() {
         {...UnifiedRows.args}
         pages={storySidebarPages({
           account: { name: "Alex", email: "alex@example.com", avatarUrl: null },
+          accountRoomsCode: "7K3M-Q9TD",
           onSignOut: () => setActive(""),
         })}
         serverMenu={

@@ -1131,7 +1131,10 @@ async function openFixture(): Promise<{ browser: Browser; open: (query?: string,
 }
 
 const line = (page: Page, index: number) => page.getByText(`Line ${index} of the fixture chat.`).first();
-const agentRow = (page: Page) => page.getByRole("button", { name: /Three useful sources/u }).first();
+// All machines also lists local copies with the same names and previews. Only the joined
+// server has the held live reads and saved pages. Its active rows use the unqualified IDs.
+const agentRow = (page: Page) => page.locator('[data-sidebar-chat="agent:research"]');
+const chiefRow = (page: Page) => page.locator('[data-sidebar-chat="agent:chief"]');
 
 interface OpenTiming {
   firstContentMs: number | null;
@@ -1384,10 +1387,7 @@ async function uiChecks(): Promise<void> {
     await check("ui: reopening a saved chat still reaches the newest message while the host is slow", () =>
       onPage("", "reopened", async (page) => {
         const first = await timeOpening(page, "saved");
-        await page
-          .getByRole("button", { name: /I pulled together/u })
-          .first()
-          .click();
+        await chiefRow(page).click();
         await line(page, 29).waitFor({ state: "detached" });
         const reopened = await timeOpening(page, "saved");
         assert.deepEqual(await page.evaluate(() => window.savedChats.readMarks()), []);
@@ -1455,10 +1455,7 @@ async function uiChecks(): Promise<void> {
         const page = await open("no-copy&hold-workspace", before);
         await before.close();
         // The saved rows have no preview text.
-        await page
-          .getByRole("button", { name: /Research/u })
-          .first()
-          .waitFor();
+        await agentRow(page).waitFor();
         const watch = await watchChat(page);
         try {
           await loadingStatus(page).waitFor({ timeout: 3_000 });
@@ -1525,7 +1522,7 @@ async function uiChecks(): Promise<void> {
 
     await check("ui: fast switches between chats never leave a blank chat, and a late page stays in its chat", () =>
       onPage("no-copy", "switches", async (page) => {
-        const chief = page.getByRole("button", { name: /I pulled together/u }).first();
+        const chief = chiefRow(page);
         await agentRow(page).waitFor();
         const watch = await watchChat(page);
         for (let turn = 0; turn < 4; turn += 1) {
@@ -1631,10 +1628,7 @@ async function uiChecks(): Promise<void> {
         await page.evaluate(() => window.savedChats.stream("First piece,"));
         const readsBefore = await page.evaluate(() => window.savedChats.liveReads());
         // The read of this click has the first piece, which also waits behind the saved chat.
-        await page
-          .getByRole("button", { name: /Research/u })
-          .last()
-          .click();
+        await agentRow(page).click();
         await page.waitForFunction((before) => window.savedChats.liveReads() > before, readsBefore);
         await page.evaluate(() => {
           window.savedChats.stream(" second piece. ");

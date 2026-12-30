@@ -34,6 +34,8 @@ export function roomsIpcHandlers({
       execute: scopedHandler(
         (value): RoomsRequest & { account?: "linked" | IntegrationProfile | "manual" } => {
           const account = isObject(value) ? value.account : undefined;
+          // The signed-in profile is a local account query. Team API hosts keep their existing request schema.
+          if (isObject(value) && value.kind === "profile") return { kind: "profile", account: "linked" };
           const input = decodeRoomsRequest(value);
           return account === "linked" || account === "native" || account === "manual" ? { ...input, account } : input;
         },
@@ -59,6 +61,7 @@ export function roomsIpcHandlers({
             );
           },
           remote: ({ account, ...input }, serverId) => {
+            if (input.kind === "profile") throw new Error(sourceText("error.team.connectorsUnsupported"));
             if (remoteServers.supportsCapability(serverId, POKEBOTS_INTEGRATIONS_CAPABILITY)) {
               return runCauseEffect(
                 remoteServers.request(serverId, POKEBOTS_INTEGRATIONS_ROUTES.rooms, decodeRoomsResultFromHost, {

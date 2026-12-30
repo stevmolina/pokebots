@@ -42,6 +42,11 @@ function list<T>(v: unknown, guard: (v: unknown) => v is T): T[] {
 export function decodeRoomsResultFromMain(value: unknown): RoomsResult {
   if (!isDynamicRecord(value) || typeof value.connected !== "boolean") throw new Error("Invalid Rooms result.");
   const result: RoomsResult = { connected: value.connected };
+  if (value.profileCode !== undefined) {
+    if (!text(value.profileCode) || !value.profileCode || value.profileCode.length > 128)
+      throw new Error("Invalid Rooms profile code.");
+    result.profileCode = value.profileCode;
+  }
   if (value.rooms !== undefined) result.rooms = list(value.rooms, room);
   if (value.messages !== undefined) result.messages = list(value.messages, message);
   if (value.agents !== undefined) result.agents = list(value.agents, agent);

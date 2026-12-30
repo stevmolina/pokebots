@@ -2,7 +2,9 @@ import type { SharedRoomMe } from "@pokebots/contracts/shared-rooms";
 import type { JSX } from "@solidjs/web";
 import { createSignal, Show } from "solid-js";
 import { Button, CopyButton } from "../../button";
+import { DropdownMenu } from "../../complex";
 import { Input } from "../../form";
+import { Check, Copy } from "../../icons";
 import { useText } from "../../text";
 
 const ALIAS_RULE = /^[a-z0-9][a-z0-9_-]{2,23}$/u;
@@ -13,19 +15,54 @@ interface RoomsIdentityProps {
   onSaveAlias: (alias: string) => Promise<void>;
 }
 
+function RoomsIdText(props: { code: string }): JSX.Element {
+  const { t } = useText();
+  return (
+    <span class="rooms-identity-value">
+      {t("sharedRooms.yourId")} <bdi dir="ltr">{props.code}</bdi>
+    </span>
+  );
+}
+
 export function RoomsCode(props: { code: string | null | undefined }): JSX.Element {
   const { t } = useText();
   return (
     <Show when={props.code}>
       {(code) => (
         <div class="rooms-identity-row">
-          <span class="rooms-identity-value">
-            {t("sharedRooms.yourId")} <bdi dir="ltr">{code()}</bdi>
-          </span>
+          <RoomsIdText code={code()} />
           <CopyButton size="icon-sm" iconOnly label={t("sharedRooms.copyId")} value={code()} />
         </div>
       )}
     </Show>
+  );
+}
+
+/** Copy is a menu item so the native menu keys reach it. Its parent keys it by the code. */
+export function RoomsCodeMenuItem(props: { code: string }): JSX.Element {
+  const { t } = useText();
+  const [copied, setCopied] = createSignal(false);
+  return (
+    <DropdownMenu.Item
+      closeOnSelect={false}
+      aria-label={`${t("sharedRooms.copyId")} ${props.code}`}
+      onSelect={() => {
+        void navigator.clipboard?.writeText(props.code).then(
+          () => setCopied(true),
+          () => setCopied(false),
+        );
+      }}
+    >
+      <RoomsIdText code={props.code} />
+      <span class="ui-menu-trailing">
+        <Show when={copied()} fallback={<Copy class="size-4" aria-hidden="true" />}>
+          <Check class="size-4" aria-hidden="true" />
+        </Show>
+      </span>
+      <span class="sr-only" aria-live="polite">
+        {copied() ? t("common.copied") : ""}
+      </span>
+    </DropdownMenu.Item>
   );
 }
 

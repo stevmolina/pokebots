@@ -106,6 +106,10 @@ export interface SidebarPages {
   shortcutPlatform?: ShortcutPlatform | undefined;
   /** The signed-in account, for the profile button of the sidebar footer. Absent where the app has none. */
   account?: { name: string | null; email: string; avatarUrl: string | null } | undefined;
+  /** The signed-in account's public invite code, when a Rooms host makes it available. */
+  accountRoomsCode?: string | null | undefined;
+  /** Reads the linked profile on demand when the avatar menu opens. */
+  onOpenAccountMenu?: (() => void) | undefined;
   /** Opens the plans. Absent where the plan cannot change here. */
   onUpgrade?: (() => void) | undefined;
   /** Shows how to get the mobile app. It sits in the Help submenu of the profile menu. */

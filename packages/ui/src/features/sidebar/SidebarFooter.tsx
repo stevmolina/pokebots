@@ -24,6 +24,7 @@ import { useText } from "../../text";
 import { AllMachinesMark } from "../servers/MachineIcon";
 import { ServerMark } from "../servers/ServerRail";
 import { XMark } from "../settings/brand-marks";
+import { RoomsCodeMenuItem } from "../shared-rooms/RoomsIdentity";
 import { shortcutText } from "../shortcuts/shortcut-registry";
 import { HelpMenuItems } from "../updates/HelpMenu";
 import { SidebarUpdates } from "../updates/SidebarUpdates";
@@ -162,6 +163,8 @@ export function SidebarProfileMenu(props: {
   let trigger: HTMLElement | undefined;
   const servers = () => sidebar.serverMenu?.servers ?? [];
   const active = createMemo(() => servers().find((server) => server.active));
+  const filter = () => sidebar.allMachines?.filter;
+  const filtered = () => servers().find((server) => server.id === filter());
   const allSelected = () => sidebar.serverMenu?.allMachines?.active === true || sidebar.machineChips?.chosen === null;
   const online = () => (active()?.state ?? "online") === "online";
   const account = () => props.pages.account;
@@ -171,7 +174,13 @@ export function SidebarProfileMenu(props: {
     if (trigger) open(trigger);
   };
   return (
-    <DropdownMenu.Root placement={props.placement ?? "top-start"} gutter={8}>
+    <DropdownMenu.Root
+      placement={props.placement ?? "top-start"}
+      gutter={8}
+      onOpenChange={(open: boolean) => {
+        if (open) props.pages.onOpenAccountMenu?.();
+      }}
+    >
       <DropdownMenu.Trigger
         ref={(element: HTMLElement) => {
           trigger = element;
@@ -203,7 +212,9 @@ export function SidebarProfileMenu(props: {
           <span class="sidebar-footer-meta">
             <span class="sidebar-footer-name">{name()}</span>
             <span class="sidebar-footer-sub">
-              {allSelected() ? t("server.allMachines.title") : (active()?.name ?? sidebar.serverName)}
+              {allSelected()
+                ? t("server.allMachines.title")
+                : (filtered()?.name ?? active()?.name ?? sidebar.serverName)}
             </span>
           </span>
         </Show>
@@ -213,6 +224,15 @@ export function SidebarProfileMenu(props: {
           class="agent-context-menu sidebar-more-menu sidebar-footer-menu"
           aria-label={t("sidebar.footer.menu")}
         >
+          <Show when={account()}>
+            <span class="sidebar-footer-account-name" dir="auto">
+              {name()}
+            </span>
+            <Show when={props.pages.accountRoomsCode} keyed>
+              {(code) => <RoomsCodeMenuItem code={code} />}
+            </Show>
+            <DropdownMenu.Separator />
+          </Show>
           <DropdownMenu.Item onSelectAfterClose={openFromTrigger(props.pages.onUsage)}>
             <span>{t("sidebar.footer.weeklyUsage")}</span>
             <Show when={used()}>
@@ -230,7 +250,7 @@ export function SidebarProfileMenu(props: {
             {(menu) => (
               <>
                 <DropdownMenu.Separator />
-                <MachineDock menu={menu()} allSelected={allSelected()} chips={sidebar.machineChips} />
+                <MachineDock menu={menu()} allSelected={allSelected()} chips={sidebar.machineChips} filter={filter()} />
               </>
             )}
           </Show>

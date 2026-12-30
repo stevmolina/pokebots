@@ -67,6 +67,7 @@ function roomFixture(initial: readonly RoomSummary[]): RoomsPort {
   const waiting = new Map<string, (value: RoomsResult) => void>();
   return async (input) => {
     if (input.kind === "list") return { connected: true, rooms: available };
+    if (input.kind === "profile") return { connected: true, profileCode: "7K3M-Q9TD" };
     if (input.kind === "create" || input.kind === "join") {
       const added = {
         ...room,
