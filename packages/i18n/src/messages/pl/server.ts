@@ -139,7 +139,7 @@ export const messages = {
   "server.local.deletedTitle": "Skasowano: {name}",
   "server.install.title": "Nowy serwer na innym komputerze",
   "server.install.description":
-    "Uruchom to polecenie na komputerze z Linuksem lub serwerze VPS, który należy do Ciebie. Polecenie instaluje Pokebots i dodaje serwer do tego konta.",
+    "Uruchom to polecenie na własnym serwerze z Linuksem i uruchomionym Dockerem. Polecenie instaluje Pokebots i dodaje serwer do tego konta.",
   "server.install.making": "Tworzenie polecenia dla tego konta…",
   "server.install.failed": "Pokebots nie może utworzyć polecenia. Sprawdź połączenie z internetem.",
   "server.install.copyForAgent": "Kopiuj dla agenta AI",
@@ -151,7 +151,7 @@ export const messages = {
   "server.install.offline": "{name} jest offline.",
   "server.install.expired": "To polecenie wygasło. Utwórz nowe.",
   "server.install.agentPrompt":
-    'Zainstaluj Pokebots na tym serwerze z Linuksem i zaloguj go do mojego konta Pokebots.\nUruchom to polecenie jako root. Nie zadaje pytań i trwa kilka minut:\n\n{command}\n\nKończy się wierszem "Pokebots is connected to your account." i kodem wyjścia 0.\nPolecenie działa raz, przez 15 minut. Nigdzie go nie zapisuj.',
+    'Zainstaluj Pokebots na tym serwerze z Linuksem i zaloguj go do mojego konta Pokebots.\nUruchom polecenie z dostępem do Dockera. Jeśli używasz SSH, przekaż je przez standardowe wejście.\n\n{command}\n\nKończy się wierszem "Pokebots is connected to your account." i kodem wyjścia 0.\nPolecenie działa raz, przez 15 minut. Nigdzie go nie zapisuj.',
   "server.install.setUpWithAgent": "Skonfiguruj z agentem",
   "server.install.sshAgentPrompt":
     "Połącz się przez SSH z moim serwerem z Linuksem i zainstaluj na nim Pokebots jako serwer.\n\nAdres SSH (user@host):",

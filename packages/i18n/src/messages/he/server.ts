@@ -129,7 +129,7 @@ export const messages = {
   "server.local.deletedTitle": "{name} נמחק",
   "server.install.title": "שרת חדש במחשב אחר",
   "server.install.description":
-    "הפעילו את הפקודה הזו במחשב Linux או ב-VPS שלכם. היא מתקינה את Pokebots ומוסיפה את השרת לחשבון הזה.",
+    "הפעילו את הפקודה בשרת Linux שבבעלותכם ושבו Docker פועל. היא מתקינה את Pokebots ומוסיפה את השרת לחשבון הזה.",
   "server.install.making": "יוצר פקודה לחשבון הזה…",
   "server.install.failed": "Pokebots לא הצליח ליצור פקודה. בדקו את החיבור לאינטרנט.",
   "server.install.copyForAgent": "העתקה לסוכן AI",
@@ -141,7 +141,7 @@ export const messages = {
   "server.install.offline": "{name} לא מחובר.",
   "server.install.expired": "תוקף הפקודה הזו פג. צרו פקודה חדשה.",
   "server.install.agentPrompt":
-    'התקן את Pokebots בשרת ה-Linux הזה וחבר אותו לחשבון Pokebots שלי.\nהרץ את הפקודה הזו כ-root. היא לא שואלת שאלות ולוקחת כמה דקות:\n\n{command}\n\nהיא מסתיימת בשורה "Pokebots is connected to your account." ובקוד יציאה 0.\nהפקודה עובדת פעם אחת, במשך 15 דקות. אל תשמור אותה בשום מקום.',
+    'התקן את Pokebots בשרת ה-Linux הזה וחבר אותו לחשבון Pokebots שלי.\nהרץ את הפקודה עם גישה ל-Docker. בחיבור SSH, העבר אותה דרך הקלט הסטנדרטי.\n\n{command}\n\nהיא מסתיימת בשורה "Pokebots is connected to your account." ובקוד יציאה 0.\nהפקודה עובדת פעם אחת, במשך 15 דקות. אל תשמור אותה בשום מקום.',
   "server.install.setUpWithAgent": "הגדרה עם סוכן",
   "server.install.sshAgentPrompt":
     "התחבר ב-SSH לשרת ה-Linux שלי והתקן עליו את Pokebots כשרת.\n\nכתובת SSH (user@host):",

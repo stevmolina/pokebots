@@ -1,5 +1,5 @@
 import { BRAIN_CAPABILITY } from "@pokebots/contracts/brain";
-import { INSTALL_SERVER_SCRIPT_URL } from "@pokebots/contracts/hosted-servers";
+import { containsServerInstallCommand } from "@pokebots/contracts/hosted-servers";
 import {
   type CentralAuthUser,
   LOCAL_SERVER_ID,
@@ -428,7 +428,7 @@ function InstallServer() {
         const draft = current[key] ?? EMPTY_DRAFT;
         /* An earlier press left the same task, or an old task with a command in it. The new task replaces it. */
         const next =
-          draft.text.trim() === task.trim() || draft.text.includes(INSTALL_SERVER_SCRIPT_URL)
+          draft.text.trim() === task.trim() || containsServerInstallCommand(draft.text)
             ? { ...draft, text: task }
             : appendDraftText(draft, task);
         return { ...current, [key]: next };

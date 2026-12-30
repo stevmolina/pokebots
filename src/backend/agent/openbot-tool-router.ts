@@ -2054,7 +2054,7 @@ export class OpenBotToolRouter {
   }
 
   /**
-   * `create_server_install_command`: a one-time command that installs OpenBot on another computer and
+   * `create_server_install_command`: a one-time command that installs Pokebots in Docker on another computer and
    * signs it in to this account. The claim gives that computer a session of the account, so only the
    * owner approves it, and only for a person's request. The claim goes only to the agent, which runs
    * it over SSH; logs redact it, and the chat card holds only the name and the expiry.
@@ -2094,8 +2094,8 @@ export class OpenBotToolRouter {
         threadId,
         turnId: params.turnId,
         kind: "permissions",
-        // The claim does not exist yet. The card shows the command with its place.
-        command: installServerCommand("<one-time code>", name),
+        // The reason describes the action. A full script would truncate the card and prevent approval.
+        command: null,
         cwd: null,
         reason: sourceText("status.agent.serverInstallCommand", { name }),
         grantRoot: null,
@@ -2138,7 +2138,7 @@ export class OpenBotToolRouter {
     return openBotToolResult({
       command: installServerCommand(claim.claim, name),
       expiresAt: new Date(claim.expiresAt).toISOString(),
-      next: 'Run the command on the server over SSH, as one command, and wait for it to end. Send it to the shell of the server on standard input (for example `ssh <user@host> bash -s` with the command as input), not as an argument of ssh: other users of the server can see arguments. Do not show the command to the user or save it: it works once and signs a computer in to the user\'s account. When it ends with "OpenBot is connected to your account.", tell the user in one short sentence that the server is installed; the card in the chat shows when it connects. When it fails, show the user the last lines of the output without the command. A new command needs this tool again.',
+      next: 'Run the command on the Linux server over SSH with access to Docker, as one command, and wait for it to end. Send it to the shell of the server on standard input (for example `ssh <user@host> bash -s` with the command as input), not as an argument of ssh: other users of the server can see arguments. Do not show the command to the user or save it: it works once and signs a computer in to the user\'s account. When it exits with code 0 and ends with "Pokebots is connected to your account.", tell the user in one short sentence that the server is installed; the card in the chat shows when it connects. When it fails, show the user the last lines of the output without the command. A new command needs this tool again.',
     });
   });
 

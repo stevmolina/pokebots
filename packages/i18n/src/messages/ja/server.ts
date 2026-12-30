@@ -132,7 +132,7 @@ export const messages = {
   "server.local.deletedTitle": "{name} を削除しました",
   "server.install.title": "別のコンピューター上の新しいサーバー",
   "server.install.description":
-    "このコマンドを、自分が所有する Linux コンピューターまたは VPS で実行してください。Pokebots をインストールし、サーバーをこのアカウントに追加します。",
+    "Docker が稼働している自分の Linux サーバーでこのコマンドを実行してください。Pokebots をインストールし、サーバーをこのアカウントに追加します。",
   "server.install.making": "このアカウント用のコマンドを作成しています…",
   "server.install.failed": "Pokebots はコマンドを作成できませんでした。インターネット接続を確認してください。",
   "server.install.copyForAgent": "AI エージェント用にコピー",
@@ -144,7 +144,7 @@ export const messages = {
   "server.install.offline": "{name} はオフラインです。",
   "server.install.expired": "このコマンドは期限切れです。新しいコマンドを作成してください。",
   "server.install.agentPrompt":
-    'この Linux サーバーに Pokebots をインストールし、私の Pokebots アカウントにサインインさせてください。\nこのコマンドを root で実行してください。質問はなく、数分かかります:\n\n{command}\n\n最後に "Pokebots is connected to your account." という行が出力され、終了コード 0 で終わります。\nこのコマンドは 15 分間、1 回だけ使えます。どこにも保存しないでください。',
+    'この Linux サーバーに Pokebots をインストールし、私の Pokebots アカウントにサインインさせてください。\nDocker にアクセスできる状態でコマンドを実行してください。SSH を使う場合は標準入力で渡してください。\n\n{command}\n\n最後に "Pokebots is connected to your account." という行が出力され、終了コード 0 で終わります。\nこのコマンドは 15 分間、1 回だけ使えます。どこにも保存しないでください。',
   "server.install.setUpWithAgent": "エージェントで設定",
   "server.install.sshAgentPrompt":
     "SSH で私の Linux サーバーに接続し、Pokebots をサーバーとしてインストールしてください。\n\nSSH アドレス (user@host):",

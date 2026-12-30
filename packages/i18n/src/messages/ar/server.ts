@@ -135,7 +135,7 @@ export const messages = {
   "server.local.deletedTitle": "تم حذف {name}",
   "server.install.title": "خادم جديد على كمبيوتر آخر",
   "server.install.description":
-    "شغّل هذا الأمر على كمبيوتر Linux أو VPS تملكه. يثبّت الأمر Pokebots ويضيف الخادم إلى هذا الحساب.",
+    "شغّل هذا الأمر على خادم Linux تملكه ويعمل عليه Docker. يثبّت Pokebots ويضيف الخادم إلى هذا الحساب.",
   "server.install.making": "جارٍ إنشاء أمر لهذا الحساب…",
   "server.install.failed": "تعذّر على Pokebots إنشاء أمر. تحقّق من الاتصال بالإنترنت.",
   "server.install.copyForAgent": "نسخ لوكيل ذكاء اصطناعي",
@@ -147,7 +147,7 @@ export const messages = {
   "server.install.offline": "{name} غير متصل.",
   "server.install.expired": "انتهت صلاحية هذا الأمر. أنشئ أمرًا جديدًا.",
   "server.install.agentPrompt":
-    'ثبّت Pokebots على خادم Linux هذا وسجّل دخوله إلى حسابي في Pokebots.\nشغّل هذا الأمر بصلاحيات root. لا يطرح أسئلة ويستغرق بضع دقائق:\n\n{command}\n\nينتهي بالسطر "Pokebots is connected to your account." ورمز الخروج 0.\nيعمل الأمر مرة واحدة، لمدة 15 دقيقة. لا تحفظه في أي مكان.',
+    'ثبّت Pokebots على خادم Linux هذا وسجّل دخوله إلى حسابي في Pokebots.\nشغّل الأمر بحساب لديه صلاحية استخدام Docker. عند استخدام SSH، مرّر الأمر عبر الإدخال القياسي.\n\n{command}\n\nينتهي بالسطر "Pokebots is connected to your account." ورمز الخروج 0.\nيعمل الأمر مرة واحدة، لمدة 15 دقيقة. لا تحفظه في أي مكان.',
   "server.install.setUpWithAgent": "الإعداد باستخدام وكيل",
   "server.install.sshAgentPrompt":
     "اتصل عبر SSH بخادم Linux الخاص بي وثبّت Pokebots عليه كخادم.\n\nعنوان SSH (user@host):",
