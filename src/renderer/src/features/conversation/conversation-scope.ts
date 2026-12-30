@@ -2842,10 +2842,17 @@ export function createConversationViewScope(props: ConversationProps) {
       if (!options.ownBrowser && props.openLinksInBrowser && canOpenInBuiltInBrowser(url)) {
         const server = props.server;
         const agentId = props.agent?.id;
+        const channelHasNoTabOwner = () => channel && !props.agent && !channel.browserOwner();
         const usePanel =
-          server?.kind !== "remote" || (await soleServerOwner(server, serverAdminPort(server).listMembers));
+          !channelHasNoTabOwner() &&
+          (server?.kind !== "remote" || (await soleServerOwner(server, serverAdminPort(server).listMembers)));
         // The directory request can outlive this chat. Never open its URL in a different agent's tab.
         if (!viewIsMounted() || props.server?.id !== server?.id || props.agent?.id !== agentId) return;
+        // A message click needs no room tab when no member can own it.
+        if (channelHasNoTabOwner()) {
+          await runtime.openUrl(url);
+          return;
+        }
         if (usePanel) {
           // The browser reports a failed tab. Do not send the same URL to a second browser.
           await openInBuiltInBrowser(url);
