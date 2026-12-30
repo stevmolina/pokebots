@@ -134,7 +134,7 @@ export const messages = {
   "server.local.deletedTitle": "{name} eliminato",
   "server.install.title": "Nuovo server su un altro computer",
   "server.install.description":
-    "Esegui questo comando su un computer Linux o un VPS di tua proprietà. Installa Pokebots e aggiunge il server a questo account.",
+    "Esegui questo comando su un server Linux di tua proprietà con Docker in esecuzione. Installa Pokebots e aggiunge il server a questo account.",
   "server.install.making": "Creazione di un comando per questo account…",
   "server.install.failed": "Pokebots non è riuscito a creare un comando. Controlla la connessione a internet.",
   "server.install.copyForAgent": "Copia per un agente IA",
@@ -146,7 +146,7 @@ export const messages = {
   "server.install.offline": "{name} è offline.",
   "server.install.expired": "Questo comando è scaduto. Creane uno nuovo.",
   "server.install.agentPrompt":
-    'Installa Pokebots su questo server Linux e collegalo al mio account Pokebots.\nEsegui questo comando come root. Non fa domande e richiede alcuni minuti:\n\n{command}\n\nTermina con la riga "Pokebots is connected to your account." e il codice di uscita 0.\nIl comando funziona una volta, per 15 minuti. Non salvarlo da nessuna parte.',
+    'Installa Pokebots su questo server Linux e collegalo al mio account Pokebots.\nEsegui il comando con accesso a Docker. Se usi SSH, passalo tramite lo standard input.\n\n{command}\n\nTermina con la riga "Pokebots is connected to your account." e il codice di uscita 0.\nIl comando funziona una volta, per 15 minuti. Non salvarlo da nessuna parte.',
   "server.install.setUpWithAgent": "Configura con un agente",
   "server.install.sshAgentPrompt":
     "Connettiti via SSH al mio server Linux e installa Pokebots come server.\n\nIndirizzo SSH (user@host):",

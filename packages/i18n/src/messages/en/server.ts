@@ -158,7 +158,7 @@ export const messages = defineMessages("server", {
   // A server that the user installs on a Linux computer or VPS of their own with one command.
   "server.install.title": "New server on another computer",
   "server.install.description":
-    "Run this command on a Linux computer or VPS that you own. It installs Pokebots and adds the server to this account.",
+    "Run this command on a Linux server you own with Docker running. It installs Pokebots and adds the server to this account.",
   "server.install.making": "Making a command for this account…",
   "server.install.failed": "Pokebots could not make a command. Check the internet connection.",
   // Copies the command with the instructions that an AI agent needs.
@@ -175,7 +175,7 @@ export const messages = defineMessages("server", {
   "server.install.expired": "This command expired. Make a new one.",
   // The text that "Copy for an AI agent" copies. The last line of the command output stays in English.
   "server.install.agentPrompt":
-    'Install Pokebots on this Linux server and sign it in to my Pokebots account.\nRun this command as root. It asks no questions and takes a few minutes:\n\n{command}\n\nIt ends with the line "Pokebots is connected to your account." and exit code 0.\nThe command works once, for 15 minutes. Do not save it anywhere.',
+    'Install Pokebots on this Linux server and sign it in to my Pokebots account.\nRun the command with access to Docker. Over SSH, send it on standard input.\n\n{command}\n\nIt ends with the line "Pokebots is connected to your account." and exit code 0.\nThe command works once, for 15 minutes. Do not save it anywhere.',
   // Puts an SSH task into the composer of the open chat.
   "server.install.setUpWithAgent": "Set up with an agent",
   // The task that "Set up with an agent" puts into the composer. The user adds the SSH address at the end.

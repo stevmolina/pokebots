@@ -597,9 +597,16 @@ export function parseServerClaim(value: unknown): ServerClaim | null {
   return { claim: value.claim, expiresAt: value.expiresAt };
 }
 
-/** The install script of a self-hosted server (`scripts/install-server.sh`, docs/self-hosted-server.md). */
-export const INSTALL_SERVER_SCRIPT_URL =
+const LEGACY_INSTALL_SERVER_SCRIPT_URL =
   "https://raw.githubusercontent.com/nightly-labs/openbot/main/scripts/install-server.sh";
+const INSTALL_SERVER_COMMAND_MARKER = "<<'POKEBOTS_INSTALL'";
+const INSTALL_SERVER_SECCOMP_URL =
+  "https://raw.githubusercontent.com/stevmolina/pokebots/b65ddafe6824497787ec378fdb27a39dfe9de312/docker/seccomp.json";
+const INSTALL_SERVER_SECCOMP_SHA256 = "665289e6a1c41045f55166d0b01993c929f71df78e3a3b264f3252bb8e0b3d9e";
+
+export function containsServerInstallCommand(text: string): boolean {
+  return text.includes(INSTALL_SERVER_COMMAND_MARKER) || text.includes(LEGACY_INSTALL_SERVER_SCRIPT_URL);
+}
 
 /** A word for a POSIX shell: in single quotes, with each single quote closed, escaped and opened again. */
 function shellWord(value: string): string {
@@ -607,15 +614,86 @@ function shellWord(value: string): string {
 }
 
 /**
- * The one command that installs OpenBot on a Linux server and signs it in with the claim. With a
- * name, the server gets that name; without one, the install script names it OpenBot.
- *
- * The claim goes to bash on standard input, as a line before the script. sudo logs its arguments
- * and each variable that it passes (`ENV=`), and `ps` shows the arguments to each user.
+ * Installs the Pokebots Docker image and signs it in through its local control CLI.
+ * Pass the command to the shell on stdin. The claim itself only goes to Docker on stdin.
  */
 export function installServerCommand(claim: string, name?: string): string {
-  const named = name === undefined ? "" : ` -- --name ${shellWord(name)}`;
-  return `{ echo OPENBOT_CLAIM=${claim}; curl -fsSL ${INSTALL_SERVER_SCRIPT_URL}; } | sudo bash -s${named}`;
+  if (!SERVER_CLAIM_PATTERN.test(claim)) {
+    throw new Error("Invalid server claim.");
+  }
+  const named = name === undefined ? "" : ` --name ${shellWord(name)}`;
+  return `bash -s --${named} ${INSTALL_SERVER_COMMAND_MARKER}
+set +x
+set -euo pipefail
+
+fail() { printf '%s\\n' "$*" >&2; exit 1; }
+
+docker info >/dev/null 2>&1 || fail "Start Docker and run this command with access to it."
+if docker container inspect pokebots >/dev/null 2>&1; then
+  fail "A Docker container named pokebots already exists. This command installs a new server."
+fi
+
+temp=$(mktemp -d)
+container=
+claim_started=
+cleanup() {
+  rm -f -- "$temp/seccomp.json"
+  rmdir -- "$temp"
+  if [ -n "$container" ] && [ -z "$claim_started" ]; then
+    docker rm -fv "$container" >/dev/null || printf '%s\\n' "Could not remove the new pokebots container." >&2
+  fi
+}
+trap cleanup EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
+trap 'exit 129' HUP
+
+curl --fail --silent --show-error --location --proto '=https' --proto-redir '=https' --max-time 60 \\
+  ${INSTALL_SERVER_SECCOMP_URL} --output "$temp/seccomp.json" ||
+  fail "Could not download the Pokebots Docker security profile."
+printf '%s  %s\\n' '${INSTALL_SERVER_SECCOMP_SHA256}' "$temp/seccomp.json" |
+  sha256sum --check --status || fail "The Pokebots Docker security profile failed verification."
+
+# A fresh Docker-managed data volume keeps the session and keyring across restarts.
+container=$(docker create --pull always --name pokebots \\
+  --security-opt "seccomp=$temp/seccomp.json" --security-opt no-new-privileges:true \\
+  --shm-size 1g --stop-timeout 60 --mount type=volume,destination=/data \\
+  --env OPENBOT_AUTH_API_URL=https://api.pokebots.xyz \\
+  --env OPENBOT_REMOTE_SIGNAL_URL=wss://signal.pokebots.xyz/v1/signal ghcr.io/stevmolina/pokebots:latest) ||
+  fail "Could not create the Pokebots container."
+docker start "$container" >/dev/null || fail "Could not start the Pokebots container."
+
+read_status() {
+  docker exec "$container" curl --fail --silent --max-time 2 \\
+    --unix-socket /run/openbot/control.sock http://openbot/v1/status 2>/dev/null
+}
+# The control socket can be ready before account storage is loaded.
+for ((attempt = 0; attempt < 60; attempt++)); do
+  status=$(read_status) || status=
+  if grep -qx 'account=signed_out' <<<"$status"; then break; fi
+  if grep -Eq '^account=(signed_in|code_sent|error)$' <<<"$status"; then
+    fail "Pokebots did not start signed out. The one-time code was not used."
+  fi
+  if [ "$(docker inspect --format '{{.State.Running}}' "$container")" != true ]; then
+    docker logs --tail 8 "$container" >&2
+    fail "Pokebots stopped before sign-in. The one-time code was not used."
+  fi
+  sleep 1
+done
+grep -qx 'account=signed_out' <<<"$status" || fail "Pokebots was not ready for sign-in. The one-time code was not used."
+docker update --restart unless-stopped "$container" >/dev/null || fail "Could not set the Pokebots restart policy."
+
+# Keep the new container once the request starts. The code may have been used even if a reply is lost.
+claim_started=1
+if ! printf '%s\\n' ${shellWord(claim)} | docker exec -i "$container" openbot login --claim "$@" >/dev/null 2>&1; then
+  fail "Could not sign in with the one-time code. The container and its data were kept. Check: docker exec pokebots openbot status"
+fi
+status=$(read_status) || status=
+if ! grep -qx 'account=signed_in' <<<"$status" || ! grep -qx 'server=online' <<<"$status"; then
+  fail "Pokebots has not come online. The container and its data were kept. Check: docker exec pokebots openbot status"
+fi
+printf '%s\\n' 'Pokebots is connected to your account.'
+POKEBOTS_INSTALL`;
 }
 
 const SERVER_INSTALL_ITEM_TYPE_PREFIX = "server-install:";

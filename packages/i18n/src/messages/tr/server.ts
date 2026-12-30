@@ -140,7 +140,7 @@ export const messages = {
   "server.local.deletedTitle": "{name} silindi",
   "server.install.title": "Başka bir bilgisayarda yeni sunucu",
   "server.install.description":
-    "Bu komutu size ait bir Linux bilgisayarda veya VPS'te çalıştırın. Komut Pokebots'u kurar ve sunucuyu bu hesaba ekler.",
+    "Bu komutu, size ait ve Docker çalışan bir Linux sunucuda çalıştırın. Komut Pokebots’u kurar ve sunucuyu bu hesaba ekler.",
   "server.install.making": "Bu hesap için komut oluşturuluyor…",
   "server.install.failed": "Pokebots komut oluşturamadı. İnternet bağlantısını kontrol edin.",
   "server.install.copyForAgent": "Yapay zekâ ajanı için kopyala",
@@ -152,7 +152,7 @@ export const messages = {
   "server.install.offline": "{name} çevrimdışı.",
   "server.install.expired": "Bu komutun süresi doldu. Yeni bir komut oluşturun.",
   "server.install.agentPrompt":
-    'Pokebots\'u bu Linux sunucuya kur ve Pokebots hesabımda oturum aç.\nBu komutu root olarak çalıştır. Soru sormaz ve birkaç dakika sürer:\n\n{command}\n\n"Pokebots is connected to your account." satırı ve 0 çıkış koduyla biter.\nKomut 15 dakika boyunca bir kez çalışır. Hiçbir yere kaydetme.',
+    'Pokebots\'u bu Linux sunucuya kur ve Pokebots hesabımda oturum aç.\nKomutu Docker erişimiyle çalıştır. SSH kullanıyorsan standart girdi üzerinden gönder.\n\n{command}\n\n"Pokebots is connected to your account." satırı ve 0 çıkış koduyla biter.\nKomut 15 dakika boyunca bir kez çalışır. Hiçbir yere kaydetme.',
   "server.install.setUpWithAgent": "Bir ajanla kur",
   "server.install.sshAgentPrompt":
     "Linux sunucuma SSH ile bağlan ve Pokebots'u sunucu olarak oraya kur.\n\nSSH adresi (user@host):",

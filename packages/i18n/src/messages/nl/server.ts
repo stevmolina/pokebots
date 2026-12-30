@@ -126,7 +126,7 @@ export const messages = {
   "server.local.deletedTitle": "{name} gewist",
   "server.install.title": "Nieuwe server op een andere computer",
   "server.install.description":
-    "Voer deze opdracht uit op een Linux-computer of VPS van jezelf. De opdracht installeert Pokebots en voegt de server toe aan dit account.",
+    "Voer deze opdracht uit op een eigen Linux-server waarop Docker draait. De opdracht installeert Pokebots en voegt de server toe aan dit account.",
   "server.install.making": "Opdracht voor dit account maken…",
   "server.install.failed": "Pokebots kon geen opdracht maken. Controleer de internetverbinding.",
   "server.install.copyForAgent": "Kopiëren voor een AI-agent",
@@ -138,7 +138,7 @@ export const messages = {
   "server.install.offline": "{name} is offline.",
   "server.install.expired": "Deze opdracht is verlopen. Maak een nieuwe.",
   "server.install.agentPrompt":
-    'Installeer Pokebots op deze Linux-server en meld hem aan bij mijn Pokebots-account.\nVoer deze opdracht uit als root. Hij stelt geen vragen en duurt een paar minuten:\n\n{command}\n\nHij eindigt met de regel "Pokebots is connected to your account." en exitcode 0.\nDe opdracht werkt één keer, 15 minuten lang. Sla hem nergens op.',
+    'Installeer Pokebots op deze Linux-server en meld hem aan bij mijn Pokebots-account.\nVoer de opdracht uit met toegang tot Docker. Geef de opdracht via SSH door op de standaardinvoer.\n\n{command}\n\nHij eindigt met de regel "Pokebots is connected to your account." en exitcode 0.\nDe opdracht werkt één keer, 15 minuten lang. Sla hem nergens op.',
   "server.install.setUpWithAgent": "Instellen met een agent",
   "server.install.sshAgentPrompt":
     "Maak via SSH verbinding met mijn Linux-server en installeer Pokebots daarop als server.\n\nSSH-adres (user@host):",

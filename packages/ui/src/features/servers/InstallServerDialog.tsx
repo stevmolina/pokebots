@@ -39,7 +39,7 @@ const formatRemaining = (ms: number) => {
 };
 
 /**
- * One command that installs OpenBot on a Linux computer or VPS and signs the server in to this account.
+ * One command that installs Pokebots in Docker on Linux and signs the server in to this account.
  * A person or an AI agent runs it. The dialog then waits until the new server is online.
  */
 export function InstallServerDialog(props: InstallServerDialogProps) {

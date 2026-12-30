@@ -25,34 +25,30 @@ Then connect a provider from the app, as on a hosted server (see
 ### Install from the app
 
 In the desktop app, select Add server, then Other options, then New server on another computer.
-The app shows one command with a one-time claim of your account:
+The app shows one command with a one-time claim of your account. Run it on a Linux server with
+Docker and curl installed, or give it to an AI agent there with Copy for an AI agent. The command
+starts the Pokebots image with a new data volume. It uses the Pokebots account service and signs
+the server in with the claim (`openbot login --claim`). When the server is online, the command ends
+with "Pokebots is connected to your account." and exit code 0. The app shows Open server.
 
-```sh
-{ echo OPENBOT_CLAIM=<claim>; curl -fsSL https://raw.githubusercontent.com/nightly-labs/openbot/main/scripts/install-server.sh; } | sudo bash -s
-```
-
-Run it on the server, or give it to an AI agent there with Copy for an AI agent. It asks no
-questions. It installs OpenBot, signs the server in with the claim (`openbot login --claim`), waits
-until the server is online, and ends with "OpenBot is connected to your account." and exit code 0.
-The app sees the new server in the server list and shows Open server.
-
-- The account service makes the claim for the signed-in user with `POST /v2/server-claims` (at most
-  20 claims in 15 minutes). The claim works once, for 15 minutes. The service keeps only its hash.
-- The claim goes to the install script on standard input, in a line before the script. It is not an
-  argument or a sudo variable, because sudo logs both (`COMMAND=` and `ENV=` in `/var/log/auth.log`
-  and the journal), and `ps` shows arguments to each user. A command that you paste stays in the
-  history of your shell. Make a new command when it expired or when somebody else saw it.
-- The install refuses a claim on a server that is signed in already. Run `sudo openbot logout` first.
+- The account service makes the claim with `POST /v2/server-claims` (at most 20 claims in 15 minutes).
+  The claim works once, for 15 minutes. The service keeps only its hash.
+- Send the command to the remote shell on standard input over SSH. The claim goes to Docker on
+  standard input and is absent from process arguments and environment variables. A pasted command
+  can be saved in shell history. Make a new command if it expired or somebody else saw it.
+- The command refuses to replace an existing container named `pokebots`. If sign-in or publishing
+  fails, it keeps the new container and its volume in case sign-in succeeded. Check its state with
+  `docker exec pokebots openbot status`.
 
 ### Install from a chat
 
 An agent can install the server over SSH. Write the request in a chat, for example "Install
-OpenBot on root@203.0.113.7 and name it Office server", or select Set up with an agent in the
+Pokebots on root@203.0.113.7 and name it Office server", or select Set up with an agent in the
 install dialog: it puts a short request into the composer of the open chat.
 
 The agent calls the OpenBot tool `create_server_install_command` with the server name. The owner
 of the agent's server approves each command. The tool then makes a claim, as the dialog does, and
-gives the command with `--name` only to the agent. The agent runs it as root over SSH.
+gives the command with `--name` only to the agent. The agent runs it over SSH with access to Docker.
 
 The chat shows a card with the name. It waits for a new server with that name, then shows Open
 server when the server is online. The card keeps only the name and the expiry time. The claim is
