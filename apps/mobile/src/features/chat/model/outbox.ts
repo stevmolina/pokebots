@@ -148,56 +148,6 @@ export function outboxTargetKey(target: OutboxTarget): string {
   });
 }
 
-/** Whether an outbox message belongs to this side-thread screen, including the draft that started it. */
-export function isTaskOutboxMessage(
-  message: Pick<OutboxMessage, "target" | "state" | "messageId">,
-  target: Extract<OutboxTarget, { kind: "task" }>,
-): boolean {
-  if (message.target.kind !== "task") return false;
-  if (message.target.serverId !== target.serverId || message.target.agentId !== target.agentId) return false;
-  if (outboxTargetKey(message.target) === outboxTargetKey(target)) return true;
-  return (
-    target.taskId !== null &&
-    message.target.taskId === null &&
-    message.state === "sent" &&
-    message.messageId === target.taskId
-  );
-}
-
-/**
- * The host row id for a sent side-thread outbox message. Existing-thread receipts carry the delivery
- * id directly; a draft start receipt carries only the new task id, so it matches the first user row
- * not already claimed by another pending message.
- */
-export function taskOutboxHostId(
-  message: Pick<OutboxMessage, "target" | "state" | "messageId">,
-  taskId: string | null,
-  hostUserMessageIds: readonly string[],
-  claimedHostIds: ReadonlySet<string>,
-): string | null {
-  if (message.target.kind !== "task" || message.messageId === null) return null;
-  if (message.target.taskId !== null) return message.messageId;
-  if (taskId === null || message.state !== "sent" || message.messageId !== taskId) return null;
-  return hostUserMessageIds.find((id) => !claimedHostIds.has(id)) ?? null;
-}
-
-/**
- * Whether a sent side-thread outbox message is already represented in `task.queuedMessages`.
- * Keeps the row hidden from the optimistic list while queued without settling it before its host
- * conversation row renders (preserving attachments and avoiding gaps on older hosts).
- */
-export function isTaskOutboxQueued(
-  message: Pick<OutboxMessage, "target" | "state" | "messageId">,
-  taskId: string | null,
-  queuedIds: readonly string[],
-  claimedHostIds: ReadonlySet<string>,
-): boolean {
-  if (message.target.kind !== "task" || message.messageId === null || queuedIds.length === 0) return false;
-  if (message.target.taskId !== null) return queuedIds.includes(message.messageId);
-  if (taskId === null || message.state !== "sent" || message.messageId !== taskId) return false;
-  return queuedIds.some((id) => !claimedHostIds.has(id));
-}
-
 /** The saved choice for a new thread that still waits for a successful send. */
 export function queuedTaskRunOn(
   messages: readonly OutboxMessage[],

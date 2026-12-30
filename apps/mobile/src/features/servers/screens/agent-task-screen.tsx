@@ -1,6 +1,6 @@
 import { avatarHeadColor } from "@pokebots/brand/bloub-avatar";
 import { INPUT_LIMITS } from "@pokebots/contracts/input-limits";
-import { AGENT_WELCOME_ITEM_TYPE, type AgentTask, type RespondToPromptInput } from "@pokebots/contracts/ipc";
+import type { AgentTask, RespondToPromptInput } from "@pokebots/contracts/ipc";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import * as Crypto from "expo-crypto";
 import { isLiquidGlassAvailable } from "expo-glass-effect";
@@ -16,7 +16,6 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useAgentSteers } from "@/features/agents/model/use-agent-steers";
 import { useMobileSession, useQueryScope } from "@/features/auth/context/mobile-session-context";
 import { useBrowserFeature } from "@/features/browser/components/use-browser-feature";
-import { rememberImageDimensions } from "@/features/chat/components/attachment-preview";
 import {
   asksForSecret,
   BrowserSecretComposer,
@@ -63,8 +62,6 @@ import {
   chatRowIndex,
   keptIdSet,
   latestReadBoundaryMessage,
-  type PendingChatMessage,
-  presentChatMessages,
   projectChatMessages,
   withQuestionContext,
 } from "@/features/chat/model/chat-messages";
@@ -76,24 +73,18 @@ import { draftThreadRuntime, setDraftThreadRuntime } from "@/features/chat/model
 import { createLocalSessionId, isLocalSessionId, isUnstartedSession } from "@/features/chat/model/local-session";
 import { setMainSession } from "@/features/chat/model/main-session";
 import {
-  isTaskOutboxMessage,
-  isTaskOutboxQueued,
-  type OutboxMessage,
   type OutboxTarget,
   outboxChatMessage,
   outboxRowId,
   outboxTargetKey,
   queuedTaskRunOn,
-  taskOutboxHostId,
 } from "@/features/chat/model/outbox";
-import type { OutboxStore } from "@/features/chat/model/outbox-store";
 import { isHomeSignInExpired, signInResendId, signInResendMode } from "@/features/chat/model/provider-sign-in";
 import {
   answerlessTurnSummaries,
   finishedTurnSummaries,
   type TurnStepsSummary,
 } from "@/features/chat/model/turn-thinking";
-import { retainConfirmedAttachments } from "@/features/chat/model/upload-chat-attachments";
 import { useAgentMentionReferences } from "@/features/chat/model/use-agent-mention-references";
 import { useAgentMentionSkills } from "@/features/chat/model/use-agent-mention-skills";
 import { useProgressUpdates } from "@/features/chat/model/use-progress-updates";
@@ -139,20 +130,7 @@ const NO_MESSAGE: ChatBubbleMessage = { id: "", kind: "message", author: "user",
 const PINS_ACTION = "pinned-messages";
 /** The item of the thread's menu that opens the pull requests of the chats. */
 const PULLS_ACTION = "pull-requests";
-
-// One row object per outbox message state, so a list row draws again only when its message changes.
-const taskOutboxRows = new WeakMap<OutboxMessage, ChatBubbleMessage>();
-
-function taskOutboxRow(outbox: OutboxStore, message: OutboxMessage): ChatBubbleMessage {
-  let row = taskOutboxRows.get(message);
-  if (!row) {
-    // The row draws these images before the host knows them, at their real shape.
-    for (const file of message.files) if (file.dimensions) rememberImageDimensions(file.id, file.dimensions);
-    row = outboxChatMessage(message, (file) => outbox.previewUri(message, file));
-    taskOutboxRows.set(message, row);
-  }
-  return row;
-}
+const NO_ALIASES: ReadonlyMap<string, string> = new Map();
 /**
  * One thread of an agent, laid out as the agent's chat: the same header, message list and composer.
  * The agent's name in the header opens the thread menu, the header has the thread's actions in place
@@ -565,6 +543,30 @@ function AgentTaskChat({
             ? "failed"
             : "saved";
   const rowsShown = useRowsAfterOpenTransition();
+  const lastUserId = messages.findLast((row) => row.kind === "message" && row.author === "user")?.id ?? null;
+  const motion = useChatMotion(
+    insets.top + 84,
+    keyboardOffset,
+    ready && rowsShown,
+    rowsShown && messages.some(rowShown),
+    lastUserId,
+    questionForm.question ? (questionForm.messageId ?? null) : null,
+    // As a chat that opens at a message from search: the list does not take the latest message first.
+    focus !== null || opensAtUnread,
+  );
+  // A message that the thread shows no row for opens the thread at its latest message.
+  const focusMissing = focus !== null && Boolean(visible) && chatRowIndex(messages, focus) < 0;
+  useEffect(() => {
+    if (!focusMissing) return;
+    setFocus(null);
+    setUnreadOpening("done");
+  }, [focusMissing]);
+  // The list showed without the NEW line, such as at the latest message while the line's message
+  // was not loaded. A line that comes later does not move the list under the reader.
+  const shownWithoutFocus = motion.historyVisible && focus === null && !opensAtUnread;
+  useEffect(() => {
+    if (shownWithoutFocus) setUnreadOpening("done");
+  }, [shownWithoutFocus]);
   const closed = task?.state === "closed";
   const canSend =
     !listGone &&
@@ -585,28 +587,9 @@ function AgentTaskChat({
     () =>
       outboxSnapshot.messages.filter(
         (message) =>
-          !outboxSnapshot.editing.has(message.clientMessageId) &&
-          isTaskOutboxMessage(message, {
-            kind: "task",
-            serverId,
-            agentId,
-            taskId: isDraft ? null : taskId,
-            ...(localId ? { localId } : {}),
-            reopen: closed,
-            expectedTurnId: activeTurnId,
-          }),
+          outboxTargetKey(message.target) === outboxKey && !outboxSnapshot.editing.has(message.clientMessageId),
       ),
-    [
-      outboxSnapshot.messages,
-      outboxSnapshot.editing,
-      serverId,
-      agentId,
-      isDraft,
-      taskId,
-      localId,
-      closed,
-      activeTurnId,
-    ],
+    [outboxSnapshot.messages, outboxSnapshot.editing, outboxKey],
   );
   const composerError =
     sendError ?? (outboxSnapshot.storageFailed && pending.length ? t("mobile.chat.outbox.saveFailed") : null);
@@ -616,141 +599,10 @@ function AgentTaskChat({
   useEffect(() => {
     if (!isFocused || !started?.messageId) return;
     // Words typed while the host id was on its way stay in the composer of the started session.
-    // The sent message stays in the outbox until the new thread draws the host's own row.
     moveDraft(started.messageId);
+    outbox.settle([started.clientMessageId]);
     router.setParams<"/task/[taskId]">({ taskId: started.messageId });
-  }, [isFocused, started, moveDraft]);
-
-  // Maps host message ids to the local outbox row id so keys and images survive settlement.
-  const [messageAliases, setMessageAliases] = useState<ReadonlyMap<string, string>>(new Map());
-  const shownPinnedMessageIds = useMemo(
-    () => new Set([...pinnedMessageIds].map((id) => messageAliases.get(id) ?? id)),
-    [pinnedMessageIds, messageAliases],
-  );
-  const hostMessageIds = useMemo(
-    () => new Map([...messageAliases].map(([hostId, rowId]) => [rowId, hostId])),
-    [messageAliases],
-  );
-  const hostMessageId = useCallback((id: string) => hostMessageIds.get(id) ?? id, [hostMessageIds]);
-  const welcomeMessageIds = useMemo(
-    () =>
-      new Set(
-        (visible?.messages ?? [])
-          .filter((message) => message.itemType === AGENT_WELCOME_ITEM_TYPE)
-          .map((message) => message.id),
-      ),
-    [visible?.messages],
-  );
-  const hostUserMessageIds = useMemo(
-    () =>
-      messages.flatMap((row) =>
-        row.kind === "message" && row.author === "user" && !welcomeMessageIds.has(row.id) ? [row.id] : [],
-      ),
-    [messages, welcomeMessageIds],
-  );
-  const queuedMessageIds = useMemo(
-    () => task?.queuedMessages.map((item) => item.deliveryId) ?? [],
-    [task?.queuedMessages],
-  );
-  const claimedHostIds = useMemo(
-    () =>
-      new Set(
-        pending.flatMap((message) =>
-          message.target.kind === "task" && message.target.taskId !== null && message.messageId !== null
-            ? [message.messageId]
-            : [],
-        ),
-      ),
-    [pending],
-  );
-  // The host rows drawn when the request that stores a message started. Rows that arrive before its
-  // receipt wait for it: one of them can be the same message. An upload stores nothing yet.
-  const sendBaselines = useRef(new Map<string, ReadonlySet<string>>());
-  if (
-    sending &&
-    outboxSnapshot.storing.has(sending.clientMessageId) &&
-    !sendBaselines.current.has(sending.clientMessageId)
-  )
-    sendBaselines.current.set(sending.clientMessageId, new Set(messages.map((message) => message.id)));
-  const pendingMessages = useMemo(
-    () =>
-      pending.flatMap((message): PendingChatMessage[] => {
-        if (isTaskOutboxQueued(message, isDraft ? null : taskId, queuedMessageIds, claimedHostIds)) return [];
-        const serverMessageId = taskOutboxHostId(message, isDraft ? null : taskId, hostUserMessageIds, claimedHostIds);
-        return [
-          {
-            message: taskOutboxRow(outbox, message),
-            baseline: outboxSnapshot.storing.has(message.clientMessageId)
-              ? (sendBaselines.current.get(message.clientMessageId) ?? null)
-              : null,
-            serverId: serverMessageId,
-          },
-        ];
-      }),
-    [pending, isDraft, taskId, queuedMessageIds, claimedHostIds, hostUserMessageIds, outbox, outboxSnapshot.storing],
-  );
-  const pendingPresented = useMemo(
-    () => presentChatMessages(messages, pendingMessages, messageAliases),
-    [messages, pendingMessages, messageAliases],
-  );
-  useEffect(() => {
-    for (const id of sendBaselines.current.keys())
-      if (!outboxSnapshot.storing.has(id)) sendBaselines.current.delete(id);
-    if (isDraft) return;
-    const received = pending.flatMap((message) => {
-      const hostId = taskOutboxHostId(message, taskId, hostUserMessageIds, claimedHostIds);
-      return hostId !== null && message.state === "sent" ? [{ message, hostId }] : [];
-    });
-    if (received.some(({ hostId }) => !messageAliases.has(hostId)))
-      setMessageAliases((current) => {
-        const next = new Map(current);
-        for (const { message, hostId } of received) next.set(hostId, outboxRowId(message));
-        return next;
-      });
-    if (!received.length) return;
-    const settled = received.filter(({ message, hostId }) =>
-      retainConfirmedAttachments(messages, hostId, [...outbox.filesInMemory(message.clientMessageId)], (id, file) => {
-        queryClient.setQueryData(queryKeys.chatAttachment(serverId, id), file);
-      }),
-    );
-    if (settled.length) outbox.settle(settled.map(({ message }) => message.clientMessageId));
-  }, [
-    pending,
-    outboxSnapshot.storing,
-    isDraft,
-    taskId,
-    hostUserMessageIds,
-    claimedHostIds,
-    messageAliases,
-    messages,
-    outbox,
-    queryClient,
-    serverId,
-  ]);
-  const lastUserId = pendingPresented.findLast((row) => row.kind === "message" && row.author === "user")?.id ?? null;
-  const motion = useChatMotion(
-    insets.top + 84,
-    keyboardOffset,
-    ready && rowsShown,
-    rowsShown && pendingPresented.some(rowShown),
-    lastUserId,
-    questionForm.question ? (questionForm.messageId ?? null) : null,
-    // As a chat that opens at a message from search: the list does not take the latest message first.
-    focus !== null || opensAtUnread,
-  );
-  // A message that the thread shows no row for opens the thread at its latest message.
-  const focusMissing = focus !== null && Boolean(visible) && chatRowIndex(messages, focus) < 0;
-  useEffect(() => {
-    if (!focusMissing) return;
-    setFocus(null);
-    setUnreadOpening("done");
-  }, [focusMissing]);
-  // The list showed without the NEW line, such as at the latest message while the line's message
-  // was not loaded. A line that comes later does not move the list under the reader.
-  const shownWithoutFocus = motion.historyVisible && focus === null && !opensAtUnread;
-  useEffect(() => {
-    if (shownWithoutFocus) setUnreadOpening("done");
-  }, [shownWithoutFocus]);
+  }, [isFocused, outbox, started, moveDraft]);
 
   const [edits] = useState(() => new Set<string>());
   const editingTarget = useRef<string | null>(null);
@@ -780,6 +632,10 @@ function AgentTaskChat({
     },
     [outbox, edits, attachments, errorMessage, t, outboxKey, setDraft],
   );
+  const pendingRows = useMemo(
+    () => pending.map((message) => outboxChatMessage(message, (file) => outbox.previewUri(message, file))),
+    [outbox, pending],
+  );
   const outboxStatuses = useMemo(() => {
     const statuses = new Map<string, OutboxRowStatus>();
     const lastWaiting = pending.findLast((message) => message.state === "waiting");
@@ -802,11 +658,10 @@ function AgentTaskChat({
   const deleteTaskMessage = useCallback(
     async (message: ChatBubbleMessage) => {
       if (!removeMessage) return;
-      const resolvedId = hostMessageId(message.id);
-      await removeMessage(resolvedId);
-      await removeSessionMessage(queryClient, queryScope, serverId, taskId, resolvedId);
+      await removeMessage(message.id);
+      await removeSessionMessage(queryClient, queryScope, serverId, taskId, message.id);
     },
-    [removeMessage, hostMessageId, queryClient, queryScope, serverId, taskId],
+    [removeMessage, queryClient, queryScope, serverId, taskId],
   );
   const deleteMessage = removeMessage && !isDraft && !closed ? deleteTaskMessage : undefined;
   // As in the agent's chat: the mic beside the main control dictates into the draft, and only Send
@@ -971,8 +826,6 @@ function AgentTaskChat({
           return signInUnderMessage && row === lastMessage ? { ...row, failureReason: failure } : row;
         })
       : messages;
-  const presentedMessages =
-    shownMessages === messages ? pendingPresented : presentChatMessages(shownMessages, pendingMessages, messageAliases);
   // An agent whose provider this phone does not know keeps the plain error.
   const signIn: ChatSignIn | null = !(provider && agentProvider)
     ? null
@@ -984,7 +837,7 @@ function AgentTaskChat({
         agentProvider,
         threadAccountId: task?.runtime?.providerAccountId,
         newestUserMessageId: pending.length ? null : (lastMessage?.id ?? NO_MESSAGE.id),
-        hostId: hostMessageId,
+        hostId: (id) => id,
         resendMode: (message) =>
           signInResendMode({
             isLastRow: messages.at(-1)?.id === message.id,
@@ -1165,25 +1018,23 @@ function AgentTaskChat({
             onOpenSubagents={(messageId) =>
               router.push({ pathname: "/subagent", params: { agentId, serverId, taskId, messageId } })
             }
-            messages={presentedMessages}
+            messages={pendingRows.length ? [...shownMessages, ...pendingRows] : shownMessages}
             outboxStatuses={outboxStatuses}
             turnSummaries={turnSummaries}
             onOpenTurn={isDraft ? undefined : openTurn}
-            messageAliases={messageAliases}
+            messageAliases={NO_ALIASES}
             referenceMessages={NO_MESSAGES}
             hasOlder={false}
             olderLoading={false}
             olderError={false}
             onLoadOlder={() => {}}
-            onBranch={branch ? (message) => void branch(hostMessageId(message.id)) : undefined}
+            onBranch={branch ? (message) => void branch(message.id) : undefined}
             onDeleteMessage={deleteMessage}
             deletesAnyMessage={messageDelete.deletesAny}
             onTogglePin={
-              pinsEnabled && !isDraft
-                ? (message, pinned) => pins.setPinned(taskId, hostMessageId(message.id), pinned)
-                : undefined
+              pinsEnabled && !isDraft ? (message, pinned) => pins.setPinned(taskId, message.id, pinned) : undefined
             }
-            pinnedMessageIds={shownPinnedMessageIds}
+            pinnedMessageIds={pinnedMessageIds}
             branchPoints={branching.branchPoints}
             branchDivider={branchDivider}
             onOpenBranchSource={openBranchSource}
