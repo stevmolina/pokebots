@@ -789,7 +789,7 @@ export function ChatView({
   const liveConnection = server?.state === "online";
   // The mic beside the main control dictates into the draft, and only Send makes it a message.
   // Leaving the chat or losing the server stops listening and keeps the words.
-  const managedVoice = useManagedVoice(`${target.serverId}/${target.id}`, target.name);
+  const managedVoice = useManagedVoice(`${target.kind}/${target.serverId}/${chatId}`, target.name, target.serverId);
   const dictation = useComposerDictation({
     managedVoice,
     enabled: isFocused && liveConnection && canSend && !readOnly && !notice,

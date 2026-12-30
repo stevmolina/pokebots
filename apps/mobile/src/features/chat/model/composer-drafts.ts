@@ -2,6 +2,7 @@ import { type SetStateAction, useCallback, useMemo } from "react";
 import { create } from "zustand";
 import { clearDraftMachines } from "./draft-run-on";
 import { clearDraftModels } from "./draft-thread-runtime";
+import { clearPendingDictations, deleteServerDictations, usePendingDictations } from "./managed-dictation-recovery";
 import { outboxChatKey } from "./outbox";
 
 /** The chat that owns a draft: an agent chat or a channel, by its id. */
@@ -30,6 +31,7 @@ export function selectDraftAccount(next: string | null, clearAll = false): void 
   if (clearAll) parked.clear();
   const { owner, drafts } = useComposerDrafts.getState();
   if (clearAll || owner !== next) {
+    clearPendingDictations();
     clearDraftMachines();
     clearDraftModels();
   }
@@ -70,6 +72,7 @@ export function getComposerDraft(chat: DraftChat): string {
 
 /** Deletes the drafts of these servers' chats. */
 export function deleteServerDrafts(serverIds: ReadonlySet<string>): void {
+  deleteServerDictations(serverIds);
   clearDraftMachines(serverIds);
   clearDraftModels(serverIds);
   useComposerDrafts.setState(({ drafts }) => {
@@ -80,7 +83,9 @@ export function deleteServerDrafts(serverIds: ReadonlySet<string>): void {
 
 /** True while a chat has unsent composer text. It is in memory only, so a restart loses it. */
 export function hasComposerDrafts(): boolean {
-  return Object.keys(useComposerDrafts.getState().drafts).length > 0;
+  return (
+    usePendingDictations.getState().entries.size > 0 || Object.keys(useComposerDrafts.getState().drafts).length > 0
+  );
 }
 
 /** A session's unsent text. The key is not an agent chat key, so it cannot replace that draft. */

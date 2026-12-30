@@ -1,4 +1,5 @@
 import {
+  MANAGED_VOICE_DICTATION_TIMEOUT_MS,
   MANAGED_VOICE_LIVE_MS,
   MANAGED_VOICE_MAX_WAV,
   MANAGED_VOICE_NOTICE_VERSION,
@@ -24,6 +25,7 @@ interface ManagedVoiceBindings {
 const DAY_MS = 86_400_000;
 const HOUR_MS = 3_600_000;
 const MINUTE_MS = 60_000;
+const DICTATION_LEASE_MS = MANAGED_VOICE_DICTATION_TIMEOUT_MS + 5_000;
 const GEMINI_DICTATION_URL =
   "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.1-flash-lite:generateContent";
 const GEMINI_DICTATION_INSTRUCTION =
@@ -118,7 +120,13 @@ function readAudio(value: unknown): { bytes: Uint8Array<ArrayBuffer>; base64: st
 }
 
 /** One SQL write checks and consumes both quotas on the database writer, across instances. */
-async function reserve(db: D1Database, account: string, kind: Kind, now: number, seconds: number): Promise<boolean> {
+async function reserve(
+  db: D1Database,
+  account: string,
+  kind: Kind,
+  now: number,
+  seconds: number,
+): Promise<number | null> {
   const limits = LIMITS[kind];
   const result = await db
     .prepare(`
@@ -147,7 +155,7 @@ async function reserve(db: D1Database, account: string, kind: Kind, now: number,
       account,
       kind,
       now,
-      now + (kind === "live" ? MANAGED_VOICE_LIVE_MS : 15_000),
+      now + (kind === "live" ? MANAGED_VOICE_LIVE_MS : DICTATION_LEASE_MS),
       seconds,
       now - DAY_MS,
       limits.sharedSeconds,
@@ -163,7 +171,7 @@ async function reserve(db: D1Database, account: string, kind: Kind, now: number,
     )
     .run();
   if (!result.success) throw new Error("Voice reservation failed.");
-  return result.meta.changes === 1;
+  return result.meta.changes === 1 ? result.meta.last_row_id : null;
 }
 
 async function corrections(db: D1Database, account: string) {
@@ -198,12 +206,15 @@ function cleanup(text: string, entries: Awaited<ReturnType<typeof corrections>>)
 
 type ProviderFetch = (url: string, init: RequestInit) => Promise<Response>;
 
-function fetchProvider(fetcher: ProviderFetch, url: string, init: RequestInit): Promise<Response> {
-  return fetcher(url, { ...init, redirect: "error", signal: AbortSignal.timeout(10_000) });
+function fetchProvider(fetcher: ProviderFetch, url: string, init: RequestInit, timeoutMs = 10_000): Promise<Response> {
+  const deadline = AbortSignal.timeout(timeoutMs);
+  const signal = init.signal ? AbortSignal.any([init.signal, deadline]) : deadline;
+  signal.throwIfAborted();
+  return fetcher(url, { ...init, redirect: "error", signal });
 }
 
-async function providerJson(fetcher: ProviderFetch, url: string, init: RequestInit) {
-  const response = await fetchProvider(fetcher, url, init);
+async function providerJson(fetcher: ProviderFetch, url: string, init: RequestInit, timeoutMs?: number) {
+  const response = await fetchProvider(fetcher, url, init, timeoutMs);
   if (!response.ok) return null;
   const body = await response.json();
   if (!isDynamicRecord(body)) return null;
@@ -219,6 +230,7 @@ function groqDictation(
   audio: Uint8Array<ArrayBuffer>,
   terms: string[],
   language: unknown,
+  signal: AbortSignal,
 ) {
   const form = new FormData();
   form.set("file", new Blob([audio], { type: "audio/wav" }), "dictation.wav");
@@ -228,11 +240,17 @@ function groqDictation(
   const prompt = formatWhisperPrompt(terms);
   if (prompt) form.set("prompt", prompt);
   if (typeof language === "string" && /^[a-z]{2}$/u.test(language)) form.set("language", language);
-  return providerJson(fetcher, "https://api.groq.com/openai/v1/audio/transcriptions", {
-    method: "POST",
-    headers: { Authorization: `Bearer ${key}` },
-    body: form,
-  });
+  return providerJson(
+    fetcher,
+    "https://api.groq.com/openai/v1/audio/transcriptions",
+    {
+      method: "POST",
+      headers: { Authorization: `Bearer ${key}` },
+      body: form,
+      signal,
+    },
+    MANAGED_VOICE_DICTATION_TIMEOUT_MS,
+  );
 }
 
 function geminiDictation(
@@ -241,24 +259,31 @@ function geminiDictation(
   audio: string,
   terms: string[],
   agent: string | undefined,
+  signal: AbortSignal,
 ): Promise<Response> {
-  return fetchProvider(fetcher, GEMINI_DICTATION_URL, {
-    method: "POST",
-    headers: { "x-goog-api-key": key, "Content-Type": "application/json" },
-    body: JSON.stringify({
-      systemInstruction: { parts: [{ text: GEMINI_DICTATION_INSTRUCTION }] },
-      contents: [
-        {
-          parts: [
-            ...(agent ? [{ text: `Active project or agent: ${JSON.stringify(agent)}` }] : []),
-            ...(terms.length ? [{ text: `Spelling hints: ${JSON.stringify(terms)}` }] : []),
-            { inlineData: { mimeType: "audio/wav", data: audio } },
-          ],
-        },
-      ],
-      generationConfig: { temperature: 0, maxOutputTokens: 2_048, thinkingConfig: { thinkingLevel: "minimal" } },
-    }),
-  });
+  return fetchProvider(
+    fetcher,
+    GEMINI_DICTATION_URL,
+    {
+      method: "POST",
+      headers: { "x-goog-api-key": key, "Content-Type": "application/json" },
+      signal,
+      body: JSON.stringify({
+        systemInstruction: { parts: [{ text: GEMINI_DICTATION_INSTRUCTION }] },
+        contents: [
+          {
+            parts: [
+              ...(agent ? [{ text: `Active project or agent: ${JSON.stringify(agent)}` }] : []),
+              ...(terms.length ? [{ text: `Spelling hints: ${JSON.stringify(terms)}` }] : []),
+              { inlineData: { mimeType: "audio/wav", data: audio } },
+            ],
+          },
+        ],
+        generationConfig: { temperature: 0, maxOutputTokens: 2_048, thinkingConfig: { thinkingLevel: "minimal" } },
+      }),
+    },
+    MANAGED_VOICE_DICTATION_TIMEOUT_MS,
+  );
 }
 
 function geminiTranscript(value: unknown): string | null {
@@ -292,7 +317,7 @@ export const managedVoice = Effect.fn("ManagedVoice.request")(function* (
   const now = clock();
   const [groq, gemini] = yield* Effect.promise(() =>
     Promise.all([
-      freeKey(env.MANAGED_VOICE_GROQ_KEY, env.MANAGED_VOICE_GROQ_FREE_VERIFIED, now + 15_000),
+      freeKey(env.MANAGED_VOICE_GROQ_KEY, env.MANAGED_VOICE_GROQ_FREE_VERIFIED, now + DICTATION_LEASE_MS),
       freeKey(env.MANAGED_VOICE_GEMINI_KEY, env.MANAGED_VOICE_GEMINI_FREE_VERIFIED, now + MANAGED_VOICE_LIVE_MS),
     ]),
   );
@@ -348,25 +373,40 @@ export const managedVoice = Effect.fn("ManagedVoice.request")(function* (
       const audio = readAudio(body.audio);
       if (!audio) return failure(400, "voice_invalid_audio");
       const seconds = Math.max(10, Math.ceil((audio.bytes.length - 44) / 32_000));
-      if (!uncapped && !(await reserve(env.DB, account, "dictation", now, seconds))) return failure(429, "voice_limit");
-      const entries = await corrections(env.DB, account);
-      const terms = managedVoiceTerms([...managedVoiceTerms(body.terms), ...entries.map((entry) => entry.term)]);
-      let text: string | null | undefined;
-      if (groq) {
-        text = (await groqDictation(fetcher, groq, audio.bytes, terms, body.language))?.text;
-      } else if (geminiForDictation) {
-        const response = await geminiDictation(
-          fetcher,
-          geminiForDictation,
-          audio.base64,
-          terms,
-          managedVoiceTerms(body.terms)[0],
-        );
-        if (response.status === 429) return failure(429, "voice_limit");
-        text = response.ok ? geminiTranscript(await response.json()) : null;
+      request.signal.throwIfAborted();
+      const reservation = uncapped ? null : await reserve(env.DB, account, "dictation", now, seconds);
+      if (!uncapped && reservation === null) return failure(429, "voice_limit");
+      try {
+        const entries = await corrections(env.DB, account);
+        const terms = managedVoiceTerms([...managedVoiceTerms(body.terms), ...entries.map((entry) => entry.term)]);
+        let text: string | null | undefined;
+        if (groq) {
+          text = (await groqDictation(fetcher, groq, audio.bytes, terms, body.language, request.signal))?.text;
+        } else if (geminiForDictation) {
+          const response = await geminiDictation(
+            fetcher,
+            geminiForDictation,
+            audio.base64,
+            terms,
+            managedVoiceTerms(body.terms)[0],
+            request.signal,
+          );
+          if (response.status === 429) return failure(429, "voice_limit");
+          text = response.ok ? geminiTranscript(await response.json()) : null;
+        }
+        if (typeof text !== "string" || text.length > 8_000) return failure(503, "voice_unavailable");
+        return json({ text: cleanup(text, entries) });
+      } finally {
+        // End the active slot for sequential chunks. The row still counts toward every rolling limit.
+        // If this write fails, the lease expires by itself.
+        if (reservation !== null)
+          await env.DB.prepare(
+            "UPDATE managed_voice_reservations SET ends_at = started_at WHERE id = ? AND account_id = ? AND started_at = ?",
+          )
+            .bind(reservation, account, now)
+            .run()
+            .catch(() => undefined);
       }
-      if (typeof text !== "string" || text.length > 8_000) return failure(503, "voice_unavailable");
-      return json({ text: cleanup(text, entries) });
     },
     catch: () => undefined,
   }).pipe(Effect.catch(() => Effect.succeed(failure(503, "voice_unavailable"))));

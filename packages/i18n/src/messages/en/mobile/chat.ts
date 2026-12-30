@@ -15,6 +15,8 @@ export const messages = defineMessages("mobile.chat", {
   "mobile.chat.dictation.networkNeeded": "Speech recognition needs a network connection. Try again.",
   "mobile.chat.dictation.busy": "Another app is using speech recognition. Try again.",
   "mobile.chat.dictation.failed": "Speech recognition failed. Try again.",
+  "mobile.chat.dictation.saved": "Recording kept for retry.",
+  "mobile.chat.dictation.savedLimit": "Voice limit reached. Recording kept for retry.",
   "mobile.chat.dictation.modelLoadFailed":
     "The speech model could not load. Remove it and download it again in Settings > Voice.",
   "mobile.chat.dictation.elevenLabsPermission":

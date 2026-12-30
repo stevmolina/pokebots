@@ -15,7 +15,7 @@ import { currentText } from "@/shared/lib/text";
 
 const useChoices = create<Record<string, Choice | null>>(() => ({}));
 
-export function useManagedVoice(targetKey: string, name: string) {
+export function useManagedVoice(targetKey: string, name: string, serverId?: string) {
   const { session } = useMobileSession();
   const id = session?.user.id;
   const apiUrl = session?.apiUrl;
@@ -31,6 +31,10 @@ export function useManagedVoice(targetKey: string, name: string) {
           })
         : null,
     [apiUrl, token],
+  );
+  const recoveryScope = useMemo(
+    () => (serverId && id && apiUrl ? { key: JSON.stringify([apiUrl, id, targetKey]), serverId } : null),
+    [serverId, id, apiUrl, targetKey],
   );
   const [value, setValue] = useState<{
     calls: typeof calls;
@@ -97,6 +101,7 @@ export function useManagedVoice(targetKey: string, name: string) {
 
   return {
     calls,
+    recoveryScope,
     ask,
     status: current?.status,
     choice,

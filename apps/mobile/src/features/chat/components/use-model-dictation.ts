@@ -1,5 +1,4 @@
-import { MANAGED_VOICE_MAX_SECONDS } from "@pokebots/contracts/managed-voice";
-import { encodeVoiceServerWav } from "@pokebots/contracts/voice-server";
+import { MANAGED_VOICE_DICTATION_TIMEOUT_MS } from "@pokebots/contracts/managed-voice";
 import { sourceText } from "@pokebots/i18n/source";
 import { referenceFrom } from "@pokebots/user-errors";
 import { CodedError } from "expo";
@@ -21,6 +20,12 @@ import { speechRecognition } from "@/shared/lib/speech-recognition";
 import { currentText } from "@/shared/lib/text";
 import { useAppForeground } from "@/shared/lib/use-app-foreground";
 import { base64Bytes } from "../model/base64-bytes";
+import { ManagedDictationRecording, withDictationDeadline } from "../model/managed-dictation";
+import {
+  removePendingDictation,
+  savePendingDictation,
+  usePendingDictations,
+} from "../model/managed-dictation-recovery";
 import { transcribeMobileLocally } from "../model/offline-dictation";
 import {
   applyDictationResult,
@@ -53,7 +58,7 @@ const STOP_TIMEOUT_MS = {
   elevenlabs: 12_000,
   // The whole recording goes at the end, and a server without a GPU can take two minutes.
   "voice-server": 125_000,
-  managed: 90_000,
+  managed: 8_000,
 } as const;
 
 const SCRIBE_NOTICES: Record<ScribeFailure | ElevenLabsError["code"], DictationNotice> = {
@@ -90,7 +95,13 @@ interface CaptureSession {
   scribe: ScribeRealtimeSession | null;
   /** The voice server: the audio so far, as Base64 PCM chunks. It goes to the server at the end. */
   recording: string[] | null;
-  managed?: { voice: MobileManagedVoice; cloud: boolean };
+  managed?: {
+    key: string;
+    serverId: string;
+    generation: number;
+    serverVersion: number;
+    audio: ManagedDictationRecording;
+  };
   /** When the user last spoke, for the end of a turn after a pause. Null before the first word. */
   spokeAt: number | null;
   /** The token request, which a cancel stops. */
@@ -101,6 +112,28 @@ interface CaptureSession {
   listeningAt: number | null;
   stoppingAt: number | null;
   ending: "cancelled" | "permission_denied" | "operation_failed" | null;
+}
+
+function newCaptureSession(engine: ModelRecognition, base: string): CaptureSession {
+  return {
+    engine,
+    base,
+    transcript: emptyDictationTranscript,
+    scribe: null,
+    recording: engine === "voice-server" ? [] : null,
+    spokeAt: null,
+    abort: new AbortController(),
+    native: false,
+    heard: false,
+    listeningAt: null,
+    stoppingAt: null,
+    ending: null,
+  };
+}
+
+function saveRecording(managed: NonNullable<CaptureSession["managed"]>): void {
+  if (managed.audio.hasAudio)
+    savePendingDictation(managed.key, managed.serverId, managed.generation, managed.serverVersion, managed.audio);
 }
 
 /** The sentence of a failed voice server request names the host and what to change. */
@@ -156,7 +189,10 @@ function trackTurn(current: CaptureSession): void {
   const failed = current.ending === "permission_denied" || current.ending === "operation_failed";
   mobileAnalytics.track("voice_turn", {
     server_kind: "remote",
-    transcription: current.engine === "elevenlabs" || current.engine === "voice-server" ? "cloud" : "local",
+    transcription:
+      current.engine === "elevenlabs" || current.engine === "voice-server" || current.managed?.audio.cloud
+        ? "cloud"
+        : "local",
     result: failed ? "failed" : current.ending === "cancelled" || !current.heard ? "cancelled" : "succeeded",
     failure_code: !failed
       ? undefined
@@ -187,6 +223,7 @@ export function useModelDictation({
   engine,
   enabled,
   onDraft,
+  appendDraft,
   endsOnPause = false,
   managedVoice,
 }: {
@@ -195,6 +232,7 @@ export function useModelDictation({
   managedVoice?: MobileManagedVoice | undefined;
   enabled: boolean;
   onDraft: (text: string) => void;
+  appendDraft?: ((text: string) => string) | undefined;
   /** The voice server ends the capture after the pause of a voice conversation. */
   endsOnPause?: boolean;
 }): VoiceDictation {
@@ -206,12 +244,19 @@ export function useModelDictation({
   const session = useRef<CaptureSession | null>(null);
   const finished = useRef<(() => void)[]>([]);
   const stopTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const recordTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const onDraftRef = useRef(onDraft);
+  const appendDraftRef = useRef(appendDraft);
+  const managedRef = useRef(managedVoice);
+  managedRef.current = managedVoice;
+  const recoveryScope = managedVoice?.recoveryScope;
+  const pending = usePendingDictations((state) =>
+    recoveryScope ? state.entries.get(recoveryScope.key)?.recording : undefined,
+  );
   const endsOnPauseRef = useRef(endsOnPause);
   const finishRef = useRef<() => Promise<void>>(() => Promise.resolve());
   useEffect(() => {
     onDraftRef.current = onDraft;
+    appendDraftRef.current = appendDraft;
     endsOnPauseRef.current = endsOnPause;
   });
 
@@ -224,7 +269,6 @@ export function useModelDictation({
     if (session.current) trackTurn(session.current);
     if (owner === id) owner = null;
     session.current = null;
-    if (recordTimer.current) clearTimeout(recordTimer.current);
     if (stopTimer.current) clearTimeout(stopTimer.current);
     stopTimer.current = null;
     level.set(0);
@@ -250,6 +294,90 @@ export function useModelDictation({
     onDraftRef.current(dictationDraft(current.base, spoken));
   }, []);
 
+  const transcribeManaged = useCallback(
+    (current: CaptureSession, managed: NonNullable<CaptureSession["managed"]>) => {
+      const { audio, key, generation } = managed;
+      if (!audio.hasAudio) {
+        settle();
+        return;
+      }
+      saveRecording(managed);
+      current.stoppingAt ??= performance.now();
+      update("stopping");
+      const signal = current.abort.signal;
+      const inScope = () =>
+        usePendingDictations.getState().generation === generation &&
+        usePendingDictations.getState().entries.get(key)?.recording === audio &&
+        managedRef.current?.recoveryScope?.key === key;
+      const unsubscribe = usePendingDictations.subscribe(() => {
+        if (inScope()) return;
+        unsubscribe();
+        current.abort.abort();
+        if (session.current === current) settle();
+      });
+      signal.addEventListener("abort", unsubscribe, { once: true });
+      const unsubscribeRecovery = () => {
+        unsubscribe();
+        signal.removeEventListener("abort", unsubscribe);
+      };
+      void audio
+        .transcribe(async (wav) => {
+          const voice = managedRef.current;
+          if (!inScope()) throw new Error(sourceText("error.voice.managedUnavailable"));
+          const calls = voice?.calls;
+          const local = async () => {
+            const result = await transcribeMobileLocally(wav, audio.locale, signal);
+            if (!result.text.trim()) throw new Error(sourceText("error.voice.managedUnavailable"));
+            return { ...result, cloud: false };
+          };
+          if (!audio.cloud || voice?.choice !== "cloud" || !calls) return local();
+          try {
+            const result = await withDictationDeadline(
+              signal,
+              MANAGED_VOICE_DICTATION_TIMEOUT_MS + 15_000,
+              (deadline) => calls.transcribe(wav, voice.terms, deadline, audio.language),
+            );
+            if (!result.text.trim()) throw new Error(sourceText("error.voice.managedUnavailable"));
+            return { ...result, cloud: true };
+          } catch (cloudFailure) {
+            signal.throwIfAborted();
+            try {
+              return await local();
+            } catch {
+              audio.limited =
+                cloudFailure instanceof Error && cloudFailure.message === sourceText("error.voice.managedLimit");
+              throw cloudFailure;
+            }
+          }
+        }, signal)
+        .then(
+          (text) => {
+            unsubscribeRecovery();
+            if (session.current !== current || signal.aborted) return;
+            if (inScope()) {
+              current.heard = text.length > 0;
+              if (text) {
+                const combined = appendDraftRef.current?.(text);
+                if (combined && audio.usedCloud && managedRef.current?.choice === "cloud")
+                  managedRef.current.noteDraft(combined);
+              }
+              removePendingDictation(key, audio);
+            }
+            settle();
+          },
+          () => {
+            unsubscribeRecovery();
+            if (session.current !== current || signal.aborted) return;
+            if (inScope()) saveRecording(managed);
+            current.ending = "operation_failed";
+            settle();
+            if (inScope()) void haptics.notification("error");
+          },
+        );
+    },
+    [settle, update],
+  );
+
   useEffect(() => {
     const module = speechNative;
     if (!module || typeof module.startCapture !== "function") return;
@@ -259,7 +387,8 @@ export function useModelDictation({
         if (owner !== id || !current?.native) return;
         level.set(withTiming(Math.min(1, Math.max(0, value)), { duration: 100 }));
         // The server sends no text before the end, so the pause after the words ends the turn here.
-        if (!current.recording || !endsOnPauseRef.current || phaseRef.current !== "listening") return;
+        if ((!current.recording && !current.managed) || !endsOnPauseRef.current || phaseRef.current !== "listening")
+          return;
         const now = performance.now();
         if (speaking) current.spokeAt = now;
         else if (current.spokeAt !== null && now - current.spokeAt >= useVoiceSettings.getState().turnPauseMs)
@@ -269,6 +398,7 @@ export function useModelDictation({
         if (owner !== id || !session.current?.native) return;
         session.current.scribe?.append(pcm);
         session.current.recording?.push(pcm);
+        session.current.managed?.audio.append(pcm);
       }),
       module.addListener("onCaptureText", ({ text, final }) => {
         const current = session.current;
@@ -287,6 +417,16 @@ export function useModelDictation({
         const current = session.current;
         if (owner !== id || !current?.native) return;
         current.native = false;
+        if (current.managed?.audio.hasAudio) {
+          if (stopTimer.current) clearTimeout(stopTimer.current);
+          stopTimer.current = null;
+          if (error) {
+            current.ending = "operation_failed";
+            saveRecording(current.managed);
+            settle();
+          } else transcribeManaged(current, current.managed);
+          return;
+        }
         // A phone call or a new audio route ended it: the draft keeps the text so far, with no alert,
         // as with the phone's recognizer.
         if (error === "interrupted") {
@@ -311,28 +451,7 @@ export function useModelDictation({
             return;
           }
           const signal = current.abort.signal;
-          const managed = current.managed;
-          const wav = managed
-            ? encodeVoiceServerWav(pcm.subarray(0, 32_000 * MANAGED_VOICE_MAX_SECONDS), 16_000)
-            : null;
-          const chosen = useDictationLanguage.getState().value;
-          const locale = chosen === AUTOMATIC_DICTATION_LANGUAGE ? (phoneLanguages()[0] ?? "en-US") : chosen;
-          const local = () => transcribeMobileLocally(wav ?? new Uint8Array(), locale, signal).then(({ text }) => text);
-          const request =
-            !managed || !wav
-              ? transcribeWithVoiceServer(pcm, voiceServerLanguage(), signal)
-              : managed.cloud && managed.voice.calls
-                ? managed.voice.calls
-                    .transcribe(wav, managed.voice.terms, signal, voiceServerLanguage() ?? undefined)
-                    .then(
-                      ({ text }) => {
-                        if (text.trim() && session.current === current && !signal.aborted)
-                          managed.voice.noteDraft(dictationDraft(current.base, text));
-                        return text;
-                      },
-                      () => local(),
-                    )
-                : local();
+          const request = transcribeWithVoiceServer(pcm, voiceServerLanguage(), signal);
           void request.then(
             (text) => {
               if (session.current !== current) return;
@@ -353,28 +472,16 @@ export function useModelDictation({
     return () => {
       for (const subscription of subscriptions) subscription.remove();
     };
-  }, [fail, id, level, settle, showText]);
+  }, [fail, id, level, settle, showText, transcribeManaged]);
 
   const start = useCallback(
     (base: string): boolean => {
       const module = speechNative;
       const recognizer = speechRecognition;
       if (!module?.startCapture || !recognizer || !engine || owner || phaseRef.current !== "idle") return false;
+      if (recoveryScope && usePendingDictations.getState().entries.has(recoveryScope.key)) return false;
       owner = id;
-      const current: CaptureSession = {
-        engine,
-        base,
-        transcript: emptyDictationTranscript,
-        scribe: null,
-        recording: engine === "voice-server" || engine === "managed" ? [] : null,
-        spokeAt: null,
-        abort: new AbortController(),
-        native: false,
-        heard: false,
-        listeningAt: null,
-        stoppingAt: null,
-        ending: null,
-      };
+      const current = newCaptureSession(engine, base);
       session.current = current;
       update("starting");
       // A cancel, or a cancel and a new press, can happen during any wait. Only this session may continue.
@@ -382,13 +489,23 @@ export function useModelDictation({
       void (async () => {
         try {
           if (engine === "managed") {
-            const choice = managedVoice?.status?.dictation ? await managedVoice.ask() : "local";
+            const choice =
+              managedVoice?.choice ?? (managedVoice?.status?.dictation ? await managedVoice.ask() : "local");
             if (!stillCurrent()) return;
-            if (!choice || !managedVoice) {
+            const scope = managedVoice?.recoveryScope;
+            if (!choice || !scope || !appendDraftRef.current) {
               settle();
               return;
             }
-            current.managed = { voice: managedVoice, cloud: choice === "cloud" };
+            const chosen = useDictationLanguage.getState().value;
+            const locale = chosen === AUTOMATIC_DICTATION_LANGUAGE ? (phoneLanguages()[0] ?? "en-US") : chosen;
+            const { generation, serverVersions } = usePendingDictations.getState();
+            current.managed = {
+              ...scope,
+              generation,
+              serverVersion: serverVersions.get(scope.serverId) ?? 0,
+              audio: new ManagedDictationRecording(choice === "cloud", locale, voiceServerLanguage() ?? undefined),
+            };
           }
           const permission = await recognizer.requestMicrophonePermissionsAsync();
           if (!stillCurrent()) return;
@@ -437,13 +554,12 @@ export function useModelDictation({
           if (!stillCurrent()) return;
           current.listeningAt = performance.now();
           update("listening");
-          if (engine === "managed")
-            recordTimer.current = setTimeout(() => void finishRef.current(), MANAGED_VOICE_MAX_SECONDS * 1000);
           void haptics.impact("light");
         } catch (error) {
           if (session.current !== current) return;
           current.native = false;
           current.scribe?.cancel();
+          if (current.managed) saveRecording(current.managed);
           current.ending = "operation_failed";
           settle();
           if (error instanceof ElevenLabsError)
@@ -456,7 +572,7 @@ export function useModelDictation({
       })();
       return true;
     },
-    [engine, fail, id, managedVoice, settle, showText, update],
+    [engine, fail, id, managedVoice, recoveryScope, settle, showText, update],
   );
 
   const cancelNative = useCallback((current: CaptureSession) => {
@@ -485,6 +601,10 @@ export function useModelDictation({
       stopTimer.current = setTimeout(() => {
         if (owner !== id || session.current !== current) return;
         cancelNative(current);
+        if (current.managed) {
+          current.ending = "operation_failed";
+          saveRecording(current.managed);
+        }
         settle();
       }, STOP_TIMEOUT_MS[current.engine]);
     });
@@ -497,10 +617,35 @@ export function useModelDictation({
     if (owner !== id || !current) return;
     current.ending = "cancelled";
     cancelNative(current);
-    onDraftRef.current(current.base);
+    if (current.managed) saveRecording(current.managed);
+    else onDraftRef.current(current.base);
     void haptics.selection();
     settle();
   }, [cancelNative, id, settle]);
+
+  const retry = useCallback(() => {
+    if (!enabled || owner || phaseRef.current !== "idle" || !recoveryScope || !pending) return false;
+    const { entries, generation, serverVersions } = usePendingDictations.getState();
+    if (entries.get(recoveryScope.key)?.recording !== pending) return false;
+    const current = newCaptureSession("managed", "");
+    const managed = {
+      ...recoveryScope,
+      generation,
+      serverVersion: serverVersions.get(recoveryScope.serverId) ?? 0,
+      audio: pending,
+    };
+    pending.limited = false;
+    current.managed = managed;
+    owner = id;
+    session.current = current;
+    transcribeManaged(current, managed);
+    return true;
+  }, [enabled, id, pending, recoveryScope, transcribeManaged]);
+
+  const discard = useCallback(() => {
+    if (pending && recoveryScope && phaseRef.current === "idle" && !owner)
+      removePendingDictation(recoveryScope.key, pending);
+  }, [pending, recoveryScope]);
 
   const foreground = useAppForeground();
   useEffect(() => {
@@ -514,13 +659,19 @@ export function useModelDictation({
     () => () => {
       if (owner !== id) return;
       // The draft already holds the last text, so leaving the chat keeps it.
-      if (session.current) cancelNative(session.current);
+      const current = session.current;
+      if (current) {
+        if (current.managed) saveRecording(current.managed);
+        cancelNative(current);
+      }
+      session.current = null;
       owner = null;
       if (stopTimer.current) clearTimeout(stopTimer.current);
-      if (recordTimer.current) clearTimeout(recordTimer.current);
+      for (const resolve of finished.current.splice(0)) resolve();
     },
     [cancelNative, id],
   );
 
-  return { available, phase, level, start, finish, cancel };
+  const recovery = phase === "idle" && pending ? { retry, discard, limited: pending.limited } : undefined;
+  return { available, phase, level, start, finish, cancel, recovery };
 }

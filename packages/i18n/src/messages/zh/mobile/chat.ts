@@ -15,6 +15,8 @@ export const messages = {
   "mobile.chat.dictation.networkNeeded": "语音识别需要网络连接，请重试。",
   "mobile.chat.dictation.busy": "有其他应用正在使用语音识别，请重试。",
   "mobile.chat.dictation.failed": "语音识别失败，请重试。",
+  "mobile.chat.dictation.saved": "录音已保留，可以重试。",
+  "mobile.chat.dictation.savedLimit": "已达到语音使用上限。录音已保留，可以重试。",
   "mobile.chat.dictation.modelLoadFailed": "无法加载语音模型。请在“设置 > 语音”中移除并重新下载。",
   "mobile.chat.dictation.elevenLabsPermission":
     "此密钥没有 Speech to Text: Access 权限。请在 ElevenLabs 中为此密钥开启该权限。",
