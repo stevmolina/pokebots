@@ -43,8 +43,8 @@ export interface RoomBot {
 export function GuestsSelect(props: {
   value: SharedRoomGuests;
   onChange: (value: SharedRoomGuests) => void;
-  showWarning?: boolean;
-  class?: string;
+  showWarning?: boolean | undefined;
+  class?: string | undefined;
 }) {
   const { t } = useText();
   const labelId = createUniqueId();
@@ -87,7 +87,7 @@ export function BotPermissionSelect(props: {
   botName: string;
   defaultPermission: SharedRoomGuests;
   override: SharedRoomGuests | null;
-  disabled?: boolean;
+  disabled?: boolean | undefined;
   onChange: (next: SharedRoomGuests | null) => void;
 }) {
   const { t } = useText();
@@ -105,7 +105,7 @@ export function BotPermissionSelect(props: {
       value={current()}
       sameWidth={false}
       placement="bottom-end"
-      disabled={props.disabled}
+      disabled={Boolean(props.disabled)}
       onChange={(next) => {
         if (!next) return;
         if (next === "default") {
