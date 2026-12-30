@@ -2396,7 +2396,13 @@ async function perBotPermissions(service: RoomsUnderTest) {
     await assert.rejects(
       runCauseEffect(
         ben.channels.command(
-          { type: "resume", operationId: crypto.randomUUID(), channelId: b1, taskId: analystTask.id },
+          {
+            type: "resume",
+            operationId: crypto.randomUUID(),
+            channelId: b1,
+            taskId: analystTask.id,
+            recipientAgentId: null,
+          },
           ben.owner,
         ),
       ),
@@ -2405,7 +2411,13 @@ async function perBotPermissions(service: RoomsUnderTest) {
     // Reassigning Designer's paused task to Analyst ("answer") is also refused!
     await runCauseEffect(
       ben.channels.command(
-        { type: "stop", operationId: crypto.randomUUID(), channelId: b1, taskId: designerTask.id },
+        {
+          type: "stop",
+          operationId: crypto.randomUUID(),
+          channelId: b1,
+          taskId: designerTask.id,
+          recipientAgentId: null,
+        },
         ben.owner,
       ),
     );
@@ -2427,7 +2439,13 @@ async function perBotPermissions(service: RoomsUnderTest) {
     // Resuming Designer's task succeeds because Designer still has explicit "work" even though room default is "answer"!
     await runCauseEffect(
       ben.channels.command(
-        { type: "resume", operationId: crypto.randomUUID(), channelId: b1, taskId: designerTask.id },
+        {
+          type: "resume",
+          operationId: crypto.randomUUID(),
+          channelId: b1,
+          taskId: designerTask.id,
+          recipientAgentId: null,
+        },
         ben.owner,
       ),
     );
