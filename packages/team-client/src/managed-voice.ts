@@ -1,6 +1,7 @@
 import {
   decodeManagedVoiceStatus,
   decodeManagedVoiceText,
+  MANAGED_VOICE_DICTATION_TIMEOUT_MS,
   MANAGED_VOICE_NOTICE_VERSION,
   MANAGED_VOICE_PATH,
   type ManagedVoiceCommand,
@@ -44,8 +45,8 @@ export function createManagedVoiceClient(
   fetcher: (path: string, init: RequestInit) => Promise<Response>,
   path = MANAGED_VOICE_PATH,
 ) {
-  async function request<T>(init: RequestInit, decode: (value: unknown) => T): Promise<T> {
-    const response = await fetcher(path, { ...init, signal: init.signal ?? AbortSignal.timeout(12_000) });
+  async function request<T>(init: RequestInit, decode: (value: unknown) => T, timeoutMs = 12_000): Promise<T> {
+    const response = await fetcher(path, { ...init, signal: init.signal ?? AbortSignal.timeout(timeoutMs) });
     if (!response.ok)
       throw new Error(
         sourceText(response.status === 429 ? "error.voice.managedLimit" : "error.voice.managedUnavailable"),
@@ -67,6 +68,7 @@ export function createManagedVoiceClient(
           signal,
         ),
         decodeManagedVoiceText,
+        MANAGED_VOICE_DICTATION_TIMEOUT_MS + 15_000,
       ),
     token: () => request(managedVoiceRequest({ action: "live" }), managedVoiceToken),
     learn: (correction: ManagedVoiceCorrection) =>

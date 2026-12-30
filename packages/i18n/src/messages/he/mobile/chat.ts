@@ -16,6 +16,8 @@ export const messages = {
   "mobile.chat.dictation.networkNeeded": "זיהוי הדיבור דורש חיבור לרשת. יש לנסות שוב.",
   "mobile.chat.dictation.busy": "אפליקציה אחרת משתמשת בזיהוי דיבור. יש לנסות שוב.",
   "mobile.chat.dictation.failed": "זיהוי הדיבור נכשל. יש לנסות שוב.",
+  "mobile.chat.dictation.saved": "ההקלטה נשמרה לניסיון חוזר.",
+  "mobile.chat.dictation.savedLimit": "מכסת הקול נוצלה. ההקלטה נשמרה לניסיון חוזר.",
   "mobile.chat.dictation.modelLoadFailed":
     "לא ניתן לטעון את מודל הדיבור. יש להסיר אותו ולהוריד אותו שוב בהגדרות > קול.",
   "mobile.chat.dictation.elevenLabsPermission":

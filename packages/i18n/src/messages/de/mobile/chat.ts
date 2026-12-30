@@ -17,6 +17,8 @@ export const messages = {
   "mobile.chat.dictation.networkNeeded": "Die Spracherkennung benötigt eine Netzwerkverbindung. Versuche es erneut.",
   "mobile.chat.dictation.busy": "Eine andere App verwendet die Spracherkennung. Versuche es erneut.",
   "mobile.chat.dictation.failed": "Die Spracherkennung ist fehlgeschlagen. Versuche es erneut.",
+  "mobile.chat.dictation.saved": "Aufnahme für einen neuen Versuch gespeichert.",
+  "mobile.chat.dictation.savedLimit": "Sprachlimit erreicht. Aufnahme für einen neuen Versuch gespeichert.",
   "mobile.chat.dictation.modelLoadFailed":
     "Das Sprachmodell konnte nicht geladen werden. Entferne es und lade es unter Einstellungen > Stimme erneut.",
   "mobile.chat.dictation.elevenLabsPermission":

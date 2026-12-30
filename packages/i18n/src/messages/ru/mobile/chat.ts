@@ -16,6 +16,8 @@ export const messages = {
   "mobile.chat.dictation.networkNeeded": "Для распознавания речи нужно подключение к сети. Повторите попытку.",
   "mobile.chat.dictation.busy": "Распознавание речи занято другим приложением. Повторите попытку.",
   "mobile.chat.dictation.failed": "Не удалось распознать речь. Повторите попытку.",
+  "mobile.chat.dictation.saved": "Запись сохранена для повторной попытки.",
+  "mobile.chat.dictation.savedLimit": "Достигнут лимит голосового ввода. Запись сохранена для повторной попытки.",
   "mobile.chat.dictation.modelLoadFailed":
     "Не удалось загрузить речевую модель. Удалите её и загрузите снова в Настройки > Голос.",
   "mobile.chat.dictation.elevenLabsPermission":

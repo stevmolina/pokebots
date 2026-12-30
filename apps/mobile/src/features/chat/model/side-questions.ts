@@ -54,8 +54,15 @@ export function useSideQuestion(serverId: string, agentId: string): SideQuestion
   return useSideQuestions((state) => state.questions[sideQuestionKey(serverId, agentId)]);
 }
 
-export function setSideQuestionDraft(serverId: string, agentId: string, draft: string): void {
-  write(serverId, agentId, (current) => (current.draft === draft ? current : { ...current, draft }));
+export function setSideQuestionDraft(
+  serverId: string,
+  agentId: string,
+  value: string | ((draft: string) => string),
+): void {
+  write(serverId, agentId, (current) => {
+    const draft = typeof value === "function" ? value(current.draft) : value;
+    return current.draft === draft ? current : { ...current, draft };
+  });
 }
 
 /**

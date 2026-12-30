@@ -16,6 +16,8 @@ export const messages = {
   "mobile.chat.dictation.networkNeeded": "يحتاج التعرّف على الكلام إلى اتصال بالشبكة. حاول مرة أخرى.",
   "mobile.chat.dictation.busy": "يستخدم تطبيق آخر التعرّف على الكلام. حاول مرة أخرى.",
   "mobile.chat.dictation.failed": "فشل التعرّف على الكلام. حاول مرة أخرى.",
+  "mobile.chat.dictation.saved": "حُفظ التسجيل لإعادة المحاولة.",
+  "mobile.chat.dictation.savedLimit": "بلغت حد الاستخدام الصوتي. حُفظ التسجيل لإعادة المحاولة.",
   "mobile.chat.dictation.modelLoadFailed": "تعذّر تحميل نموذج الكلام. أزله ونزّله مرة أخرى في الإعدادات > الصوت.",
   "mobile.chat.dictation.elevenLabsPermission":
     "لا يملك المفتاح إذن Speech to Text: Access. فعّله لهذا المفتاح في ElevenLabs.",

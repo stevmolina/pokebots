@@ -4,6 +4,7 @@ import { DEFAULT_VOICE_DICTIONARY, learnVoiceDictionaryFromEdit, normalizeVoiceT
 export const MANAGED_VOICE_PATH = "/v1/me/voice";
 export const MANAGED_VOICE_NOTICE_VERSION = "2";
 export const MANAGED_VOICE_MAX_SECONDS = 60;
+export const MANAGED_VOICE_DICTATION_TIMEOUT_MS = 45_000;
 export const MANAGED_VOICE_LIVE_MS = 120_000;
 export const MANAGED_VOICE_MAX_WAV = 44 + 32_000 * MANAGED_VOICE_MAX_SECONDS;
 

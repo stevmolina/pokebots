@@ -186,6 +186,7 @@ export interface VoiceDictation {
   finish: () => Promise<void>;
   /** Stops listening and puts back the draft from before the mic. */
   cancel: () => void;
+  recovery?: { retry: () => boolean; discard: () => void; limited: boolean } | undefined;
 }
 
 /**
@@ -453,12 +454,14 @@ function useActiveRecognition(): "system" | ModelRecognition {
 export function useVoiceDictation({
   enabled,
   onDraft,
+  appendDraft,
   endsOnPause = false,
   managedVoice,
 }: {
   /** False stops listening and keeps the text, for example when the chat goes offline. */
   enabled: boolean;
   managedVoice?: MobileManagedVoice | undefined;
+  appendDraft?: ((text: string) => string) | undefined;
   onDraft: (text: string) => void;
   /**
    * A voice conversation: a recognizer that gives its text only at the end, the voice server, ends
@@ -477,8 +480,9 @@ export function useVoiceDictation({
     engine: engine === "system" ? null : engine,
     enabled: enabled && engine !== "system",
     onDraft,
+    appendDraft,
     endsOnPause,
     managedVoice,
   });
-  return engine === "system" ? system : model;
+  return engine === "system" && model.phase === "idle" ? { ...system, recovery: model.recovery } : model;
 }

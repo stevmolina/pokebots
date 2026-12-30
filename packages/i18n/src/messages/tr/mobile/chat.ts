@@ -16,6 +16,8 @@ export const messages = {
   "mobile.chat.dictation.networkNeeded": "Konuşma tanıma bir ağ bağlantısı gerektirir. Tekrar deneyin.",
   "mobile.chat.dictation.busy": "Başka bir uygulama konuşma tanımayı kullanıyor. Tekrar deneyin.",
   "mobile.chat.dictation.failed": "Konuşma tanıma başarısız oldu. Tekrar deneyin.",
+  "mobile.chat.dictation.saved": "Kayıt, tekrar denemek için saklandı.",
+  "mobile.chat.dictation.savedLimit": "Ses sınırına ulaşıldı. Kayıt, tekrar denemek için saklandı.",
   "mobile.chat.dictation.modelLoadFailed":
     "Konuşma modeli yüklenemedi. Ayarlar > Ses bölümünde modeli kaldırıp yeniden indir.",
   "mobile.chat.dictation.elevenLabsPermission":

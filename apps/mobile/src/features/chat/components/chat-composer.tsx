@@ -945,6 +945,24 @@ export const ChatComposer = memo(function ChatComposer({
 
   return (
     <View>
+      {dictation?.recovery && !voiceOpen ? (
+        <View className="flex-row flex-wrap items-center gap-x-2 px-4 py-1" accessibilityLiveRegion="polite">
+          <Typography.Paragraph type="body-sm" className="min-w-28 flex-1 text-text-secondary">
+            {t(dictation.recovery.limited ? "mobile.chat.dictation.savedLimit" : "mobile.chat.dictation.saved")}
+          </Typography.Paragraph>
+          <Button variant="ghost" size="sm" onPress={dictation.recovery.discard}>
+            <Button.Label>{t("mobile.chat.queue.discard")}</Button.Label>
+          </Button>
+          <Button
+            variant="secondary"
+            size="sm"
+            isDisabled={disabled || dictationBusy}
+            onPress={dictation.recovery.retry}
+          >
+            <Button.Label>{t("common.retry")}</Button.Label>
+          </Button>
+        </View>
+      ) : null}
       {createArtifact ? (
         <View className="flex-row items-center gap-2 pt-2 pl-4 pr-2">
           <Sparkles color={String(muted)} size={16} />
@@ -1509,7 +1527,7 @@ export const ChatComposer = memo(function ChatComposer({
                       <DictationMic
                         active={dictating}
                         presence={dictationPresence}
-                        enabled={!disabled && !voiceOpen}
+                        enabled={!disabled && !voiceOpen && !dictation.recovery}
                         label={t(dictating ? "mobile.chat.composer.stopDictation" : "mobile.chat.composer.dictate")}
                         foreground={String(foreground)}
                         onPress={toggleDictation}

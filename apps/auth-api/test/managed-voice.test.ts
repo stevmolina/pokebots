@@ -154,8 +154,13 @@ describe("managed voice with the self-hosted account database", () => {
     fetcher.mockRejectedValueOnce(new DOMException("Test timeout", "TimeoutError"));
     expect((await call({ action: "dictation", audio })).status).toBe(429);
     expect((await call({ action: "dictation", audio }, "two")).status).toBe(503);
-    expect((await call({ action: "dictation", audio })).status).toBe(429);
-    expect((await call({ action: "dictation", audio }, "two")).status).toBe(429);
+    const reservations = database.database
+      .prepare("SELECT started_at, ends_at, seconds FROM managed_voice_reservations ORDER BY id")
+      .all();
+    expect(reservations).toEqual([
+      { started_at: date, ends_at: date, seconds: 10 },
+      { started_at: date, ends_at: date, seconds: 10 },
+    ]);
     expect(fetcher).toHaveBeenCalledTimes(2);
   });
 
@@ -250,6 +255,6 @@ describe("managed voice with the self-hosted account database", () => {
     expect(form.get("model")).toBe("whisper-large-v3");
     expect(form.get("language")).toBeNull();
     expect(form.get("prompt")).toBe("Project-Z, PocketBots");
-    expect((await call({ action: "dictation", audio })).status).toBe(429);
+    expect((await call({ action: "dictation", audio })).status).toBe(200);
   });
 });

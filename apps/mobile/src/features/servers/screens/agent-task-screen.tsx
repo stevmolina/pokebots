@@ -813,7 +813,7 @@ function AgentTaskChat({
   const deleteMessage = removeMessage && !isDraft && !closed ? deleteTaskMessage : undefined;
   // As in the agent's chat: the mic beside the main control dictates into the draft, and only Send
   // makes it a message. Losing the server or a screen on top stops listening and keeps the words.
-  const managedVoice = useManagedVoice(`${serverId}/${agentId}/${taskId}`, target.name);
+  const managedVoice = useManagedVoice(`task/${serverId}/${agentId}/${taskId}`, target.name, serverId);
   const dictation = useComposerDictation({
     managedVoice,
     enabled: isFocused && enabled && canSend,

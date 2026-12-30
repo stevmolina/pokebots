@@ -17,6 +17,8 @@ export const messages = {
   "mobile.chat.dictation.networkNeeded": "Il riconoscimento vocale richiede una connessione di rete. Riprova.",
   "mobile.chat.dictation.busy": "Un'altra app sta usando il riconoscimento vocale. Riprova.",
   "mobile.chat.dictation.failed": "Riconoscimento vocale non riuscito. Riprova.",
+  "mobile.chat.dictation.saved": "Registrazione conservata per riprovare.",
+  "mobile.chat.dictation.savedLimit": "Limite vocale raggiunto. Registrazione conservata per riprovare.",
   "mobile.chat.dictation.modelLoadFailed":
     "Impossibile caricare il modello vocale. Rimuovilo e scaricalo di nuovo in Impostazioni > Voce.",
   "mobile.chat.dictation.elevenLabsPermission":

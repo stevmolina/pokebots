@@ -16,6 +16,8 @@ export const messages = {
   "mobile.chat.dictation.networkNeeded": "Spraakherkenning heeft een netwerkverbinding nodig. Probeer opnieuw.",
   "mobile.chat.dictation.busy": "Een andere app gebruikt spraakherkenning. Probeer opnieuw.",
   "mobile.chat.dictation.failed": "Spraakherkenning is mislukt. Probeer opnieuw.",
+  "mobile.chat.dictation.saved": "Opname bewaard om het opnieuw te proberen.",
+  "mobile.chat.dictation.savedLimit": "Spraaklimiet bereikt. Opname bewaard om het opnieuw te proberen.",
   "mobile.chat.dictation.openSettings": "Open Instellingen",
   "mobile.chat.routine.invoked": "Routine gestart",
   "mobile.chat.routine.running": "Routine wordt uitgevoerd",

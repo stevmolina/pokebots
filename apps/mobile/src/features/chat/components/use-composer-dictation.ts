@@ -5,9 +5,9 @@ import { BackHandler, Keyboard } from "react-native";
 import { Easing, ReduceMotion, type SharedValue, useSharedValue, withTiming } from "react-native-reanimated";
 import { speechNative } from "@/features/voice/model/speech-native";
 import { holdRestart } from "@/shared/lib/restart-hold";
-import type { DictationPhase } from "../model/voice-dictation";
+import { type DictationPhase, dictationDraft } from "../model/voice-dictation";
 import type { MobileManagedVoice } from "./use-managed-voice";
-import { useVoiceDictation } from "./use-voice-dictation";
+import { useVoiceDictation, type VoiceDictation } from "./use-voice-dictation";
 
 export interface ComposerDictation {
   available: boolean;
@@ -16,6 +16,7 @@ export interface ComposerDictation {
   /** True from the start until the last words are in the draft. Send waits, and a key stops it. */
   busy: boolean;
   phase: DictationPhase;
+  recovery?: VoiceDictation["recovery"];
   /** Input level from 0 to 1. */
   level: SharedValue<number>;
   /** 0 with the composer at rest, 1 while dictation listens. Drives the composer on the UI thread. */
@@ -46,18 +47,24 @@ export function useComposerDictation({
   /** The chat is the screen in front. Only then does Android back belong to dictation. */
   focused: boolean;
   draft: string;
-  onDraft: (text: string) => void;
+  onDraft: (value: string | ((draft: string) => string)) => void;
   managedVoice?: MobileManagedVoice | undefined;
 }): ComposerDictation {
   const [active, setActive] = useState(false);
   const activeRef = useRef(false);
   const draftRef = useRef(draft);
-  useEffect(() => {
-    draftRef.current = draft;
-  });
+  draftRef.current = draft;
   const presence = useSharedValue(0);
-  const dictation = useVoiceDictation({ enabled, onDraft, managedVoice });
-  const { start: listen, finish: stop, phase } = dictation;
+  const appendDraft = useCallback(
+    (text: string) => {
+      onDraft((current) => dictationDraft(current, text));
+      return dictationDraft(draftRef.current, text);
+    },
+    [onDraft],
+  );
+  const dictation = useVoiceDictation({ enabled, onDraft, appendDraft, managedVoice });
+  const { start: listen, finish: stop, phase, recovery } = dictation;
+  const busy = active || phase === "stopping";
 
   const moveTo = useCallback(
     (next: boolean) => {
@@ -71,10 +78,10 @@ export function useComposerDictation({
   );
 
   const start = useCallback(() => {
-    if (activeRef.current || !listen(draftRef.current)) return false;
+    if (activeRef.current || recovery || !listen(draftRef.current)) return false;
     moveTo(true);
     return true;
-  }, [listen, moveTo]);
+  }, [listen, moveTo, recovery]);
 
   const finish = useCallback(() => {
     if (!activeRef.current) return;
@@ -94,14 +101,14 @@ export function useComposerDictation({
   // A screen lock ends the session, so the screen stays on while the user speaks hands-free.
   const keepAwakeTag = useId();
   useEffect(() => {
-    if (!active) return;
+    if (!busy) return;
     activateKeepAwakeAsync(keepAwakeTag).catch(() => {});
     const releaseRestart = holdRestart();
     return () => {
       releaseRestart();
       deactivateKeepAwake(keepAwakeTag).catch(() => {});
     };
-  }, [active, keepAwakeTag]);
+  }, [busy, keepAwakeTag]);
 
   // Android back stops dictation and keeps the text before it leaves the chat.
   useEffect(() => {
@@ -116,8 +123,8 @@ export function useComposerDictation({
   const { available, level } = dictation;
   // One object while its values stay, so the composer does not render again with each render of the chat.
   return useMemo(
-    () => ({ available, active, busy: active || phase === "stopping", phase, level, presence, start, finish }),
-    [available, active, phase, level, presence, start, finish],
+    () => ({ available, active, busy, phase, level, presence, start, finish, recovery }),
+    [available, active, busy, phase, level, presence, start, finish, recovery],
   );
 }
 

@@ -122,7 +122,10 @@ function SideQuestionChat({ target }: { target: AgentChatTarget }) {
   const failures = sideQuestion?.failures ?? 0;
   const asking = exchanges.at(-1)?.answer === null;
   const messages = useMemo(() => projectChatMessages(exchangeMessages(exchanges)), [exchanges]);
-  const setDraft = useCallback((value: string) => setSideQuestionDraft(serverId, agentId, value), [serverId, agentId]);
+  const setDraft = useCallback(
+    (value: string | ((draft: string) => string)) => setSideQuestionDraft(serverId, agentId, value),
+    [serverId, agentId],
+  );
 
   const isFocused = useIsFocused();
   const insets = useSafeAreaInsets();
@@ -154,7 +157,7 @@ function SideQuestionChat({ target }: { target: AgentChatTarget }) {
   );
   // As in the agent's chat: the mic beside the main control dictates into the draft, and only Send
   // asks. Losing the server or a screen on top stops listening and keeps the words.
-  const managedVoice = useManagedVoice(`${target.id}/side-question`, target.name);
+  const managedVoice = useManagedVoice(`side-question/${serverId}/${agentId}`, target.name, serverId);
   const dictation = useComposerDictation({
     managedVoice,
     enabled: isFocused && canAsk,

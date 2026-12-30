@@ -147,6 +147,10 @@ try {
       started.expiresAt <= Date.now() + 120_000,
   );
 
+  const ordinarySecond = await voice(dictation, regular.sessionToken);
+  const ordinaryThird = await voice(dictation, regular.sessionToken);
+  check("ordinary sequential dictation consumes its remaining minute quota", ordinarySecond.ok && ordinaryThird.ok);
+
   const ordinaryAttempts = await Promise.all([
     voice({ ...dictation, accountId: selected.user.id, uncapped: true }, regular.sessionToken),
     voice(live, regular.sessionToken),
@@ -162,13 +166,13 @@ try {
   check("selected account still needs the notice", notice.status === 403);
   const malformed = await voice({ ...dictation, audio: "invalid" }, selected.sessionToken);
   check("selected account still needs valid audio", malformed.status === 400);
-  check("blocked requests never reach either provider", providerCalls === 10);
+  check("blocked requests never reach either provider", providerCalls === 12);
 
   providerStatus = 429;
   const rejected = await voice(dictation, selected.sessionToken);
   check(
     "provider rate limit returns the fallback error without retrying",
-    rejected.status === 503 && providerCalls === 11,
+    rejected.status === 503 && providerCalls === 13,
   );
   providerStatus = 200;
   bindings.MANAGED_VOICE_GROQ_FREE_VERIFIED = "expired";
@@ -176,7 +180,7 @@ try {
   const unverified = await Promise.all([voice(dictation, selected.sessionToken), voice(live, selected.sessionToken)]);
   check(
     "selected account fails closed when provider verification is gone",
-    unverified.every((reply) => reply.status === 503) && providerCalls === 11,
+    unverified.every((reply) => reply.status === 503) && providerCalls === 13,
   );
 
   bindings.MANAGED_VOICE_GEMINI_FREE_VERIFIED = verification;
