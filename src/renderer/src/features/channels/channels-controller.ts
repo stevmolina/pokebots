@@ -100,6 +100,8 @@ export interface ChannelsEnvironment {
   sharedRooms?: SharedRoomsEnvironment;
   /** Whether the host keeps threads in a shared room (`room-threads-v1`); `supported()` is checked as well. */
   roomThreadsSupported: () => boolean;
+  /** Whether the host stores per-bot guest permissions (`shared-room-bot-permissions-v1`). */
+  sharedRoomBotPermissionsSupported: () => boolean;
   /** Clears whatever else covers the workspace, because a channel is about to cover it. */
   beforeOpen: () => void;
   /** Whether a message that arrives now is in front of the reader. */
@@ -642,6 +644,7 @@ export function createChannelsController(env: ChannelsEnvironment) {
     bridgeSupported: () => supported() && env.bridge?.supported() === true,
     sharedRooms,
     roomThreadsSupported: () => supported() && env.roomThreadsSupported(),
+    sharedRoomBotPermissionsSupported: () => supported() && env.sharedRoomBotPermissionsSupported(),
     /** Whether this reader can link, unlink, invite and join. The host checks it again. */
     bridgeCanManage: () => env.bridge?.canManage() === true,
     bridgeServer: () => env.bridge?.server() ?? null,

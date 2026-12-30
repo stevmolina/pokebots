@@ -2,7 +2,7 @@ import {
   managesSharedRoom,
   type SharedRoomPendingInvite,
   type SharedRoomPerson,
-  type SharedRoomSettings,
+  type SharedRoomSettingsPatch,
   type SharedRoomsRequest,
   type SharedRoomView,
 } from "@pokebots/contracts/shared-rooms";
@@ -27,11 +27,10 @@ import {
 import { useText } from "@pokebots/ui/text";
 import { createEffect, createSignal, For, Show } from "solid-js";
 import { useChannels } from "../channels/channels-context";
-import { GuestsSelect } from "./RoomBotPicker";
 import { personName } from "./room-view";
 
 /** The requests of the settings panel, with the words of the host when one fails. */
-function createRoomRequest() {
+export function createRoomRequest() {
   const channels = useChannels();
   const { t, errorMessage } = useText();
   const [error, setError] = createSignal("");
@@ -48,10 +47,16 @@ function createRoomRequest() {
       return undefined;
     }
   }
-  return { error, send };
+  return {
+    error,
+    clear: () => {
+      setError("");
+    },
+    send,
+  };
 }
 
-function RoomError(props: { message: string }) {
+export function RoomError(props: { message: string }) {
   return (
     <Show when={props.message}>
       <Alert tone="danger" role="alert">
@@ -248,39 +253,41 @@ export function RoomPeople(props: { channelId: string; room: SharedRoomView }) {
   );
 }
 
-/** What my bots may do in the room, and the owner's pause. */
+/** Room-level toggles after Your bots: collaboration (when off) and pause controls. */
 export function RoomBotSettings(props: { channelId: string; room: SharedRoomView; hasBots: boolean }) {
   const { t } = useText();
   const request = createRoomRequest();
-  const save = (settings: Partial<SharedRoomSettings>) =>
+  const save = (settings: SharedRoomSettingsPatch) =>
     void request.send({ kind: "settings", channelId: props.channelId, settings });
   const ownerPauses = () => props.room.role === "owner" && props.room.features.includes("members");
+  const showTogether = () => props.hasBots && !props.room.settings.together;
+  const showOwnPause = () => props.hasBots && (!ownerPauses() || props.room.settings.paused);
+  const showAny = () => showTogether() || showOwnPause() || ownerPauses();
   return (
-    <div class="shared-settings">
-      <RoomError message={request.error()} />
-      <Show when={props.hasBots}>
-        <GuestsSelect value={props.room.settings.guests} onChange={(guests) => save({ guests })} />
+    <Show when={showAny()}>
+      <div class="shared-settings">
+        <RoomError message={request.error()} />
         {/* On in each new room. Only a room where it is off shows it, so that it can be turned on. */}
-        <Show when={!props.room.settings.together}>
+        <Show when={showTogether()}>
           <SwitchField checked={false} onChange={(together) => save({ together })} label={t("sharedRooms.together")} />
         </Show>
         {/* The owner has one pause, for every bot. Their own pause shows only while it is on. */}
-        <Show when={!ownerPauses() || props.room.settings.paused}>
+        <Show when={showOwnPause()}>
           <SwitchField
             checked={props.room.settings.paused}
             onChange={(paused) => save({ paused })}
             label={t("sharedRooms.pauseMine")}
           />
         </Show>
-      </Show>
-      <Show when={ownerPauses()}>
-        <SwitchField
-          checked={props.room.paused}
-          onChange={(paused) => void request.send({ kind: "pause", channelId: props.channelId, paused })}
-          label={t("sharedRooms.pauseAll")}
-        />
-      </Show>
-    </div>
+        <Show when={ownerPauses()}>
+          <SwitchField
+            checked={props.room.paused}
+            onChange={(paused) => void request.send({ kind: "pause", channelId: props.channelId, paused })}
+            label={t("sharedRooms.pauseAll")}
+          />
+        </Show>
+      </div>
+    </Show>
   );
 }
 

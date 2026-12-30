@@ -317,6 +317,7 @@ import {
 } from "@pokebots/contracts/team-protocol/session-runner-v1";
 import { runnerIdFromSessionId } from "@pokebots/contracts/team-protocol/session-runner-v2";
 import { SETTING_LINK_MARKERS_CAPABILITY } from "@pokebots/contracts/team-protocol/setting-link-markers-v1";
+import { SHARED_ROOM_BOT_PERMISSIONS_CAPABILITY } from "@pokebots/contracts/team-protocol/shared-room-bot-permissions-v1";
 import { SHARED_ROOMS_CAPABILITY } from "@pokebots/contracts/team-protocol/shared-rooms-v1";
 import { SHIPLY_CAPABILITY, type ShiplyChangedEvent } from "@pokebots/contracts/team-protocol/shiply-v1";
 import { teamSideRouteCodec } from "@pokebots/contracts/team-protocol/side-routes";
@@ -3298,6 +3299,7 @@ export class TeamApiServer {
       channelBrowser: route.capabilities.has(CHANNEL_BROWSER_CAPABILITY),
       channelBridge: route.capabilities.has(CHANNEL_BRIDGE_CAPABILITY),
       sharedRooms: route.capabilities.has(SHARED_ROOMS_CAPABILITY),
+      sharedRoomBotPermissions: route.capabilities.has(SHARED_ROOM_BOT_PERMISSIONS_CAPABILITY),
       roomThreads: route.capabilities.has(ROOM_THREADS_CAPABILITY),
       channelSeenSubtasks: route.capabilities.has(CHANNEL_SEEN_SUBTASKS_CAPABILITY),
       channelTaskWaits: route.capabilities.has(CHANNEL_TASK_WAITS_CAPABILITY),
@@ -3662,7 +3664,11 @@ export class TeamApiServer {
         if (capability === ROOMS_CAPABILITY) return this.#options.rooms !== undefined;
         if (capability === CHANNEL_BRIDGE_CAPABILITY)
           return this.#options.channels !== undefined && this.#options.channelBridge !== undefined;
-        if (capability === SHARED_ROOMS_CAPABILITY || capability === ROOM_THREADS_CAPABILITY)
+        if (
+          capability === SHARED_ROOMS_CAPABILITY ||
+          capability === SHARED_ROOM_BOT_PERMISSIONS_CAPABILITY ||
+          capability === ROOM_THREADS_CAPABILITY
+        )
           return this.#options.channels !== undefined && this.#options.sharedRooms !== undefined;
         if (capability === COMPUTER_MANAGEMENT_CAPABILITY || capability === AGENT_COMPUTER_CAPABILITY)
           return this.#options.agentComputer !== undefined;

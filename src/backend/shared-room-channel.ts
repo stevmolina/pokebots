@@ -15,7 +15,7 @@ import {
   type ChannelSharedAuthor,
   type ChannelTask,
 } from "@pokebots/contracts/ipc";
-import { roomRecipientOwner } from "@pokebots/contracts/shared-rooms";
+import { roomRecipientOwner, sharedRoomBotGuestPermission } from "@pokebots/contracts/shared-rooms";
 import {
   isSharedSpeech,
   SHARED_ROOM_GUEST_PREFIX,
@@ -117,6 +117,8 @@ interface GuestQueue {
   refused: boolean;
   /** How many times the owner paused the room. An answer from before a pause is not posted. */
   pauses: number;
+  /** Per-bot revocation counts so revoking one bot drops only that bot's in-flight answers. */
+  agentPauses: Map<string, number>;
   /** The times of the model calls that stored no message: they count against the limit too. */
   unanswered: number[];
 }
@@ -149,7 +151,7 @@ export class SharedRoomChannel {
           owner: port.owner,
           thread: (channelId, agentId) => port.store.context(channelId, agentId).threadId,
           member: (channelId, agentId) => {
-            const open = this.#open(channelId);
+            const open = this.#open(channelId, agentId);
             return open ? (this.#mine(open.channel).find((agent) => agent.id === agentId) ?? null) : null;
           },
           roomName: (channelId) => {
@@ -278,17 +280,23 @@ export class SharedRoomChannel {
     text: string,
     starts: SharedRoomStarts,
   ): SharedRoomPlan {
-    const tools = !starts.guest || room.settings.guests === "work";
-    const guests = tools ? [] : starts.starts.map((start) => start.agentId);
+    const guests: string[] = [];
     const tasks: ChannelTask[] = [];
     let busy = false;
-    let used = tools && starts.guest ? this.#used(channel.id) : 0;
-    for (const { agentId } of tools ? starts.starts : []) {
-      const task = this.port.newTask(channel.id, requestId, text, agentId);
+    let used: number | null = null;
+    for (const { agentId } of starts.starts) {
       if (!starts.guest) {
-        tasks.push(task);
+        tasks.push(this.port.newTask(channel.id, requestId, text, agentId));
         continue;
       }
+      const permission = sharedRoomBotGuestPermission(room.settings, agentId);
+      if (permission === "off") continue;
+      if (permission === "answer") {
+        guests.push(agentId);
+        continue;
+      }
+      const task = this.port.newTask(channel.id, requestId, text, agentId);
+      if (used === null) used = this.#used(channel.id);
       const open = this.port.store
         .tasks(channel.id)
         .filter(
@@ -386,7 +394,25 @@ export class SharedRoomChannel {
     const room = storedSharedRoom(channel);
     const mine = this.#mine(channel);
     if (!room || !mine.length) return;
-    const chosen = yield* this.#choose(channel, room, mine, messageIds, judge);
+    const openStates = messageIds.flatMap((messageId) => {
+      const entry = this.port.store.message(channelId, messageId);
+      if (!entry) return [];
+      const starts = this.decide(channel, room, entry);
+      return starts.open ? [{ messageId, guest: starts.guest }] : [];
+    });
+    if (!openStates.length) return;
+    const allGuests = openStates.every((item) => item.guest);
+    const eligible = allGuests
+      ? mine.filter((agent) => sharedRoomBotGuestPermission(room.settings, agent.id) !== "off")
+      : mine;
+    if (!eligible.length) return;
+    const chosen = yield* this.#choose(
+      channel,
+      room,
+      eligible,
+      openStates.map((item) => item.messageId),
+      judge,
+    );
     if (!chosen?.size) return;
     yield* this.port.serialize(
       channelId,
@@ -400,7 +426,11 @@ export class SharedRoomChannel {
           if (!now || !entry || current.archived || now.connection === "removed") return;
           const starts = this.decide(current, now, entry);
           const members = this.#mine(current);
-          const wanted = agentIds.filter((agentId) => members.some((agent) => agent.id === agentId));
+          const wanted = agentIds.filter(
+            (agentId) =>
+              members.some((agent) => agent.id === agentId) &&
+              (!starts.guest || sharedRoomBotGuestPermission(now.settings, agentId) !== "off"),
+          );
           if (!starts.open || !wanted.length) continue;
           const plan = this.plan(current, now, messageId, entry.message.text, {
             ...starts,
@@ -561,7 +591,14 @@ export class SharedRoomChannel {
   #queue(channelId: string): GuestQueue {
     let queue = this.#queues.get(channelId);
     if (!queue) {
-      queue = { running: new Set(), waiting: [], refused: this.#noted(channelId), pauses: 0, unanswered: [] };
+      queue = {
+        running: new Set(),
+        waiting: [],
+        refused: this.#noted(channelId),
+        pauses: 0,
+        agentPauses: new Map(),
+        unanswered: [],
+      };
       this.#queues.set(channelId, queue);
     }
     return queue;
@@ -621,6 +658,15 @@ export class SharedRoomChannel {
     queue.pauses += 1;
   }
 
+  /** Drops queued/in-flight tool-free answers and pending approvals for specific bots only. */
+  revokeAgents(channelId: string, agentIds: ReadonlySet<string>): void {
+    if (!agentIds.size) return;
+    this.proposals?.drop(channelId, agentIds);
+    const queue = this.#queue(channelId);
+    queue.waiting = queue.waiting.filter((item) => !agentIds.has(item.agentId));
+    for (const agentId of agentIds) queue.agentPauses.set(agentId, (queue.agentPauses.get(agentId) ?? 0) + 1);
+  }
+
   #next(channelId: string): void {
     const queue = this.#queue(channelId);
     for (let index = 0; index < queue.waiting.length; ) {
@@ -646,17 +692,18 @@ export class SharedRoomChannel {
     }
   }
 
-  /** The stored room, when my agent may still post an answer in it. */
-  #open(channelId: string): { channel: Channel; room: StoredSharedRoom } | null {
+  /** The stored room, when this specific agent may still post a tool-free guest answer in it. */
+  #open(channelId: string, agentId: string): { channel: Channel; room: StoredSharedRoom } | null {
     if (!this.port.store.exists(channelId)) return null;
     const channel = this.port.store.get(channelId);
     const room = storedSharedRoom(channel);
     if (!room || channel.archived || channel.bridge?.paused || room.connection === "removed") return null;
-    return room.settings.paused || room.settings.guests !== "answer" ? null : { channel, room };
+    if (room.settings.paused || !channel.members.some((member) => member.agentId === agentId)) return null;
+    return sharedRoomBotGuestPermission(room.settings, agentId) === "answer" ? { channel, room } : null;
   }
 
   readonly #answer = Effect.fn("SharedRoomChannel.answer")(function* (this: SharedRoomChannel, request: GuestRequest) {
-    const open = this.#open(request.channelId);
+    const open = this.#open(request.channelId, request.agentId);
     const agent = this.port.agents().find((item) => item.id === request.agentId);
     if (!open || !agent) return;
     const prompt = this.#prompt(open.channel, open.room, agent, request.requestId);
@@ -665,7 +712,11 @@ export class SharedRoomChannel {
     const thread = this.#thread(request.channelId, request.requestId);
     const queue = this.#queue(request.channelId);
     const { pauses } = queue;
-    const stillOpen = () => queue.pauses === pauses && this.#open(request.channelId) !== null;
+    const agentPauses = queue.agentPauses.get(request.agentId) ?? 0;
+    const stillOpen = () =>
+      queue.pauses === pauses &&
+      (queue.agentPauses.get(request.agentId) ?? 0) === agentPauses &&
+      this.#open(request.channelId, request.agentId) !== null;
     const answer = yield* this.#decided(request.channelId, agent, prompt, stillOpen);
     // An empty answer or an answer that is not posted used the model too.
     if (!answer?.text || !stillOpen()) {
@@ -772,7 +823,7 @@ export class SharedRoomChannel {
     text: string,
     thread: string | undefined,
   ) {
-    const open = this.#open(channelId);
+    const open = this.#open(channelId, agent.id);
     const messageId = `${SHARED_ROOM_GUEST_PREFIX}${id}`;
     if (!open || this.port.store.message(channelId, messageId)) return;
     const author = { kind: "agent" as const, id: agent.id, name: agent.name };

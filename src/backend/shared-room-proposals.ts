@@ -189,9 +189,11 @@ export class SharedRoomProposals {
     if (shared && current) yield* this.port.share(channelId, current, mark.id, shown, threadRootId);
   });
 
-  /** Drops what waits for the owner in a room: it was paused, closed or closed to other people. */
-  drop(channelId: string): void {
-    for (const [requestId, item] of this.#waiting) if (item.channelId === channelId) this.#cancel(requestId);
+  /** Drops what waits for the owner in a room: paused, closed, or revoked for specific bots. */
+  drop(channelId: string, agentIds?: ReadonlySet<string>): void {
+    for (const [requestId, item] of this.#waiting) {
+      if (item.channelId === channelId && (!agentIds || agentIds.has(item.agentId))) this.#cancel(requestId);
+    }
   }
 
   /** The entry goes first: an answer that arrives at the same time then finds no proposal. */

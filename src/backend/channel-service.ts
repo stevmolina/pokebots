@@ -43,6 +43,7 @@ import {
   type UpdateChannelMemoryInput,
 } from "@pokebots/contracts/ipc";
 import { type DynamicRecord, isDynamicRecord, isString } from "@pokebots/contracts/runtime-values";
+import { sharedRoomBotGuestPermission } from "@pokebots/contracts/shared-rooms";
 import { SHARED_ROOM_GUEST_PREFIX, storedSharedRoom } from "@pokebots/contracts/shared-rooms-stored";
 import { isFixedSourceText, matchingSourceKeys, sourceText } from "@pokebots/i18n/source";
 import { createOpenBotLogger } from "@pokebots/logging";
@@ -488,8 +489,10 @@ export class ChannelService {
     note?: { author: { id: string; name: string }; text: string },
   ) {
     let pausedNow = false;
-    let guestsOut = false;
-    let answersOut = false;
+    let removedNow = false;
+    let pausedMineNow = false;
+    const workRevoked = new Set<string>();
+    const answerRevoked = new Set<string>();
     const changed = yield* this.#serialize(
       channelId,
       channelSync(() => {
@@ -498,15 +501,34 @@ export class ChannelService {
         const next = change(current);
         pausedNow = next?.paused === true && current?.paused !== true;
         const [before, after] = [current?.room, next?.room];
-        guestsOut =
+        removedNow =
           before !== undefined &&
           after !== undefined &&
-          ((before.settings.guests === "work" && after.settings.guests !== "work") ||
-            (before.connection !== "removed" && after.connection === "removed"));
-        answersOut =
-          before?.settings.guests === "answer" &&
+          before.connection !== "removed" &&
+          after.connection === "removed";
+        pausedMineNow =
+          before !== undefined &&
+          after !== undefined &&
           before.settings.paused !== true &&
-          (after?.settings.guests !== "answer" || after.settings.paused === true);
+          after.settings.paused === true;
+        if (before !== undefined && after !== undefined) {
+          const candidates = new Set<string>([
+            ...channel.members.map((member) => member.agentId),
+            ...Object.keys(before.settings.botGuests ?? {}),
+            ...Object.keys(after.settings.botGuests ?? {}),
+          ]);
+          for (const task of this.store.tasks(channelId)) {
+            if (task.ownerAgentId && task.rootTaskId.startsWith(SHARED_ROOM_GUEST_PREFIX))
+              candidates.add(task.ownerAgentId);
+          }
+          for (const agentId of candidates) {
+            const prev = sharedRoomBotGuestPermission(before.settings, agentId);
+            const curr = sharedRoomBotGuestPermission(after.settings, agentId);
+            if (prev === "work" && curr !== "work") workRevoked.add(agentId);
+            if (before.settings.paused !== true && prev === "answer" && (curr !== "answer" || after.settings.paused))
+              answerRevoked.add(agentId);
+          }
+        }
         if (JSON.stringify(next) === JSON.stringify(current) && !note) return channel;
         const { bridge: _previous, ...rest } = channel;
         const updated: Channel = next ? { ...rest, bridge: next } : rest;
@@ -517,8 +539,11 @@ export class ChannelService {
       }),
     );
     if (pausedNow && storedSharedRoom(changed)) yield* this.#stopSharedWork(channelId);
-    else if (guestsOut) yield* this.#stopSharedWork(channelId, { guestsOnly: true });
-    else if (answersOut) this.shared.paused(channelId);
+    else if (removedNow || pausedMineNow) yield* this.#stopSharedWork(channelId, { guestsOnly: true });
+    else {
+      if (workRevoked.size > 0) yield* this.#stopSharedWork(channelId, { guestsOnly: true, agentIds: workRevoked });
+      if (answerRevoked.size > 0) this.shared.revokeAgents(channelId, answerRevoked);
+    }
     return changed;
   });
 
@@ -526,16 +551,19 @@ export class ChannelService {
    * The owner of a shared room paused all bots. The work of this server in the room stops, so no
    * answer of it arrives in the room after the pause. A person can continue a stopped task.
    * With `guestsOnly`, only the work for other people stops: they lost the right to it.
+   * With `agentIds`, only the named bots lose their guest work.
    */
   readonly #stopSharedWork = Effect.fn("ChannelService.stopSharedWork")(function* (
     this: ChannelService,
     channelId: string,
-    { guestsOnly = false } = {},
+    { guestsOnly = false, agentIds }: { guestsOnly?: boolean; agentIds?: ReadonlySet<string> } = {},
   ) {
-    this.shared.paused(channelId);
+    if (agentIds) this.shared.revokeAgents(channelId, agentIds);
+    else this.shared.paused(channelId);
     const tasks = (yield* channelSync(() => this.store.tasks(channelId))).filter(
       (task) =>
         (!guestsOnly || task.rootTaskId.startsWith(SHARED_ROOM_GUEST_PREFIX)) &&
+        (!agentIds || (task.ownerAgentId !== null && agentIds.has(task.ownerAgentId))) &&
         (task.state === "queued" || task.state === "running" || task.state === "waiting"),
     );
     if (!tasks.length) return;
@@ -1169,9 +1197,29 @@ export class ChannelService {
                 task.error === sourceText("error.backend.channelLeadRequired"),
             )
           : [];
+      const nextMembers = new Set(command.draft.members.map((member) => member.agentId));
+      const removedMembers = new Set([...members].filter((agentId) => !nextMembers.has(agentId)));
+      const currentBridge = storedBridge(channel);
+      let nextBridge = currentBridge;
+      if (currentBridge?.room?.settings.botGuests && removedMembers.size > 0) {
+        const remainingOverrides = Object.fromEntries(
+          Object.entries(currentBridge.room.settings.botGuests).filter(([agentId]) => !removedMembers.has(agentId)),
+        );
+        const { botGuests: _prevOverrides, ...restSettings } = currentBridge.room.settings;
+        nextBridge = {
+          ...currentBridge,
+          room: {
+            ...currentBridge.room,
+            settings:
+              Object.keys(remainingOverrides).length > 0
+                ? { ...restSettings, botGuests: remainingOverrides }
+                : restSettings,
+          },
+        };
+      }
       const result = yield* channelSync(() =>
         this.store.update(
-          { ...channel, ...command.draft },
+          { ...channel, ...command.draft, ...(nextBridge ? { bridge: nextBridge } : {}) },
           {
             messages: notes,
             tasks: [
@@ -1198,6 +1246,7 @@ export class ChannelService {
         ),
       );
       this.publish(channel.id);
+      if (removedMembers.size > 0 && storedSharedRoom(channel)) this.shared.revokeAgents(channel.id, removedMembers);
       yield* this.interruptTasks(channel.id, tasks);
       yield* this.wake(channel.id);
       return result;
@@ -1574,11 +1623,18 @@ export class ChannelService {
         ? branch.filter((task) => task.id === selected.id || task.state === "paused" || task.state === "failed")
         : branch;
     if (command.type !== "stop" && affected.some((task) => task.rootTaskId.startsWith(SHARED_ROOM_GUEST_PREFIX))) {
-      // A task for another person starts again only while they can still use my bots with tools.
+      // A task for another person starts again only while that bot can still use tools for guests.
       if (room?.connection === "removed")
         return yield* channelFailure(new Error(sourceText("error.team.sharedRoomRemoved")));
-      if (room && room.settings.guests !== "work")
-        return yield* channelFailure(new Error(sourceText("error.team.sharedRoomGuestToolsOff")));
+      if (room) {
+        const denied = affected.some((task) => {
+          if (!task.rootTaskId.startsWith(SHARED_ROOM_GUEST_PREFIX)) return false;
+          const targetOwner =
+            command.type === "reassign" && task.id === selected.id ? command.recipientAgentId : task.ownerAgentId;
+          return !targetOwner || sharedRoomBotGuestPermission(room.settings, targetOwner) !== "work";
+        });
+        if (denied) return yield* channelFailure(new Error(sourceText("error.team.sharedRoomGuestToolsOff")));
+      }
     }
     const updated = affected.map(
       (task): ChannelTask => ({
@@ -2390,6 +2446,30 @@ export class ChannelService {
         yield* channelSync(() =>
           this.store.update(channel, {
             tasks: [{ ...task, state: "paused", error: sourceText("error.backend.channelAssigneeReassign") }],
+          }),
+        );
+        this.publish(channelId);
+        continue;
+      }
+      const sharedRoom = storedSharedRoom(channel);
+      if (
+        sharedRoom &&
+        task.rootTaskId.startsWith(SHARED_ROOM_GUEST_PREFIX) &&
+        (sharedRoom.connection === "removed" ||
+          sharedRoom.settings.paused ||
+          channel.bridge?.paused ||
+          sharedRoomBotGuestPermission(sharedRoom.settings, task.ownerAgentId) !== "work")
+      ) {
+        yield* channelSync(() =>
+          this.store.update(channel, {
+            tasks: [
+              {
+                ...task,
+                state: "paused",
+                revision: task.revision + 1,
+                error: sourceText("error.backend.channelTaskStopped"),
+              },
+            ],
           }),
         );
         this.publish(channelId);

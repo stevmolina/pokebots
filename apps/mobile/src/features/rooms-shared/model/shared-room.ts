@@ -17,6 +17,16 @@ export const GUEST_LABEL = {
 
 export const GUESTS_ORDER: readonly SharedRoomGuests[] = ["answer", "work", "off"];
 
+export type BotPermissionChoice = "default" | SharedRoomGuests;
+
+export const BOT_PERMISSION_ORDER: readonly BotPermissionChoice[] = ["default", "answer", "work", "off"];
+
+export const BOT_PERMISSION_PILL_LABEL = {
+  answer: "mobile.channel.room.botPermissionAnswerShort",
+  work: "mobile.channel.room.botPermissionWorkShort",
+  off: "mobile.channel.room.botPermissionOffShort",
+} as const satisfies Record<SharedRoomGuests, MobileTextKey>;
+
 export const INVITE_FAILURE_LABEL = {
   "not-found": "mobile.channel.room.failNotFound",
   "already-member": "mobile.channel.room.failMember",

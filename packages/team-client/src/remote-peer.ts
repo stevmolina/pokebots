@@ -2360,6 +2360,7 @@ export function createRemoteTeamPeer(
                 channelBrowser: true,
                 channelBridge: true,
                 sharedRooms: true,
+                sharedRoomBotPermissions: true,
                 roomThreads: true,
                 channelSeenSubtasks: true,
                 channelTaskWaits: true,
@@ -2715,6 +2716,7 @@ export function createRemoteTeamPeer(
                   channelBrowser: true,
                   channelBridge: true,
                   sharedRooms: true,
+                  sharedRoomBotPermissions: true,
                   roomThreads: true,
                 }),
               )

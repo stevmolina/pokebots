@@ -35,6 +35,7 @@ export function serverSupportsCapability(
       capability === "rooms-listening-v1" ||
       capability === "channel-bridge-v1" ||
       capability === "shared-rooms-v1" ||
+      capability === "shared-room-bot-permissions-v1" ||
       capability === "room-threads-v1" ||
       capability === "thread-auto-archive-v1" ||
       capability === "brain-v1" ||

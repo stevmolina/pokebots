@@ -4,6 +4,7 @@ import { SHARED_ROOM_DEFAULT_SETTINGS } from "@pokebots/contracts/shared-rooms";
 import { decodeSharedRoomsRequest } from "@pokebots/contracts/shared-rooms-decoding";
 import { ROOM_THREADS_CAPABILITY } from "@pokebots/contracts/team-protocol/room-threads-v1";
 import { ROOMS_CAPABILITY, ROOMS_ROUTE } from "@pokebots/contracts/team-protocol/rooms-v1";
+import { SHARED_ROOM_BOT_PERMISSIONS_CAPABILITY } from "@pokebots/contracts/team-protocol/shared-room-bot-permissions-v1";
 import { SHARED_ROOMS_CAPABILITY, SHARED_ROOMS_ROUTE } from "@pokebots/contracts/team-protocol/shared-rooms-v1";
 import type { TeamApiRequest } from "@pokebots/team-client/team-api-requests";
 import { Toaster } from "@pokebots/ui";
@@ -118,10 +119,11 @@ const webRuntimeWith =
     };
   };
 
-const webRuntime = webRuntimeWith([SHARED_ROOMS_CAPABILITY, ROOMS_CAPABILITY]);
-const threadRuntime = webRuntimeWith([SHARED_ROOMS_CAPABILITY, ROOMS_CAPABILITY, ROOM_THREADS_CAPABILITY], {
-  thread: true,
-});
+const webRuntime = webRuntimeWith([SHARED_ROOMS_CAPABILITY, SHARED_ROOM_BOT_PERMISSIONS_CAPABILITY, ROOMS_CAPABILITY]);
+const threadRuntime = webRuntimeWith(
+  [SHARED_ROOMS_CAPABILITY, SHARED_ROOM_BOT_PERMISSIONS_CAPABILITY, ROOMS_CAPABILITY, ROOM_THREADS_CAPABILITY],
+  { thread: true },
+);
 /** A host from before shared rooms. */
 const oldHostRuntime = webRuntimeWith([ROOMS_CAPABILITY]);
 
@@ -166,6 +168,44 @@ export const BotsPaused: Story = room({ botsPaused: true });
 export const NotTogether: Story = room({
   room: { settings: { ...SHARED_ROOM_DEFAULT_SETTINGS, together: false } },
 });
+/** A room with three synthetic bots showing inherited default and per-bot overrides in the settings panel. */
+function OpenBotPermissions(props: { scenario?: MockSharedRoomsScenario }) {
+  onSettled(() => {
+    const openSettings = () => {
+      const button = document.querySelector<HTMLButtonElement>(".channel-header-actions button[aria-expanded]");
+      if (button && button.getAttribute("aria-expanded") !== "true") button.click();
+      return button !== null;
+    };
+    const observer = new MutationObserver(() => {
+      if (openSettings()) observer.disconnect();
+    });
+    observer.observe(document.body, { childList: true, subtree: true });
+    return () => observer.disconnect();
+  });
+  const [first, second, third] = STORY_AGENTS;
+  const botGuests = {
+    ...(second ? { [second.id]: "answer" as const } : {}),
+    ...(third ? { [third.id]: "off" as const } : {}),
+  };
+  return (
+    <RoomApp
+      scenario={{
+        extraAgentIds: [second?.id, third?.id].filter((id): id is string => Boolean(id)),
+        room: {
+          settings: {
+            ...SHARED_ROOM_DEFAULT_SETTINGS,
+            guests: "work",
+            ...(first && Object.keys(botGuests).length ? { botGuests } : {}),
+          },
+        },
+        ...props.scenario,
+      }}
+    />
+  );
+}
+
+export const BotPermissions: Story = { render: () => <OpenBotPermissions /> };
+export const BotPermissionsLight: Story = { render: () => <OpenBotPermissions />, globals: light };
 export const LongNames: Story = room({ longNames: true });
 export const LongNamesLight: Story = { ...room({ longNames: true }), globals: light };
 

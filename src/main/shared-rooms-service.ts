@@ -9,6 +9,7 @@ import { createHash, randomUUID } from "node:crypto";
 import { type ChannelBridge, newBridgeKey, storedBridge } from "@pokebots/contracts/channel-bridge";
 import type { Channel } from "@pokebots/contracts/ipc";
 import {
+  applySharedRoomSettings,
   SHARED_ROOM_AGENT_LIMIT,
   SHARED_ROOM_DEFAULT_SETTINGS,
   type SharedRoomConnection,
@@ -22,6 +23,7 @@ import {
   type SharedRoomPendingInvite,
   type SharedRoomsRequest,
   type SharedRoomsResult,
+  sharedRoomBotGuestPermission,
   sharedRoomLook,
 } from "@pokebots/contracts/shared-rooms";
 import {
@@ -307,7 +309,6 @@ export class SharedRoomsService {
     if (!found) return;
     const { channel, bridge, room, root } = found;
     if (channel.archived || room.connection === "removed") return;
-    const open = room.settings.guests !== "off" && !room.settings.paused;
     const agents = this.options.agents();
     const previous = room.people.find((person) => person.you)?.agents ?? [];
     const seen = new Set<string>();
@@ -317,6 +318,7 @@ export class SharedRoomsService {
       .filter(({ name }) => name && !seen.has(name.toLowerCase()) && seen.add(name.toLowerCase()))
       .slice(0, SHARED_ROOM_AGENT_LIMIT)
       .map(({ agent, name }) => {
+        const open = !room.settings.paused && sharedRoomBotGuestPermission(room.settings, agent.id) !== "off";
         const look =
           sharedRoomLook(agent) ?? previous.find((bot) => (bot.id ? bot.id === agent.id : bot.name === name))?.look;
         return { id: agent.id, name, open, ...(look ? { look } : {}) };
@@ -382,12 +384,13 @@ export class SharedRoomsService {
     const detail = yield* this.#ask(decodeRoomDetail, root);
     const joinedThrough = yield* this.#joinPoint(root);
     yield* this.sync.patch(channelId, (bridge, room) => {
+      const { botGuests: _cleared, ...restSettings } = room.settings;
       const next: StoredSharedRoom = {
         ...room,
         joinedThrough,
         me: { id: account.me.id, name: account.me.name, tag: account.me.tag },
         role: detail.room.role === "owner" ? "owner" : "member",
-        settings: { ...room.settings, guests },
+        settings: { ...restSettings, guests },
         connection: "ok",
         features: account.features,
       };
@@ -720,10 +723,11 @@ export class SharedRoomsService {
         return this.#answer(request.channelId, { pending, links: links.length });
       }
       case "settings": {
-        yield* this.#linked(request.channelId);
+        const { channel } = yield* this.#linked(request.channelId);
+        const members = new Set(channel.members.map((member) => member.agentId));
         yield* this.sync.patch(request.channelId, (bridge, room) => ({
           ...bridge,
-          room: { ...room, settings: { ...room.settings, ...request.settings } },
+          room: { ...room, settings: applySharedRoomSettings(room.settings, request.settings, members) },
         }));
         yield* this.#botWrites.withPermit(this.#publishBots(request.channelId)).pipe(Effect.ignore);
         return this.#answer(request.channelId);
