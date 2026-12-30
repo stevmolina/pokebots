@@ -1,0 +1,9 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "target": "ES2024",
+    "types": ["node", "@cloudflare/workers-types"],
+    "incremental": false
+  },
+  "include": ["mobile-managed-dictation-e2e.ts"]
+}

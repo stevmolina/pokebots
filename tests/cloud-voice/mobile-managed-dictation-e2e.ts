@@ -5,20 +5,20 @@ import { join } from "node:path";
 import { MANAGED_VOICE_DICTATION_TIMEOUT_MS, MANAGED_VOICE_MAX_WAV } from "@pokebots/contracts/managed-voice";
 import { createManagedVoiceClient } from "@pokebots/team-client/managed-voice";
 import { Effect } from "effect";
-import { openSelfHostedD1 } from "../apps/auth-api/src/self-hosted/d1-sqlite";
-import { managedVoice } from "../apps/auth-api/src/server/managed-voice";
+import { openSelfHostedD1 } from "../../apps/auth-api/src/self-hosted/d1-sqlite";
+import { managedVoice } from "../../apps/auth-api/src/server/managed-voice";
+import { dictationDraft } from "../../apps/mobile/src/features/chat/model/dictation-text";
 import {
   ManagedDictationRecording,
   withDictationDeadline,
-} from "../apps/mobile/src/features/chat/model/managed-dictation";
+} from "../../apps/mobile/src/features/chat/model/managed-dictation";
 import {
   clearPendingDictations,
   deleteServerDictations,
   removePendingDictation,
   savePendingDictation,
   usePendingDictations,
-} from "../apps/mobile/src/features/chat/model/managed-dictation-recovery";
-import { dictationDraft } from "../apps/mobile/src/features/chat/model/voice-dictation";
+} from "../../apps/mobile/src/features/chat/model/managed-dictation-recovery";
 
 const now = Date.now();
 let currentTime = now;
@@ -29,7 +29,7 @@ const fingerprint = Buffer.from(await crypto.subtle.digest("SHA-256", new TextEn
 const dir = await mkdtemp(join(tmpdir(), "pokebots-dictation-"));
 const database = openSelfHostedD1(
   join(dir, "auth.sqlite"),
-  new URL("../apps/auth-api/migrations", import.meta.url).pathname,
+  new URL("../../apps/auth-api/migrations", import.meta.url).pathname,
 );
 const uploads: Buffer[] = [];
 const providerDeadlines: number[] = [];

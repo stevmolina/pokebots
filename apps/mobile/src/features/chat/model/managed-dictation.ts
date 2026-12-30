@@ -1,7 +1,7 @@
 import { MANAGED_VOICE_MAX_SECONDS } from "@pokebots/contracts/managed-voice";
 import { encodeVoiceServerWav } from "@pokebots/contracts/voice-server";
 import { base64Bytes } from "./base64-bytes";
-import { joinSegments } from "./voice-dictation";
+import { joinSegments } from "./dictation-text";
 
 const SAMPLE_RATE = 16_000;
 const MAX_PCM_BYTES = MANAGED_VOICE_MAX_SECONDS * SAMPLE_RATE * 2;
