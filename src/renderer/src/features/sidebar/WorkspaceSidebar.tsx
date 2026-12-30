@@ -22,6 +22,7 @@ import { DirectConversation } from "../../lazy-views";
 import { useNavigation } from "../../navigation";
 import { usePlatform } from "../../platform";
 import { useTurns } from "../../turns";
+import { useAuth } from "../account/account-context";
 import { useAgentTasks } from "../agent-tasks/agent-tasks-context";
 import { useAgentThreads } from "../agent-threads/agent-threads-context";
 import { raisedTaskWaits, type ThreadWaits, withRaisedWait } from "../agent-threads/conversation-threads";
@@ -40,6 +41,7 @@ import { backgroundWorkKey } from "../conversation/background-work-key";
 import { useConversation } from "../conversation/conversation-context";
 import { useDirectMessages } from "../conversation/direct-messages-context";
 import { copyEntityLink } from "../links/copy-entity-link";
+import { readOwnRoomsProfile } from "../rooms/rooms-port";
 import { useAllMachines } from "../servers/all-machines-context";
 import { mergeAllMachinesSidebar, resolveAllMachinesLayoutAction } from "../servers/all-machines-sidebar";
 import { useOpenMachineAgent } from "../servers/machine-agent-open";
@@ -55,7 +57,7 @@ import { serverUpdateBadge, showServerUpdate } from "../servers/server-update-fl
 import { useServers } from "../servers/servers-context";
 import { useSettings } from "../settings/settings-context";
 import { createAllMachinesRoomRows } from "../shared-rooms/all-machines-room-rows";
-import { sidebarSharedRooms } from "../shared-rooms/sidebar-shared-rooms";
+import { createSidebarRoomsCode, sidebarSharedRooms } from "../shared-rooms/sidebar-shared-rooms";
 import { onShortcutCommand } from "../shortcuts/shortcut-commands";
 import { usePresence } from "../team/team-context";
 import { useWindowPage } from "../window/window-page-context";
@@ -100,7 +102,9 @@ export function WorkspaceSidebar(props: {
     (activeServer()?.hostRestart?.state === "restarting" ||
       (!serverScope.loaded() &&
         (serverScope.connection.hasContent || props.reconnect.some((server) => server.id === activeServerId()))));
-  const { activeServer, activeServerId, activeServerSupportsCapability } = useServers();
+  const { activeServer, activeServerId, activeServerSupportsCapability, servers } = useServers();
+  const auth = useAuth();
+  const accountRoomsCode = createSidebarRoomsCode(() => auth.signedInAccount()?.id ?? null, readOwnRoomsProfile);
   // The chats that main shows in a window of their own. Main sends the list on each change.
   const [chatWindows, setChatWindows] = createSignal<ChatWindowTarget[]>([]);
   onSettled(() => {
@@ -645,7 +649,9 @@ export function WorkspaceSidebar(props: {
         })()}
         view={layout.sidebarView()}
         serverName={
-          allMachinesOn() ? t("server.allMachines.title") : (activeServer()?.name ?? t("sidebar.topbar.localServer"))
+          allMachinesOn()
+            ? (servers().find((server) => server.id === allMachines.filter())?.name ?? t("server.allMachines.title"))
+            : (activeServer()?.name ?? t("sidebar.topbar.localServer"))
         }
         onOpenServerSettings={(trigger) => {
           const server = activeServer();
@@ -683,7 +689,13 @@ export function WorkspaceSidebar(props: {
                   allMachines.setActive(false);
                   if (serverId !== activeServerId()) serverActions.select(serverId);
                 },
-                allMachines: { active: allMachinesOn(), onSelect: () => allMachines.setActive(true) },
+                allMachines: {
+                  active: allMachinesOn() && allMachines.filter() === null,
+                  onSelect: () => {
+                    allMachines.setFilter(null);
+                    allMachines.setActive(true);
+                  },
+                },
                 onAdd: serverActions.add,
                 onCreateLocal: serverActions.addMenuCreateLocal(),
                 onInstallServer: serverActions.addMenuInstallServer(),
@@ -783,7 +795,7 @@ export function WorkspaceSidebar(props: {
         }
         windowAgentIds={windowAgentIds()}
         compact={layout.leftPanelCompact()}
-        pages={pages()}
+        pages={{ ...pages(), accountRoomsCode: accountRoomsCode.code(), onOpenAccountMenu: accountRoomsCode.load }}
         onExpand={layout.expandSidebar}
         onCollapse={() => layout.setSidebarClosed(true)}
         onOpenSearch={() => setGlobalSearchVisibility(true)}

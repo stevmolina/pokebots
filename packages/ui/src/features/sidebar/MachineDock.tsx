@@ -75,6 +75,7 @@ export function MachineDock(props: {
   menu: NonNullable<SidebarProps["serverMenu"]>;
   chips: SidebarProps["machineChips"];
   allSelected: boolean;
+  filter?: string | null | undefined;
 }) {
   const { t } = useText();
   const [browse, setBrowse] = createSignal(false);
@@ -86,7 +87,8 @@ export function MachineDock(props: {
     nameOf(server)
       .replace(/\s+VPS$/i, "")
       .trim() || server.name;
-  const selected = (server: ServerSummary) => !props.allSelected && server.active;
+  const selected = (server: ServerSummary) =>
+    !props.allSelected && (props.filter ? server.id === props.filter : server.active);
   const currentId = createMemo(() => servers().find(selected)?.id);
   const results = createMemo(() =>
     servers().filter((s) => nameOf(s).toLowerCase().includes(query().trim().toLowerCase())),
@@ -100,7 +102,7 @@ export function MachineDock(props: {
     setQuery("");
     setBrowse(!browse());
   }
-  const hasAll = () => servers().length > 1 && Boolean(props.menu.allMachines || props.chips);
+  const hasAll = () => servers().length > 0 && Boolean(props.menu.allMachines || props.chips);
   return (
     <div class="machine-dock">
       <Show

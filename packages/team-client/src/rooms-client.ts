@@ -56,6 +56,13 @@ const replySchema = Schema.Struct({
   tasks: Schema.optionalKey(Schema.Array(taskSchema)),
   invite: Schema.optionalKey(Schema.String),
 });
+const decodeProfile = Schema.decodeUnknownSync(
+  Schema.Struct({
+    user: Schema.optionalKey(
+      Schema.Struct({ code: Schema.optionalKey(Schema.NullOr(Schema.String.check(Schema.isMaxLength(128)))) }),
+    ),
+  }),
+);
 const decodeReply = Schema.decodeUnknownSync(replySchema);
 
 export class DirectRoomsError extends Schema.TaggedError<DirectRoomsError>()("DirectRoomsError", {
@@ -112,6 +119,8 @@ function roomsApiRequest(input: RoomsRequest): { path: string; body?: object } {
   switch (input.kind) {
     case "list":
       return { path: "/rooms" };
+    case "profile":
+      return { path: "/me" };
     case "create":
       return { path: "/rooms", body: { name: input.name, notice: input.notice } };
     case "join":
@@ -263,7 +272,7 @@ export class DirectRoomsClient {
     body: object | undefined,
     accessToken: string,
     timeoutMs: number,
-  ) {
+  ): Effect.fn.Return<Omit<RoomsResult, "connected"> | null, DirectRoomsError> {
     return yield* Effect.acquireUseRelease(
       Effect.sync(() => {
         const controller = new AbortController();
@@ -302,6 +311,10 @@ export class DirectRoomsClient {
           });
           return yield* Effect.try({
             try: () => {
+              if (path === "/me") {
+                const code = decodeProfile(JSON.parse(text)).user?.code;
+                return code ? { profileCode: code } : {};
+              }
               const decoded = decodeReply(JSON.parse(text));
               if (decoded.invite !== undefined && !validateInviteUrl(decoded.invite, this.#origin)) {
                 throw new Error("Invalid Rooms invite.");

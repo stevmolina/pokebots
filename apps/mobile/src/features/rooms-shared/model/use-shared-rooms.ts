@@ -3,6 +3,7 @@ import type { SharedRoomsResult } from "@pokebots/contracts/shared-rooms";
 import { useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useIsFocused } from "expo-router";
 import { useCallback, useMemo, useRef, useSyncExternalStore } from "react";
+import { useMobileSession } from "@/features/auth/context/mobile-session-context";
 import {
   useMobileWorkspaceActions,
   useMobileWorkspaceSelector,
@@ -115,4 +116,18 @@ export function useAllMachineRooms(): { invitations: WaitingInvitation[]; rooms:
     [servers, lists, hidden],
   );
   return { invitations, rooms };
+}
+
+/** Read the linked profile only when the account menu opens, scoped to the signed-in account. */
+export function useAccountRoomCode(): string | null {
+  const { session } = useMobileSession();
+  const { roomsRequest } = useMobileWorkspaceActions();
+  const direct = useMobileWorkspaceSelector((workspace) => workspace.canUseDirectRooms);
+  const profile = useQuery({
+    queryKey: ["rooms-profile", session?.apiUrl, session?.user.id],
+    enabled: Boolean(session && direct),
+    retry: false,
+    queryFn: () => roomsRequest({ kind: "profile" }, ""),
+  });
+  return session && direct && profile.data?.connected ? (profile.data.profileCode ?? null) : null;
 }

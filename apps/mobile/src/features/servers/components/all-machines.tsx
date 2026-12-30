@@ -47,11 +47,11 @@ import { useMinuteClock } from "@/shared/lib/use-minute-clock";
 
 const NO_AGENTS: ReadonlyMap<string, MobileAgent> = new Map();
 
-/** Whether home shows All machines now: the switch is on and the phone has two servers or more. */
+/** Whether home shows All machines now. Keep the first-run flow when there are no servers. */
 export function useAllMachinesShown(): boolean {
   const on = useAllMachines((state) => state.on);
   const count = useMobileWorkspaceSelector((current) => current.servers.length);
-  return on && count > 1;
+  return on && count > 0;
 }
 
 /** Opens one server, and leaves All machines. */
@@ -375,7 +375,7 @@ export function MachinesGridScreen() {
         {t("mobile.agent.machines.title")}
       </Typography>
       <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 12 }}>
-        {servers.length > 1 ? (
+        {servers.length > 0 ? (
           <MachineTile
             label={t("mobile.agent.machines.all")}
             detail={t("mobile.agent.machines.agentCount", { count: total })}

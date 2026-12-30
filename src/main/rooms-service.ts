@@ -50,6 +50,13 @@ const reply = Schema.Struct({
   tasks: Schema.optionalKey(Schema.Array(task)),
   invite: Schema.optionalKey(Schema.String),
 });
+const decodeProfile = Schema.decodeUnknownSync(
+  Schema.Struct({
+    user: Schema.optionalKey(
+      Schema.Struct({ code: Schema.optionalKey(Schema.NullOr(Schema.String.check(Schema.isMaxLength(128)))) }),
+    ),
+  }),
+);
 
 export class RoomsError extends Schema.TaggedError<RoomsError>()("RoomsError", { cause: Schema.Defect() }) {}
 const failed = () => new RoomsError({ cause: new Error(sourceText("error.team.roomsRequestFailed")) });
@@ -104,7 +111,7 @@ export class RoomsService {
     this: RoomsService,
     input: RoomsRequest,
     credential?: IntegrationCredential<"rooms">,
-  ) {
+  ): Effect.fn.Return<RoomsResult, RoomsError> {
     let token = credential
       ? Redacted.value(yield* credential.bearer.pipe(Effect.mapError(failed)))
       : yield* this.oauth.accessToken(ROOMS_MCP_URL).pipe(Effect.mapError(failed));
@@ -140,7 +147,14 @@ export class RoomsService {
         }
         const bytes = yield* readLimitedBody(response, 2_000_000, failed);
         return yield* Effect.try({
-          try: () => Schema.decodeUnknownSync(reply)(JSON.parse(redactSecrets(bytes.toString("utf8")))),
+          try: () => {
+            const text = redactSecrets(bytes.toString("utf8"));
+            if (input.kind === "profile") {
+              const code = decodeProfile(JSON.parse(text)).user?.code;
+              return code ? { profileCode: code } : {};
+            }
+            return Schema.decodeUnknownSync(reply)(JSON.parse(text));
+          },
           catch: failed,
         });
       });
@@ -323,6 +337,8 @@ function roomsApiRequest(input: RoomsRequest): { path: string; body?: object } {
   switch (input.kind) {
     case "list":
       return { path: "/rooms" };
+    case "profile":
+      return { path: "/me" };
     case "create":
       return { path: "/rooms", body: { name: input.name, notice: input.notice } };
     case "join":

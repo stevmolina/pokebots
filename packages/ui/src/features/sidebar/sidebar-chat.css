@@ -1342,6 +1342,12 @@
 .sidebar-footer-menu {
   min-width: 248px;
 }
+.sidebar-footer-account-name {
+  display: block;
+  padding: var(--pokebots-space-2) var(--pokebots-space-3);
+  overflow-wrap: anywhere;
+  font-weight: var(--pokebots-weight-semibold);
+}
 .sidebar-footer-menu:has(.machine-dock) {
   width: 288px;
   min-width: 0;

@@ -1,4 +1,4 @@
-/** Rooms uses the host's existing MCP account. No credential crosses this contract. */
+/** Rooms uses an existing host or linked account. No credential crosses this contract. */
 export interface RoomSummary {
   id: string;
   name: string;
@@ -38,6 +38,8 @@ export interface RoomTask {
 }
 export interface RoomsResult {
   connected: boolean;
+  /** Public invite ID from the account's own Rooms profile. */
+  profileCode?: string;
   rooms?: readonly RoomSummary[];
   room?: RoomSummary;
   messages?: readonly RoomMessage[];
@@ -48,6 +50,7 @@ export interface RoomsResult {
 }
 export type RoomsRequest =
   | { kind: "list" }
+  | { kind: "profile" }
   | { kind: "create"; name: string; notice: string }
   | { kind: "join"; invite: string }
   | { kind: "read"; roomId: string; since: number; thread?: number }

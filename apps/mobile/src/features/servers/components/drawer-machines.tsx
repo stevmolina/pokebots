@@ -41,7 +41,7 @@ interface MachineChoice {
   choose: () => void;
 }
 
-/** All machines (with two servers or more) and each server, with the open one marked. */
+/** All machines and each server, with the open view marked. */
 export function useMachineChoices(): { choices: MachineChoice[]; current: MachineChoice | undefined } {
   const { t } = useText();
   const servers = useMobileWorkspaceSelector((current) => current.servers);
@@ -68,7 +68,7 @@ export function useMachineChoices(): { choices: MachineChoice[]; current: Machin
   const total = servers.reduce((sum, server) => sum + (counts.get(server.id) ?? 0), 0);
   const online = servers.filter((server) => showsOnline(server)).length;
   const choices: MachineChoice[] = [
-    ...(servers.length > 1
+    ...(servers.length > 0
       ? [
           {
             id: "all",

@@ -11,6 +11,7 @@ import { CentralAuthManager } from "../src/main/central-auth-manager";
 import { joinedIntegrationCredential, localIntegrationCredential } from "../src/main/integration-credentials";
 import { createCachedIntegrationCredential } from "../src/main/local-integration-credential";
 import { callBridgedRooms, RoomsService } from "../src/main/rooms-service";
+import { decodeRoomsResultFromMain } from "../src/preload/rooms-decoding";
 
 const bearer = "fixture-adapter-bearer";
 const localSession = "fixture-local-session";
@@ -25,6 +26,7 @@ let mintCount = 0;
 let activeRoomsBearer = "fixture-rooms-bearer-1";
 let lastRoomsAuthorization: string | null = null;
 const legacyRoomsBearer = "legacy-rooms-signin";
+const profileCode = "7K3M-Q9TD-ABCD-EFGH";
 let expireRoomsBearerOnce = false;
 let browserModeHits = 0;
 let nativeProfileHits = 0;
@@ -112,6 +114,10 @@ const server = Bun.serve({
       return new Response(null, { status: 401 });
     }
     if (!validRoomsAuth) return new Response(null, { status: 401 });
+    if (pathname === "/me") {
+      const code = authHeader?.endsWith("-native") ? null : profileCode;
+      return Response.json({ user: { code, email: "private@example.invalid" }, token: "private" });
+    }
     if (pathname === "/allowance" && request.method === "GET") return Response.json(allowance);
     if (pathname === "/rooms") {
       return Response.json({
@@ -215,6 +221,14 @@ try {
     ),
     { connected: true, rooms: [] },
   );
+  assert.deepEqual(
+    await Effect.runPromise(
+      rooms.execute({ kind: "profile" }, localIntegrationCredential(auth, localUser.id, { audience: "rooms" })),
+    ),
+    { connected: true, profileCode },
+  );
+  assert.deepEqual(decodeRoomsResultFromMain({ connected: true, profileCode }), { connected: true, profileCode });
+  assert.throws(() => decodeRoomsResultFromMain({ connected: true, profileCode: 123 }), /Invalid Rooms profile code/);
   const brain = new BrainService({
     oauth,
     connections: unexpectedFallback,
@@ -293,6 +307,9 @@ try {
   const nativeList = await Effect.runPromise(direct.execute({ kind: "list" }, "native"));
   assert.equal(nativeProfileHits, 1);
   assert.equal(nativeList.rooms?.[0]?.id, "r-native");
+  assert.deepEqual(await Effect.runPromise(direct.execute({ kind: "profile" })), { connected: true, profileCode });
+  assert.deepEqual(await Effect.runPromise(direct.execute({ kind: "profile" }, "native")), { connected: true });
+  checks.push("Linked Rooms profiles return only the public code, or no code when unavailable");
 
   const detail = await Effect.runPromise(direct.execute({ kind: "detail", roomId: "r1" }));
   assert.equal(detail.memory?.about, "A");

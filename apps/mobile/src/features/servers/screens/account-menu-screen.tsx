@@ -25,6 +25,7 @@ import { Pressable, View } from "react-native";
 import { useCSSVariable } from "uniwind";
 import { mobileUserName } from "@/features/auth/api/mobile-user-name";
 import { useMobileSession } from "@/features/auth/context/mobile-session-context";
+import { AccountRoomCode } from "@/features/rooms-shared/components/account-room-identity";
 import { hostedServerCalls } from "@/features/servers/api/hosted-servers";
 import { DrawerMachineList, useMachineChoices } from "@/features/servers/components/drawer-machines";
 import { useDrawerServerValues } from "@/features/servers/components/use-drawer-server-values";
@@ -188,6 +189,25 @@ export function AccountMenuScreen() {
         </>
       )}
       <SettingsContent>
+        {session && !editing ? (
+          <SettingsSection title={t("mobile.server.menu.account")}>
+            <View>
+              <SettingsRow
+                leading={<ProfileAvatar neutral name={displayName} imageUrl={avatarUrl} size={40} />}
+                accessibilityLabel={`${displayName}, ${t("mobile.server.drawer.settings")}`}
+                onPress={() => go("/settings")}
+              >
+                <Typography.Paragraph numberOfLines={1}>{displayName}</Typography.Paragraph>
+              </SettingsRow>
+              <View className="pb-3 pe-4 ps-16">
+                <AccountRoomCode />
+                <Typography.Paragraph type="body-xs" className="text-grouped-secondary">
+                  {session.user.email}
+                </Typography.Paragraph>
+              </View>
+            </View>
+          </SettingsSection>
+        ) : null}
         {machine && !editing ? (
           <SettingsSection title={t("mobile.server.menu.machine")}>
             <SettingsRow
@@ -212,18 +232,6 @@ export function AccountMenuScreen() {
           </SettingsSection>
         ) : null}
         {activeServer ? <ServerToolSections server={activeServer} editing={editing} onNavigate={go} /> : null}
-        {session && !editing ? (
-          <SettingsSection title={t("mobile.server.menu.account")}>
-            <SettingsRow
-              leading={<ProfileAvatar neutral name={displayName} imageUrl={avatarUrl} size={40} />}
-              supportingText={session.user.email}
-              accessibilityLabel={`${displayName}, ${t("mobile.server.drawer.settings")}`}
-              onPress={() => go("/settings")}
-            >
-              <Typography.Paragraph numberOfLines={1}>{displayName}</Typography.Paragraph>
-            </SettingsRow>
-          </SettingsSection>
-        ) : null}
         {editing ? (
           <Typography.Paragraph type="body-xs" className="px-4 text-grouped-secondary">
             {t("mobile.server.menu.toolsHint")}
