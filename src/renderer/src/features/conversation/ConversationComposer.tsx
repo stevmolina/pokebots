@@ -144,6 +144,8 @@ export function ConversationComposer() {
     voiceLimitNotice,
     dismissVoiceLimitNotice,
     voiceLiveText,
+    voiceFinalizing,
+    voiceFailure,
     voicePhase,
     voiceModelProgress,
     sideQuestionAvailable,
@@ -906,7 +908,9 @@ export function ConversationComposer() {
               onSteer={editorSurface().onSteer}
               onSubmitAlternate={submitOnModEnter()}
               sendShortcut={deviceSendShortcut(props.platform)}
-              dictation={{ text: voiceLiveText(), final: voicePhase() === "transcribing" }}
+              dictation={
+                !channel ? { text: voiceLiveText(), final: voiceFinalizing(), failure: voiceFailure() } : undefined
+              }
               // Without a receiver for files, a long paste stays text, as it must where no file can go.
               onPasteFiles={
                 channel?.attachmentsHidden?.()

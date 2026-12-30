@@ -67,6 +67,26 @@ interface VoiceSubmitHooks {
   restoreTranscript: (target: ConversationTarget, transcript: string) => void;
 }
 
+export type VoiceRecordingTarget = Omit<VoiceLiveTranscript, "text">;
+
+interface VoiceTranscription {
+  text: string;
+  managed?: boolean;
+}
+
+interface VoiceTranscriptionRequest {
+  target: VoiceRecordingTarget;
+  transcribe: () => Promise<VoiceTranscription>;
+  audioDurationSeconds: number;
+  atLimit: boolean;
+  runtime: ReturnType<typeof conversationRuntime>;
+  managed: { accountId: string; terms: string[] } | undefined;
+}
+
+export interface VoiceRecordingFailure extends VoiceTranscriptionRequest {
+  message: string;
+}
+
 /** What the voice store reads from its view: the agent and server it dictates for, and the runtime. */
 type VoiceStoreProps = Pick<ConversationProps, "runtime"> & {
   agent: (Pick<NonNullable<ConversationProps["agent"]>, "id"> & { name?: string }) | undefined;
@@ -109,6 +129,12 @@ export interface VoiceStoreDeps {
   voiceThreadKey: () => string | undefined;
   setVoiceThreadKey: (key: string | undefined) => void;
   setVoiceLevels: (levels: number[]) => void;
+  /** The main chat and threads keep one failed recording in memory across navigation. */
+  retryState?: {
+    failure: () => VoiceRecordingFailure | undefined;
+    setFailure: (failure: VoiceRecordingFailure | undefined) => void;
+    setFinalTarget: (target: VoiceRecordingTarget | undefined) => void;
+  };
   drafts: () => Record<string, ComposerDraft>;
   setDrafts: (update: (current: Record<string, ComposerDraft>) => Record<string, ComposerDraft>) => void;
   setConversationErrors: (update: (current: Record<string, string>) => Record<string, string>) => void;
@@ -144,6 +170,8 @@ export function createVoiceStore(deps: VoiceStoreDeps) {
   let stoppedAtLimit = false;
   let localOnlyRecording = false;
   let managedRecording: { accountId: string; terms: string[] } | undefined;
+  let recordingRuntime: ReturnType<typeof conversationRuntime> | undefined;
+  let retrying = false;
 
   /** Starts a recording for the agent's own chat, or for the side thread whose draft is `threadKey`. */
   async function startVoiceRecording(threadKey?: string): Promise<void> {
@@ -230,6 +258,7 @@ export function createVoiceStore(deps: VoiceStoreDeps) {
       const recorder = new MediaRecorder(stream);
       resources.voiceStream = stream;
       resources.voiceRecorder = recorder;
+      recordingRuntime = runtime;
       managedRecording = managed;
       localOnlyRecording = localOnly;
       resources.voiceAgentId = agentId;
@@ -255,6 +284,7 @@ export function createVoiceStore(deps: VoiceStoreDeps) {
       recorder.start(cloud ? STREAM_INTERVAL_MS : LIVE_TRANSCRIPT_INTERVAL_MS);
       startVoiceMeter(stream);
       startVoiceElapsedTimer();
+      deps.retryState?.setFailure(undefined);
       deps.setVoicePhase("recording");
       resources.voiceRecordingTimer = setTimeout(
         stopVoiceRecordingAtLimit,
@@ -310,10 +340,13 @@ export function createVoiceStore(deps: VoiceStoreDeps) {
   }
 
   /** Sends the audio that main does not have yet. Each pass decodes the whole recording again. */
-  async function sendCloudAudio(cloud: VoiceCloudStream, samples: Float32Array): Promise<void> {
+  async function sendCloudAudio(
+    cloud: VoiceCloudStream,
+    samples: Float32Array,
+    voice = conversationRuntime(deps.props).voice,
+  ): Promise<void> {
     const pcm = encodePcm16(samples.subarray(cloud.sentSamples));
     cloud.sentSamples = Math.max(cloud.sentSamples, samples.length);
-    const voice = conversationRuntime(deps.props).voice;
     // A copy for each part, because IPC would copy the whole buffer of a view.
     for (let offset = 0; offset < pcm.byteLength; offset += VOICE_STREAM_LIMITS.maximumChunkBytes)
       await voice.appendStream({
@@ -358,7 +391,14 @@ export function createVoiceStore(deps: VoiceStoreDeps) {
   useReloadBlocker("recording", () => untrack(deps.voicePhase) !== "idle");
 
   function stopVoiceRecording(): void {
-    if (deps.voicePhase() !== "recording" || !resources.voiceRecorder) return;
+    if (deps.voicePhase() !== "recording" || resources.voiceRecorder?.state !== "recording") return;
+    if (resources.voiceAgentId && resources.voiceServerId) {
+      deps.retryState?.setFinalTarget({
+        agentId: resources.voiceAgentId,
+        serverId: resources.voiceServerId,
+        threadKey: deps.voiceThreadKey(),
+      });
+    }
     deps.setVoicePhase("transcribing");
     stopVoiceElapsedTimer();
     if (resources.voiceRecordingTimer) clearTimeout(resources.voiceRecordingTimer);
@@ -369,7 +409,12 @@ export function createVoiceStore(deps: VoiceStoreDeps) {
 
   /** Stops a side thread's recording, and the thread sends its draft when the text is in it. */
   function stopVoiceRecordingAndSend(): void {
-    if (deps.voicePhase() !== "recording" || deps.voiceThreadKey() === undefined) return;
+    if (
+      deps.voicePhase() !== "recording" ||
+      resources.voiceRecorder?.state !== "recording" ||
+      deps.voiceThreadKey() === undefined
+    )
+      return;
     resources.voiceThreadSend = true;
     stopVoiceRecording();
   }
@@ -385,7 +430,7 @@ export function createVoiceStore(deps: VoiceStoreDeps) {
   /** Discards the recording: nothing is transcribed and the draft stays as it was. */
   function cancelVoiceRecording(): void {
     const recorder = resources.voiceRecorder;
-    if (deps.voicePhase() !== "recording" || !recorder) return;
+    if (deps.voicePhase() !== "recording" || recorder?.state !== "recording") return;
     stopVoiceElapsedTimer();
     if (resources.voiceRecordingTimer) clearTimeout(resources.voiceRecordingTimer);
     resources.voiceRecordingTimer = undefined;
@@ -395,6 +440,8 @@ export function createVoiceStore(deps: VoiceStoreDeps) {
     resources.voiceThreadSend = false;
     resources.voiceChunks = [];
     resources.voiceSubmitRequest = undefined;
+    recordingRuntime = undefined;
+    managedRecording = undefined;
     recorder.stop();
     stopVoiceStream();
     cancelCloudStream();
@@ -484,6 +531,8 @@ export function createVoiceStore(deps: VoiceStoreDeps) {
     const submitRequest = resources.voiceSubmitRequest;
     const managed = managedRecording;
     const onDevice = localOnlyRecording;
+    const runtime = recordingRuntime ?? conversationRuntime(deps.props);
+    recordingRuntime = undefined;
     managedRecording = undefined;
     const atLimit = stoppedAtLimit;
     stoppedAtLimit = false;
@@ -504,126 +553,209 @@ export function createVoiceStore(deps: VoiceStoreDeps) {
     if (!targetAgentId || !targetServerId || resources.voiceDisposed) {
       if (cloud) {
         cloud.stopTranscript();
-        void conversationRuntime(deps.props)
-          .voice.cancelStream({ streamId: cloud.streamId })
-          .catch(() => {});
+        void runtime.voice.cancelStream({ streamId: cloud.streamId }).catch(() => {});
       }
       return;
     }
-    const analytics = desktopAnalytics.scope();
-    const audioDurationSeconds = deps.voiceElapsedSeconds();
-    const startedAt = performance.now();
+    const target = { agentId: targetAgentId, serverId: targetServerId, threadKey };
+    showFinalTranscription(target);
+    const audio = new Blob(chunks, { type: mimeType });
+    const request: VoiceTranscriptionRequest = {
+      target,
+      runtime,
+      managed,
+      atLimit,
+      audioDurationSeconds: deps.voiceElapsedSeconds(),
+      transcribe: async () => {
+        if (audio.size === 0) throw new Error(currentText().t("composer.voice.noSpeechRecorded"));
+        let wav = await recordingToWav(audio);
+        if (managed && wav.length > MANAGED_VOICE_MAX_WAV)
+          wav = encodeVoiceServerWav(wav.subarray(44, MANAGED_VOICE_MAX_WAV), 16_000);
+        const client = runtime.managedVoice?.calls;
+        return managed && client
+          ? client.transcribe(wav, managed.terms).then(
+              (transcript) => ({ ...transcript, managed: true }),
+              () => runtime.voice.transcribe({ audio: wav }),
+            )
+          : runtime.voice.transcribe({
+              audio: wav,
+              ...(managed ? { managed } : {}),
+              ...(onDevice ? { onDevice } : {}),
+            });
+      },
+    };
     try {
-      // The voice host takes one request at a time; the live pass is at most a second of work.
-      await resources.voiceLiveRequest;
-      const voice = conversationRuntime(deps.props).voice;
-      let result: { text: string; managed?: boolean };
-      if (cloud) {
-        // Main ends the stream when it finishes, also when it fails.
+      const result = await runVoiceTranscription(request, audio.size > 0, async () => {
+        // The voice host takes one request at a time; let the preview finish first.
+        await resources.voiceLiveRequest;
+        if (!cloud) return request.transcribe();
+        // Main ends the stream when it finishes, also when it fails. A retry uses the complete audio.
         try {
-          if (chunks.length > 0)
-            await sendCloudAudio(cloud, await recordingToSamples(new Blob(chunks, { type: mimeType })));
+          if (audio.size > 0) await sendCloudAudio(cloud, await recordingToSamples(audio), runtime.voice);
         } catch (error) {
-          void voice.cancelStream({ streamId: cloud.streamId }).catch(() => {});
+          void runtime.voice.cancelStream({ streamId: cloud.streamId }).catch(() => {});
           throw error;
         }
-        result = await voice.finishStream({ streamId: cloud.streamId });
-      } else {
-        if (chunks.length === 0) throw new Error(currentText().t("composer.voice.noSpeechRecorded"));
-        let audio = await recordingToWav(new Blob(chunks, { type: mimeType }));
-        if (managed && audio.length > MANAGED_VOICE_MAX_WAV)
-          audio = encodeVoiceServerWav(audio.subarray(44, MANAGED_VOICE_MAX_WAV), 16_000);
-        const client = deps.props.runtime?.managedVoice?.calls;
-        result =
-          managed && client
-            ? await client.transcribe(audio, managed.terms).then(
-                (transcript) => ({ ...transcript, managed: true }),
-                () => voice.transcribe({ audio }),
-              )
-            : await voice.transcribe({ audio, ...(managed ? { managed } : {}), ...(onDevice ? { onDevice } : {}) });
-      }
-      if (!result.text.trim()) throw new Error(currentText().t("composer.voice.noSpeechDetected"));
-      analytics.track("voice_transcription", {
-        result: "succeeded",
-        audio_duration_seconds: audioDurationSeconds,
-        duration_ms: Math.max(0, Math.round(performance.now() - startedAt)),
+        return runtime.voice.finishStream({ streamId: cloud.streamId });
       });
-      if (resources.voiceDisposed) return;
-      // A thread's text stays in its draft, and the agent's own chat does not read the reply aloud.
-      if (threadKey !== undefined) {
-        deps.thread?.appendTranscript(threadKey, result.text);
-        if (atLimit) deps.thread?.reportLimit();
-        // As in the agent's own chat, the phase stays "transcribing" until the send ends, so a second Send waits.
-        if (sendThread) await deps.thread?.send(threadKey);
-        return;
-      }
-      const recordingTarget = { agentId: targetAgentId, serverId: targetServerId };
-      deps.clearConversationError(recordingTarget);
-      const draft = submitRequest?.draft ?? deps.drafts()[composerDraftKey(recordingTarget)] ?? EMPTY_DRAFT;
-      const transcribedDraft = { ...draft, text: appendVoiceTranscript(draft.text, result.text) };
-      // Only the desktop app reads replies aloud; the web client has its own runtime.
-      const spokenReply = !deps.props.runtime;
-      if (submitRequest) {
-        const target = { agentId: submitRequest.agentId, serverId: submitRequest.serverId };
-        if (spokenReply) noteDictatedMessage(target, result.text);
-        let delivered: boolean;
-        if (submitRequest.queuedEdit) {
-          delivered = await deps.hooks.saveEdit(
-            transcribedDraft,
-            {
-              ...target,
-              ...submitRequest.queuedEdit,
-            },
-            submitRequest.draft,
-          );
-        } else {
-          delivered = await deps.hooks.submit(transcribedDraft, target, submitRequest.draft);
-        }
-        if (!delivered) {
-          if (spokenReply) forgetDictatedMessage(target);
-          deps.hooks.restoreTranscript(target, result.text);
-        }
-      } else {
-        if (spokenReply || result.managed) {
-          const client = deps.props.runtime?.managedVoice?.calls;
-          const learnManaged =
-            result.managed && managed
-              ? (edited: string) => {
-                  const correction = inferManagedVoiceCorrection(transcribedDraft.text, edited);
-                  if (!correction) return;
-                  if (client) void client.learn(correction).catch(() => undefined);
-                  else void recordDesktopVoiceCorrection(recordingTarget.serverId, managed.accountId, correction);
-                }
-              : undefined;
-          noteDictatedMessage(recordingTarget, result.text, { always: false, learnManaged, silent: !spokenReply });
-        }
-        const key = composerDraftKey(recordingTarget);
-        deps.setDrafts((current) => ({ ...current, [key]: transcribedDraft }));
-        if (atLimit) deps.setVoiceLimitReached?.(recordingTarget, true);
-        if (deps.props.agent?.id === targetAgentId && (deps.props.server?.id ?? "local") === targetServerId) {
-          deps.setComposerFocusRequest((current) => current + 1);
-        }
-      }
+      if (result && !resources.voiceDisposed) await applyVoiceTranscript(request, result, submitRequest, sendThread);
+    } catch (error) {
+      // The audio was already transcribed. Retrying it here could duplicate a delivered message.
+      reportVoiceFailure(target, voiceTranscriptionError(error));
+    } finally {
+      cloud?.stopTranscript();
+      clearFinalTranscription();
+    }
+  }
+
+  function showFinalTranscription(target: VoiceRecordingTarget): void {
+    deps.retryState?.setFinalTarget(target);
+    deps.setVoicePhase("transcribing");
+  }
+
+  function clearFinalTranscription(): void {
+    if (resources.voiceDisposed) return;
+    deps.retryState?.setFinalTarget(undefined);
+    deps.setVoiceLiveTranscript(null);
+    deps.setVoicePhase("idle");
+  }
+
+  function recordingIsOpen(target: VoiceRecordingTarget): boolean {
+    return (
+      deps.viewIsMounted() &&
+      deps.props.agent?.id === target.agentId &&
+      (deps.props.server?.id ?? "local") === target.serverId &&
+      (deps.thread?.isOpen(target.threadKey) ?? target.threadKey === undefined)
+    );
+  }
+
+  function reportVoiceFailure(target: VoiceRecordingTarget, message: string): void {
+    if (resources.voiceDisposed) return;
+    if (target.threadKey !== undefined) deps.thread?.reportError(message);
+    else deps.setConversationErrors((current) => ({ ...current, [composerDraftKey(target)]: message }));
+  }
+
+  async function runVoiceTranscription(
+    request: VoiceTranscriptionRequest,
+    canRetry: boolean,
+    transcribe = request.transcribe,
+  ): Promise<VoiceTranscription | undefined> {
+    const analytics = desktopAnalytics.scope();
+    const startedAt = performance.now();
+    const telemetry = () => ({
+      audio_duration_seconds: request.audioDurationSeconds,
+      duration_ms: Math.max(0, Math.round(performance.now() - startedAt)),
+    });
+    try {
+      const result = await transcribe();
+      if (!result.text.trim()) throw new Error(currentText().t("composer.voice.noSpeechDetected"));
+      analytics.track("voice_transcription", { result: "succeeded", ...telemetry() });
+      return result;
     } catch (error) {
       analytics.track("voice_transcription", {
         result: "failed",
-        audio_duration_seconds: audioDurationSeconds,
-        duration_ms: Math.max(0, Math.round(performance.now() - startedAt)),
         failure_code: "transcription_failed",
+        ...telemetry(),
       });
-      if (!resources.voiceDisposed && threadKey !== undefined) deps.thread?.reportError(voiceTranscriptionError(error));
-      else if (!resources.voiceDisposed) {
-        const target = { agentId: targetAgentId, serverId: targetServerId };
-        deps.setConversationErrors((current) => ({
-          ...current,
-          [composerDraftKey(target)]: voiceTranscriptionError(error),
-        }));
-      }
+      if (resources.voiceDisposed) return;
+      const message = voiceTranscriptionError(error);
+      if (canRetry && deps.retryState) deps.retryState.setFailure({ ...request, message });
+      else reportVoiceFailure(request.target, message);
+    }
+  }
+
+  async function retryVoiceRecording(failure: VoiceRecordingFailure): Promise<void> {
+    if (
+      retrying ||
+      resources.voiceDisposed ||
+      deps.voicePhase() !== "idle" ||
+      deps.retryState?.failure() !== failure ||
+      !recordingIsOpen(failure.target)
+    )
+      return;
+    retrying = true;
+    deps.retryState.setFailure(undefined);
+    deps.setVoiceThreadKey(failure.target.threadKey);
+    showFinalTranscription(failure.target);
+    try {
+      const result = await runVoiceTranscription(failure, true);
+      // A retry only restores the latest draft. The user can then check it and send it.
+      if (result && !resources.voiceDisposed) await applyVoiceTranscript(failure, result);
+    } catch (error) {
+      reportVoiceFailure(failure.target, voiceTranscriptionError(error));
     } finally {
-      cloud?.stopTranscript();
-      if (!resources.voiceDisposed) {
-        deps.setVoiceLiveTranscript(null);
-        deps.setVoicePhase("idle");
+      retrying = false;
+      clearFinalTranscription();
+    }
+  }
+
+  function discardVoiceRecordingFailure(failure: VoiceRecordingFailure): void {
+    if (deps.retryState?.failure() === failure && recordingIsOpen(failure.target)) {
+      deps.retryState.setFailure(undefined);
+      if (failure.target.threadKey === undefined) deps.setComposerFocusRequest((current) => current + 1);
+    }
+  }
+
+  async function applyVoiceTranscript(
+    request: VoiceTranscriptionRequest,
+    result: VoiceTranscription,
+    submitRequest?: VoiceStoreDeps["resources"]["voiceSubmitRequest"],
+    sendThread = false,
+  ): Promise<void> {
+    const { target: recordingTarget, runtime, managed, atLimit } = request;
+    const { threadKey } = recordingTarget;
+    // A thread's text stays in its draft, and the agent's own chat does not read the reply aloud.
+    if (threadKey !== undefined) {
+      deps.thread?.appendTranscript(threadKey, result.text);
+      if (atLimit) deps.thread?.reportLimit();
+      // As in the agent's own chat, the phase stays "transcribing" until the send ends, so a second Send waits.
+      if (sendThread) await deps.thread?.send(threadKey);
+      return;
+    }
+    deps.clearConversationError(recordingTarget);
+    const draft = submitRequest?.draft ?? deps.drafts()[composerDraftKey(recordingTarget)] ?? EMPTY_DRAFT;
+    const transcribedDraft = { ...draft, text: appendVoiceTranscript(draft.text, result.text) };
+    // Only the desktop app reads replies aloud; the web client has its own runtime.
+    const spokenReply = !deps.props.runtime;
+    if (submitRequest) {
+      const target = { agentId: submitRequest.agentId, serverId: submitRequest.serverId };
+      if (spokenReply) noteDictatedMessage(target, result.text);
+      let delivered: boolean;
+      if (submitRequest.queuedEdit) {
+        delivered = await deps.hooks.saveEdit(
+          transcribedDraft,
+          {
+            ...target,
+            ...submitRequest.queuedEdit,
+          },
+          submitRequest.draft,
+        );
+      } else {
+        delivered = await deps.hooks.submit(transcribedDraft, target, submitRequest.draft);
+      }
+      if (!delivered) {
+        if (spokenReply) forgetDictatedMessage(target);
+        deps.hooks.restoreTranscript(target, result.text);
+      }
+    } else {
+      if (spokenReply || result.managed) {
+        const client = runtime.managedVoice?.calls;
+        const learnManaged =
+          result.managed && managed
+            ? (edited: string) => {
+                const correction = inferManagedVoiceCorrection(transcribedDraft.text, edited);
+                if (!correction) return;
+                if (client) void client.learn(correction).catch(() => undefined);
+                else void recordDesktopVoiceCorrection(recordingTarget.serverId, managed.accountId, correction);
+              }
+            : undefined;
+        noteDictatedMessage(recordingTarget, result.text, { always: false, learnManaged, silent: !spokenReply });
+      }
+      const key = composerDraftKey(recordingTarget);
+      deps.setDrafts((current) => ({ ...current, [key]: transcribedDraft }));
+      if (atLimit) deps.setVoiceLimitReached?.(recordingTarget, true);
+      if (recordingIsOpen(recordingTarget)) {
+        deps.setComposerFocusRequest((current) => current + 1);
       }
     }
   }
@@ -660,6 +792,8 @@ export function createVoiceStore(deps: VoiceStoreDeps) {
     stopVoiceRecording,
     stopVoiceRecordingAndSend,
     cancelVoiceRecording,
+    retryVoiceRecording,
+    discardVoiceRecordingFailure,
     finishVoiceRecording,
     stopVoiceStream,
     cancelCloudStream,

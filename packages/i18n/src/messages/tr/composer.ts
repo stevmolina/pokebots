@@ -82,6 +82,9 @@ export const messages = {
   "composer.voice.preparing": "Ses modeli indiriliyor",
   "composer.voice.requesting": "Mikrofon erişimi isteniyor",
   "composer.voice.transcribing": "Sesli istem metne dönüştürülüyor",
+  "composer.voice.finishing": "Tamamlanıyor…",
+  "composer.voice.transcribingInline": "Metne dönüştürülüyor…",
+  "composer.voice.discardTranscript": "Kaydı at",
   "composer.voice.start": "Sesle istem oluştur",
   "composer.voice.blocked":
     "Mikrofon erişimi engellendi. Sistem ayarlarından Pokebots'un mikrofonu kullanmasına izin verin.",

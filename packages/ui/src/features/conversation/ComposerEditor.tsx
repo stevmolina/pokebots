@@ -9,7 +9,7 @@ import { INPUT_LIMITS } from "@pokebots/contracts/input-limits";
 import type { DraftAttachment } from "@pokebots/contracts/ipc";
 import { quotePreviewText } from "@pokebots/contracts/screen-context";
 import { matchesRoomRecipient } from "@pokebots/contracts/shared-rooms";
-import { AppWindow, Badge, Blocks, Listbox, Puzzle, Split, UsersRound } from "@pokebots/ui";
+import { AppWindow, Badge, Blocks, Button, Listbox, LoaderCircle, Puzzle, Split, UsersRound, X } from "@pokebots/ui";
 import { usesTouchLayout } from "@pokebots/ui/utils";
 import { Dynamic, type JSX, Portal } from "@solidjs/web";
 import {
@@ -180,7 +180,13 @@ export interface ComposerEditorProps {
    * The words heard so far while the user dictates. `final` is set while the recording turns into
    * the final text. See `dictationWords` for how they show.
    */
-  dictation?: { text: string; final: boolean };
+  dictation?: { text: string; final: boolean; failure?: ComposerDictationFailure | undefined } | undefined;
+}
+
+export interface ComposerDictationFailure {
+  message: string;
+  onRetry: () => void;
+  onDiscard: () => void;
 }
 
 export type { ComposerPasteResult, ComposerSelection } from "./composer-dom";
@@ -694,7 +700,7 @@ export function ComposerEditor(props: ComposerEditorProps) {
    * words, so a read-only copy of the draft takes the editor's place while they show.
    */
   const dictationWords = createMemo(() => props.dictation?.text.trim().split(/\s+/u).filter(Boolean) ?? []);
-  const dictating = () => dictationWords().length > 0;
+  const dictating = () => Boolean(props.dictation?.final || dictationWords().length);
   let dictationView: HTMLDivElement | undefined;
   let dictationDraft: HTMLDivElement | undefined;
   createEffect(
@@ -715,9 +721,12 @@ export function ComposerEditor(props: ComposerEditorProps) {
       if (value.endsWith("\n")) dictationDraft.lastChild?.remove();
     },
   );
-  createEffect(dictationWords, () => {
-    if (dictationView) dictationView.scrollTop = dictationView.scrollHeight;
-  });
+  createEffect(
+    () => [dictationWords(), props.dictation?.final],
+    () => {
+      if (dictationView) dictationView.scrollTop = dictationView.scrollHeight;
+    },
+  );
 
   // Coming back to the window puts the caret back here, so the first keys are not lost. A touch
   // device would open its keyboard instead, and focus leaving an embedded frame (an HTML preview)
@@ -1220,8 +1229,13 @@ export function ComposerEditor(props: ComposerEditorProps) {
   }
 
   return (
-    <div class="composer-editor-root" data-size={props.size ?? "default"} data-dictating={dictating() ? "" : undefined}>
-      <Show when={!props.value && !dictating()}>
+    <div
+      class="composer-editor-root"
+      data-size={props.size ?? "default"}
+      data-dictating={dictating() ? "" : undefined}
+      data-dictation-error={props.dictation?.failure ? (props.value ? "with-draft" : "empty") : undefined}
+    >
+      <Show when={!props.value && !dictating() && !props.dictation?.failure}>
         <span class="composer-editor-placeholder" aria-hidden="true">
           {props.placeholder}
         </span>
@@ -1304,8 +1318,45 @@ export function ComposerEditor(props: ComposerEditorProps) {
               )}
             </For>
           </span>
-          <span class="composer-dictation-caret" aria-hidden="true" />
+          <Show when={props.dictation?.final} fallback={<span class="composer-dictation-caret" aria-hidden="true" />}>
+            <span
+              class="composer-dictation-status"
+              data-inline-badge={dictationWords().length > 0 ? "" : undefined}
+              role="status"
+            >
+              <LoaderCircle class="composer-spinner" aria-hidden="true" />
+              {dictationWords().length > 0 ? t("composer.voice.finishing") : t("composer.voice.transcribingInline")}
+            </span>
+          </Show>
         </div>
+      </Show>
+      <Show when={props.dictation?.failure}>
+        {(failure) => (
+          <div class="composer-dictation-error">
+            <span role="alert" title={failure().message}>
+              {failure().message}
+            </span>
+            <Button
+              class="composer-dictation-retry"
+              disabled={props.disabled}
+              variant="ghost"
+              type="button"
+              onClick={() => failure().onRetry()}
+            >
+              {t("common.retry")}
+            </Button>
+            <Button
+              class="composer-dictation-discard"
+              variant="ghost"
+              type="button"
+              aria-label={t("composer.voice.discardTranscript")}
+              title={t("composer.voice.discardTranscript")}
+              onClick={() => failure().onDiscard()}
+            >
+              <X aria-hidden="true" />
+            </Button>
+          </div>
+        )}
       </Show>
       <Show when={pickerOpen()}>
         <Portal mount={pickerFrame().mount ?? document.body}>

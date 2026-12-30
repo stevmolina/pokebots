@@ -114,7 +114,7 @@ import { createThreadComposerActions } from "./stores/thread-composer-actions";
 import { createThreadQueue } from "./stores/thread-queue-edit";
 import { createVoiceConversation } from "./stores/voice-conversation-store";
 import type { VoiceTarget } from "./stores/voice-session-store";
-import { createVoiceStore } from "./stores/voice-store";
+import { createVoiceStore, type VoiceRecordingTarget } from "./stores/voice-store";
 
 /**
  * How long a wheel, touch or key input waits for the scroll that it causes: both this time and this
@@ -253,6 +253,10 @@ export function createConversationViewScope(props: ConversationProps) {
     setVoiceElapsedSeconds,
     voiceLiveTranscript,
     setVoiceLiveTranscript,
+    voiceFinalTarget,
+    setVoiceFinalTarget,
+    voiceRecordingFailure,
+    setVoiceRecordingFailure,
     voiceThreadKey,
     setVoiceThreadKey,
     voiceLevels,
@@ -1222,6 +1226,11 @@ export function createConversationViewScope(props: ConversationProps) {
     voiceThreadKey,
     setVoiceThreadKey,
     setVoiceLevels,
+    retryState: {
+      failure: voiceRecordingFailure,
+      setFailure: setVoiceRecordingFailure,
+      setFinalTarget: setVoiceFinalTarget,
+    },
     drafts,
     setDrafts,
     setConversationErrors,
@@ -1329,6 +1338,35 @@ export function createConversationViewScope(props: ConversationProps) {
     const live = voiceLiveTranscript();
     const key = threadComposer.openDraftKey();
     return live?.threadKey !== undefined && threadComposer.currentKey(live.threadKey) === key ? live.text : "";
+  };
+  const ownsVoiceTarget = (target: VoiceRecordingTarget | undefined, threadKey?: string) =>
+    Boolean(
+      target &&
+        target.agentId === conversationOwnerId(props) &&
+        target.serverId === (props.server?.id ?? "local") &&
+        (target.threadKey === undefined ? undefined : threadComposer.currentKey(target.threadKey)) === threadKey,
+    );
+  const voiceFinalizing = () => ownsVoiceTarget(voiceFinalTarget());
+  const threadVoiceFinalizing = () => {
+    const key = threadComposer.openDraftKey();
+    return key !== undefined && ownsVoiceTarget(voiceFinalTarget(), key);
+  };
+  const dictationFailureFor = (threadKey?: string) => {
+    const failure = voiceRecordingFailure();
+    if (!failure || voicePhase() !== "idle" || !ownsVoiceTarget(failure.target, threadKey)) return undefined;
+    return {
+      message: failure.message,
+      onRetry: () => void voice.retryVoiceRecording(failure),
+      onDiscard: () => {
+        voice.discardVoiceRecordingFailure(failure);
+        if (threadKey !== undefined) requestThreadFocus();
+      },
+    };
+  };
+  const voiceFailure = () => dictationFailureFor();
+  const threadVoiceFailure = () => {
+    const key = threadComposer.openDraftKey();
+    return key === undefined ? undefined : dictationFailureFor(key);
   };
   const voiceLimitNotice = () => {
     const reached = voiceLimitReached();
@@ -3300,6 +3338,8 @@ export function createConversationViewScope(props: ConversationProps) {
     branchThread,
     startNewThread,
     threadVoiceLiveText,
+    threadVoiceFinalizing,
+    threadVoiceFailure,
     threadVoiceOwned,
     replyJump,
     messagePins,
@@ -3607,6 +3647,8 @@ export function createConversationViewScope(props: ConversationProps) {
     voiceLimitNotice,
     dismissVoiceLimitNotice,
     voiceLiveText,
+    voiceFinalizing,
+    voiceFailure,
     voicePhase,
     voiceModelProgress,
   };

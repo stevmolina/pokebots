@@ -733,8 +733,78 @@
   animation: composer-dictation-caret 1s ease-in-out infinite;
 }
 
-.composer-dictation[data-final] .composer-dictation-caret {
-  display: none;
+.composer-dictation-status {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--pokebots-space-2);
+  color: var(--pokebots-accent-text);
+  white-space: nowrap;
+}
+
+.composer-dictation-status > svg {
+  width: 1em;
+  height: 1em;
+}
+
+.composer-dictation-status[data-inline-badge],
+.composer-dictation-retry.ui-button {
+  gap: var(--pokebots-space-1);
+  padding: 0 var(--pokebots-space-2);
+  border-radius: var(--pokebots-radius-pill);
+  background: var(--pokebots-accent-soft);
+  color: var(--pokebots-accent-text);
+  font-size: var(--pokebots-text-sm);
+  line-height: 1.65;
+}
+
+.composer-dictation-status[data-inline-badge] {
+  margin-inline-start: var(--pokebots-space-2);
+}
+
+.composer-editor-root[data-dictation-error="with-draft"] {
+  flex-direction: column;
+}
+
+.composer-editor-root[data-dictation-error="empty"] {
+  align-items: center;
+}
+
+.composer-editor-root[data-dictation-error="empty"] > [role="textbox"] {
+  flex: 1;
+  order: 1;
+  min-width: 1ch;
+}
+
+.composer-dictation-error {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--pokebots-space-1) var(--pokebots-space-2);
+  min-width: 0;
+  padding-inline: var(--pokebots-space-1);
+  color: var(--pokebots-danger-text);
+}
+
+.composer-dictation-error [role="alert"] {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.composer-dictation-retry.ui-button,
+.composer-dictation-discard.ui-button {
+  flex: none;
+  min-height: 0;
+}
+
+.composer-dictation-discard.ui-button {
+  padding: var(--pokebots-space-1);
+}
+
+.composer-dictation-discard > svg {
+  width: 1em;
+  height: 1em;
 }
 
 @keyframes composer-dictation-word-in {
@@ -752,7 +822,8 @@
 
 @media (prefers-reduced-motion: reduce) {
   .composer-dictation-word,
-  .composer-dictation-caret {
+  .composer-dictation-caret,
+  .composer-dictation-status > .composer-spinner {
     transition: none;
     animation: none;
   }

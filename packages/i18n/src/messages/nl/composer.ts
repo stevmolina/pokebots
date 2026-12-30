@@ -83,6 +83,9 @@ export const messages = {
   "composer.voice.preparing": "Spraakmodel downloaden",
   "composer.voice.requesting": "Toegang tot microfoon vragen",
   "composer.voice.transcribing": "Gesproken prompt uitschrijven",
+  "composer.voice.finishing": "Afronden…",
+  "composer.voice.transcribingInline": "Uitschrijven…",
+  "composer.voice.discardTranscript": "Opname wissen",
   "composer.voice.start": "Prompt inspreken",
   "composer.voice.blocked":
     "Toegang tot de microfoon is geblokkeerd. Geef Pokebots toegang tot de microfoon in de systeeminstellingen.",

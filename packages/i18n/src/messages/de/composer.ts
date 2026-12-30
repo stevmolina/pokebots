@@ -82,6 +82,9 @@ export const messages = {
   "composer.voice.preparing": "Sprachmodell wird heruntergeladen",
   "composer.voice.requesting": "Mikrofonzugriff wird angefordert",
   "composer.voice.transcribing": "Sprachanweisung wird transkribiert",
+  "composer.voice.finishing": "Wird abgeschlossen…",
+  "composer.voice.transcribingInline": "Transkription…",
+  "composer.voice.discardTranscript": "Aufnahme verwerfen",
   "composer.voice.start": "Anweisung per Sprache erstellen",
   "composer.voice.blocked":
     "Der Mikrofonzugriff ist gesperrt. Erlaube Pokebots in den Systemeinstellungen den Zugriff auf das Mikrofon.",

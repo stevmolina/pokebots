@@ -79,6 +79,9 @@ export const messages = {
   "composer.voice.preparing": "Pobieranie modelu głosowego",
   "composer.voice.requesting": "Prośba o dostęp do mikrofonu",
   "composer.voice.transcribing": "Transkrypcja promptu głosowego",
+  "composer.voice.finishing": "Kończenie…",
+  "composer.voice.transcribingInline": "Transkrypcja…",
+  "composer.voice.discardTranscript": "Odrzuć nagranie",
   "composer.voice.start": "Utwórz prompt głosem",
   "composer.voice.blocked":
     "Dostęp do mikrofonu jest zablokowany. Pozwól Pokebots używać mikrofonu w ustawieniach systemowych.",

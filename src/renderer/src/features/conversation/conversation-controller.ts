@@ -45,7 +45,7 @@ import type { SidePanelsState } from "./stores/panels-store";
 import { createPendingSendStore } from "./stores/pending-send-store";
 import type { SideQuestionState } from "./stores/side-question-store";
 import { createVoiceSessions } from "./stores/voice-session-store";
-import type { VoiceCloudStream } from "./stores/voice-store";
+import type { VoiceCloudStream, VoiceRecordingFailure, VoiceRecordingTarget } from "./stores/voice-store";
 
 const BROWSER_PIP_STORAGE_KEY = "openbot:browser-pip-native-bounds";
 
@@ -339,6 +339,8 @@ export function createStableConversationState(
   const [voiceModelProgress, setVoiceModelProgress] = createSignal<number | null>(null);
   const [voiceElapsedSeconds, setVoiceElapsedSeconds] = createSignal(0);
   const [voiceLiveTranscript, setVoiceLiveTranscript] = createSignal<VoiceLiveTranscript | null>(null);
+  const [voiceFinalTarget, setVoiceFinalTarget] = createSignal<VoiceRecordingTarget>();
+  const [voiceRecordingFailure, setVoiceRecordingFailure] = createSignal<VoiceRecordingFailure>();
   /** The side thread draft that the last recording was started for. Undefined for the agent's own chat. */
   const [voiceThreadKey, setVoiceThreadKey] = createSignal<string | undefined>(undefined);
   const [voiceLevels, setVoiceLevels] = createSignal<number[]>([]);
@@ -499,6 +501,10 @@ export function createStableConversationState(
     setVoiceElapsedSeconds,
     voiceLiveTranscript,
     setVoiceLiveTranscript,
+    voiceFinalTarget,
+    setVoiceFinalTarget,
+    voiceRecordingFailure,
+    setVoiceRecordingFailure,
     voiceThreadKey,
     setVoiceThreadKey,
     voiceLevels,
