@@ -154,4 +154,65 @@ describe("who starts in a shared room", () => {
     expect(sharedRoomStarts(request({ text: "@Writer go", fromGuest: true })).guest).toBe(true);
     expect(sharedRoomStarts(request({ text: "@Writer go" })).guest).toBe(false);
   });
+
+  it("enforces per-bot guest overrides for mixed mentions, @everyone, handoffs, replies and open messages", () => {
+    const mixed = {
+      guests: "answer" as const,
+      botGuests: { "ana-designer": "work" as const, "ana-writer": "off" as const },
+      together: true,
+      togetherLimit: 10 as const,
+      paused: false,
+    };
+    // Mixed @everyone from guest starts only bots whose effective permission is not "off".
+    expect(started(request({ text: "@everyone check this", author: ben, settings: mixed }))).toEqual(["ana-designer"]);
+    // Direct mention of an "off" bot by guest starts nothing and does not open judge routing.
+    expect(sharedRoomStarts(request({ text: "@Writer help", author: ben, settings: mixed }))).toMatchObject({
+      starts: [],
+      open: false,
+    });
+    // Reply to an "off" bot by guest starts nothing and does not open judge routing.
+    expect(
+      sharedRoomStarts(
+        request({ text: "more details?", author: ben, repliesTo: { agentId: "ana-writer" }, settings: mixed }),
+      ),
+    ).toMatchObject({ starts: [], open: false });
+    // Guest-originated handoff to an "off" bot starts nothing; handoff to an allowed bot starts it.
+    expect(
+      started(request({ text: "@Writer (Ana) check", author: benAgent, fromGuest: true, settings: mixed })),
+    ).toEqual([]);
+    expect(
+      started(request({ text: "@Designer (Ana) check", author: benAgent, fromGuest: true, settings: mixed })),
+    ).toEqual(["ana-designer"]);
+    // Owner still controls their own "off" bot.
+    expect(started(request({ text: "@Writer help", settings: mixed }))).toEqual(["ana-writer"]);
+    // Default "off" with one overridden bot still opens judge routing and allows mentioning that bot.
+    const defaultOffOneOpen = {
+      guests: "off" as const,
+      botGuests: { "ana-writer": "work" as const },
+      together: false,
+      togetherLimit: 10 as const,
+      paused: false,
+    };
+    expect(
+      sharedRoomStarts(request({ text: "who can help?", author: ben, settings: defaultOffOneOpen })),
+    ).toMatchObject({
+      starts: [],
+      open: true,
+    });
+    expect(started(request({ text: "@everyone help", author: ben, settings: defaultOffOneOpen }))).toEqual([
+      "ana-writer",
+    ]);
+    // All bots effectively "off" disables open judge routing for guests.
+    const allOff = {
+      guests: "work" as const,
+      botGuests: { "ana-designer": "off" as const, "ana-writer": "off" as const },
+      together: false,
+      togetherLimit: 10 as const,
+      paused: false,
+    };
+    expect(sharedRoomStarts(request({ text: "who can help?", author: ben, settings: allOff }))).toMatchObject({
+      starts: [],
+      open: false,
+    });
+  });
 });

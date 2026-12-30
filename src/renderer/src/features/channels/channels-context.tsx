@@ -6,6 +6,7 @@ import { CHANNEL_PICTURE_CAPABILITY } from "@pokebots/contracts/team-protocol/ch
 import { CHAT_HISTORY_CAPABILITY } from "@pokebots/contracts/team-protocol/chat-history-v1";
 import { MESSAGE_DELETE_CAPABILITY } from "@pokebots/contracts/team-protocol/message-delete-v1";
 import { ROOM_THREADS_CAPABILITY } from "@pokebots/contracts/team-protocol/room-threads-v1";
+import { SHARED_ROOM_BOT_PERMISSIONS_CAPABILITY } from "@pokebots/contracts/team-protocol/shared-room-bot-permissions-v1";
 import { SHARED_ROOMS_CAPABILITY } from "@pokebots/contracts/team-protocol/shared-rooms-v1";
 import { createContext, type ParentProps, untrack, useContext } from "solid-js";
 import { noteAgentRequest } from "../../agent-requests";
@@ -89,6 +90,7 @@ export function ChannelsProvider(props: ParentProps) {
     isolationSupported: () => activeServerSupportsCapability(CHANNEL_ISOLATION_CAPABILITY),
     browserSupported: () => activeServerSupportsCapability(CHANNEL_BROWSER_CAPABILITY),
     roomThreadsSupported: () => activeServerSupportsCapability(ROOM_THREADS_CAPABILITY),
+    sharedRoomBotPermissionsSupported: () => activeServerSupportsCapability(SHARED_ROOM_BOT_PERMISSIONS_CAPABILITY),
     messageDeletionSupported: () => activeServerSupportsCapability(MESSAGE_DELETE_CAPABILITY),
     deletesAnyMessage: () => activeServer()?.kind === "local" || serverRoleCanAdminister(activeServer()),
     // A joined server keeps the picture with `channel-picture-v1`. Until the server is known, the editor stays hidden.

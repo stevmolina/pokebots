@@ -61,6 +61,21 @@
   margin: 0;
   color: var(--pokebots-warning-text);
 }
+.shared-bots-scope {
+  margin: 0 0 var(--pokebots-space-1-5);
+  color: var(--pokebots-text-muted);
+  font-size: var(--pokebots-text-sm);
+  line-height: var(--pokebots-leading-sm);
+}
+.shared-default-permission {
+  margin-bottom: var(--pokebots-space-2);
+}
+.shared-bot-actions {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: var(--pokebots-space-1-5);
+}
 
 /* The people field: chips and an input in one box that looks like an input. */
 .shared-people {
@@ -415,4 +430,50 @@
   .room-thread-faces > .shared-avatar:not(:first-child) {
     display: none;
   }
+}
+
+.shared-bot-permission-trigger.ui-select-trigger {
+  height: var(--pokebots-control-xs);
+  min-height: 0;
+  width: auto;
+  max-width: calc(var(--pokebots-space-8) * 6.5);
+  gap: var(--pokebots-space-1);
+  padding-inline: var(--pokebots-space-2);
+  border: 1px solid transparent;
+  border-radius: var(--pokebots-radius-pill);
+  font-size: var(--pokebots-text-sm);
+  font-weight: var(--pokebots-weight-medium);
+  line-height: 1;
+  box-shadow: none;
+}
+.shared-bot-permission-trigger.ui-select-trigger .ui-select-trigger-icon > svg {
+  width: var(--pokebots-icon-xs);
+  height: var(--pokebots-icon-xs);
+}
+.shared-bot-permission-trigger.ui-select-trigger[data-override="false"] {
+  background: var(--pokebots-hover);
+  color: var(--pokebots-text-muted);
+}
+.shared-bot-permission-trigger.ui-select-trigger[data-override="false"]:hover {
+  background: var(--pokebots-bg-control-active);
+  color: var(--pokebots-text-secondary);
+}
+.shared-bot-permission-trigger.ui-select-trigger[data-override="true"][data-permission="answer"] {
+  background: var(--pokebots-accent-soft);
+  color: var(--pokebots-accent-text);
+}
+.shared-bot-permission-trigger.ui-select-trigger[data-override="true"][data-permission="work"] {
+  background: var(--pokebots-warning-soft);
+  color: var(--pokebots-warning-text);
+}
+.shared-bot-permission-trigger.ui-select-trigger[data-override="true"][data-permission="off"] {
+  background: var(--pokebots-danger-soft);
+  color: var(--pokebots-danger-text);
+}
+.shared-bot-permission-trigger.ui-select-trigger:focus-visible {
+  border-color: var(--pokebots-border-focus);
+  outline: none;
+}
+.ui-select-content.shared-bot-permission-menu {
+  min-width: calc(var(--pokebots-space-8) * 6.5);
 }

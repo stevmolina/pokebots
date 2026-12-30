@@ -2,6 +2,7 @@
 // invitation and one room chat. Every request changes this state, so the UI can be built against it.
 import { type AgentEvent, CHANNEL_CHANGE_ITEM_TYPE, type Channel, type ChannelMessage } from "@pokebots/contracts/ipc";
 import {
+  applySharedRoomSettings,
   SHARED_ROOM_DEFAULT_SETTINGS,
   type SharedRoomContact,
   type SharedRoomFeature,
@@ -11,9 +12,11 @@ import {
   type SharedRoomMe,
   type SharedRoomPendingInvite,
   type SharedRoomPerson,
+  type SharedRoomSettings,
   type SharedRoomsRequest,
   type SharedRoomsResult,
   type SharedRoomView,
+  sharedRoomBotGuestPermission,
 } from "@pokebots/contracts/shared-rooms";
 
 const HERO_PICTURE = `data:image/svg+xml,${encodeURIComponent(
@@ -53,6 +56,8 @@ export interface MockSharedRoomsScenario {
   thread?: boolean;
   /** No Rooms account is connected. */
   signedOut?: boolean;
+  /** Additional agents of mine in the seeded room, for multi-bot stories. */
+  extraAgentIds?: string[];
   /** What the Rooms service can do. An old one has none of this. */
   features?: SharedRoomFeature[];
 }
@@ -89,14 +94,22 @@ export function createMockSharedRooms(
     return updated;
   };
 
-  const you = (role: SharedRoomPerson["role"], agentIds: string[], guests: SharedRoomGuests): SharedRoomPerson => ({
+  const you = (
+    role: SharedRoomPerson["role"],
+    agentIds: string[],
+    settings: Pick<SharedRoomSettings, "guests" | "botGuests" | "paused">,
+  ): SharedRoomPerson => ({
     id: ANA.id,
     name: ANA.name,
     tag: ANA.tag,
     role,
     you: true,
     online: true,
-    agents: agentIds.map((agentId) => ({ name: host.agentName(agentId), open: guests !== "off" })),
+    agents: agentIds.map((agentId) => ({
+      id: agentId,
+      name: host.agentName(agentId),
+      open: !settings.paused && sharedRoomBotGuestPermission(settings, agentId) !== "off",
+    })),
   });
   const teammate = (contact: SharedRoomContact, role: SharedRoomPerson["role"]): SharedRoomPerson => ({
     id: contact.id,
@@ -145,7 +158,10 @@ export function createMockSharedRooms(
         roomId,
         name: input.name,
         role: input.role,
-        people: [you(input.role, input.agentIds, input.guests), ...input.others],
+        people: [
+          you(input.role, input.agentIds, { ...SHARED_ROOM_DEFAULT_SETTINGS, guests: input.guests }),
+          ...input.others,
+        ],
         settings: { ...SHARED_ROOM_DEFAULT_SETTINGS, guests: input.guests },
         paused: false,
         connection: "ok",
@@ -184,11 +200,12 @@ export function createMockSharedRooms(
   }
 
   function seed(agentId: string) {
+    const memberIds = [...new Set([agentId, ...(scenario.extraAgentIds ?? [])])];
     const room = openRoom({
       name: "Launch week",
       role: "owner",
       others: [teammate(BEN, "member")],
-      agentIds: [agentId],
+      agentIds: memberIds,
       guests: "answer",
       roomId: "r_launch_week",
     });
@@ -533,7 +550,8 @@ export function createMockSharedRooms(
       }
       case "settings": {
         const { channel, room } = roomChannel(request.channelId);
-        const settings = { ...room.settings, ...request.settings };
+        const members = new Set(channel.members.map((member) => member.agentId));
+        const settings = applySharedRoomSettings(room.settings, request.settings, members);
         save(channel, {
           ...room,
           settings,
@@ -541,9 +559,10 @@ export function createMockSharedRooms(
             person.you
               ? {
                   ...person,
-                  agents: person.agents.map((agent) => ({
-                    ...agent,
-                    open: settings.guests !== "off" && !settings.paused,
+                  agents: channel.members.map((member) => ({
+                    id: member.agentId,
+                    name: host.agentName(member.agentId),
+                    open: !settings.paused && sharedRoomBotGuestPermission(settings, member.agentId) !== "off",
                   })),
                 }
               : person,

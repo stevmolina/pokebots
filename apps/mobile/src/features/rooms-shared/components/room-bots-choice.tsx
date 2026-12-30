@@ -12,21 +12,29 @@ import { haptics } from "@/shared/lib/haptics";
 import { useText } from "@/shared/lib/text";
 import { GUEST_LABEL, GUESTS_ORDER } from "../model/shared-room";
 
-/** "Others can": what other people may ask my agents in this room. */
+/** Default guest permission for my agents in this room, with an optional tools warning. */
 export function GuestsRow({
   value,
   disabled,
+  showWarning = true,
   onChange,
 }: {
   value: SharedRoomGuests;
   disabled?: boolean;
+  showWarning?: boolean;
   onChange: (value: SharedRoomGuests) => void;
 }) {
   const { t } = useText();
   const { theme } = useUniwind();
   return (
     <SettingsRow
-      description={value === "work" ? t("mobile.channel.room.guestsWorkWarning") : undefined}
+      description={
+        showWarning && value === "work" ? (
+          <Typography.Paragraph type="body-xs" className="text-warning-text">
+            {t("mobile.channel.room.guestsWorkWarning")}
+          </Typography.Paragraph>
+        ) : undefined
+      }
       trailing={
         <SettingsPicker
           value={value}

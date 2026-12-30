@@ -77,6 +77,7 @@ export function ChannelFormScreen({ create = false }: { create?: boolean }) {
       pictureSupported={state.canSetPicture}
       contextActionsSupported={state.canUseContextActions}
       bridgeSupported={state.canBridge}
+      canSetBotPermissions={state.canSetBotPermissions}
       store={state.store}
     />
   );
@@ -91,6 +92,7 @@ function ChannelForm({
   pictureSupported,
   contextActionsSupported,
   bridgeSupported,
+  canSetBotPermissions,
   store,
 }: {
   create: boolean;
@@ -104,6 +106,8 @@ function ChannelForm({
   contextActionsSupported: boolean;
   /** The host links channels to rooms on Rooms (`channel-bridge-v1`). */
   bridgeSupported: boolean;
+  /** The host keeps per-bot guest permissions (`shared-room-bot-permissions-v1`). */
+  canSetBotPermissions: boolean;
   store: MobileChannelStore;
 }) {
   const { t, errorMessage } = useText();
@@ -315,51 +319,57 @@ function ChannelForm({
           />
         </>
       ) : null}
-      <SettingsSection>
-        <SettingsRow
-          leading={<RowIcon icon={Users} />}
-          value={String(draft.members.length)}
-          disabled={disabled}
-          onPress={() => {
-            openAgentPicker({ serverId, members: draft.members.map((member) => member.agentId), toggle });
-            router.push(
-              create
-                ? { pathname: "/add-channel/agents" }
-                : { pathname: "/channel-info/[channelId]/agents", params: { channelId, serverId } },
-            );
-          }}
-        >
-          <Typography.Paragraph>
-            {t(room ? "mobile.channel.room.yourBots" : "mobile.channel.form.agents")}
-          </Typography.Paragraph>
-        </SettingsRow>
-        {!room && leadOptions.length > 0 && draft.leadAgentId ? (
+      {!room ? (
+        <SettingsSection>
           <SettingsRow
-            leading={<RowIcon icon={Crown} />}
-            trailing={
-              <SettingsPicker
-                value={draft.leadAgentId}
-                options={leadOptions}
-                enabled={!disabled}
-                dark={theme === "dark"}
-                label={t("mobile.channel.form.lead")}
-                onChange={(leadAgentId) => {
-                  void haptics.selection();
-                  setEdits((current) => ({ ...current, leadAgentId }));
-                }}
-              />
-            }
+            leading={<RowIcon icon={Users} />}
+            value={String(draft.members.length)}
+            disabled={disabled}
+            onPress={() => {
+              openAgentPicker({ serverId, members: draft.members.map((member) => member.agentId), toggle });
+              router.push(
+                create
+                  ? { pathname: "/add-channel/agents" }
+                  : { pathname: "/channel-info/[channelId]/agents", params: { channelId, serverId } },
+              );
+            }}
           >
-            <Typography.Paragraph>{t("mobile.channel.form.lead")}</Typography.Paragraph>
+            <Typography.Paragraph>{t("mobile.channel.form.agents")}</Typography.Paragraph>
           </SettingsRow>
-        ) : null}
-      </SettingsSection>
+          {leadOptions.length > 0 && draft.leadAgentId ? (
+            <SettingsRow
+              leading={<RowIcon icon={Crown} />}
+              trailing={
+                <SettingsPicker
+                  value={draft.leadAgentId}
+                  options={leadOptions}
+                  enabled={!disabled}
+                  dark={theme === "dark"}
+                  label={t("mobile.channel.form.lead")}
+                  onChange={(leadAgentId) => {
+                    void haptics.selection();
+                    setEdits((current) => ({ ...current, leadAgentId }));
+                  }}
+                />
+              }
+            >
+              <Typography.Paragraph>{t("mobile.channel.form.lead")}</Typography.Paragraph>
+            </SettingsRow>
+          ) : null}
+        </SettingsSection>
+      ) : null}
       {!create && room && !channel?.archived ? (
         <RoomSettings
           serverId={serverId}
           channelId={channelId}
           room={room}
-          hasAgents={(channel?.members.length ?? 0) > 0}
+          memberIds={(channel?.members ?? []).map((member) => member.agentId)}
+          memberCount={draft.members.length}
+          canSetBotPermissions={canSetBotPermissions}
+          onManageBots={() => {
+            openAgentPicker({ serverId, members: draft.members.map((member) => member.agentId), toggle });
+            router.push({ pathname: "/channel-info/[channelId]/agents", params: { channelId, serverId } });
+          }}
           disabled={!available || saving || finished}
         />
       ) : null}

@@ -19,10 +19,17 @@ import { createEffect, createSignal, createUniqueId, For, onSettled, Show } from
 /** A search field appears only for a team that does not fit the list. */
 const SEARCH_FROM = 7;
 const GUESTS: SharedRoomGuests[] = ["answer", "work", "off"];
+type BotPermissionChoice = "default" | SharedRoomGuests;
+const BOT_PERMISSION_CHOICES: BotPermissionChoice[] = ["default", "answer", "work", "off"];
 const GUEST_KEYS = {
   answer: "sharedRooms.guests.answer",
   work: "sharedRooms.guests.work",
   off: "sharedRooms.guests.off",
+} as const;
+const BOT_PILL_KEYS = {
+  answer: "sharedRooms.botPermission.answerShort",
+  work: "sharedRooms.botPermission.workShort",
+  off: "sharedRooms.botPermission.offShort",
 } as const;
 
 export interface RoomBot {
@@ -32,15 +39,20 @@ export interface RoomBot {
   profile?: AgentProfile | undefined;
 }
 
-/** What other people may ask of my bots, with the one warning that matters. */
-export function GuestsSelect(props: { value: SharedRoomGuests; onChange: (value: SharedRoomGuests) => void }) {
+/** What other people may ask of my bots by default, with an optional tools warning. */
+export function GuestsSelect(props: {
+  value: SharedRoomGuests;
+  onChange: (value: SharedRoomGuests) => void;
+  showWarning?: boolean | undefined;
+  class?: string | undefined;
+}) {
   const { t } = useText();
   const labelId = createUniqueId();
   return (
-    <div class="shared-row-field">
+    <div class={props.class ? `shared-row-field ${props.class}` : "shared-row-field"}>
       <div class="shared-row">
         <span id={labelId} class="shared-row-label">
-          {t("sharedRooms.othersCan")}
+          {t("sharedRooms.defaultPermission")}
         </span>
         <Select<SharedRoomGuests>
           options={GUESTS}
@@ -61,12 +73,60 @@ export function GuestsSelect(props: { value: SharedRoomGuests; onChange: (value:
           <SelectContent class="shared-room-select" />
         </Select>
       </div>
-      <Show when={props.value === "work"}>
+      <Show when={props.showWarning !== false && props.value === "work"}>
         <Text class="shared-warning" variant="body-sm">
           {t("sharedRooms.guests.workWarning")}
         </Text>
       </Show>
     </div>
+  );
+}
+
+/** Compact per-bot permission pill: subtle gray when inheriting the default, colored pill when customized. */
+export function BotPermissionSelect(props: {
+  botName: string;
+  defaultPermission: SharedRoomGuests;
+  override: SharedRoomGuests | null;
+  disabled?: boolean | undefined;
+  onChange: (next: SharedRoomGuests | null) => void;
+}) {
+  const { t } = useText();
+  const current = (): BotPermissionChoice => props.override ?? "default";
+  const effective = (): SharedRoomGuests => props.override ?? props.defaultPermission;
+  const optionLabel = (choice: BotPermissionChoice) =>
+    choice === "default"
+      ? t("sharedRooms.botPermission.useDefault", { permission: t(GUEST_KEYS[props.defaultPermission]) })
+      : t(GUEST_KEYS[choice]);
+  const triggerLabel = () =>
+    props.override === null ? t("sharedRooms.botPermission.default") : t(BOT_PILL_KEYS[props.override]);
+  return (
+    <Select<BotPermissionChoice>
+      options={BOT_PERMISSION_CHOICES}
+      value={current()}
+      sameWidth={false}
+      placement="bottom-end"
+      disabled={Boolean(props.disabled)}
+      onChange={(next) => {
+        if (!next) return;
+        if (next === "default") {
+          if (props.override !== null) props.onChange(null);
+          return;
+        }
+        if (next !== props.override) props.onChange(next);
+      }}
+      itemComponent={(item) => <SelectItem item={item.item}>{optionLabel(item.item.rawValue)}</SelectItem>}
+    >
+      <SelectTrigger
+        size="sm"
+        class="shared-bot-permission-trigger"
+        data-override={props.override === null ? "false" : "true"}
+        data-permission={effective()}
+        aria-label={t("sharedRooms.botPermission.label", { name: props.botName })}
+      >
+        <SelectValue<BotPermissionChoice>>{() => triggerLabel()}</SelectValue>
+      </SelectTrigger>
+      <SelectContent class="shared-room-select shared-bot-permission-menu" />
+    </Select>
   );
 }
 

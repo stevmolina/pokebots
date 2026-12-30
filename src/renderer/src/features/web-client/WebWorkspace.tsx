@@ -137,6 +137,7 @@ import { ROUTINE_FLOWS_CAPABILITY } from "@pokebots/contracts/team-protocol/rout
 import { ROUTINE_RECOVERY_CAPABILITY } from "@pokebots/contracts/team-protocol/routine-recovery-v1";
 import { ROUTINE_RUN_PLACE_CAPABILITY } from "@pokebots/contracts/team-protocol/routine-run-place-v1";
 import { ROUTINES_ONCE_CAPABILITY } from "@pokebots/contracts/team-protocol/routines-once-v1";
+import { SHARED_ROOM_BOT_PERMISSIONS_CAPABILITY } from "@pokebots/contracts/team-protocol/shared-room-bot-permissions-v1";
 import { SHARED_ROOMS_CAPABILITY, SHARED_ROOMS_ROUTE } from "@pokebots/contracts/team-protocol/shared-rooms-v1";
 import { SIDE_QUESTION_CAPABILITY } from "@pokebots/contracts/team-protocol/side-question-v1";
 import { SIGN_IN_RELAY_CAPABILITY } from "@pokebots/contracts/team-protocol/sign-in-relay-v1";
@@ -2687,6 +2688,8 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
     isolationSupported: () => workspace.state.capabilities.includes(CHANNEL_ISOLATION_CAPABILITY),
     browserSupported: () => workspace.state.capabilities.includes(CHANNEL_BROWSER_CAPABILITY),
     roomThreadsSupported: () => workspace.state.capabilities.includes(ROOM_THREADS_CAPABILITY),
+    sharedRoomBotPermissionsSupported: () =>
+      workspace.state.capabilities.includes(SHARED_ROOM_BOT_PERMISSIONS_CAPABILITY),
     messageDeletionSupported: () => workspace.state.capabilities.includes(MESSAGE_DELETE_CAPABILITY),
     deletesAnyMessage: () => canAdministerServer(workspace.state.host?.role),
     pictureSupported: () => workspace.state.capabilities.includes(CHANNEL_PICTURE_CAPABILITY),

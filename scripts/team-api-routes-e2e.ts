@@ -11,6 +11,7 @@ import {
 } from "@pokebots/contracts/team-protocol/pokebots-integrations-v1";
 import { ROOM_THREADS_CAPABILITY } from "@pokebots/contracts/team-protocol/room-threads-v1";
 import { ROOMS_CAPABILITY, ROOMS_ROUTE } from "@pokebots/contracts/team-protocol/rooms-v1";
+import { SHARED_ROOM_BOT_PERMISSIONS_CAPABILITY } from "@pokebots/contracts/team-protocol/shared-room-bot-permissions-v1";
 import { SHARED_ROOMS_CAPABILITY, SHARED_ROOMS_ROUTE } from "@pokebots/contracts/team-protocol/shared-rooms-v1";
 import { BrainService } from "../src/backend/brain-service";
 import { ChannelBridgeService } from "../src/main/channel-bridge-service";
@@ -10841,6 +10842,77 @@ async function runRouteChecks() {
             ]) &&
           malformed.status === 400,
         { threaded, inline, malformed: summary(malformed) },
+      );
+
+      // shared-room-bot-permissions-v1: per-bot overrides cross the wire only when advertised.
+      await runCauseEffect(
+        pictures.setBridge(sharedId, () => ({
+          roomId: "r_1",
+          roomName: "Friends",
+          key: "a1b2c3d4e5f6",
+          startAfter: 0,
+          sentAfter: 1,
+          servers: [],
+          paused: false,
+          room: {
+            role: "owner",
+            me: { id: "user-owner", name: "Owner", tag: "aaaa" },
+            settings: {
+              guests: "answer",
+              botGuests: { "agent-alpha": "work" },
+              together: false,
+              togetherLimit: 10,
+              paused: false,
+            },
+            people: [],
+            connection: "ok",
+            features: [],
+            joinedThrough: 0,
+          },
+        })),
+      );
+      const withPerms = await call("POST", CHANNEL_ROUTES.read, {
+        base: at,
+        token: owner.sessionToken,
+        protocol: TEAM_PROTOCOL_V10,
+        headers: teamCapabilityHeaders(TEAM_PROTOCOL_V10, [
+          ...shared,
+          SHARED_ROOMS_CAPABILITY,
+          SHARED_ROOM_BOT_PERMISSIONS_CAPABILITY,
+        ]),
+        json: { channelId: sharedId },
+      });
+      const withoutPerms = await call("POST", CHANNEL_ROUTES.read, {
+        base: at,
+        token: owner.sessionToken,
+        protocol: TEAM_PROTOCOL_V10,
+        headers: teamCapabilityHeaders(TEAM_PROTOCOL_V10, [...shared, SHARED_ROOMS_CAPABILITY]),
+        json: { channelId: sharedId },
+      });
+      const badPerms = await call("POST", SHARED_ROOMS_ROUTE, {
+        base: at,
+        token: owner.sessionToken,
+        protocol: TEAM_PROTOCOL_V10,
+        headers: teamCapabilityHeaders(TEAM_PROTOCOL_V10, [
+          ...shared,
+          SHARED_ROOMS_CAPABILITY,
+          SHARED_ROOM_BOT_PERMISSIONS_CAPABILITY,
+        ]),
+        json: {
+          kind: "settings",
+          channelId: sharedId,
+          settings: { botGuests: { "agent-alpha": "admin" } },
+        },
+      });
+      const withPermsRoom = field(field(withPerms.body, "channel"), "room");
+      const withoutPermsRoom = field(field(withoutPerms.body, "channel"), "room");
+      check(
+        "shared-room-bot-permissions-v1: a capable client gets botGuests, an older client does not, and malformed values fail closed",
+        JSON.stringify(field(field(withPermsRoom, "settings"), "botGuests")) ===
+          JSON.stringify({ "agent-alpha": "work" }) &&
+          field(field(withoutPermsRoom, "settings"), "botGuests") === undefined &&
+          badPerms.status === 400,
+        { withPerms: summary(withPerms), withoutPerms: summary(withoutPerms), badPerms: summary(badPerms) },
       );
 
       const listen = async (token: string) => {

@@ -196,13 +196,86 @@ export function matchesRoomRecipient(recipient: Pick<SharedRoomRecipient, "name"
   return `${recipient.name} ${recipient.owner}`.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase());
 }
 
+export type SharedRoomBotGuests = Record<string, SharedRoomGuests>;
+export type SharedRoomBotGuestsPatch = Record<string, SharedRoomGuests | null>;
+
 export interface SharedRoomSettings {
   guests: SharedRoomGuests;
+  /** Optional per-bot guest permissions keyed by agent id. Absent bots inherit `guests`. */
+  botGuests?: SharedRoomBotGuests;
   /** Agents may continue with each other after a person's message, up to `togetherLimit`. */
   together: boolean;
   togetherLimit: SharedRoomTogetherLimit;
   /** My agents do not answer in this room. */
   paused: boolean;
+}
+
+export type SharedRoomSettingsPatch = {
+  guests?: SharedRoomGuests;
+  /** Per-bot overrides to merge. `null` removes a bot's override so it inherits `guests`. */
+  botGuests?: SharedRoomBotGuestsPatch;
+  together?: boolean;
+  togetherLimit?: SharedRoomTogetherLimit;
+  paused?: boolean;
+};
+
+/** What other people, and their agents, can ask one of my agents in a room. */
+export function sharedRoomBotGuestPermission(
+  settings: Pick<SharedRoomSettings, "guests" | "botGuests">,
+  agentId: string,
+): SharedRoomGuests {
+  const overrides = settings.botGuests;
+  if (overrides && Object.hasOwn(overrides, agentId)) {
+    const value = overrides[agentId];
+    if (value !== undefined) return value;
+  }
+  return settings.guests;
+}
+
+/** The explicit guest permission override for one bot, or null when it inherits the room default. */
+export function sharedRoomBotGuestOverride(
+  settings: Pick<SharedRoomSettings, "botGuests">,
+  agentId: string,
+): SharedRoomGuests | null {
+  const overrides = settings.botGuests;
+  if (overrides && Object.hasOwn(overrides, agentId)) return overrides[agentId] ?? null;
+  return null;
+}
+
+/** Whether any of the listed bots effectively allows tasks from other people. */
+export function sharedRoomAnyBotAllowsTasks(
+  settings: Pick<SharedRoomSettings, "guests" | "botGuests">,
+  agentIds: readonly string[],
+): boolean {
+  return agentIds.some((agentId) => sharedRoomBotGuestPermission(settings, agentId) === "work");
+}
+
+/** Applies a settings patch, merging `botGuests` where `null` resets a bot to inherit `guests`. */
+export function applySharedRoomSettings(
+  current: SharedRoomSettings,
+  patch: SharedRoomSettingsPatch,
+  allowedAgentIds?: ReadonlySet<string>,
+): SharedRoomSettings {
+  const next: SharedRoomSettings = {
+    guests: patch.guests ?? current.guests,
+    together: patch.together ?? current.together,
+    togetherLimit: patch.togetherLimit ?? current.togetherLimit,
+    paused: patch.paused ?? current.paused,
+  };
+  const merged: SharedRoomBotGuests = {};
+  if (current.botGuests) {
+    for (const [agentId, value] of Object.entries(current.botGuests)) {
+      if (!allowedAgentIds || allowedAgentIds.has(agentId)) merged[agentId] = value;
+    }
+  }
+  if (patch.botGuests) {
+    for (const [agentId, value] of Object.entries(patch.botGuests)) {
+      if (value === null) delete merged[agentId];
+      else if (!allowedAgentIds || allowedAgentIds.has(agentId)) merged[agentId] = value;
+    }
+  }
+  if (Object.keys(merged).length > 0) next.botGuests = merged;
+  return next;
 }
 
 /** How my agents start in a new room: they work with each other, and answer other people without tools. */
@@ -300,7 +373,7 @@ export type SharedRoomsRequest =
   /** Every live invite link of the room stops. */
   | { kind: "revoke-links"; channelId: string }
   | { kind: "remove"; channelId: string; personId: string }
-  | { kind: "settings"; channelId: string; settings: Partial<SharedRoomSettings> }
+  | { kind: "settings"; channelId: string; settings: SharedRoomSettingsPatch }
   | { kind: "rename"; channelId: string; name: string }
   | { kind: "pause"; channelId: string; paused: boolean }
   | { kind: "leave"; channelId: string };

@@ -1,6 +1,12 @@
 import { INPUT_LIMITS } from "@pokebots/contracts/input-limits";
 import type { Channel, ChannelBrowser, ChannelDraft, ChannelIcon } from "@pokebots/contracts/ipc";
-import { canLeaveSharedRoom, managesSharedRoom } from "@pokebots/contracts/shared-rooms";
+import {
+  canLeaveSharedRoom,
+  managesSharedRoom,
+  type SharedRoomSettingsPatch,
+  sharedRoomAnyBotAllowsTasks,
+  sharedRoomBotGuestOverride,
+} from "@pokebots/contracts/shared-rooms";
 import {
   Button,
   buttonVariants,
@@ -18,6 +24,7 @@ import {
   SelectTrigger,
   SelectValue,
   SwitchField,
+  Text,
   Tooltip,
 } from "@pokebots/ui";
 import { createScrollFades } from "@pokebots/ui/components/createScrollFades";
@@ -32,7 +39,8 @@ import { ChannelPictureEditor } from "@pokebots/ui/features/channels/ChannelPict
 import { ContentExitMotion } from "@pokebots/ui/menu-motion";
 import { useText } from "@pokebots/ui/text";
 import { createEffect, createMemo, createSignal, createStore, For, onSettled, Show } from "solid-js";
-import { RoomBotSettings, RoomLeave, RoomPeople } from "../shared-rooms/RoomSettings";
+import { BotPermissionSelect, GuestsSelect } from "../shared-rooms/RoomBotPicker";
+import { createRoomRequest, RoomBotSettings, RoomError, RoomLeave, RoomPeople } from "../shared-rooms/RoomSettings";
 import { ChannelBridgeSection } from "./ChannelBridgeSection";
 import { useChannels } from "./channels-context";
 import { matchesAgentSearch, toggleChannelMember } from "./channels-draft";
@@ -325,6 +333,21 @@ export function ChannelEditor(props: ChannelEditorProps) {
   }
 
   const room = () => channel()?.room;
+  const roomPermissions = createRoomRequest();
+  createEffect(
+    () => channel()?.id,
+    () => roomPermissions.clear(),
+  );
+  const saveRoomPermissions = (settings: SharedRoomSettingsPatch) => {
+    const channelId = channel()?.id;
+    if (!channelId) return;
+    void roomPermissions.send({ kind: "settings", channelId, settings });
+  };
+  const memberIds = () => (channel()?.members ?? []).map((member) => member.agentId);
+  const anyBotAllowsTasks = () => {
+    const shared = room();
+    return shared !== undefined && sharedRoomAnyBotAllowsTasks(shared.settings, memberIds());
+  };
   const nameLocked = () => {
     const shared = room();
     return shared !== undefined && !managesSharedRoom(shared);
@@ -544,6 +567,22 @@ export function ChannelEditor(props: ChannelEditorProps) {
       </Show>
       <section class="channel-members" aria-label={room() ? t("sharedRooms.yourBots") : t("channel.members.title")}>
         <h3 class="channel-members-title">{room() ? t("sharedRooms.yourBots") : t("channel.members.title")}</h3>
+        <Show when={channels.sharedRooms.supported() && room()}>
+          {(shared) => (
+            <>
+              <p class="shared-bots-scope">{t("sharedRooms.yourBotsScope")}</p>
+              <RoomError message={roomPermissions.error()} />
+              <Show when={members().length > 0}>
+                <GuestsSelect
+                  class="shared-default-permission"
+                  value={shared().settings.guests}
+                  showWarning={false}
+                  onChange={(guests) => saveRoomPermissions({ guests })}
+                />
+              </Show>
+            </>
+          )}
+        </Show>
         <ItemGroup class="channel-member-list">
           <For each={members()}>
             {(entry) => (
@@ -551,7 +590,19 @@ export function ChannelEditor(props: ChannelEditorProps) {
                 agent={entry.agent}
                 fallbackName={t("channel.members.unavailable", { id: entry.agentId })}
                 actions={
-                  <ItemActions>
+                  <ItemActions class={room() ? "shared-bot-actions" : undefined}>
+                    <Show
+                      when={channels.sharedRooms.supported() && channels.sharedRoomBotPermissionsSupported() && room()}
+                    >
+                      {(shared) => (
+                        <BotPermissionSelect
+                          botName={entry.agent?.name ?? t("channel.members.unavailable", { id: entry.agentId })}
+                          defaultPermission={shared().settings.guests}
+                          override={sharedRoomBotGuestOverride(shared().settings, entry.agentId)}
+                          onChange={(next) => saveRoomPermissions({ botGuests: { [entry.agentId]: next } })}
+                        />
+                      )}
+                    </Show>
                     <Show when={!room() && entry.agent}>
                       {(agent) => (
                         <Tooltip.Root openDelay={250} closeDelay={75} placement="top" gutter={8}>
@@ -687,6 +738,11 @@ export function ChannelEditor(props: ChannelEditorProps) {
         </ItemGroup>
         <Show when={!room() && !members().length}>
           <p class="channel-members-note">{t("channel.members.empty")}</p>
+        </Show>
+        <Show when={channels.sharedRooms.supported() && anyBotAllowsTasks()}>
+          <Text class="shared-warning" variant="body-sm">
+            {t("sharedRooms.guests.workWarning")}
+          </Text>
         </Show>
       </section>
       <Show when={channels.sharedRooms.supported() && room() && channel()?.id} keyed>

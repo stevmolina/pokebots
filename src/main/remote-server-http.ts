@@ -71,6 +71,7 @@ export const requestJson = Effect.fn("RemoteHttp.requestJson")(function* <T>(
               channelBrowser: true,
               channelBridge: true,
               sharedRooms: true,
+              sharedRoomBotPermissions: true,
               roomThreads: true,
             }),
           )
@@ -177,6 +178,7 @@ export const requestJson = Effect.fn("RemoteHttp.requestJson")(function* <T>(
               channelBrowser: true,
               channelBridge: true,
               sharedRooms: true,
+              sharedRoomBotPermissions: true,
               roomThreads: true,
               channelSeenSubtasks: true,
               channelTaskWaits: true,

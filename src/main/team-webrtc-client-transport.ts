@@ -781,6 +781,7 @@ export class TeamWebRtcClientTransport extends EventEmitter<TeamWebRtcClientTran
                 channelBrowser: true,
                 channelBridge: true,
                 sharedRooms: true,
+                sharedRoomBotPermissions: true,
                 roomThreads: true,
               })
             : encodeTeamProtocolV9WebRtcHttpRequest(method, path, init.body, {
@@ -1007,6 +1008,7 @@ export class TeamWebRtcClientTransport extends EventEmitter<TeamWebRtcClientTran
                     channelBrowser: true,
                     channelBridge: true,
                     sharedRooms: true,
+                    sharedRoomBotPermissions: true,
                     roomThreads: true,
                     channelSeenSubtasks: true,
                     channelTaskWaits: true,

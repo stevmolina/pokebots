@@ -19,6 +19,7 @@ import {
   readRoomRecipientAddress,
   SHARED_ROOM_HANDOFF_LIMIT,
   type SharedRoomSettings,
+  sharedRoomBotGuestPermission,
 } from "@pokebots/contracts/shared-rooms";
 
 interface SharedRoomBot {
@@ -184,10 +185,15 @@ export function sharedRoomStarts(input: SharedRoomRequest): SharedRoomStarts {
   if (reply?.agentId && input.mine.some((bot) => bot.id === reply.agentId)) starts.set(reply.agentId, "reply");
   if (agent && input.settings.together && input.askedBy && !mentions.length && !tagged.length)
     starts.set(input.askedBy, "reply");
-  const wanted = [...starts].map(([agentId, reason]) => ({ agentId, reason }));
-  if (guest && input.settings.guests === "off") return none;
+  const rawWanted = [...starts].map(([agentId, reason]) => ({ agentId, reason }));
+  const wanted = guest
+    ? rawWanted.filter(({ agentId }) => sharedRoomBotGuestPermission(input.settings, agentId) !== "off")
+    : rawWanted;
   if (!agent) {
-    const open = !wanted.length && !mentions.length && !tagged.length && !reply && input.mine.length > 0;
+    const anyEligible =
+      !guest || input.mine.some((bot) => sharedRoomBotGuestPermission(input.settings, bot.id) !== "off");
+    const open =
+      !rawWanted.length && !mentions.length && !tagged.length && !reply && anyEligible && input.mine.length > 0;
     return { starts: wanted, guest, stopped: false, open, ...(ambiguous ? { ambiguous } : {}) };
   }
   const limit = input.settings.together ? input.settings.togetherLimit : SHARED_ROOM_HANDOFF_LIMIT;

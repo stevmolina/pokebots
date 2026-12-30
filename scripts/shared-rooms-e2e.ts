@@ -32,7 +32,13 @@ import {
   type ChannelMessage,
   isChannelChangeMarker,
 } from "@pokebots/contracts/ipc";
-import { type SharedRoomsRequest, sharedRoomFace, sharedRoomRecipients } from "@pokebots/contracts/shared-rooms";
+import {
+  type SharedRoomsRequest,
+  sharedRoomAnyBotAllowsTasks,
+  sharedRoomBotGuestPermission,
+  sharedRoomFace,
+  sharedRoomRecipients,
+} from "@pokebots/contracts/shared-rooms";
 import { isSharedRoomChannel, sharedRoomStopped, storedSharedRoom } from "@pokebots/contracts/shared-rooms-stored";
 import { sourceText } from "@pokebots/i18n/source";
 import { Effect } from "effect";
@@ -2143,6 +2149,390 @@ async function baseService(service: RoomsUnderTest) {
   }
 }
 
+/**
+ * Per-bot guest permissions: inheritance, explicit same-as-default persistence, reset to inherit,
+ * restart persistence, mixed mentions/@everyone, handoffs, surgical revocation of queued work and
+ * pending approvals, member-removal pruning, and owner/room isolation.
+ */
+async function perBotPermissions(service: RoomsUnderTest) {
+  const hosts: Host[] = [];
+  const open = async (person: string, agents: Array<[string, string]>, dir = join(root, `per-bot-${person}`)) => {
+    const host = await openHost(service, dir, person, agents);
+    hosts.push(host);
+    return host;
+  };
+  const ask = (action: string) => JSON.stringify({ do: "ask", action });
+  try {
+    const anaDir = join(root, "per-bot-ana");
+    const benDir = join(root, "per-bot-ben");
+    const ana = await open("ana", [["ana-helper", "Helper"]], anaDir);
+    let ben = await open(
+      "ben",
+      [
+        ["ben-designer", "Designer"],
+        ["ben-analyst", "Analyst"],
+        ["ben-locked", "Locked"],
+      ],
+      benDir,
+    );
+
+    // Room 1: Ana creates, Ben joins with 2 bots first, then adds a 3rd bot.
+    const created1 = await ana.run({
+      kind: "create",
+      name: "Per-bot room 1",
+      people: [{ address: "ben@example.com" }],
+      agentIds: ["ana-helper"],
+      guests: "off",
+    });
+    const a1 = created1.channelId ?? "";
+    const invite1 = await until("Ben sees room 1 invite", async () =>
+      (await ben.run({ kind: "state" })).invitations?.find((item) => item.roomName === "Per-bot room 1"),
+    );
+    const accepted1 = await ben.run({
+      kind: "accept",
+      invitationId: invite1.id,
+      agentIds: ["ben-designer", "ben-analyst"],
+      guests: "work",
+    });
+    const b1 = accepted1.channelId ?? "";
+
+    // Room 2: separate room to prove room isolation.
+    await ana.run({
+      kind: "create",
+      name: "Per-bot room 2",
+      people: [{ address: "ben@example.com" }],
+      agentIds: ["ana-helper"],
+      guests: "answer",
+    });
+    const invite2 = await until("Ben sees room 2 invite", async () =>
+      (await ben.run({ kind: "state" })).invitations?.find((item) => item.roomName === "Per-bot room 2"),
+    );
+    const accepted2 = await ben.run({
+      kind: "accept",
+      invitationId: invite2.id,
+      agentIds: ["ben-designer", "ben-analyst"],
+      guests: "answer",
+    });
+    const b2 = accepted2.channelId ?? "";
+
+    // Newly added bot inherits existing room default ("work").
+    const chB1 = ben.channels.store.get(b1);
+    await runCauseEffect(
+      ben.channels.command(
+        {
+          type: "save",
+          operationId: crypto.randomUUID(),
+          channelId: b1,
+          update: true,
+          draft: {
+            name: chB1.name,
+            title: chB1.title,
+            instructions: chB1.instructions,
+            members: [{ agentId: "ben-designer" }, { agentId: "ben-analyst" }, { agentId: "ben-locked" }],
+            leadAgentId: null,
+            isolated: true,
+          },
+        },
+        ben.owner,
+      ),
+    );
+    const settingsB1 = () => {
+      const settings = storedSharedRoom(ben.channels.store.get(b1))?.settings;
+      assert.ok(settings, "Room 1 settings exist.");
+      return settings;
+    };
+    check(
+      "Existing and newly added bots inherit the room default permission",
+      settingsB1().guests === "work" &&
+        settingsB1().botGuests === undefined &&
+        sharedRoomBotGuestPermission(settingsB1(), "ben-locked") === "work" &&
+        sharedRoomAnyBotAllowsTasks(settingsB1(), ["ben-designer", "ben-analyst", "ben-locked"]),
+      settingsB1(),
+    );
+
+    // Explicit choice matching default ("work") persists independently when default later changes.
+    await ben.run({ kind: "settings", channelId: b1, settings: { botGuests: { "ben-designer": "work" } } });
+    check(
+      "Explicit choice matching default is stored as an override",
+      settingsB1().botGuests?.["ben-designer"] === "work",
+      settingsB1(),
+    );
+    await ben.run({
+      kind: "settings",
+      channelId: b1,
+      settings: { guests: "answer", botGuests: { "ben-locked": "off" } },
+    });
+    check(
+      "Changing default updates inheriting bots while keeping explicit overrides intact",
+      settingsB1().guests === "answer" &&
+        sharedRoomBotGuestPermission(settingsB1(), "ben-designer") === "work" &&
+        sharedRoomBotGuestPermission(settingsB1(), "ben-analyst") === "answer" &&
+        sharedRoomBotGuestPermission(settingsB1(), "ben-locked") === "off" &&
+        sharedRoomAnyBotAllowsTasks(settingsB1(), ["ben-designer", "ben-analyst", "ben-locked"]),
+      settingsB1(),
+    );
+
+    // Room isolation: Room 2 stays untouched by Room 1 overrides.
+    const settingsB2 = () => storedSharedRoom(ben.channels.store.get(b2))?.settings;
+    check(
+      "Per-bot overrides in Room 1 do not leak into Room 2",
+      settingsB2()?.guests === "answer" && settingsB2()?.botGuests === undefined,
+      settingsB2(),
+    );
+    // Owner isolation: Ana's own bot settings in Room 1 stay independent ("off") and Ana can still command her own bot.
+    const settingsA1 = () => storedSharedRoom(ana.channels.store.get(a1))?.settings;
+    check(
+      "Each owner manages their own bots independently",
+      settingsA1()?.guests === "off" && settingsA1()?.botGuests === undefined,
+      settingsA1(),
+    );
+
+    // Persistence across server restart.
+    await ben.close();
+    hosts.pop();
+    ben = await open(
+      "ben",
+      [
+        ["ben-designer", "Designer"],
+        ["ben-analyst", "Analyst"],
+        ["ben-locked", "Locked"],
+      ],
+      benDir,
+    );
+    check(
+      "Per-bot overrides persist across server restart",
+      settingsB1()?.guests === "answer" &&
+        settingsB1()?.botGuests?.["ben-designer"] === "work" &&
+        settingsB1()?.botGuests?.["ben-locked"] === "off",
+      settingsB1(),
+    );
+
+    // Roster publishes per-bot `open`: Designer & Analyst open, Locked closed.
+    await until("Ana sees per-bot open status", () => {
+      const benRoster = storedSharedRoom(ana.channels.store.get(a1))?.people.find((p) => p.name === "Ben");
+      return (
+        benRoster?.agents.find((a) => a.name === "Designer")?.open === true &&
+        benRoster?.agents.find((a) => a.name === "Analyst")?.open === true &&
+        benRoster?.agents.find((a) => a.name === "Locked")?.open === false
+      );
+    });
+    const anaRecipients = sharedRoomRecipients(storedSharedRoom(ana.channels.store.get(a1))?.people ?? []).map(
+      (r) => r.name,
+    );
+    check(
+      "Other people's mention picker hides bots with No access and shows allowed bots",
+      anaRecipients.includes("Designer") && anaRecipients.includes("Analyst") && !anaRecipients.includes("Locked"),
+      anaRecipients,
+    );
+
+    // Mixed mention (@everyone) from Ana: Designer gets a guest task, Analyst answers tool-free, Locked does nothing.
+    ben.asked.length = 0;
+    ben.replies.set("ben-analyst", "Analyst tool-free reply.");
+    await ana.send(a1, "@everyone check mixed permissions");
+    await until("Analyst answers tool-free", () => ana.find(a1, "Analyst tool-free reply."));
+    await until("Designer gets guest task", () => ben.tasks(b1).some((t) => t.ownerAgentId === "ben-designer"));
+    await quiet();
+    check(
+      "Mixed @everyone runs tools for Give tasks, tool-free answer for Ask, and nothing for No access",
+      ben.tasks(b1).length === 1 &&
+        ben.tasks(b1)[0]?.ownerAgentId === "ben-designer" &&
+        ben.asked.map((item) => item.agentId).join() === "ben-analyst",
+      { tasks: ben.tasks(b1).map((t) => t.ownerAgentId), asked: ben.asked.map((a) => a.agentId) },
+    );
+
+    // Handoff in a guest chain respects per-bot permissions: Designer (for Ana) hands off to Locked -> blocked; to Analyst -> tool-free!
+    ben.asked.length = 0;
+    await ben.finish(b1, "ben-designer", "@Locked (Ben) run secret tool");
+    await quiet();
+    check(
+      "Guest-originated handoff to a No access bot starts nothing",
+      ben.tasks(b1).length === 1 && ben.asked.length === 0,
+    );
+    // Start a fresh guest task for Designer and hand off to Analyst -> Analyst answers tool-free (no task).
+    await ben.run({ kind: "settings", channelId: b1, settings: { together: false } });
+    ben.replies.set("ben-analyst", "Analyst handoff answer.");
+    await ana.send(a1, "@Designer (Ben) delegate to Analyst");
+    await until("Designer gets second task", () => ben.tasks(b1).length === 2);
+    await ben.finish(b1, "ben-designer", "@Analyst (Ben) summarize this");
+    await until("Analyst answers handoff tool-free", () => ana.find(a1, "Analyst handoff answer."));
+    await quiet();
+    check(
+      "Guest-originated handoff to an Ask bot uses tool-free answer without starting a task",
+      ben.tasks(b1).length === 2 && ben.asked.map((item) => item.agentId).join() === "ben-analyst",
+      { tasks: ben.tasks(b1).map((t) => t.ownerAgentId), asked: ben.asked.map((a) => a.agentId) },
+    );
+    await ben.run({ kind: "settings", channelId: b1, settings: { together: true } });
+
+    // Owner still controls their own "off" bot in Room 1 (Ana's Helper is "off" for guests).
+    const anaTasksBefore = ana.tasks(a1).length;
+    await ben.send(b1, "@Helper (Ana) do something");
+    await quiet();
+    check("Guest cannot reach Ana's No access bot", ana.tasks(a1).length === anaTasksBefore && ana.asked.length === 0);
+    await ana.send(a1, "@Helper (Ana) owner task");
+    await until("Ana can still command her own bot", () => ana.tasks(a1).length === anaTasksBefore + 1);
+    check("Owner can still run tasks on their own No access bot", ana.tasks(a1).at(-1)?.ownerAgentId === "ana-helper");
+
+    // Surgical revocation of queued guest tasks + resume/reassign enforcement.
+    await ben.run({
+      kind: "settings",
+      channelId: b1,
+      settings: { botGuests: { "ben-designer": "work", "ben-analyst": "work" } },
+    });
+    const beforeTasks = ben.tasks(b1).length;
+    await ana.send(a1, "@Designer (Ben) @Analyst (Ben) run two queued tasks");
+    await until("Two queued guest tasks created", () => ben.tasks(b1).length === beforeTasks + 2);
+    const designerTask = ben.tasks(b1).findLast((t) => t.ownerAgentId === "ben-designer");
+    const analystTask = ben.tasks(b1).findLast((t) => t.ownerAgentId === "ben-analyst");
+    assert.ok(designerTask && analystTask, "Both guest tasks exist.");
+    // Downgrade ONLY Analyst to "answer" -> ONLY Analyst's guest task pauses; Designer's stays queued!
+    await ben.run({ kind: "settings", channelId: b1, settings: { botGuests: { "ben-analyst": "answer" } } });
+    const latestDesigner = () => ben.tasks(b1).find((t) => t.id === designerTask.id);
+    const latestAnalyst = () => ben.tasks(b1).find((t) => t.id === analystTask.id);
+    check(
+      "Revoking Give tasks on one bot pauses only that bot's queued guest work",
+      latestAnalyst()?.state === "paused" && latestDesigner()?.state === "queued",
+      { analyst: latestAnalyst()?.state, designer: latestDesigner()?.state },
+    );
+    await assert.rejects(
+      runCauseEffect(
+        ben.channels.command(
+          {
+            type: "resume",
+            operationId: crypto.randomUUID(),
+            channelId: b1,
+            taskId: analystTask.id,
+            recipientAgentId: null,
+          },
+          ben.owner,
+        ),
+      ),
+      { message: sourceText("error.team.sharedRoomGuestToolsOff") },
+    );
+    // Reassigning Designer's paused task to Analyst ("answer") is also refused!
+    await runCauseEffect(
+      ben.channels.command(
+        {
+          type: "stop",
+          operationId: crypto.randomUUID(),
+          channelId: b1,
+          taskId: designerTask.id,
+          recipientAgentId: null,
+        },
+        ben.owner,
+      ),
+    );
+    await assert.rejects(
+      runCauseEffect(
+        ben.channels.command(
+          {
+            type: "reassign",
+            operationId: crypto.randomUUID(),
+            channelId: b1,
+            taskId: designerTask.id,
+            recipientAgentId: "ben-analyst",
+          },
+          ben.owner,
+        ),
+      ),
+      { message: sourceText("error.team.sharedRoomGuestToolsOff") },
+    );
+    // Resuming Designer's task succeeds because Designer still has explicit "work" even though room default is "answer"!
+    await runCauseEffect(
+      ben.channels.command(
+        {
+          type: "resume",
+          operationId: crypto.randomUUID(),
+          channelId: b1,
+          taskId: designerTask.id,
+          recipientAgentId: null,
+        },
+        ben.owner,
+      ),
+    );
+    check(
+      "Resuming a paused guest task checks that bot's effective permission, not only the room default",
+      latestDesigner()?.state === "queued" && latestAnalyst()?.state === "paused",
+    );
+
+    // Surgical revocation of pending owner approvals: revoking one bot drops ONLY that bot's approval.
+    await ben.run({
+      kind: "settings",
+      channelId: b1,
+      settings: { guests: "answer", botGuests: { "ben-designer": null, "ben-analyst": null } },
+    });
+    check(
+      "Resetting bots to default removes their overrides and clears task warning",
+      settingsB1().botGuests?.["ben-designer"] === undefined &&
+        settingsB1().botGuests?.["ben-analyst"] === undefined &&
+        !sharedRoomAnyBotAllowsTasks(settingsB1(), ["ben-designer", "ben-analyst", "ben-locked"]),
+      settingsB1(),
+    );
+    const approvalsBefore = ben.approvals.length;
+    ben.script.push(ask("Designer check billing."));
+    await ana.send(a1, "@Designer (Ben) check billing");
+    await until("Designer approval card", () => ben.approvals.length === approvalsBefore + 1);
+    ben.script.push(ask("Analyst check metrics."));
+    await ana.send(a1, "@Analyst (Ben) check metrics");
+    await until("Analyst approval card", () => ben.approvals.length === approvalsBefore + 2);
+    // Revoke ONLY Designer to "off" -> Designer's pending approval drops, Analyst's stays open!
+    await ben.run({ kind: "settings", channelId: b1, settings: { botGuests: { "ben-designer": "off" } } });
+    check(
+      "Revoking one Ask bot cancels only its pending approval and preserves other bots' approvals",
+      ben.waiting().length === 1 && ben.waiting()[0]?.agentId === "ben-analyst",
+      ben.waiting().map((w) => w.agentId),
+    );
+    const analystCard = ben.waiting()[0];
+    assert.ok(analystCard, "Analyst approval card remains open.");
+    await runCauseEffect(
+      ben.registry.respondToApproval({ requestId: analystCard.requestId, decision: "accept" }, { owner: true }),
+    );
+    await until("Analyst approved action starts", () => ben.actions.some((act) => act.agentId === "ben-analyst"));
+    check("Remaining Ask bot's pending approval still executes after another bot is revoked", true);
+
+    // Removing a bot prunes its stored override so re-adding it inherits the current default.
+    const chNow = ben.channels.store.get(b1);
+    await runCauseEffect(
+      ben.channels.command(
+        {
+          type: "save",
+          operationId: crypto.randomUUID(),
+          channelId: b1,
+          update: true,
+          draft: {
+            name: chNow.name,
+            title: chNow.title,
+            instructions: chNow.instructions,
+            members: [{ agentId: "ben-analyst" }, { agentId: "ben-locked" }],
+            leadAgentId: null,
+            isolated: true,
+          },
+        },
+        ben.owner,
+      ),
+    );
+    check(
+      "Removing a bot prunes its per-bot override",
+      settingsB1()?.botGuests?.["ben-designer"] === undefined && settingsB1()?.botGuests?.["ben-locked"] === "off",
+      settingsB1(),
+    );
+
+    // Unaddressed guest message (judge) excludes No access bots.
+    ben.judge.prompts.length = 0;
+    ben.judge.answer = '{"replies":[]}';
+    await ana.send(a1, "Anyone know the launch date?");
+    await until("Ben's judge runs for unaddressed guest message", () => ben.judge.prompts.length > 0);
+    const prompt = ben.judge.prompts.at(-1) ?? "";
+    const myBotsSection = (prompt.split("\nMy bots:\n")[1] ?? "").split("\n<room>\n")[0] ?? "";
+    check(
+      "Judge for guest messages excludes bots set to No access",
+      myBotsSection.includes("- b1: Analyst") && !myBotsSection.includes("Locked"),
+      myBotsSection,
+    );
+  } finally {
+    for (const host of hosts) await host.close();
+  }
+}
+
 /** One run against its own service. */
 async function against(features: boolean, database: string, scenario: (service: RoomsUnderTest) => Promise<void>) {
   const service = await startRooms({ features, database: join(root, database) });
@@ -2171,6 +2561,7 @@ try {
   } else {
     await against(true, "recovery.db", taskRecovery);
     await against(true, "decisions.db", guestDecisions);
+    await against(true, "per-bot.db", perBotPermissions);
     await against(true, "full.db", async (service) => {
       await fullService(service);
       await guestLimit(service);

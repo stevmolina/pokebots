@@ -1,25 +1,34 @@
 import {
   canLeaveSharedRoom,
   type SharedRoomPerson,
-  type SharedRoomSettings,
+  type SharedRoomSettingsPatch,
   type SharedRoomView,
+  sharedRoomAnyBotAllowsTasks,
+  sharedRoomBotGuestOverride,
 } from "@pokebots/contracts/shared-rooms";
 import { router } from "expo-router";
 import { Spinner, Typography } from "heroui-native";
 import Ellipsis from "lucide-react-native/icons/ellipsis";
 import LogOut from "lucide-react-native/icons/log-out";
 import UserPlus from "lucide-react-native/icons/user-plus";
+import Users from "lucide-react-native/icons/users";
+import { useMemo } from "react";
 import { Alert, View } from "react-native";
 import { useUniwind } from "uniwind";
+import { BloubAvatarThumbnail } from "@/features/agents/components/bloub-avatar";
 import { SettingsNote, SettingsRow, SettingsSection } from "@/features/settings/components/settings-content";
 import { SettingsSwitch } from "@/features/settings/components/settings-controls";
 import { RowIcon } from "@/features/settings/components/settings-row-icon";
-import { useMobileWorkspaceActions } from "@/features/workspace/context/mobile-workspace-context";
+import {
+  useMobileWorkspaceActions,
+  useMobileWorkspaceSelector,
+} from "@/features/workspace/context/mobile-workspace-context";
 import { ProfileAvatar } from "@/shared/components/profile-avatar";
 import { haptics } from "@/shared/lib/haptics";
 import { currentText, useText } from "@/shared/lib/text";
 import { useRoomAction } from "../model/use-room-action";
 import { useRoomPeople } from "../model/use-room-people";
+import { BotPermissionPicker } from "./bot-permission-picker";
 import { GuestsRow } from "./room-bots-choice";
 import { RoomError, RoomSignIn } from "./room-sheet-parts";
 
@@ -31,29 +40,45 @@ export function RoomSettings({
   serverId,
   channelId,
   room,
-  hasAgents,
+  memberIds,
+  memberCount,
+  canSetBotPermissions,
+  onManageBots,
   disabled,
 }: {
   serverId: string;
   channelId: string;
   room: SharedRoomView;
-  /** I have at least one agent in the room. The settings for them show only then. */
-  hasAgents: boolean;
+  /** The saved agent IDs of mine currently in this room. */
+  memberIds: readonly string[];
+  /** Current draft bot count shown on the manage-bots row. */
+  memberCount: number;
+  /** The host supports per-bot guest permissions (`shared-room-bot-permissions-v1`). */
+  canSetBotPermissions: boolean;
+  onManageBots: () => void;
   disabled: boolean;
 }) {
   const { t } = useText();
   const { theme } = useUniwind();
   const { channelStore } = useMobileWorkspaceActions();
+  const agents = useMobileWorkspaceSelector((current) => current.agents);
+  const agentsById = useMemo(
+    () => new Map(agents.filter((agent) => agent.serverId === serverId).map((agent) => [agent.id, agent])),
+    [agents, serverId],
+  );
   const { pending: busy, error, run } = useRoomAction();
   const invited = useRoomPeople(serverId, channelId, room);
   const members = room.features.includes("members");
   const removed = room.connection === "removed";
   const owner = room.role === "owner";
+  const hasAgents = memberIds.length > 0;
   const locked = disabled || busy || removed;
   const settings = room.settings;
+  const anyBotAllowsTasks = sharedRoomAnyBotAllowsTasks(settings, memberIds);
   // The owner has one pause, for every bot. Their own pause shows only while it is on.
   const ownPause = hasAgents && (!(owner && members) || settings.paused);
-  const change = (next: Partial<SharedRoomSettings>) =>
+  const showRoomControls = !removed && ((hasAgents && !settings.together) || ownPause || (owner && members));
+  const change = (next: SharedRoomSettingsPatch) =>
     void run(() => channelStore.sharedRooms(serverId, { kind: "settings", channelId, settings: next }));
 
   function confirm(title: string, body: string | undefined, label: string, action: () => Promise<unknown>) {
@@ -163,11 +188,71 @@ export function RoomSettings({
           ))}
         </SettingsSection>
       ) : null}
-      {!removed && (hasAgents || (owner && members)) ? (
+      <SettingsSection title={t("mobile.channel.room.yourBots")} footer={t("mobile.channel.room.yourBotsScope")}>
+        {!removed && hasAgents ? (
+          <GuestsRow
+            value={settings.guests}
+            disabled={locked}
+            showWarning={false}
+            onChange={(guests) => change({ guests })}
+          />
+        ) : null}
+        {!removed && canSetBotPermissions
+          ? memberIds.map((agentId) => {
+              const agent = agentsById.get(agentId);
+              const name = agent?.name ?? agentId;
+              return (
+                <SettingsRow
+                  key={agentId}
+                  disclosure={false}
+                  leading={
+                    agent ? (
+                      <BloubAvatarThumbnail
+                        agentId={agent.id}
+                        serverId={agent.serverId}
+                        seed={agent.avatarSeed}
+                        hue={agent.avatarHue}
+                        color={agent.avatarColor}
+                        size={28}
+                      />
+                    ) : (
+                      <ProfileAvatar neutral name={name} size={28} />
+                    )
+                  }
+                  trailing={
+                    <BotPermissionPicker
+                      botName={name}
+                      defaultPermission={settings.guests}
+                      override={sharedRoomBotGuestOverride(settings, agentId)}
+                      disabled={locked}
+                      dark={theme === "dark"}
+                      onChange={(next) => change({ botGuests: { [agentId]: next } })}
+                    />
+                  }
+                >
+                  <Typography.Paragraph numberOfLines={1}>{name}</Typography.Paragraph>
+                </SettingsRow>
+              );
+            })
+          : null}
+        {!removed && anyBotAllowsTasks ? (
+          <View className="px-4 py-2.5">
+            <Typography.Paragraph type="body-xs" className="text-warning-text">
+              {t("mobile.channel.room.guestsWorkWarning")}
+            </Typography.Paragraph>
+          </View>
+        ) : null}
+        <SettingsRow
+          leading={<RowIcon icon={Users} />}
+          value={String(memberCount)}
+          disabled={disabled}
+          onPress={onManageBots}
+        >
+          <Typography.Paragraph>{t("mobile.channel.room.manageBots")}</Typography.Paragraph>
+        </SettingsRow>
+      </SettingsSection>
+      {showRoomControls ? (
         <SettingsSection>
-          {hasAgents ? (
-            <GuestsRow value={settings.guests} disabled={locked} onChange={(guests) => change({ guests })} />
-          ) : null}
           {/* On in each new room. Only a room where it is off shows it, so that it can be turned on. */}
           {hasAgents && !settings.together ? (
             <View className="px-4 py-3">

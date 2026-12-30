@@ -33,6 +33,11 @@ import { isMcpRoute, mcpRequest, mcpResponse } from "./mcp-v1";
 import { optionalRouteCodec } from "./optional-routes";
 import { withRoomThreadSend, withRoomThreads } from "./room-threads-v1";
 import { isRoutineResultsRoute, routineResultsWhatsAppResponse } from "./routine-results-whatsapp-v1";
+import {
+  withSharedRoomBotPermissionsChannel,
+  withSharedRoomBotPermissionsRequest,
+  withSharedRoomBotPermissionsResponse,
+} from "./shared-room-bot-permissions-v1";
 import { withSharedRoom } from "./shared-rooms-v1";
 import { isStorageRoute, storageRequest, storageResponse } from "./storage-v1";
 import type { TeamProtocolV2Json } from "./webrtc-framing";
@@ -70,6 +75,8 @@ export interface TeamSideRouteOptions {
   channelBridge?: boolean;
   /** shared-rooms-v1: a channel keeps `room`, and a message of it keeps `author.shared`. */
   sharedRooms?: boolean;
+  /** shared-room-bot-permissions-v1: `room.settings` and settings patches keep `botGuests`. */
+  sharedRoomBotPermissions?: boolean;
   /** room-threads-v1: a message of a page, and the `send` command, keep `threadRootId`. Passed as `channelIsolation` is. */
   roomThreads?: boolean;
   /** channel-seen-subtasks-v1: a waiting task of a channel page keeps `seenDependencies`. Passed as `channelAttention` is. */
@@ -112,7 +119,11 @@ const CHANNEL_CODEC: TeamSideRouteCodec = {
     const browsed = options?.channelBrowser && status < 400 ? withChannelBrowser(path, pictured, value) : pictured;
     const browser = options?.channelBridge && status < 400 ? withChannelBridge(path, browsed, value) : browsed;
     const roomed = options?.sharedRooms && status < 400 ? withSharedRoom(path, browser, value) : browser;
-    const threaded = options?.roomThreads && status < 400 ? withRoomThreads(path, roomed, value) : roomed;
+    const roomBotPerms =
+      options?.sharedRooms && options?.sharedRoomBotPermissions && status < 400
+        ? withSharedRoomBotPermissionsChannel(path, roomed, value)
+        : roomed;
+    const threaded = options?.roomThreads && status < 400 ? withRoomThreads(path, roomBotPerms, value) : roomBotPerms;
     const seen =
       options?.channelSeenSubtasks && status < 400 ? withChannelSeenSubtasks(path, threaded, value) : threaded;
     const waits = options?.channelTaskWaits && status < 400 ? withChannelTaskWaits(path, seen, value) : seen;
@@ -133,7 +144,10 @@ const CHANNEL_PICTURE_CODEC: TeamSideRouteCodec = {
     const pictured = options?.channelPicture ? withChannelPicture(path, isolated, value) : isolated;
     const browsed = options?.channelBrowser ? withChannelBrowser(CHANNEL_ROUTES.command, pictured, value) : pictured;
     const bridged = options?.channelBridge ? withChannelBridge(CHANNEL_ROUTES.command, browsed, value) : browsed;
-    return options?.sharedRooms ? withSharedRoom(CHANNEL_ROUTES.command, bridged, value) : bridged;
+    const roomed = options?.sharedRooms ? withSharedRoom(CHANNEL_ROUTES.command, bridged, value) : bridged;
+    return options?.sharedRooms && options?.sharedRoomBotPermissions
+      ? withSharedRoomBotPermissionsChannel(CHANNEL_ROUTES.command, roomed, value)
+      : roomed;
   },
 };
 const MCP_CODEC: TeamSideRouteCodec = {
@@ -171,10 +185,16 @@ export function teamSideRouteCodec(path: string): TeamSideRouteCodec | null {
   return admin
     ? {
         // Desktop omits the GET body. These two reads encode an empty record on the wire.
-        request: (_path, value) =>
-          admin.request(
-            path === AGENT_QUEUE_WAITS_ROUTES.read || path === AGENT_STEER_WAITS_ROUTES.read ? (value ?? {}) : value,
-          ),
+        request: (requestPath, value, options) => {
+          const projected = admin.request(
+            requestPath === AGENT_QUEUE_WAITS_ROUTES.read || requestPath === AGENT_STEER_WAITS_ROUTES.read
+              ? (value ?? {})
+              : value,
+          );
+          return options?.sharedRoomBotPermissions
+            ? withSharedRoomBotPermissionsRequest(requestPath, projected, value)
+            : projected;
+        },
         response: (path, status, value, options) => {
           const projected =
             options?.mcpManyServers && status < 400 && isMcpSignInListRoute(path)
@@ -182,8 +202,14 @@ export function teamSideRouteCodec(path: string): TeamSideRouteCodec | null {
               : options?.routineResultsWhatsApp && status < 400 && isRoutineResultsRoute(path)
                 ? routineResultsWhatsAppResponse(path, value)
                 : admin.response(status, value);
+          const roomBotPerms =
+            options?.sharedRoomBotPermissions && status < 400
+              ? withSharedRoomBotPermissionsResponse(path, projected, value)
+              : projected;
           const blocks =
-            options?.agentTaskUiBlocks && status < 400 ? withAgentTaskUiBlocks(path, projected, value) : projected;
+            options?.agentTaskUiBlocks && status < 400
+              ? withAgentTaskUiBlocks(path, roomBotPerms, value)
+              : roomBotPerms;
           const subagents =
             options?.agentTaskSubagents && status < 400 ? withAgentTaskSubagents(path, blocks, value) : blocks;
           return options?.agentTaskActivity && status < 400 ? withAgentTaskActivity(path, subagents, value) : subagents;

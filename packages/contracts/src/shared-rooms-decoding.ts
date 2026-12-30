@@ -10,6 +10,8 @@ import {
   SHARED_ROOM_PEOPLE_LIMIT,
   SHARED_ROOM_TOGETHER_LIMITS,
   type SharedRoomAgent,
+  type SharedRoomBotGuests,
+  type SharedRoomBotGuestsPatch,
   type SharedRoomConnection,
   type SharedRoomContact,
   type SharedRoomFeature,
@@ -21,6 +23,7 @@ import {
   type SharedRoomPendingInvite,
   type SharedRoomPerson,
   type SharedRoomSettings,
+  type SharedRoomSettingsPatch,
   type SharedRoomsRequest,
   type SharedRoomsResult,
   type SharedRoomTogetherLimit,
@@ -98,10 +101,37 @@ function invitees(value: unknown): SharedRoomInvitee[] {
   return items(value, SHARED_ROOM_PEOPLE_LIMIT, invitee);
 }
 
-function settingsPatch(value: unknown): Partial<SharedRoomSettings> {
+const FORBIDDEN_BOT_KEYS = new Set(["__proto__", "constructor", "prototype"]);
+
+function botGuests(value: unknown): SharedRoomBotGuests {
+  const entry = record(value);
+  const pairs = Object.entries(entry);
+  if (pairs.length > SHARED_ROOM_AGENT_LIMIT) fail();
+  const result: SharedRoomBotGuests = {};
+  for (const [key, item] of pairs) {
+    if (FORBIDDEN_BOT_KEYS.has(key)) fail();
+    result[id(key)] = oneOf(item, GUESTS);
+  }
+  return result;
+}
+
+function botGuestsPatch(value: unknown): SharedRoomBotGuestsPatch {
+  const entry = record(value);
+  const pairs = Object.entries(entry);
+  if (pairs.length > SHARED_ROOM_AGENT_LIMIT) fail();
+  const result: SharedRoomBotGuestsPatch = {};
+  for (const [key, item] of pairs) {
+    if (FORBIDDEN_BOT_KEYS.has(key)) fail();
+    result[id(key)] = item === null ? null : oneOf(item, GUESTS);
+  }
+  return result;
+}
+
+function settingsPatch(value: unknown): SharedRoomSettingsPatch {
   const entry = record(value);
   return {
     ...(entry.guests === undefined ? {} : { guests: oneOf(entry.guests, GUESTS) }),
+    ...(entry.botGuests === undefined ? {} : { botGuests: botGuestsPatch(entry.botGuests) }),
     ...(entry.together === undefined ? {} : { together: flag(entry.together) }),
     ...(entry.togetherLimit === undefined ? {} : { togetherLimit: togetherLimit(entry.togetherLimit) }),
     ...(entry.paused === undefined ? {} : { paused: flag(entry.paused) }),
@@ -201,8 +231,10 @@ function person(value: unknown): SharedRoomPerson {
 
 function settings(value: unknown): SharedRoomSettings {
   const entry = record(value);
+  const overrides = entry.botGuests === undefined ? undefined : botGuests(entry.botGuests);
   return {
     guests: oneOf(entry.guests, GUESTS),
+    ...(overrides && Object.keys(overrides).length > 0 ? { botGuests: overrides } : {}),
     together: flag(entry.together),
     togetherLimit: togetherLimit(entry.togetherLimit),
     paused: flag(entry.paused),
