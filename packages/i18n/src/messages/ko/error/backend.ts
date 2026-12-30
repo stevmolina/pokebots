@@ -94,6 +94,14 @@ export const messages = {
   "error.backend.channelTaskNotFound": "채널 작업을 찾을 수 없어요.",
   "error.backend.channelTaskComplete": "이 작업은 이미 완료되었어요.",
   "error.backend.channelTaskNotStopped": "중지되었거나 실패한 작업만 취소할 수 있어요.",
+  "error.backend.channelTaskAlreadyContinued":
+    "이 작업은 이미 재개됐어요. 방을 새로고침하여 현재 상태를 확인해 주세요.",
+  "error.backend.roomTaskProviderUnavailable":
+    "설정에서 에이전트의 공급자를 켜거나 업데이트하거나 다른 에이전트를 선택해 주세요.",
+  "error.backend.roomTaskUsageLimit":
+    "에이전트가 사용량 한도에 도달했어요. 사용량이 복구된 후 계속하거나 다른 에이전트를 선택해 주세요.",
+  "error.backend.roomTaskRecipientLimit":
+    "이 에이전트는 사용량 한도에 도달했어요. 다른 에이전트를 선택하거나 한도가 초기화될 때까지 기다려 주세요.",
   "error.backend.channelSelectAgent": "에이전트를 선택하세요.",
   "error.backend.channelLeadRequired": "사용 가능한 채널 리더를 선택하거나 이 작업을 멤버에게 배정하세요.",
   "error.backend.channelRoutingTooLong":

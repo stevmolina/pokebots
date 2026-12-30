@@ -9,6 +9,8 @@ export const messages = {
   "channel.stoppedTask.reassignLabel": "Reasignar la tarea detenida de {name}",
   "channel.stoppedTask.reassign": "Reasignar",
   "channel.stoppedTask.cancel": "Cancelar tarea",
+  "channel.stoppedTask.noReassignment": "Ningún otro agente de este servidor puede encargarse de esta tarea.",
+  "channel.stoppedTask.actionFailed": "No se pudo actualizar esta tarea. Inténtalo de nuevo.",
   "channel.stoppedTask.assignmentLoop":
     "{names} se pasaron esta tarea demasiadas veces. Se detuvo para evitar un bucle.",
   "channel.stoppedTask.assignmentLoopMembers":

@@ -96,6 +96,14 @@ export const messages = {
   "error.backend.channelTaskNotFound": "Kanal görevi bulunamadı.",
   "error.backend.channelTaskComplete": "Bu görev zaten tamamlandı.",
   "error.backend.channelTaskNotStopped": "Yalnızca durdurulmuş veya başarısız bir görev iptal edilebilir.",
+  "error.backend.channelTaskAlreadyContinued":
+    "Bu görev zaten devam ediyor. Güncel durumunu görmek için odayı yenileyin.",
+  "error.backend.roomTaskProviderUnavailable":
+    "Ayarlar’da ajanın sağlayıcısını etkinleştirin veya güncelleyin ya da başka bir ajan seçin.",
+  "error.backend.roomTaskUsageLimit":
+    "Ajan kullanım sınırına ulaştı. Kullanım hakkınız yenilendiğinde devam edin veya başka bir ajan seçin.",
+  "error.backend.roomTaskRecipientLimit":
+    "Bu ajan kullanım sınırına ulaştı. Başka bir ajan seçin veya kullanım sınırının sıfırlanmasını bekleyin.",
   "error.backend.channelSelectAgent": "Bir ajan seçin.",
   "error.backend.channelLeadRequired": "Kullanılabilir bir kanal lideri seçin veya bu görevi bir üyeye atayın.",
   "error.backend.channelRoutingTooLong":

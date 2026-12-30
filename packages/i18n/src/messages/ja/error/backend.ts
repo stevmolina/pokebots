@@ -99,6 +99,14 @@ export const messages = {
   "error.backend.channelTaskNotFound": "チャンネルのタスクが見つかりません。",
   "error.backend.channelTaskComplete": "このタスクはすでに完了しています。",
   "error.backend.channelTaskNotStopped": "キャンセルできるのは、停止したタスクか失敗したタスクだけです。",
+  "error.backend.channelTaskAlreadyContinued":
+    "このタスクはすでに再開されています。ルームを更新して現在の状態を確認してください。",
+  "error.backend.roomTaskProviderUnavailable":
+    "設定でエージェントのプロバイダーを有効化または更新するか、別のエージェントを選んでください。",
+  "error.backend.roomTaskUsageLimit":
+    "エージェントが使用上限に達しました。利用枠が回復してから続行するか、別のエージェントを選んでください。",
+  "error.backend.roomTaskRecipientLimit":
+    "このエージェントは使用上限に達しました。別のエージェントを選ぶか、利用枠がリセットされるまで待ってください。",
   "error.backend.channelSelectAgent": "エージェントを選択してください。",
   "error.backend.channelLeadRequired":
     "使用できるチャンネルリードを選択するか、このタスクをメンバーに割り当ててください。",

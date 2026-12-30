@@ -139,6 +139,13 @@ async function openHost(service: RoomsUnderTest, directory: string, person: stri
   /** The providers that are signed in on this host, and those that cannot run without tools on it. */
   const providers = new Set<AgentProviderId>(["codex"]);
   const noTools = new Set<AgentProviderId>();
+  const retries: string[] = [];
+  const recovery = {
+    assign: false,
+    held: new Set<string>(),
+    blocked: new Map<string, string>(),
+    retries,
+  };
   let routed = 0;
   /** What the small model says about who answers a message with no mention. */
   const judge: { answer: string; prompts: string[] } = { answer: '{"replies":[]}', prompts: [] };
@@ -192,7 +199,13 @@ async function openHost(service: RoomsUnderTest, directory: string, person: stri
     },
     schedule: (agentId) => scheduled.push(agentId),
     interrupt: () => Effect.void,
-    busy: () => true,
+    busy: () => !recovery.assign,
+    usageLimited: (agentId) => recovery.held.has(agentId),
+    roomTaskStartFailure: (agentId) => recovery.blocked.get(agentId) ?? null,
+    retry: (agentId) => {
+      recovery.retries.push(agentId);
+      recovery.held.delete(agentId);
+    },
     changed: () => {},
     error: () => {},
   });
@@ -246,6 +259,7 @@ async function openHost(service: RoomsUnderTest, directory: string, person: stri
     waiting: () => registry.runtimeAttention().pendingApprovals,
     providers,
     noTools,
+    recovery,
     summaries,
     scheduled,
     owner,
@@ -1951,6 +1965,105 @@ async function guestDecisions(service: RoomsUnderTest) {
   }
 }
 
+async function taskRecovery(service: RoomsUnderTest) {
+  const host = await openHost(service, join(root, "recovery"), "ana", [
+    ["recovery-owner", "Analyst"],
+    ["recovery-backup", "Editor"],
+  ]);
+  const analyst = "recovery-owner";
+  const editor = "recovery-backup";
+  try {
+    const { channelId } = await host.run({
+      kind: "create",
+      name: "Task recovery",
+      people: [],
+      agentIds: [analyst, editor],
+      guests: "answer",
+    });
+    assert.ok(channelId);
+    const command = (
+      type: "resume" | "reassign" | "cancel",
+      taskId: string,
+      recipientAgentId: string | null = null,
+    ) => ({ type, taskId, channelId, recipientAgentId, operationId: crypto.randomUUID() });
+    const run = (input: ReturnType<typeof command>) => runCauseEffect(host.channels.command(input, host.owner));
+    host.recovery.assign = true;
+    const start = async (label: string) => {
+      await host.send(channelId, `${serializeChatTagReference("agent", "Analyst", analyst)} ${label}`);
+      const task = host.tasks(channelId).find((item) => item.instruction.includes(label));
+      assert.ok(task);
+      const deliveryId = await until(
+        "The room assigns the synthetic task",
+        () => host.channels.store.assignments(channelId).find((item) => item.taskId === task.id)?.deliveryId,
+      );
+      return { task, deliveryId };
+    };
+
+    const { task: expired, deliveryId: expiredDelivery } = await start("Check expired sign-in");
+    const signIn = sourceText("error.provider.signInExpired", { provider: "Claude" });
+    await runCauseEffect(host.channels.deliveryFailed(expiredDelivery, signIn));
+    host.recovery.blocked.set(analyst, signIn);
+    await assert.rejects(run(command("resume", expired.id)), { message: signIn });
+    check(
+      "An expired provider keeps the room task stopped",
+      host.tasks(channelId).find((t) => t.id === expired.id)?.state === "failed",
+    );
+    host.recovery.held.add(editor);
+    await assert.rejects(run(command("reassign", expired.id, editor)), {
+      message: sourceText("error.backend.roomTaskRecipientLimit"),
+    });
+    host.recovery.held.delete(editor);
+    const reassign = command("reassign", expired.id, editor);
+    await run(reassign);
+    await run(reassign);
+    await assert.rejects(run(command("resume", expired.id)), {
+      message: sourceText("error.backend.channelTaskAlreadyContinued"),
+    });
+    const assignedToEditor = host.channels.store
+      .assignments(channelId)
+      .filter((item) => item.taskId === expired.id && item.agentId === editor);
+    check("Reassign starts one assignment on the other local agent", assignedToEditor.length === 1);
+
+    host.recovery.blocked.delete(analyst);
+    const { task: limited, deliveryId } = await start("Check spent usage");
+    host.recovery.held.add(analyst);
+    assert.ok(await runCauseEffect(host.channels.requeueForLimit(deliveryId)));
+    const held = host.tasks(channelId).find((t) => t.id === limited.id);
+    check(
+      "A usage refusal leaves the room task recoverable",
+      held?.state === "queued" && held.error === sourceText("error.backend.roomTaskUsageLimit"),
+    );
+    const tries = host.recovery.retries.length;
+    const resume = command("resume", limited.id);
+    await run(resume);
+    await run(resume);
+    check(
+      "Continue gives the limited agent exactly one user-requested retry",
+      host.recovery.retries.length === tries + 1 && host.recovery.retries.at(-1) === analyst,
+    );
+    const next = await until(
+      "The continued room task has a new delivery",
+      () =>
+        host.channels.store
+          .assignments(channelId)
+          .find((item) => item.taskId === limited.id && item.taskRevision !== limited.revision && item.deliveryId)
+          ?.deliveryId,
+    );
+    host.recovery.held.add(analyst);
+    assert.ok(await runCauseEffect(host.channels.requeueForLimit(next)));
+    const cancel = command("cancel", limited.id);
+    await run(cancel);
+    await run(cancel);
+    check(
+      "A second refusal leaves Cancel available and it retains the request",
+      host.tasks(channelId).find((t) => t.id === limited.id)?.state === "cancelled" &&
+        host.messages(channelId).some((entry) => entry.id === limited.requestMessageId),
+    );
+  } finally {
+    await host.close();
+  }
+}
+
 /** The service without aliases, member actions, agent lists, files and once-only sends. */
 async function baseService(service: RoomsUnderTest) {
   const hosts: Host[] = [];
@@ -2056,6 +2169,7 @@ try {
       ),
     );
   } else {
+    await against(true, "recovery.db", taskRecovery);
     await against(true, "decisions.db", guestDecisions);
     await against(true, "full.db", async (service) => {
       await fullService(service);

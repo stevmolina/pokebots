@@ -9,6 +9,8 @@ export const messages = {
   "channel.stoppedTask.reassignLabel": "Gestopte taak van {name} opnieuw toewijzen",
   "channel.stoppedTask.reassign": "Opnieuw toewijzen",
   "channel.stoppedTask.cancel": "Taak annuleren",
+  "channel.stoppedTask.noReassignment": "Geen andere agent op deze server kan deze taak overnemen.",
+  "channel.stoppedTask.actionFailed": "Deze taak kon niet worden bijgewerkt. Probeer het opnieuw.",
   "channel.stoppedTask.assignmentLoop":
     "{names} gaven deze taak te vaak aan elkaar door. De taak is gestopt om een lus te voorkomen.",
   "channel.stoppedTask.assignmentLoopMembers":

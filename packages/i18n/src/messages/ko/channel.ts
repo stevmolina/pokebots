@@ -9,6 +9,8 @@ export const messages = {
   "channel.stoppedTask.reassignLabel": "{name}의 중단된 작업 다시 배정",
   "channel.stoppedTask.reassign": "다시 배정",
   "channel.stoppedTask.cancel": "작업 취소",
+  "channel.stoppedTask.noReassignment": "이 서버에 이 작업을 맡을 다른 에이전트가 없어요.",
+  "channel.stoppedTask.actionFailed": "이 작업을 업데이트할 수 없어요. 다시 시도해 주세요.",
   "channel.stoppedTask.assignmentLoop":
     "{names} 사이에서 이 작업이 너무 많이 넘겨졌습니다. 반복을 막기 위해 중단했습니다.",
   "channel.stoppedTask.assignmentLoopMembers":

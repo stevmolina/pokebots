@@ -15,6 +15,7 @@ import {
   channelRoutineRequest,
   channelRoutingConversationEvent,
 } from "@pokebots/contracts/ipc";
+import { sourceText } from "@pokebots/i18n/source";
 import type { AgentMessage, AgentProfile } from "@pokebots/ui/data";
 import type { ChannelWorker } from "@pokebots/ui/features/channels/ChannelActivityIndicator";
 import { toAgentMessage, toAgentMessages } from "../../app-message-projection";
@@ -228,6 +229,15 @@ export function channelWorkers(
   });
 }
 
+/** A usage-limited room task stays queued so that a reset can still start it. */
+function waitingForRoomTaskUsage(page: ChannelPage, task: ChannelTask): boolean {
+  return (
+    page.channel.room !== undefined &&
+    task.state === "queued" &&
+    task.error === sourceText("error.backend.roomTaskUsageLimit")
+  );
+}
+
 /**
  * The work that waits for the reader: one entry for each stopped run, not for each stopped task.
  *
@@ -241,7 +251,8 @@ export function stoppedChannelTasks(page: ChannelPage): (ChannelTask & { runAgen
   if (page.channel.archived) return [];
   const roots = new Map<string, ChannelTask>();
   for (const task of page.tasks) {
-    if (!((task.state === "paused" || task.state === "failed") && task.error)) continue;
+    if (!waitingForRoomTaskUsage(page, task) && !((task.state === "paused" || task.state === "failed") && task.error))
+      continue;
     const known = roots.get(task.rootTaskId);
     if (!known || task.id === task.rootTaskId) roots.set(task.rootTaskId, task);
   }
@@ -267,7 +278,9 @@ export function activeChannelRuns(page: ChannelPage): string[] {
   if (page.channel.archived) return [];
   const byId = new Map(page.tasks.map((task) => [task.id, task]));
   const active = (task: ChannelTask | undefined) =>
-    task?.state === "queued" || task?.state === "running" || task?.state === "waiting";
+    task?.state === "running" ||
+    task?.state === "waiting" ||
+    (task?.state === "queued" && !waitingForRoomTaskUsage(page, task));
   const activeParent = (task: ChannelTask) => {
     const parent = task.parentTaskId ? byId.get(task.parentTaskId) : undefined;
     return active(parent) ? parent : undefined;

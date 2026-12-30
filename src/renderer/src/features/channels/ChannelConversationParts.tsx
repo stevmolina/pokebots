@@ -230,18 +230,18 @@ export function ChannelAboveComposer(props: { channelId: string }) {
   const page = useOpenChannel(props.channelId);
   const name = (id: string | null) =>
     channels.agents().find((agent) => agent.id === id)?.name ?? t("sidebar.section.unassigned");
-  const resumeTask = (taskId: string, recipientAgentId: string | null) =>
-    channels.command({
+  const resumeTask = (taskId: string, recipientAgentId: string | null, operationId: string) =>
+    channels.recoverTask({
       type: recipientAgentId ? "reassign" : "resume",
-      operationId: crypto.randomUUID(),
+      operationId,
       channelId: props.channelId,
       taskId,
       recipientAgentId,
     });
-  const cancelTask = (taskId: string) =>
-    channels.command({
+  const cancelTask = (taskId: string, operationId: string) =>
+    channels.recoverTask({
       type: "cancel",
-      operationId: crypto.randomUUID(),
+      operationId,
       channelId: props.channelId,
       taskId,
       recipientAgentId: null,
@@ -274,7 +274,13 @@ export function ChannelAboveComposer(props: { channelId: string }) {
           </For>
           <ChannelStoppedTasks
             tasks={stoppedChannelTasks(current())}
-            members={current().channel.members}
+            members={
+              current().channel.room
+                ? current().channel.members.filter((member) =>
+                    channels.agents().some((agent) => agent.id === member.agentId),
+                  )
+                : current().channel.members
+            }
             name={name}
             onResume={resumeTask}
             onCancel={onCancel()}

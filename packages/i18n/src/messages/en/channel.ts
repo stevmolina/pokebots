@@ -8,6 +8,8 @@ export const messages = defineMessages("channel", {
   "channel.stoppedTask.reassignLabel": "Reassign the stopped task of {name}",
   "channel.stoppedTask.reassign": "Reassign",
   "channel.stoppedTask.cancel": "Cancel task",
+  "channel.stoppedTask.noReassignment": "No other agent on this server can take this task.",
+  "channel.stoppedTask.actionFailed": "Could not update this task. Try again.",
   "channel.stoppedTask.assignmentLoop":
     "{names} passed this task between them too many times. It stopped to prevent a loop.",
   "channel.stoppedTask.assignmentLoopMembers":

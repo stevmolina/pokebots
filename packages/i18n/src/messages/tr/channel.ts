@@ -9,6 +9,8 @@ export const messages = {
   "channel.stoppedTask.reassignLabel": "{name} ajanının durdurulan görevini yeniden ata",
   "channel.stoppedTask.reassign": "Yeniden ata",
   "channel.stoppedTask.cancel": "Görevi iptal et",
+  "channel.stoppedTask.noReassignment": "Bu sunucuda bu görevi üstlenebilecek başka bir ajan yok.",
+  "channel.stoppedTask.actionFailed": "Bu görev güncellenemedi. Tekrar deneyin.",
   "channel.stoppedTask.assignmentLoop":
     "{names} bu görevi birbirine çok fazla kez aktardı. Döngüyü önlemek için durduruldu.",
   "channel.stoppedTask.assignmentLoopMembers":

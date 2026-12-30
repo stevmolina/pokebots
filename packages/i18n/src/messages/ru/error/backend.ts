@@ -97,6 +97,14 @@ export const messages = {
   "error.backend.channelTaskNotFound": "Задача канала не найдена.",
   "error.backend.channelTaskComplete": "Эта задача уже выполнена.",
   "error.backend.channelTaskNotStopped": "Отменить можно только остановленную или неудавшуюся задачу.",
+  "error.backend.channelTaskAlreadyContinued":
+    "Эта задача уже возобновлена. Обновите комнату, чтобы увидеть её текущее состояние.",
+  "error.backend.roomTaskProviderUnavailable":
+    "Включите или обновите провайдера агента в настройках либо выберите другого агента.",
+  "error.backend.roomTaskUsageLimit":
+    "Агент достиг лимита использования. Продолжите после восстановления лимита или выберите другого агента.",
+  "error.backend.roomTaskRecipientLimit":
+    "Этот агент достиг лимита использования. Выберите другого агента или дождитесь сброса лимита.",
   "error.backend.channelSelectAgent": "Выберите агента.",
   "error.backend.channelLeadRequired": "Выберите доступного ведущего канала или назначьте эту задачу участнику.",
   "error.backend.channelRoutingTooLong":

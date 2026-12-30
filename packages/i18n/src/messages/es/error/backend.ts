@@ -100,6 +100,13 @@ export const messages = {
   "error.backend.channelTaskNotFound": "No se encontró la tarea del canal.",
   "error.backend.channelTaskComplete": "Esta tarea ya está completada.",
   "error.backend.channelTaskNotStopped": "Solo se puede cancelar una tarea detenida o fallida.",
+  "error.backend.channelTaskAlreadyContinued": "Esta tarea ya se reanudó. Actualiza la sala para ver su estado actual.",
+  "error.backend.roomTaskProviderUnavailable":
+    "Activa o actualiza el proveedor del agente en Ajustes o elige otro agente.",
+  "error.backend.roomTaskUsageLimit":
+    "El agente alcanzó su límite de uso. Continúa cuando se restablezca el uso o elige otro agente.",
+  "error.backend.roomTaskRecipientLimit":
+    "Este agente alcanzó su límite de uso. Elige otro agente o espera a que se restablezca el uso.",
   "error.backend.channelSelectAgent": "Selecciona un agente.",
   "error.backend.channelLeadRequired": "Elige un coordinador de canal disponible o asigna esta tarea a un miembro.",
   "error.backend.channelRoutingTooLong":
