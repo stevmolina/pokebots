@@ -957,7 +957,28 @@ export const FeltBadgeMotion: Story = {
 
 const updateServers: SidebarUpdateItem[] = [
   { id: "research", name: "Research server", state: "available", onAction: fn() },
-  { id: "acme", name: "Acme HQ", state: "current" },
+  {
+    id: "acme",
+    name: "Acme HQ",
+    state: "current",
+    runners: [
+      {
+        id: "build",
+        name: "Build machine",
+        state: "available",
+        statusKey: "sidebar.updates.runner.outdated",
+        onAction: fn(),
+      },
+      {
+        id: "cloud",
+        name: "Cloud runner",
+        state: "refused",
+        statusKey: "sidebar.updates.runner.outdated",
+        noteKey: "sidebar.updates.runner.reason.container",
+      },
+      { id: "nas", name: "Home NAS", state: "offline", statusKey: "computerUse.runner.offline", quiet: true },
+    ],
+  },
   { id: "lab", name: "Home lab", state: "current" },
 ];
 

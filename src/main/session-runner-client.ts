@@ -277,8 +277,10 @@ export class SessionRunnerClient {
   #runsBackgroundWork(): boolean {
     return [...this.#sessions.values()].some((sessions) =>
       [...sessions.values()].some(
-        ({ client, externalThreadId }) =>
-          externalThreadId !== null && (client.runningBackgroundWork?.(externalThreadId).length ?? 0) > 0,
+        ({ client, externalThreadId, turnActive }) =>
+          // The provider can start a turn itself when its background work ends.
+          turnActive ||
+          (externalThreadId !== null && (client.runningBackgroundWork?.(externalThreadId).length ?? 0) > 0),
       ),
     );
   }

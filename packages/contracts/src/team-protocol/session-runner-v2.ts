@@ -39,6 +39,8 @@ export const SESSION_RUNNER_V2_ROUTES = {
   state: "/v1/runner/state",
   out: "/v1/runner/out",
   poll: "/v1/runner/poll",
+  /** The bytes of the runner program that the poll offered. Only for a runner with an open offer. */
+  program: "/v1/runner/program",
   /** The machines a member may choose for an agent, with v2 metadata. Gated on this capability. */
   machinesV2: "/v1/agent-thread-placement/machines-v2",
   /** The state of a desktop app on the v2 transport. A member route, not a runner-token route. */
@@ -135,6 +137,73 @@ export function isSessionRunnerLoad(value: unknown): value is SessionRunnerLoad 
   );
 }
 
+/** How a runner got its program. Only `file` can replace itself. A home shows no button for another word. */
+export const RUNNER_PROGRAM_KINDS = ["file", "container", "package", "source", "read-only"] as const;
+export type RunnerProgramKind = (typeof RUNNER_PROGRAM_KINDS)[number];
+/** What a runner does now for an update that its home offered. */
+export const RUNNER_PROGRAM_STEPS = ["downloading", "waiting", "restarting"] as const;
+export type RunnerProgramStep = (typeof RUNNER_PROGRAM_STEPS)[number];
+/** Why the last offered update did not take. `start`: the new file did not reach the home. */
+export const RUNNER_PROGRAM_FAILURES = ["download", "checksum", "write", "start"] as const;
+export type RunnerProgramFailure = (typeof RUNNER_PROGRAM_FAILURES)[number];
+
+/**
+ * The program of a runner, in its heartbeat. A released runner sends none of it: its version is unknown.
+ * The words travel as open text, so a later runner can add one and an older home still takes its state.
+ */
+export interface SessionRunnerProgram {
+  update: string;
+  /** The commit that the program was built from. */
+  revision?: string;
+  /** The offer that `step` or `failure` is about. */
+  requestId?: string;
+  step?: string;
+  failure?: string;
+}
+
+/** A newer program that the home offers in a poll answer. A released runner ignores it. */
+export interface RunnerProgramOffer {
+  id: string;
+  revision: string;
+  sha256: string;
+  bytes: number;
+}
+
+const COMMIT = /^[0-9a-f]{40}$/u;
+const SHA256 = /^[0-9a-f]{64}$/u;
+/** The largest program that a runner takes. The program of today has 13 MB. */
+export const RUNNER_PROGRAM_MAX_BYTES = 128 * 1024 * 1024;
+
+export function isRunnerRevision(value: unknown): value is string {
+  return isString(value) && COMMIT.test(value);
+}
+
+function isSessionRunnerProgram(value: unknown): value is SessionRunnerProgram {
+  return (
+    isDynamicRecord(value) &&
+    isString(value.update) &&
+    (value.revision === undefined || isString(value.revision)) &&
+    (value.requestId === undefined || isString(value.requestId)) &&
+    (value.step === undefined || isString(value.step)) &&
+    (value.failure === undefined || isString(value.failure))
+  );
+}
+
+export function isRunnerProgramOffer(value: unknown): value is RunnerProgramOffer {
+  return (
+    isDynamicRecord(value) &&
+    isString(value.id) &&
+    /^[A-Za-z0-9-]{8,64}$/u.test(value.id) &&
+    isRunnerRevision(value.revision) &&
+    isString(value.sha256) &&
+    SHA256.test(value.sha256) &&
+    isNumber(value.bytes) &&
+    Number.isSafeInteger(value.bytes) &&
+    value.bytes > 0 &&
+    value.bytes <= RUNNER_PROGRAM_MAX_BYTES
+  );
+}
+
 /** What a paired runner sends as its heartbeat. The v1 state, plus the kind of the machine. */
 export interface SessionRunnerV2State {
   runnerId: string;
@@ -148,6 +217,8 @@ export interface SessionRunnerV2State {
   busy?: boolean;
   /** Absent while the runner has not reported it yet. */
   readiness?: SessionRunnerReadiness;
+  /** Absent from a runner of before this field. */
+  program?: SessionRunnerProgram;
 }
 
 export function isSessionRunnerV2State(value: unknown): value is SessionRunnerV2State {
@@ -163,7 +234,8 @@ export function isSessionRunnerV2State(value: unknown): value is SessionRunnerV2
     isRunnerMachineKind(state.kind) &&
     (state.load === undefined || isSessionRunnerLoad(state.load)) &&
     (state.busy === undefined || typeof state.busy === "boolean") &&
-    (state.readiness === undefined || isSessionRunnerReadiness(state.readiness))
+    (state.readiness === undefined || isSessionRunnerReadiness(state.readiness)) &&
+    (state.program === undefined || isSessionRunnerProgram(state.program))
   );
 }
 
@@ -197,6 +269,8 @@ export interface RunnerPairResponse {
 /** What a poll answers: the waiting call events, each as one JSON string. */
 export interface RunnerPollResponse {
   events: string[];
+  /** A newer program for this runner, until the runner says that it works on it. */
+  update?: RunnerProgramOffer;
 }
 
 const payload = string(SESSION_RUNNER_PAYLOAD_MAX_LENGTH);
@@ -220,6 +294,12 @@ const load = fields({
   maxThreads: count,
 });
 
+const program = fields(
+  { update: string(32) },
+  { revision: string(64), requestId: identifier, step: string(32), failure: string(32) },
+);
+const programOffer = fields({ id: identifier, revision: string(64), sha256: string(64), bytes: count });
+
 /** The heartbeat of a paired runner. `desktopState` answers with the same body. */
 const stateRequest = fields(
   {
@@ -229,7 +309,7 @@ const stateRequest = fields(
     providers: list(string(64), SESSION_RUNNER_PROVIDERS_MAX),
     kind: oneOf(...SESSION_RUNNER_V2_KINDS),
   },
-  { load, busy: boolean, readiness },
+  { load, busy: boolean, readiness, program },
 );
 
 /** One machine of `machinesV2`: the v1 shape, plus the v2 metadata when the host knows it. */
@@ -267,7 +347,12 @@ export const SESSION_RUNNER_V2_CODECS: ReadonlyMap<string, OptionalRouteCodec> =
   [SESSION_RUNNER_V2_ROUTES.out, adminRoute(fields({ messages: list(outMessage, 256) }), empty)],
   // The poll has no request body beyond `{}`; each event answers as JSON text so the runner
   // can decode it with the frozen v1 `sessionRunnerCallEvent`.
-  [SESSION_RUNNER_V2_ROUTES.poll, adminRoute(fields({}), fields({ events: list(payload, 64) }))],
+  [
+    SESSION_RUNNER_V2_ROUTES.poll,
+    adminRoute(fields({}), fields({ events: list(payload, 64) }, { update: programOffer })),
+  ],
+  // The answer is the file itself, not JSON. Only its request goes through the codec.
+  [SESSION_RUNNER_V2_ROUTES.program, adminRoute(fields({}), empty)],
   [
     SESSION_RUNNER_V2_ROUTES.machinesV2,
     adminRoute(

@@ -197,14 +197,14 @@ export interface RunnerPollOptions extends RunnerRequestOptions {
 
 /**
  * Holds one long poll for the home's calls. Answers the event strings of
- * the poll body; each one parses with `sessionRunnerCallEvent`. Throws
- * `RunnerHomeError`.
+ * the poll body; each one parses with `sessionRunnerCallEvent`. `update` is
+ * the offer of a newer runner program, not checked yet. Throws `RunnerHomeError`.
  */
 export async function pollRunnerOnce(
   homeUrl: string,
   token: string,
   options: RunnerPollOptions = {},
-): Promise<string[]> {
+): Promise<{ events: string[]; update: unknown }> {
   const timeoutMs = options.timeoutMs ?? 40_000;
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
@@ -226,10 +226,40 @@ export async function pollRunnerOnce(
     const events = body.events;
     if (!Array.isArray(events) || !events.every(isString))
       throw new RunnerHomeError(response.status, "The home answered the poll with invalid events.");
-    return events.filter(isString);
+    return { events: events.filter(isString), update: body.update };
   } finally {
     clearTimeout(timer);
   }
+}
+
+/**
+ * The runner program that the last poll offered. `bytes` is the size in that offer: a longer answer is
+ * refused before it fills the memory. Throws `RunnerHomeError`.
+ */
+export async function downloadRunnerProgram(
+  homeUrl: string,
+  token: string,
+  bytes: number,
+  options: RunnerRequestOptions = {},
+): Promise<Buffer> {
+  const timeout = AbortSignal.timeout(options.timeoutMs ?? 5 * 60_000);
+  const response = await fetch(`${homeUrl}${RUNNER_V2_ROUTES.program}`, {
+    method: "POST",
+    headers: runnerHeaders(token, options.appVersion ?? null),
+    body: "{}",
+    redirect: "error",
+    signal: options.signal ? AbortSignal.any([timeout, options.signal]) : timeout,
+  });
+  if (!response.ok || !response.body)
+    throw new RunnerHomeError(response.status, `The home gave no runner program: HTTP ${response.status}.`);
+  const parts: Uint8Array[] = [];
+  let size = 0;
+  for await (const part of response.body) {
+    size += part.length;
+    if (size > bytes) throw new RunnerHomeError(response.status, "The runner program is larger than its offer.");
+    parts.push(part);
+  }
+  return Buffer.concat(parts);
 }
 
 /** Parses one polled event string, or null for one that is not a runner call. Throws when malformed. */

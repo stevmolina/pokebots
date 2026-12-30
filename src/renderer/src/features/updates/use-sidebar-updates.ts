@@ -14,7 +14,8 @@ import { usePlatform } from "../../platform";
 import { beam } from "../../theme-sweep";
 import { useServerSettings } from "../servers/server-settings";
 import { useServers } from "../servers/servers-context";
-import { updateAllServers } from "../servers/update-all-servers";
+import { serversPort } from "../servers/servers-port";
+import { refreshServerRunners, useServerRunners } from "./server-runners";
 import { serverUpdateList } from "./server-update-items";
 import { useUpdates } from "./updates-context";
 
@@ -104,6 +105,7 @@ export function useSidebarUpdates(): () => SidebarUpdatesModel {
     };
   });
 
+  useServerRunners(servers, serversPort().hostAdmin);
   const serverList = createMemo(() =>
     serverUpdateList(servers(), (serverId, button) => void openServerSettings(serverId, button, "updates")),
   );
@@ -116,7 +118,7 @@ export function useSidebarUpdates(): () => SidebarUpdatesModel {
   const actionableCount = createMemo(() => serverList().actionableCount + (appActionable() ? 1 : 0));
 
   async function runUpdateAll(button: HTMLButtonElement): Promise<void> {
-    const requested = updateAllServers();
+    const requested = serverList().updateAll();
     // The app's own action gives the servers a short time to answer before it restarts the app.
     if (appActionable()) await runAppAction(button);
     await requested;
@@ -128,5 +130,6 @@ export function useSidebarUpdates(): () => SidebarUpdatesModel {
     onUpdateAll: actionableCount() > 0 ? runUpdateAll : undefined,
     actionableCount: actionableCount(),
     updateAllNames: serverList().askedNames,
+    onOpen: refreshServerRunners,
   });
 }

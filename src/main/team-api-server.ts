@@ -248,6 +248,7 @@ import {
   type HostAppearanceEvent,
 } from "@pokebots/contracts/team-protocol/host-appearance-v1";
 import { HOST_PERSONALITY_CAPABILITY } from "@pokebots/contracts/team-protocol/host-personality-v1";
+import { HOST_RUNNERS_CAPABILITY } from "@pokebots/contracts/team-protocol/host-runners-v1";
 import { HOST_UPDATE_PROGRESS_CAPABILITY } from "@pokebots/contracts/team-protocol/host-update-progress-v1";
 import { HOST_UPDATE_TIMED_CAPABILITY } from "@pokebots/contracts/team-protocol/host-update-timed-v1";
 import {
@@ -513,6 +514,7 @@ import { routeHostKeyRotation } from "./team-api/route-host-key-rotation";
 import { routeHostPersonality } from "./team-api/route-host-personality";
 import { routeHostProviderUpdate } from "./team-api/route-host-provider-update";
 import { routeHostRestart } from "./team-api/route-host-restart";
+import { routeHostRunners } from "./team-api/route-host-runners";
 import { routeHostTimezone } from "./team-api/route-host-timezone";
 import { routeHostTurnLimits } from "./team-api/route-host-turn-limits";
 import { routeHostUpdate } from "./team-api/route-host-update";
@@ -1420,7 +1422,9 @@ export class TeamApiServer {
         receive: (memberId, sessionId, messages) => runners.receive(memberId, sessionId, messages),
         touchRunner: (runnerId) => touchRunner(runnerId),
         forgetRunner: (runnerId) => forgetRunner(runnerId),
+        pause: (memberId, sessionId, runnerId) => runners.pause(memberId, sessionId, runnerId),
       },
+      programs: this.#options.admin?.runners,
       agentsOnlyFor: (memberId) => this.#agentsOnlyFor(memberId),
       singleOwner: () => {
         const members = this.#options.store.listMembers().filter((member) => !member.disabled);
@@ -1891,6 +1895,7 @@ export class TeamApiServer {
       if ((await routeHostAdmin(context, this.#options.admin)) === "handled") return;
       if ((await routeHostAppearance(context, this.#options.admin)) === "handled") return;
       if ((await routeHostUpdate(context, this.#options.admin)) === "handled") return;
+      if ((await routeHostRunners(context, this.#options.admin)) === "handled") return;
       if ((await routeHostProviderUpdate(context, this.#options.admin)) === "handled") return;
       if ((await routeHostTimezone(context, this.#options.admin)) === "handled") return;
       if ((await routeHostTurnLimits(context, this.#options.admin)) === "handled") return;
@@ -3838,6 +3843,7 @@ export class TeamApiServer {
           capability === HOST_UPDATE_PROGRESS_CAPABILITY
         )
           return this.#options.admin?.update !== undefined;
+        if (capability === HOST_RUNNERS_CAPABILITY) return this.#options.admin?.runners !== undefined;
         if (capability === HOST_PROVIDER_UPDATE_CAPABILITY) return this.#options.admin?.providerUpdate !== undefined;
         if (capability === EVENTS_CAPABILITY) return this.#options.events !== undefined;
         if (capability === ROUTINE_RECOVERY_CAPABILITY) return this.#options.events !== undefined;

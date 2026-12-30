@@ -2,7 +2,8 @@ import type { ServerSummary } from "@pokebots/contracts/ipc";
 import type { SidebarUpdateItem } from "@pokebots/ui/features/updates/SidebarUpdates";
 import { remoteUpdateServer, serverRoleCanAdminister } from "../servers/server-capabilities";
 import { type ServerUpdateRow, serverUpdateRows, updateListedServer } from "../servers/server-update-flow";
-import { serverUpdateRequested } from "../servers/update-all-servers";
+import { serverUpdateRequested, updateAllServers } from "../servers/update-all-servers";
+import { serverRunnerItems, updateRunnersOf } from "./server-runners";
 
 /** The joined servers of the sidebar's Updates list, the same on desktop and web. */
 export interface ServerUpdateList {
@@ -11,6 +12,8 @@ export interface ServerUpdateList {
   actionableCount: number;
   /** The servers that Update all asks, also those that this session does not know to be out of date. */
   askedNames: string[];
+  /** Asks the servers, and updates each runner whose server has no update of its own. */
+  updateAll: () => Promise<void>;
 }
 
 /** `servers` needs the capabilities that each host itself advertises. */
@@ -53,9 +56,23 @@ export function serverUpdateList(
         state: restartsIntoUpdate(server) ? "restarting" : "offline",
       }),
     );
+  const updates = [...items, ...waiting];
+  // A server without an update row, such as this computer, is listed for its runners.
+  const rows = [
+    ...updates,
+    ...servers
+      .filter((server) => !updates.some((item) => item.id === server.id) && serverRunnerItems(server.id).length > 0)
+      .map((server): SidebarUpdateItem => ({ id: server.id, name: server.name, state: "listed" })),
+  ].map((item) => ({ ...item, runners: serverRunnerItems(item.id) }));
+  // A server that updates now makes its runners out of date again, so they wait for the new version.
+  const settled = rows.filter(({ state }) => state === "current" || state === "updated" || state === "listed");
+  const runnerCount = settled.flatMap(({ runners }) => runners).filter(({ onAction }) => onAction).length;
   return {
-    items: [...items, ...waiting],
-    actionableCount,
+    items: rows,
+    actionableCount: actionableCount + runnerCount,
+    updateAll: async () => {
+      await Promise.all([updateAllServers(), updateRunnersOf(settled.map(({ id }) => id))]);
+    },
     askedNames: servers
       .filter((server) => server.kind === "remote")
       .filter((server) => serverRoleCanAdminister(server) || remoteUpdateServer(server))

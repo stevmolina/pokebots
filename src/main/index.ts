@@ -1007,6 +1007,7 @@ function registerIpcHandlers({
   remoteComputerClient,
   sessionRunnerClient,
   sessionRunners,
+  hostRunners,
   centralAuth,
   skills,
   hostedSites,
@@ -1283,6 +1284,7 @@ function registerIpcHandlers({
     ...hostAdminIpcHandlers({
       host,
       remoteServers,
+      hostRunners,
       serverTimezone,
       hostTurnLimits,
       serverPersonality,

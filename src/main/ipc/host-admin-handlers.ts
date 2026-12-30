@@ -4,6 +4,11 @@ import {
 } from "@pokebots/contracts/team-protocol/host-member-update-v1";
 import { HOST_RELEASE_CAPABILITY, HOST_RELEASE_ROUTES } from "@pokebots/contracts/team-protocol/host-release-v1";
 import {
+  decodeHostRunners,
+  HOST_RUNNERS_CAPABILITY,
+  HOST_RUNNERS_ROUTES,
+} from "@pokebots/contracts/team-protocol/host-runners-v1";
+import {
   HOST_UPDATE_PROGRESS_CAPABILITY,
   HOST_UPDATE_PROGRESS_ROUTES,
 } from "@pokebots/contracts/team-protocol/host-update-progress-v1";
@@ -203,6 +208,7 @@ import {
 } from "../remote-host-decoding";
 import type { RemoteRequestInit } from "../remote-server-client";
 import type { RoomsListeningControl } from "../rooms-listening-preference-store";
+import type { RunnerPrograms } from "../runner-programs";
 import type { ServerAuditStore } from "../server-audit-store";
 import { parseServerPersonality, type ServerPersonalityPreferenceStore } from "../server-personality-preference-store";
 import { parseServerTimezone, type ServerTimezonePreferenceStore } from "../server-timezone-preference-store";
@@ -234,6 +240,8 @@ interface HostAdminRemoteServers {
 interface HostAdminIpcDependencies {
   host: Pick<HostService, "updateIdentity" | "rotateIdentityKey">;
   remoteServers: HostAdminRemoteServers;
+  /** The headless runners of this computer. Null when it takes none. */
+  hostRunners: Pick<RunnerPrograms, "list" | "update"> | null;
   serverTimezone: Pick<ServerTimezonePreferenceStore, "get" | "set">;
   hostTurnLimits: Pick<HostTurnLimitsPreferenceStore, "get" | "set">;
   serverPersonality: Pick<ServerPersonalityPreferenceStore, "get" | "set">;
@@ -271,6 +279,7 @@ type HostUpdateBody = Record<string, never> | { restart: UpdateRestartMode } | H
 export function hostAdminIpcHandlers({
   host,
   remoteServers,
+  hostRunners,
   serverTimezone,
   hostTurnLimits,
   serverPersonality,
@@ -317,6 +326,11 @@ export function hostAdminIpcHandlers({
         body,
       }),
     );
+  }
+  function remoteRunners(serverId: string, route: string, body: { runnerId?: string }) {
+    if (!remoteServers.supportsCapability(serverId, HOST_RUNNERS_CAPABILITY))
+      throw new Error(sourceText("error.team.hostUpdateUnsupported"));
+    return runCauseEffect(remoteServers.request(serverId, route, decodeHostRunners, { method: "POST", body }));
   }
   function remoteTimezone(serverId: string, route: string, body: { timezone?: string | null }) {
     if (!remoteServers.supportsCapability(serverId, HOST_TIMEZONE_CAPABILITY))
@@ -603,6 +617,18 @@ export function hostAdminIpcHandlers({
                 }),
               )
             : Promise.resolve(null),
+      }),
+      // The page shows no runner of a host without the capability.
+      getRunners: scopedQueryHandler({
+        local: () => hostRunners?.list() ?? { runners: [] },
+        remote: (serverId) =>
+          remoteServers.supportsCapability(serverId, HOST_RUNNERS_CAPABILITY)
+            ? remoteRunners(serverId, HOST_RUNNERS_ROUTES.list, {})
+            : Promise.resolve({ runners: [] }),
+      }),
+      updateRunner: scopedHandler(parseRunnerId, {
+        local: (runnerId) => hostRunners?.update(runnerId) ?? { runners: [] },
+        remote: (runnerId, serverId) => remoteRunners(serverId, HOST_RUNNERS_ROUTES.update, { runnerId }),
       }),
       setUpdateSettings: scopedHandler(parseHostUpdateSettings, {
         local: localUpdate,
@@ -914,6 +940,11 @@ function parseMemoryReviewCount(value: unknown): number {
 
 function parseSkillLearningText(value: unknown): string {
   if (typeof value !== "string" || !value || value.length > 32) throw new Error("Skill learning mode is required.");
+  return value;
+}
+
+function parseRunnerId(value: unknown): string {
+  if (typeof value !== "string" || !value || value.length > 128) throw new Error("A runner is required.");
   return value;
 }
 

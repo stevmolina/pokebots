@@ -43,6 +43,7 @@ import type { ProviderRuntimeManager } from "../provider-runtime-manager";
 import type { RemoteWorkflowError } from "../remote-service-effects";
 import type { RequestedUpdate } from "../requested-update";
 import type { RoomsService } from "../rooms-service";
+import type { RunnerPrograms } from "../runner-programs";
 import type { ServerAuditStore } from "../server-audit-store";
 import type { ServerPersonalityPreferenceStore } from "../server-personality-preference-store";
 import type { ServerTimezonePreferenceStore } from "../server-timezone-preference-store";
@@ -632,6 +633,8 @@ export interface TeamApiAdmin {
   providers?: TeamApiProviders;
   /** `host-admin-v1`: the server name and logo. */
   identity?: TeamApiHostIdentity;
+  /** `host-runners-v1`: the paired headless runners, their program versions and updates. */
+  runners?: RunnerPrograms;
   /** `host-update-v1`: the app update of this computer. Advertised also when the host user turned it off. */
   update?: Pick<
     RequestedUpdate,

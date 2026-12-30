@@ -5,6 +5,7 @@ import { hostname } from "node:os";
 import { join } from "node:path";
 import type { AgentEvent, SessionRunnerServer } from "@pokebots/contracts/ipc";
 import type { DynamicRecord } from "@pokebots/contracts/runtime-values";
+import { SESSION_RUNNER_PAUSE_ROUTES } from "@pokebots/contracts/team-protocol/session-runner-pause-v1";
 import {
   SESSION_RUNNER_ROUTES,
   SESSION_RUNNER_STATE_INTERVAL_MS,
@@ -21,6 +22,7 @@ import { OpenBotDatabase } from "../backend/openbot-database";
 import { BUILT_IN_PROVIDER_DRIVERS, NO_PROVIDER_CREDENTIALS } from "../backend/provider-drivers";
 import { ensureRunnerDir, homeServerId, readRunnerId } from "./headless-runner-store";
 import {
+  downloadRunnerProgram,
   parseRunnerCall,
   pollRunnerOnce,
   postRunnerJson,
@@ -30,6 +32,8 @@ import {
   resolveHomeUrl,
   runnerSendEffect,
 } from "./headless-runner-transport";
+import type { RunnerProgram } from "./runner-program-file";
+import { RunnerUpdater } from "./runner-updater";
 import { SessionRunnerClient, type SessionRunnerClientOptions } from "./session-runner-client";
 
 import type { SessionRunnerMetricsDeps } from "./session-runner-metrics";
@@ -63,6 +67,12 @@ export interface HeadlessRunnerOptions {
   appVersion?: string | null;
   /** Called once when the home rejects the token, so the CLI can exit instead of hanging. */
   onUnauthorized: () => void;
+  /** The file that this process runs from, and what it can do about it. Absent: the home learns no version. */
+  program?: RunnerProgram;
+  /** Told once, when the home took the first state of this process. */
+  onConnected?: () => void;
+  /** A checked program is on disk, and the sessions ended. The caller starts it and ends this process. */
+  onReplace?: (id: string, file: string) => void;
   /** Where the machine readings come from. Only a check sets this. */
   metricsDeps?: SessionRunnerMetricsDeps;
 }
@@ -179,6 +189,9 @@ export async function startHeadlessRunner(options: HeadlessRunnerOptions): Promi
   const shutdown = new AbortController();
   let reconnecting: ReturnType<typeof Promise.withResolvers<boolean>> | null = null;
   let latestState: DynamicRecord | null = null;
+  let connected = false;
+  /** True while this runner ends into an update: the home keeps the queued turns for the new program. */
+  let restarting = false;
   let deadline = performance.now() + RUNNER_EXPIRY_MS;
   let expiry: ReturnType<typeof setTimeout> | undefined;
   const servers = (): readonly SessionRunnerServer[] => [
@@ -189,8 +202,15 @@ export async function startHeadlessRunner(options: HeadlessRunnerOptions): Promi
       supported: true,
       connected: linkUp,
       v2: true,
+      pause: restarting,
     },
   ];
+  /** The home took a state of this process, so the program works. */
+  const announced = (): void => {
+    if (connected || stopped.current) return;
+    connected = true;
+    options.onConnected?.();
+  };
   const finishReconnect = (ok: boolean): void => {
     reconnecting?.resolve(ok);
     reconnecting = null;
@@ -243,6 +263,7 @@ export async function startHeadlessRunner(options: HeadlessRunnerOptions): Promi
       Effect.tap(() =>
         Effect.sync(() => {
           if (epoch !== link || body.available === false || stopped.current) return;
+          if (path === RUNNER_V2_ROUTES.state) announced();
           // The state route can be healthy while long polls time out. Only a fresh announcement
           // from this outage can release queued output.
           if (reconnecting && (pending !== reconnecting || body !== latestState)) return;
@@ -270,6 +291,7 @@ export async function startHeadlessRunner(options: HeadlessRunnerOptions): Promi
         const state = {
           ...body,
           kind: options.kind,
+          ...(updater ? { program: updater.report() } : {}),
           ...(body.readiness && options.kind === "server"
             ? { readiness: { ...body.readiness, managedAttachments: true } }
             : {}),
@@ -285,6 +307,11 @@ export async function startHeadlessRunner(options: HeadlessRunnerOptions): Promi
           body.available ? AbortSignal.any([epoch.signal, shutdown.signal]) : undefined,
         );
       }
+      // The end of the process into an update. The home reads the step and waits for the new program.
+      if (path === SESSION_RUNNER_PAUSE_ROUTES.pause)
+        return latestState && updater
+          ? sendHome(RUNNER_V2_ROUTES.state, { ...latestState, available: false, program: updater.report() }, epoch)
+          : Effect.void;
       if (path !== SESSION_RUNNER_ROUTES.out || !("messages" in body)) return Effect.void;
       // Waiting here holds later batches in the client's ordered queue.
       const deliver = () =>
@@ -325,6 +352,32 @@ export async function startHeadlessRunner(options: HeadlessRunnerOptions): Promi
     dataPath: dir,
     ...(options.metricsDeps ? { metricsDeps: options.metricsDeps } : {}),
   });
+  const onReplace = options.onReplace;
+  const updater = options.program
+    ? new RunnerUpdater({
+        program: options.program,
+        busy: () => client.hasActiveWork(),
+        download: (bytes) =>
+          downloadRunnerProgram(homeUrl, options.token, bytes, { appVersion, signal: shutdown.signal }),
+        changed: () => {
+          if (!latestState || !updater || stopped.current) return;
+          latestState = { ...latestState, program: updater.report() };
+          // A lost report goes out again with the next heartbeat.
+          if (linkUp && !accessDenied)
+            void Effect.runPromise(sendHome(RUNNER_V2_ROUTES.state, latestState, link).pipe(Effect.ignore));
+        },
+        replace: onReplace
+          ? async (id, file) => {
+              restarting = true;
+              await client.dispose({ returnsAfterUpdate: true });
+              markStopped();
+              await stopProviders();
+              database.close();
+              onReplace(id, file);
+            }
+          : null,
+      })
+    : null;
   client.start();
   contact();
 
@@ -340,6 +393,7 @@ export async function startHeadlessRunner(options: HeadlessRunnerOptions): Promi
         signal: AbortSignal.any([epoch.signal, shutdown.signal]),
       });
       if (epoch !== link || stopped.current || pending !== reconnecting) return;
+      announced();
       contact();
     } while (state !== latestState && epoch === link);
     if (epoch !== link) return;
@@ -358,7 +412,7 @@ export async function startHeadlessRunner(options: HeadlessRunnerOptions): Promi
     while (!stopped.current) {
       const epoch = link;
       try {
-        const events = await pollRunnerOnce(homeUrl, options.token, {
+        const { events, update } = await pollRunnerOnce(homeUrl, options.token, {
           appVersion,
           signal: AbortSignal.any([epoch.signal, shutdown.signal]),
         });
@@ -375,6 +429,7 @@ export async function startHeadlessRunner(options: HeadlessRunnerOptions): Promi
         } else contact();
         retryMs = POLL_RETRY_BASE_MS;
         if (epoch !== link || !linkUp) continue;
+        updater?.offer(update);
         for (const raw of events) {
           if (stopped.current) break;
           try {
@@ -401,6 +456,7 @@ export async function startHeadlessRunner(options: HeadlessRunnerOptions): Promi
   void poll().catch((error) => logger.warn("The poll loop ended.", toLogValue(error)));
 
   const stop = async (): Promise<void> => {
+    if (restarting) return;
     markStopped();
     await client.dispose();
     await stopProviders();

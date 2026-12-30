@@ -500,6 +500,15 @@ export class RunnerDialOut {
     });
   }
 
+  /** Ends the waiting poll of a runner, so its answer can carry an update offer now. */
+  wake(runnerId: string): void {
+    const waiter = this.#waiters.get(runnerId);
+    if (!waiter) return;
+    this.#waiters.delete(runnerId);
+    clearTimeout(waiter.timer);
+    waiter.resolve([]);
+  }
+
   /** Puts undelivered events back at the front, after a poll connection died mid-answer. */
   requeue(runnerId: string, events: SessionRunnerCallEvent[]): void {
     if (!isValidRunnerId(runnerId)) return;

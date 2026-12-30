@@ -25,6 +25,7 @@ import {
   type SessionRunnerReadiness,
 } from "@pokebots/contracts/team-protocol/session-runner-v2";
 import { sourceText } from "@pokebots/i18n/source";
+import type { RunnerPrograms } from "../runner-programs";
 import { type RunnerDialOut, RunnerPairingError, type RunnerPairingStore } from "../session-runner-pairing";
 import { HttpError } from "./http-error";
 import type { RouteOutcome } from "./request-context";
@@ -50,12 +51,16 @@ interface RunnerV2Host {
   receive(memberId: string, sessionId: string, messages: readonly SessionRunnerOutMessage[]): boolean;
   touchRunner(runnerId: string): void;
   forgetRunner(runnerId: string): void;
+  /** The runner restarts and comes back: its queued work waits for it. */
+  pause(memberId: string, sessionId: string, runnerId: string): boolean;
 }
 
 export interface SessionRunnerV2Deps {
   pairing: RunnerPairingStore;
   dialOut: RunnerDialOut;
   host: RunnerV2Host;
+  /** The program versions and update offers of the paired runners. */
+  programs?: Pick<RunnerPrograms, "report" | "hasOffer" | "takeOffer" | "download"> | undefined;
   agentsOnlyFor(memberId: string): readonly string[];
   /** The only enabled member when it holds the owner role, or null. Pairing keeps the single-owner rule of v1. */
   singleOwner(): string | null;
@@ -114,7 +119,8 @@ export async function routeSessionRunnerV2(
   const isState = method === "POST" && path === SESSION_RUNNER_V2_ROUTES.state;
   const isOut = method === "POST" && path === SESSION_RUNNER_V2_ROUTES.out;
   const isPoll = method === "POST" && path === SESSION_RUNNER_V2_ROUTES.poll;
-  if (!isPair && !isState && !isOut && !isPoll) return "unmatched";
+  const isProgram = method === "POST" && path === SESSION_RUNNER_V2_ROUTES.program;
+  if (!isPair && !isState && !isOut && !isPoll && !isProgram) return "unmatched";
   if (!runners) return "unmatched";
   try {
     if (isPair) return await pairRunner(request, response, runners);
@@ -193,15 +199,18 @@ async function authedRunner(
     };
     response.once("close", onClose);
     try {
-      const events = await runners.dialOut.take(runnerId, SESSION_RUNNER_V2_POLL_MS, aborted);
+      const holdMs = runners.programs?.hasOffer(runnerId) ? 0 : SESSION_RUNNER_V2_POLL_MS;
+      const events = await runners.dialOut.take(runnerId, holdMs, aborted);
       const checked = recheckRunner(runners, runnerId, memberId);
       runners.host.touchRunner(checked.runnerId);
       if (response.destroyed || response.writableEnded) {
         runners.dialOut.requeue(runnerId, events);
         return "handled";
       }
+      const update = runners.programs?.takeOffer(runnerId);
       const answer: RunnerPollResponse = {
         events: events.map((event: SessionRunnerCallEvent) => JSON.stringify(event)),
+        ...(update ? { update } : {}),
       };
       return send(response, 200, answer);
     } finally {
@@ -210,10 +219,24 @@ async function authedRunner(
   }
   const raw = await readJson(request);
   const checked = recheckRunner(runners, runnerId, memberId);
+  if (path === SESSION_RUNNER_V2_ROUTES.program) {
+    const bytes = (await runners.programs?.download(checked.runnerId)) ?? null;
+    recheckRunner(runners, runnerId, memberId);
+    if (!bytes) throw new HttpError(404, sourceText("error.team.sessionRunnerCallNotFound"));
+    response.writeHead(200, { "content-type": "application/octet-stream", "content-length": bytes.length });
+    response.end(bytes);
+    return "handled";
+  }
   if (isState) {
     const decoded = decodeV2Body(SESSION_RUNNER_V2_ROUTES.state, raw, "The runner state is invalid.");
     if (!isSessionRunnerV2State(decoded) || decoded.runnerId !== checked.runnerId)
       throw new HttpError(400, "The runner state is invalid.");
+    // It restarts into an update. Its turns wait for it, as for a computer that restarts its app.
+    if (!decoded.available && decoded.program?.step === "restarting") {
+      runners.host.pause(checked.memberId, sessionId, checked.runnerId);
+      runners.programs?.report(checked.runnerId, decoded.program, false);
+      return send(response, 200, {});
+    }
     const ok = runners.host.setState(
       checked.memberId,
       sessionId,
@@ -230,6 +253,7 @@ async function authedRunner(
       { paired: true },
     );
     if (!ok) throw new HttpError(409, sourceText("error.agent.runnerNotAllowed"));
+    runners.programs?.report(checked.runnerId, decoded.program, decoded.available);
     if (decoded.available === false) runners.dialOut.drop(checked.runnerId);
     return send(response, 200, {});
   }

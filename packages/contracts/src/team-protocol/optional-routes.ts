@@ -104,6 +104,7 @@ import { HOST_PERSONALITY_CODECS } from "./host-personality-v1";
 import { HOST_PROVIDER_UPDATE_CODECS } from "./host-provider-update-v1";
 import { HOST_RELEASE_CODECS } from "./host-release-v1";
 import { HOST_RESTART_CODECS } from "./host-restart-v1";
+import { HOST_RUNNERS_CODECS } from "./host-runners-v1";
 import { HOST_TIMEZONE_CODECS } from "./host-timezone-v1";
 import { HOST_TURN_LIMITS_CODECS } from "./host-turn-limits-v1";
 import { HOST_UPDATE_PROGRESS_CODECS } from "./host-update-progress-v1";
@@ -271,6 +272,7 @@ const CODECS: ReadonlyMap<string, OptionalRouteCodec> = new Map([
   ...HOST_MEMBER_UPDATE_CODECS,
   ...HOST_UPDATE_TIMED_CODECS,
   ...HOST_UPDATE_PROGRESS_CODECS,
+  ...HOST_RUNNERS_CODECS,
   ...CONTEXT_RESET_CODECS,
   ...EVENTS_CODECS,
   ...AGENT_IMPORT_CODECS,

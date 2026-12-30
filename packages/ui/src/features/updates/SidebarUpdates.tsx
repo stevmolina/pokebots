@@ -22,6 +22,7 @@ import { useText } from "../../text";
  * - `offline`: the server cannot be reached and updates when it reconnects; no action.
  * - `updated`: the server installed the update in this session; no action.
  * - `current`: up to date; no action.
+ * - `listed`: nothing is known of its update, and the row is there for the runners below it; no action.
  */
 export type SidebarUpdateState =
   | "available"
@@ -39,7 +40,8 @@ export type SidebarUpdateState =
   | "denied"
   | "offline"
   | "updated"
-  | "current";
+  | "current"
+  | "listed";
 
 export interface SidebarUpdateItem {
   id: string;
@@ -59,6 +61,18 @@ export interface SidebarUpdateItem {
    * permission, confirmation and reconnect rules stay where they are.
    */
   onAction?: ((button: HTMLButtonElement) => Promise<void> | void) | undefined;
+  /** The headless runners that work for this server, directly below it. */
+  runners?: readonly SidebarRunnerItem[] | undefined;
+}
+
+/** A program without a window on another computer. It runs work for the server that it is listed below. */
+export interface SidebarRunnerItem extends Omit<SidebarUpdateItem, "runners"> {
+  /** A more exact status than the one of `state`. */
+  statusKey?: AppTextKey | undefined;
+  /** Why it failed, or why it cannot update from here. */
+  noteKey?: AppTextKey | undefined;
+  /** The row does not ask for attention. */
+  quiet?: boolean | undefined;
 }
 
 export interface SidebarUpdatesModel {
@@ -73,6 +87,8 @@ export interface SidebarUpdatesModel {
   actionableCount?: number | undefined;
   /** The servers that `onUpdateAll` also asks for a new version, so the button names them before the click. */
   updateAllNames?: readonly string[] | undefined;
+  /** The user opened the list. */
+  onOpen?: (() => void) | undefined;
 }
 
 const STATUS_KEY = {
@@ -92,7 +108,7 @@ const STATUS_KEY = {
   offline: "sidebar.updates.status.offline",
   updated: "sidebar.updates.status.updated",
   current: "sidebar.updates.status.current",
-} as const satisfies Record<SidebarUpdateState, AppTextKey>;
+} as const satisfies Record<Exclude<SidebarUpdateState, "listed">, AppTextKey>;
 
 const ACTION_KEY: Partial<Record<SidebarUpdateState, AppTextKey>> = {
   available: "sidebar.updates.action.update",
@@ -132,16 +148,21 @@ export function isActionableUpdateState(state: SidebarUpdateState): boolean {
   return ACTIONABLE_STATES.has(state);
 }
 
+const hasRunners = (server: SidebarUpdateItem) => (server.runners?.length ?? 0) > 0;
+
 /** True when the row asks for attention, so it counts in the badge. */
-function pending(item: SidebarUpdateItem): boolean {
-  return item.state !== "current" && item.state !== "updated";
+function pending(item: SidebarRunnerItem): boolean {
+  return item.state !== "current" && item.state !== "updated" && item.state !== "listed" && !item.quiet;
 }
 
-function UpdateRow(props: { item: SidebarUpdateItem }) {
+/** `runnerOf`: the item is a runner of the server with this name. */
+function UpdateRow(props: { item: SidebarRunnerItem; runnerOf?: string }) {
   const { t } = useText();
   const [acting, setActing] = createSignal(false);
   const status = () => {
-    const { state, step, progress, secondsLeft } = props.item;
+    const { state, step, progress, secondsLeft, statusKey } = props.item;
+    if (state === "listed") return null;
+    if (statusKey) return t(statusKey);
     const downloading = state === "preparing" || (state === "updating" && step === "download");
     if (downloading && progress !== null && progress !== undefined)
       return t("sidebar.updates.status.downloading", { percent: Math.round(Math.min(100, Math.max(0, progress))) });
@@ -151,7 +172,11 @@ function UpdateRow(props: { item: SidebarUpdateItem }) {
     return t(STATUS_KEY[state]);
   };
   const actionKey = () => ACTION_KEY[props.item.state];
-  const busy = () => acting() || BUSY_STATES.has(props.item.state);
+  // A runner has no dialog to show, so its row turns while the update runs.
+  const busy = () =>
+    acting() ||
+    BUSY_STATES.has(props.item.state) ||
+    (props.runnerOf !== undefined && RUNNING_STATES.has(props.item.state));
 
   async function act(button: HTMLButtonElement): Promise<void> {
     if (acting()) return;
@@ -164,14 +189,30 @@ function UpdateRow(props: { item: SidebarUpdateItem }) {
   }
 
   return (
-    <li class="sidebar-updates-row" data-state={props.item.state}>
+    <li
+      class="sidebar-updates-row"
+      data-state={props.item.state}
+      data-runner={props.runnerOf === undefined ? undefined : ""}
+    >
       <span class="sidebar-updates-row-copy">
         <span class="sidebar-updates-row-name" dir="auto">
           {props.item.name}
         </span>
-        <span class="sidebar-updates-row-status" title={props.item.detail ?? undefined}>
-          {status()}
-        </span>
+        <Show when={props.runnerOf}>
+          {(server) => (
+            <span class="sidebar-updates-row-server" dir="auto">
+              {t("sidebar.updates.runner.server", { server: server() })}
+            </span>
+          )}
+        </Show>
+        <Show when={status()}>
+          {(text) => (
+            <span class="sidebar-updates-row-status" title={props.item.detail ?? undefined}>
+              {text()}
+            </span>
+          )}
+        </Show>
+        <Show when={props.item.noteKey}>{(key) => <span class="sidebar-updates-row-note">{t(key())}</span>}</Show>
         <Show when={props.item.detail}>{(detail) => <span class="sr-only">{detail()}</span>}</Show>
       </span>
       <span class="sidebar-updates-row-end">
@@ -204,7 +245,8 @@ function UpdateRow(props: { item: SidebarUpdateItem }) {
 /**
  * Minimalist icon trigger beside Connect apps in the sidebar footer (and in the phone web bar).
  * Opens a quiet 2-row menu: one primary Update all row with target names tucked underneath, plus
- * a quiet Details row for per-target status and actions. Hides when everything is up to date.
+ * a quiet Details row for per-target status and actions. Hides when everything is up to date, except
+ * while a server has runners: then the list also answers "which runners do I have".
  */
 export function SidebarUpdates(
   props: SidebarUpdatesModel & {
@@ -219,13 +261,17 @@ export function SidebarUpdates(
   const [updatingAll, setUpdatingAll] = createSignal(false);
   let trigger: HTMLButtonElement | undefined;
 
-  const pendingItems = createMemo((): SidebarUpdateItem[] => [
-    ...(props.app && pending(props.app) ? [props.app] : []),
-    ...props.servers.filter(pending),
-  ]);
+  const pendingItems = createMemo((): SidebarRunnerItem[] =>
+    [
+      ...(props.app ? [props.app] : []),
+      ...props.servers.flatMap((server): SidebarRunnerItem[] => [server, ...(server.runners ?? [])]),
+    ].filter(pending),
+  );
   const count = () => pendingItems().length;
   /** The servers with their own line. The others are up to date, and one line counts them. */
-  const listedServers = createMemo(() => props.servers.filter((server) => server.state !== "current"));
+  const listedServers = createMemo(() =>
+    props.servers.filter((server) => server.state !== "current" || hasRunners(server)),
+  );
   const currentServers = createMemo(() => props.servers.length - listedServers().length);
 
   const actionableItems = createMemo(() =>
@@ -242,7 +288,8 @@ export function SidebarUpdates(
     const first = items[0];
     if (!first) return t("sidebar.updates.status.updated");
     if (items.every((item) => item.state === "restarting")) return t("sidebar.updates.status.restarting");
-    if (items.every((item) => BLOCKED_STATES.has(item.state))) return t(STATUS_KEY[first.state]);
+    if (items.every((item) => BLOCKED_STATES.has(item.state)))
+      return t(first.state === "denied" ? STATUS_KEY.denied : STATUS_KEY.refused);
     if (updatingAll() || allRunning()) {
       const downloading = first.state === "preparing" || (first.state === "updating" && first.step === "download");
       if (items.length === 1 && downloading && first.progress != null) {
@@ -279,9 +326,12 @@ export function SidebarUpdates(
     return "sidebar.updates.action.update";
   };
 
+  const withRunners = () => props.servers.some(hasRunners);
   function handleOpenChange(next: boolean): void {
     setOpen(next);
-    if (!next) setDetails(false);
+    // With nothing to start, the summary has nothing to say about the runners.
+    setDetails(next && withRunners() && actionableCount() === 0);
+    if (next) props.onOpen?.();
   }
 
   async function runUpdateAll(button: HTMLButtonElement): Promise<void> {
@@ -298,7 +348,7 @@ export function SidebarUpdates(
 
   return (
     // An open list stays when the last update ends, so the user sees how it ended.
-    <Show when={count() > 0 || open()}>
+    <Show when={count() > 0 || open() || withRunners()}>
       <Popover.Root
         open={open()}
         onOpenChange={handleOpenChange}
@@ -314,9 +364,9 @@ export function SidebarUpdates(
             }}
             type="button"
             class={["sidebar-footer-round sidebar-footer-update no-drag", props.class]}
-            data-has-update="true"
+            data-has-update={count() > 0 ? "true" : undefined}
             data-update-tone={hasFailure() ? "warning" : undefined}
-            aria-label={t("sidebar.updates.open", { count: count() })}
+            aria-label={count() > 0 ? t("sidebar.updates.open", { count: count() }) : t("sidebar.updates.title")}
             aria-busy={allRunning() || updatingAll() ? "true" : undefined}
           >
             <Show when={!(allRunning() || updatingAll())} fallback={<Spinner size="sm" aria-hidden="true" />}>
@@ -408,7 +458,14 @@ export function SidebarUpdates(
                 <p class="sidebar-updates-group ui-group-label">{t("sidebar.updates.servers")}</p>
                 <ul class="sidebar-updates-list">
                   <For each={listedServers()} keyed={(server) => server.id}>
-                    {(server) => <UpdateRow item={server()} />}
+                    {(server) => (
+                      <>
+                        <UpdateRow item={server()} />
+                        <For each={server().runners ?? []} keyed={(runner) => runner.id}>
+                          {(runner) => <UpdateRow item={runner()} runnerOf={server().name} />}
+                        </For>
+                      </>
+                    )}
                   </For>
                 </ul>
                 <Show when={currentServers() > 0}>

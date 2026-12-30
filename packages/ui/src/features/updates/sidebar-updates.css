@@ -177,6 +177,20 @@
   white-space: nowrap;
 }
 
+/* A runner sits below its server: the indent and a thin line tie it to that row. */
+.sidebar-updates-row[data-runner] {
+  min-height: 0;
+  margin-inline-start: var(--pokebots-space-4);
+  border-inline-start: 1px solid var(--pokebots-border);
+}
+
+.sidebar-updates-row-server,
+.sidebar-updates-row-note {
+  color: var(--pokebots-text-muted);
+  font-size: var(--pokebots-text-sm);
+  overflow-wrap: anywhere;
+}
+
 .sidebar-updates-row:is(
     [data-state="waiting"],
     [data-state="restartRequired"],

@@ -541,6 +541,7 @@ import {
 import { RoutineFeedServer } from "./routine-feed-server";
 import { clearRoutineHold, ROUTINE_HOLD_FILE, takeRoutineHold, writeRoutineHold } from "./routine-hold-file";
 import type { UncleanExitProperties } from "./run-marker";
+import { RunnerPrograms } from "./runner-programs";
 import { ScreenCapturer } from "./screen-capture";
 import { createScreenPicker } from "./screen-picker/create-screen-picker";
 import type { ScreenPickerController } from "./screen-picker/screen-picker-controller";
@@ -1040,6 +1041,7 @@ export interface ApplicationServices {
   remoteComputerClient: RemoteComputerClient | null;
   sessionRunnerClient: SessionRunnerClient | null;
   sessionRunners: SessionRunnerHost;
+  hostRunners: RunnerPrograms | null;
   /** Null in a local server, in server mode and on a hosted server. */
   localServers: LocalServers | null;
   centralAuth: CentralAuthManager;
@@ -2662,6 +2664,19 @@ export async function createApplicationServices({
     homeStartRoom: () => hostMemory?.startRoom() ?? null,
   });
   teardown.push(TEARDOWN_ORDER.remoteComputers, "members' session runners", () => sessionRunners.stop());
+  // The runner program that this app ships, for the headless runners that are paired with it. A Mac build
+  // has none; it compares the versions only.
+  const runnerPairing = sessionRunners.runnerPairing();
+  const hostRunners = runnerPairing
+    ? new RunnerPrograms({
+        pairing: runnerPairing,
+        isOnline: (runnerId) => sessionRunners.isOnline(runnerId),
+        programPath: app.isPackaged
+          ? join(process.resourcesPath, "runner.js")
+          : resolve(__dirname, "../../.openbot-build/runner.js"),
+        ownRevision: buildIdentity().commit ?? process.env.OPENBOT_IMAGE_REVISION,
+      })
+    : null;
   /*
    * The rim OpenBot draws over the window an agent works in.
    *
@@ -4816,6 +4831,7 @@ export async function createApplicationServices({
         pasteSignIn: pasteCodeLoginSupported(),
       },
       release: hostRelease,
+      ...(hostRunners ? { runners: hostRunners } : {}),
       update: {
         snapshot: () => scheduledUpdate().snapshot(),
         progress: () => scheduledUpdate().progress(),
@@ -6297,6 +6313,7 @@ export async function createApplicationServices({
     remoteComputerClient,
     sessionRunnerClient,
     sessionRunners,
+    hostRunners,
     localServers,
     centralAuth,
     skills,
