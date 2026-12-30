@@ -8504,6 +8504,15 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
           workingParents.has(task.threadId) || waiting.has(threadSettlementKey(agent.id, task.id)) || unfinishedPlan;
         const status = this.#sideThreadStatus(agent.id, task, times?.userLast ?? false, works);
         const updatedAt = time(task.updatedAt);
+        // A queued report of another agent or a queued routine run is not a message of a person.
+        const latestUserAt = userAt(
+          agent.id,
+          task.id,
+          Math.max(
+            time(times?.userAt),
+            ...(task.queue ?? []).flatMap(({ sender, createdAt }) => (sender.kind === "user" ? [time(createdAt)] : [])),
+          ),
+        );
         // A worker that the agent started again, for a chat that failed or was interrupted.
         const replacedAt =
           status === "failed" || status === "interrupted" ? this.#tasks.settlementReplacement(task) : null;
@@ -8515,19 +8524,10 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
           threadId: task.id,
           storageThreadId: task.threadId,
           status,
-          activityAt: updatedAt,
+          // A message can reach the thread before the task timestamp updates.
+          activityAt: Math.max(updatedAt, latestUserAt),
           completedAt: status === "completed" ? updatedAt : null,
-          // A queued report of another agent or a queued routine run is not a message of a person.
-          userAt: userAt(
-            agent.id,
-            task.id,
-            Math.max(
-              time(times?.userAt),
-              ...(task.queue ?? []).flatMap(({ sender, createdAt }) =>
-                sender.kind === "user" ? [time(createdAt)] : [],
-              ),
-            ),
-          ),
+          userAt: latestUserAt,
           askedAt: this.#attention.latestAttentionAt(agent.id, task.threadId),
           replacedAt: replacedAt === null ? null : time(replacedAt),
         });
