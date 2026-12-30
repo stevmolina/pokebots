@@ -20,10 +20,11 @@ import type { RemoteTeamHost } from "@pokebots/team-client";
 import { decodeServerUpdateRequests, type ServerUpdateRequests } from "@pokebots/team-client/server-update-requests";
 import * as Crypto from "expo-crypto";
 import * as FileSystem from "expo-file-system/legacy";
-import * as LockedKeychain from "@/shared/lib/locked-keychain";
+import { createChatHistory, deleteChatHistory, deleteChatHistoryForAccount } from "./chat-history";
 import { decodeConversationPage } from "./conversation";
 import { type DrawerSnapshot, decodeDrawerSnapshot } from "./drawer-snapshot";
 import { decodePeerHints, type PeerHints } from "./peer-hints";
+import { asciiBytes, asciiJson, asciiText, cacheKey, deleteCacheKey } from "./workspace-cache-crypto";
 import { decodeAgentSummaries, decodeSidebarLayout, type RemoteAgent } from "./workspace-records";
 
 /** What the phone shows for one server before its connection is back. The host stays the source of truth. */
@@ -53,6 +54,9 @@ interface CachedServer {
 }
 
 export interface WorkspaceCache {
+  history: ReturnType<typeof createChatHistory>;
+  readMainHistory(serverId: string, agentId: string): Promise<ConversationPage | null>;
+  readTaskHistory(serverId: string, agentId: string, taskId: string): Promise<ConversationSnapshot | null>;
   read(serverId: string): Promise<CachedServer | null>;
   /** True when the file is written. False when the keychain gives no key, so nothing is written. */
   write(serverId: string, value: CachedServer): Promise<boolean>;
@@ -86,7 +90,6 @@ export interface CachedSessions {
 
 const FORMAT = 1;
 const ROOT = "workspace-cache-v1/";
-const KEY_NAME = "openbot.mobile.workspace-cache-key.v1";
 /** `segment` never makes a `~`, so no server file has this name. */
 const HOSTS_NAME = "~hosts";
 /** The prefix of the hints file of a server. Also with a `~`, so no server file has such a name. */
@@ -106,58 +109,6 @@ const MAX_JSON_LENGTH = 3 * 1024 * 1024;
 
 const segment = (value: string) => value.replace(/[^A-Za-z0-9._-]/gu, "_").replace(/^\.+/u, "_");
 const rootDirectory = () => (FileSystem.cacheDirectory ? `${FileSystem.cacheDirectory}${ROOT}` : null);
-
-let keyLoad: Promise<Crypto.AESEncryptionKey | null> | null = null;
-
-/**
- * The device key of the cache, in the keychain that a locked phone can read after the first unlock.
- * It stays on this device. A keychain that does not open gives no cache in this run; a new key is
- * made only when the keychain has none.
- */
-function cacheKey(): Promise<Crypto.AESEncryptionKey | null> {
-  keyLoad ??= (async () => {
-    let stored: string | null;
-    try {
-      stored = await LockedKeychain.getItemAsync(KEY_NAME);
-    } catch {
-      return null;
-    }
-    if (stored) return Crypto.AESEncryptionKey.import(stored, "base64");
-    const key = await Crypto.AESEncryptionKey.generate(Crypto.AESKeySize.AES256);
-    await LockedKeychain.setItemAsync(KEY_NAME, await key.encoded("base64"));
-    return key;
-  })().catch(() => null);
-  const load = keyLoad;
-  // A failed load tries again on the next use.
-  void load.then((key) => {
-    if (!key && keyLoad === load) keyLoad = null;
-  });
-  return load;
-}
-
-/**
- * JSON in ASCII only: each other UTF-16 unit is a `\u` escape, so the bytes are the characters. No
- * `u` flag: with it, a character outside the Basic Multilingual Plane would not match.
- */
-function asciiJson(value: unknown): string {
-  return JSON.stringify(value).replace(
-    /[\u007f-\uffff]/g,
-    (character) => `\\u${character.charCodeAt(0).toString(16).padStart(4, "0")}`,
-  );
-}
-
-function asciiBytes(text: string): Uint8Array {
-  const bytes = new Uint8Array(text.length);
-  for (let index = 0; index < text.length; index += 1) bytes[index] = text.charCodeAt(index);
-  return bytes;
-}
-
-function asciiText(bytes: Uint8Array): string {
-  let text = "";
-  for (let index = 0; index < bytes.length; index += 8192)
-    text += String.fromCharCode(...bytes.subarray(index, index + 8192));
-  return text;
-}
 
 /** The kept colours. A bad entry is left out, so the agents still show. */
 function decodeCachedColors(value: unknown): CachedServer["colors"] {
@@ -389,25 +340,31 @@ export function createWorkspaceCache(scope: string): WorkspaceCache | null {
   const hintsInOrder = ordered();
   const sessionsInOrder = ordered();
   const orders = { server: inOrder, hints: hintsInOrder, sessions: sessionsInOrder };
+  const history = createChatHistory(root, account, ordered());
+  const readFile = async <T>(
+    serverId: string | null,
+    decode: (value: unknown) => T,
+    kind: FileKind,
+  ): Promise<T | null> => {
+    const key = await cacheKey();
+    if (!key) return null;
+    const { file } = await paths(serverId, kind);
+    if (!(await FileSystem.getInfoAsync(file)).exists) return null;
+    try {
+      const sealed = Crypto.AESSealedData.fromCombined(await FileSystem.readAsStringAsync(file));
+      const plain = await Crypto.aesDecryptAsync(sealed, key, {
+        output: "bytes",
+        additionalData: await binding(serverId, kind),
+      });
+      return decode(JSON.parse(asciiText(plain)));
+    } catch {
+      // A file of an older format, of another key or a damaged one: the server loads as before.
+      await FileSystem.deleteAsync(file, { idempotent: true });
+      return null;
+    }
+  };
   const open = <T>(serverId: string | null, decode: (value: unknown) => T, kind: FileKind = "server") =>
-    orders[kind](serverId, null, async () => {
-      const key = await cacheKey();
-      if (!key) return null;
-      const { file } = await paths(serverId, kind);
-      if (!(await FileSystem.getInfoAsync(file)).exists) return null;
-      try {
-        const sealed = Crypto.AESSealedData.fromCombined(await FileSystem.readAsStringAsync(file));
-        const plain = await Crypto.aesDecryptAsync(sealed, key, {
-          output: "bytes",
-          additionalData: await binding(serverId, kind),
-        });
-        return decode(JSON.parse(asciiText(plain)));
-      } catch {
-        // A file of an older format, of another key or a damaged one: the server loads as before.
-        await FileSystem.deleteAsync(file, { idempotent: true });
-        return null;
-      }
-    });
+    orders[kind](serverId, null, () => readFile(serverId, decode, kind));
   const seal = async (
     serverId: string | null,
     key: Crypto.AESEncryptionKey,
@@ -424,7 +381,98 @@ export function createWorkspaceCache(scope: string): WorkspaceCache | null {
     await FileSystem.moveAsync({ from: next, to: file });
   };
 
+  const writeServerFile = async (serverId: string, key: Crypto.AESEncryptionKey, value: CachedServer) => {
+    // A provider that this build does not know goes back to `provider`, where the decoder reads it.
+    const agents = value.agents.map(({ foreignProvider, ...agent }) => ({
+      ...agent,
+      provider: agent.provider ?? foreignProvider,
+    }));
+    // Each page counts with its escapes and the comma before it. Chats and channels share the
+    // limit, newest first. Each page becomes JSON one time: the kept pages go into the file text
+    // in place of two markers, so the file is the same as `asciiJson` of the whole value.
+    const marker = Crypto.randomUUID();
+    const conversationsMarker = `${marker}:conversations`;
+    const channelPagesMarker = `${marker}:channel-pages`;
+    const channels = value.channels && { channels: value.channels.channels, pages: channelPagesMarker };
+    const head = asciiJson({ format: FORMAT, ...value, agents, conversations: conversationsMarker, channels });
+    // A marker in quotes stands where `[]` stands in a file with no pages.
+    let length = head.length - conversationsMarker.length - (channels ? channelPagesMarker.length : 0);
+    const conversations: string[] = [];
+    const channelPages: string[] = [];
+    const pages = [
+      // A quiet routine answer (`routine-quiet-answers-v1`) stays out: the bundle in the binary, which
+      // a rollback runs, would read it from this file as a new answer.
+      ...value.conversations.map((page) => {
+        const messages = page.messages.filter(({ itemType }) => itemType !== ROUTINE_QUIET_ANSWER_ITEM_TYPE);
+        return { page: { ...page, messages }, at: messages.at(-1)?.createdAt ?? "", kept: conversations };
+      }),
+      ...(value.channels?.pages ?? []).map((page) => ({
+        page,
+        at: page.messages.at(-1)?.message.createdAt ?? "",
+        kept: channelPages,
+      })),
+    ].sort((a, b) => b.at.localeCompare(a.at));
+    for (const { page, kept } of pages) {
+      const json = asciiJson(page);
+      length += json.length + 1;
+      if (length > MAX_JSON_LENGTH) break;
+      kept.push(json);
+    }
+    // A function gives the text as it is: a replacement string reads `$&` and `$1` in the pages.
+    const json = head
+      .replace(`"${conversationsMarker}"`, () => `[${conversations.join(",")}]`)
+      .replace(`"${channelPagesMarker}"`, () => `[${channelPages.join(",")}]`);
+    await seal(serverId, key, json);
+  };
+
+  // Import released snapshots once before replacing them. An authoritative row already in
+  // SQLite wins over an older snapshot. Keep the legacy file when native storage is unavailable.
+  const importedMain = new Set<string>();
+  const importedTasks = new Set<string>();
+  const importMain = async (serverId: string, value: CachedServer | null) => {
+    if (!history || importedMain.has(serverId)) return;
+    for (const page of [...(value?.conversations ?? [])].reverse())
+      if (!(await history.write([serverId, page.agentId], page, undefined, true))) return;
+    importedMain.add(serverId);
+  };
+  const importTasks = async (serverId: string, value: CachedSessions | null) => {
+    if (!history || importedTasks.has(serverId)) return;
+    for (const { taskId, conversation } of [...(value?.pages ?? [])].reverse())
+      if (!(await history.write([serverId, conversation.agentId, taskId], conversation, undefined, true))) return;
+    importedTasks.add(serverId);
+  };
+
   return {
+    history,
+    readMainHistory: async (serverId, agentId) => {
+      if (!history) return null;
+      const imported = importedMain.has(serverId);
+      const page = await history.readMain(serverId, agentId);
+      if (page || imported) return page;
+      return inOrder(serverId, null, async () => {
+        if (importedMain.has(serverId)) return history.readMain(serverId, agentId);
+        if (!history.canImport([serverId, agentId])) return null;
+        const legacy = await readFile(serverId, decodeCachedServer, "server");
+        if (!history.canImport([serverId, agentId])) return null;
+        return legacy?.conversations.find((item) => item.agentId === agentId) ?? null;
+      }).catch(() => null);
+    },
+    readTaskHistory: async (serverId, agentId, taskId) => {
+      if (!history) return null;
+      const imported = importedTasks.has(serverId);
+      const page = await history.readTask(serverId, agentId, taskId);
+      if (page || imported) return page;
+      return sessionsInOrder(serverId, null, async () => {
+        if (importedTasks.has(serverId)) return history.readTask(serverId, agentId, taskId);
+        if (!history.canImport([serverId, agentId, taskId])) return null;
+        const legacy = await readFile(serverId, decodeCachedSessions, "sessions");
+        if (!history.canImport([serverId, agentId, taskId])) return null;
+        return (
+          legacy?.pages.find((item) => item.taskId === taskId && item.conversation.agentId === agentId)?.conversation ??
+          null
+        );
+      }).catch(() => null);
+    },
     readUpdateRequests: () =>
       updatesInOrder(null, null, async () => {
         const key = await cacheKey();
@@ -456,7 +504,18 @@ export function createWorkspaceCache(scope: string): WorkspaceCache | null {
         await FileSystem.deleteAsync(file, { idempotent: true });
         await FileSystem.moveAsync({ from: next, to: file });
       }),
-    read: (serverId) => open(serverId, decodeCachedServer),
+    read: (serverId) =>
+      inOrder(serverId, null, async () => {
+        const value = await readFile(serverId, decodeCachedServer, "server");
+        if (!value || !history) return value;
+        await importMain(serverId, value);
+        const metadata = { ...value, conversations: [] };
+        if (importedMain.has(serverId) && value.conversations.length) {
+          const key = await cacheKey();
+          if (key) await writeServerFile(serverId, key, metadata).catch(() => undefined);
+        }
+        return metadata;
+      }),
     readHosts: () => open(null, decodeCachedHosts),
     readHints: (serverId) =>
       open(
@@ -481,59 +540,40 @@ export function createWorkspaceCache(scope: string): WorkspaceCache | null {
       inOrder(serverId, false, async () => {
         const key = await cacheKey();
         if (!key) return false;
-        // A provider that this build does not know goes back to `provider`, where the decoder reads it.
-        const agents = value.agents.map(({ foreignProvider, ...agent }) => ({
-          ...agent,
-          provider: agent.provider ?? foreignProvider,
-        }));
-        // Each page counts with its escapes and the comma before it. Chats and channels share the
-        // limit, newest first. Each page becomes JSON one time: the kept pages go into the file text
-        // in place of two markers, so the file is the same as `asciiJson` of the whole value.
-        const marker = Crypto.randomUUID();
-        const conversationsMarker = `${marker}:conversations`;
-        const channelPagesMarker = `${marker}:channel-pages`;
-        const channels = value.channels && { channels: value.channels.channels, pages: channelPagesMarker };
-        const head = asciiJson({ format: FORMAT, ...value, agents, conversations: conversationsMarker, channels });
-        // A marker in quotes stands where `[]` stands in a file with no pages.
-        let length = head.length - conversationsMarker.length - (channels ? channelPagesMarker.length : 0);
-        const conversations: string[] = [];
-        const channelPages: string[] = [];
-        const pages = [
-          // A quiet routine answer (`routine-quiet-answers-v1`) stays out: the bundle in the binary, which
-          // a rollback runs, would read it from this file as a new answer.
-          ...value.conversations.map((page) => {
-            const messages = page.messages.filter(({ itemType }) => itemType !== ROUTINE_QUIET_ANSWER_ITEM_TYPE);
-            return { page: { ...page, messages }, at: messages.at(-1)?.createdAt ?? "", kept: conversations };
-          }),
-          ...(value.channels?.pages ?? []).map((page) => ({
-            page,
-            at: page.messages.at(-1)?.message.createdAt ?? "",
-            kept: channelPages,
-          })),
-        ].sort((a, b) => b.at.localeCompare(a.at));
-        for (const { page, kept } of pages) {
-          const json = asciiJson(page);
-          length += json.length + 1;
-          if (length > MAX_JSON_LENGTH) break;
-          kept.push(json);
-        }
-        // A function gives the text as it is: a replacement string reads `$&` and `$1` in the pages.
-        const json = head
-          .replace(`"${conversationsMarker}"`, () => `[${conversations.join(",")}]`)
-          .replace(`"${channelPagesMarker}"`, () => `[${channelPages.join(",")}]`);
-        await seal(serverId, key, json);
+        if (history && !importedMain.has(serverId))
+          await importMain(serverId, await readFile(serverId, decodeCachedServer, "server"));
+        if (history && !importedMain.has(serverId)) return false;
+        if (history) value = { ...value, conversations: [] };
+        await writeServerFile(serverId, key, value);
         return true;
       }),
-    readSessions: (serverId) => open(serverId, decodeCachedSessions, "sessions"),
+    readSessions: (serverId) =>
+      sessionsInOrder(serverId, null, async () => {
+        const value = await readFile(serverId, decodeCachedSessions, "sessions");
+        if (!value || !history) return value;
+        await importTasks(serverId, value);
+        const metadata = { ...value, pages: [] };
+        if (importedTasks.has(serverId) && value.pages.length) {
+          const key = await cacheKey();
+          if (key)
+            await seal(serverId, key, asciiJson({ format: FORMAT, ...metadata }), "sessions").catch(() => undefined);
+        }
+        return metadata;
+      }),
     writeSessions: (serverId, value) =>
       sessionsInOrder(serverId, false, async () => {
         const key = await cacheKey();
         if (!key) return false;
+        if (history && !importedTasks.has(serverId))
+          await importTasks(serverId, await readFile(serverId, decodeCachedSessions, "sessions"));
+        if (history && !importedTasks.has(serverId)) return false;
+        if (history) value = { ...value, pages: [] };
         await seal(serverId, key, asciiJson({ format: FORMAT, ...boundSessions(value) }), "sessions");
         return true;
       }),
     remove: (serverId) =>
       Promise.all([
+        history?.removeServer(serverId),
         inOrder(serverId, undefined, async () => {
           const { file, next } = await paths(serverId);
           await FileSystem.deleteAsync(file, { idempotent: true });
@@ -551,21 +591,24 @@ export function createWorkspaceCache(scope: string): WorkspaceCache | null {
         }),
       ]).then(() => undefined),
     retain: (serverIds) =>
-      inOrder(null, undefined, async () => {
-        const folder = `${root}${await account}/`;
-        if (!(await FileSystem.getInfoAsync(folder)).exists) return;
-        const kept = new Set(
-          [
-            HOSTS_NAME,
-            UPDATES_NAME,
-            ...serverIds.map(segment),
-            ...serverIds.map((id) => `${HINTS_PREFIX}${segment(id)}`),
-            ...serverIds.map((id) => `${SESSIONS_PREFIX}${segment(id)}`),
-          ].flatMap((name) => [`${name}.bin`, `${name}.next.bin`]),
-        );
-        for (const name of await FileSystem.readDirectoryAsync(folder))
-          if (!kept.has(name)) await FileSystem.deleteAsync(`${folder}${name}`, { idempotent: true });
-      }),
+      Promise.all([
+        history?.retainServers(serverIds),
+        inOrder(null, undefined, async () => {
+          const folder = `${root}${await account}/`;
+          if (!(await FileSystem.getInfoAsync(folder)).exists) return;
+          const kept = new Set(
+            [
+              HOSTS_NAME,
+              UPDATES_NAME,
+              ...serverIds.map(segment),
+              ...serverIds.map((id) => `${HINTS_PREFIX}${segment(id)}`),
+              ...serverIds.map((id) => `${SESSIONS_PREFIX}${segment(id)}`),
+            ].flatMap((name) => [`${name}.bin`, `${name}.next.bin`]),
+          );
+          for (const name of await FileSystem.readDirectoryAsync(folder))
+            if (!kept.has(name)) await FileSystem.deleteAsync(`${folder}${name}`, { idempotent: true });
+        }),
+      ]).then(() => undefined),
   };
 }
 
@@ -576,7 +619,10 @@ export async function deleteWorkspaceCache(scope: string): Promise<void> {
     if (!root) return;
     try {
       const account = await Crypto.digestStringAsync(Crypto.CryptoDigestAlgorithm.SHA256, scope);
-      await FileSystem.deleteAsync(`${root}${account}/`, { idempotent: true });
+      await Promise.all([
+        deleteChatHistoryForAccount(root, account),
+        FileSystem.deleteAsync(`${root}${account}/`, { idempotent: true }),
+      ]);
     } catch {
       // The full cleanup removes any remaining encrypted files on the last sign-out.
     }
@@ -586,8 +632,8 @@ export async function deleteWorkspaceCache(scope: string): Promise<void> {
 /** Deletes the cache of every account and its key, such as on sign-out. A file left behind cannot be read. */
 export async function deleteWorkspaceCaches(): Promise<void> {
   return purge(null, async () => {
-    keyLoad = null;
-    await LockedKeychain.deleteItemAsync(KEY_NAME).catch(() => undefined);
+    await deleteChatHistory().catch(() => undefined);
+    await deleteCacheKey().catch(() => undefined);
     const root = rootDirectory();
     if (root) await FileSystem.deleteAsync(root, { idempotent: true }).catch(() => undefined);
   });

@@ -99,7 +99,13 @@ export async function readTaskPage(
     const page = await read();
     if (!valid() || refused()) throw new Error("Expired task page");
     const latest = queryClient.getQueryData<ConversationSnapshot>(key);
-    if (latest && latest !== before && latest.revision > page.revision) return latest;
+    if (
+      latest &&
+      latest !== before &&
+      sessionMarks.page(serverId, taskId) === "current" &&
+      latest.revision > page.revision
+    )
+      return latest;
     sessionMarks.mark(serverId, taskId, "current");
     return page;
   } catch (error) {

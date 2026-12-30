@@ -1,8 +1,13 @@
+import { INPUT_LIMITS } from "@pokebots/contracts/input-limits";
 import {
+  type AgentTaskInput,
   type AgentTasksSnapshot,
   type AvatarColor,
+  type ConversationSnapshot,
   canAdministerServer,
   decodeHostUpdateStatus,
+  isAgentTasksSnapshot,
+  isConversationSnapshot,
   isQueuedMessageReceipt,
   MCP_SERVERS_CAPABILITY,
   type RespondToApprovalInput,
@@ -315,6 +320,8 @@ import {
   collectSessions,
   hydrateSessions,
   RECENT_CHAT_PREFETCH_LIMIT,
+  removeSessionMessage,
+  restoreTaskPage,
   SESSION_PREFETCH_LIMIT,
   sessionSignature,
   tasksToPrefetch,
@@ -630,6 +637,7 @@ export function MobileWorkspaceProvider({ children }: PropsWithChildren) {
   >(null);
   // The protocol, compact-rpc-v1 and Signal route of each server, so a new peer page connects in fewer
   // round trips. They go with the workspace cache: sign-out, session end and server removal delete them.
+  const chatHistory = workspaceCache?.history;
   const peerHints = useMemo<PeerHintCache | null>(
     () =>
       workspaceCache && {
@@ -1149,6 +1157,7 @@ export function MobileWorkspaceProvider({ children }: PropsWithChildren) {
       if (trusted) {
         const nextIds = new Set(summaries.map((agent) => agent.id));
         verifiedAgents.current.set(serverId, nextIds);
+        void chatHistory?.retainAgents(serverId, [...nextIds]);
         for (const agentId of knownIds) {
           if (nextIds.has(agentId)) continue;
           if (conversationStore.freshness(agentId) !== "gone") conversationStore.lose(agentId);
@@ -1187,7 +1196,7 @@ export function MobileWorkspaceProvider({ children }: PropsWithChildren) {
           : next;
       });
     },
-    [preferenceStore, conversationStore, queryClient, queryScope],
+    [preferenceStore, conversationStore, queryClient, queryScope, chatHistory],
   );
 
   /** The count of pin changes of this phone for each server, so a slow host answer cannot undo a newer one. */
@@ -1277,11 +1286,70 @@ export function MobileWorkspaceProvider({ children }: PropsWithChildren) {
     return () => setThreadSettlementSender(null);
   }, [teamApi]);
 
+  // The in-memory store uses agent IDs. Do not copy a window across two servers that
+  // report the same ID, for example when a host was restored onto another server.
+  const unambiguousMainChat = useCallback(
+    (serverId: string, agentId: string) =>
+      !agentsRef.current.some((agent) => agent.id === agentId && agent.serverId !== serverId),
+    [],
+  );
+  const savedMainEntries = useRef(new WeakSet<object>());
+  const persistMainHistory = useCallback(
+    (serverId: string, agentId: string) => {
+      if (!chatHistory || removedServers.current.has(serverId) || !unambiguousMainChat(serverId, agentId)) return;
+      const entry = conversationStore.get(agentId);
+      if (!entry || savedMainEntries.current.has(entry)) return;
+      const page = conversationStore.cachedPage(agentId, false);
+      if (!page) return;
+      savedMainEntries.current.add(entry);
+      void chatHistory
+        .write(
+          [serverId, agentId],
+          page,
+          () => !removedServers.current.has(serverId) && conversationStore.get(agentId) === entry,
+        )
+        .then((saved) => {
+          if (!saved) savedMainEntries.current.delete(entry);
+        });
+    },
+    [chatHistory, conversationStore, unambiguousMainChat],
+  );
+  const restoreConversation = useCallback(
+    async (agentId: string, serverId: string) => {
+      if (!workspaceCache?.history || conversationStore.get(agentId) || !conversationStore.isObserved(agentId)) return;
+      const current = () =>
+        !removedServers.current.has(serverId) &&
+        (verifiedAgents.current.get(serverId)?.has(agentId) ?? true) &&
+        unambiguousMainChat(serverId, agentId) &&
+        conversationStore.isObserved(agentId);
+      if (!current()) return;
+      const page = await workspaceCache.readMainHistory(serverId, agentId);
+      if (page && current()) conversationStore.restore(page);
+    },
+    [workspaceCache, conversationStore, unambiguousMainChat],
+  );
+  const restoreTaskConversation = useCallback(
+    async ({ agentId, taskId }: AgentTaskInput, serverId: string) => {
+      if (!workspaceCache?.history) return;
+      await restoreTaskPage(
+        queryClient,
+        queryScope,
+        serverId,
+        agentId,
+        taskId,
+        () => workspaceCache.readTaskHistory(serverId, agentId, taskId),
+        () => !removedServers.current.has(serverId),
+      );
+    },
+    [workspaceCache, queryClient, queryScope],
+  );
+
   /** Saves what the phone shows for a server, so the next start shows it before the connection. */
   const persistServer = useCallback(
     (serverId: string) => {
       const agents = cachedSummaries.current.get(serverId);
       if (!workspaceCache || !agents || removedServers.current.has(serverId)) return;
+      if (chatHistory) for (const agent of agents) persistMainHistory(serverId, agent.id);
       const capabilities = serverCapabilities.current.get(serverId) ?? keptCapabilities.current.get(serverId) ?? null;
       // Each store gives a new object when its data changes, so the same objects give the same file.
       const inputs = [
@@ -1292,7 +1360,7 @@ export function MobileWorkspaceProvider({ children }: PropsWithChildren) {
         capabilities,
         drawerSnapshot(serverId),
         channelStore.peek(serverId),
-        ...agents.map((agent) => conversationStore.get(agent.id)),
+        ...(chatHistory ? [] : agents.map((agent) => conversationStore.get(agent.id))),
       ];
       const previous = persistedInputs.current.get(serverId);
       if (previous?.length === inputs.length && previous.every((input, index) => input === inputs[index])) return;
@@ -1303,7 +1371,7 @@ export function MobileWorkspaceProvider({ children }: PropsWithChildren) {
           hidden: hostHiddenRef.current[serverId] ?? null,
           colors: colorList(hostColors.current[serverId]),
           sidebar: sidebarByServerRef.current[serverId]?.layout ?? null,
-          conversations: agents.flatMap((agent) => conversationStore.cachedPage(agent.id) ?? []),
+          conversations: chatHistory ? [] : agents.flatMap((agent) => conversationStore.cachedPage(agent.id) ?? []),
           capabilities,
           drawer: drawerSnapshot(serverId),
           channels: channelStore.cachedChannels(serverId),
@@ -1314,13 +1382,13 @@ export function MobileWorkspaceProvider({ children }: PropsWithChildren) {
           if (!written && persistedInputs.current.get(serverId) === inputs) persistedInputs.current.delete(serverId);
         });
     },
-    [workspaceCache, conversationStore, channelStore],
+    [workspaceCache, conversationStore, channelStore, chatHistory, persistMainHistory],
   );
   /** Seals the task lists and pages. Skips a server whose file has not been read yet. */
   const persistSessions = useCallback(
     (serverId: string) => {
       if (!workspaceCache || removedServers.current.has(serverId) || !sessionsReady.current.has(serverId)) return;
-      const copy = collectSessions(queryClient, queryScope, serverId);
+      const copy = collectSessions(queryClient, queryScope, serverId, !chatHistory);
       const signature = sessionSignature(copy);
       if (sessionSignatures.current.get(serverId) === signature) return;
       sessionSignatures.current.set(serverId, signature);
@@ -1332,7 +1400,32 @@ export function MobileWorkspaceProvider({ children }: PropsWithChildren) {
             sessionSignatures.current.delete(serverId);
         });
     },
-    [workspaceCache, queryClient, queryScope],
+    [workspaceCache, queryClient, queryScope, chatHistory],
+  );
+  const persistTaskHistory = useCallback(
+    (serverId: string, taskId: string, page: ConversationSnapshot) => {
+      const key = queryKeys.agentTaskConversation(queryScope, serverId, taskId);
+      const current = () =>
+        !removedServers.current.has(serverId) &&
+        !sessionMarks.isListGone(serverId, page.agentId) &&
+        sessionMarks.page(serverId, taskId) !== "gone" &&
+        queryClient.getQueryData(key) === page;
+      if (current()) void chatHistory?.write([serverId, page.agentId, taskId], page, current);
+    },
+    [chatHistory, queryClient, queryScope],
+  );
+  const retainTaskHistory = useCallback(
+    (serverId: string, list: AgentTasksSnapshot) => {
+      // A capped host list may omit existing tasks. Only a complete list can prove deletion.
+      if (list.tasks.length >= INPUT_LIMITS.agentTasks) chatHistory?.allowUnlistedTasks(serverId, list.agentId);
+      else
+        void chatHistory?.retainTasks(
+          serverId,
+          list.agentId,
+          list.tasks.map(({ id }) => id),
+        );
+    },
+    [chatHistory],
   );
   useEffect(() => {
     const pending = new Map<string, ReturnType<typeof setTimeout>>();
@@ -1347,6 +1440,13 @@ export function MobileWorkspaceProvider({ children }: PropsWithChildren) {
         (part !== "agent" && part !== "task")
       )
         return;
+      if (chatHistory && event.type === "updated" && event.action.type === "success" && !event.action.manual) {
+        const key = event.query.queryKey.at(-1);
+        const data = event.query.state.data;
+        if (typeof key === "string" && part === "task" && isConversationSnapshot(data))
+          persistTaskHistory(id, key, data);
+        if (part === "agent" && isAgentTasksSnapshot(data)) retainTaskHistory(id, data);
+      }
       // Query garbage collection is local. Only a host refusal or removal must replace the file at once.
       if (event.type === "removed") {
         const key = event.query.queryKey.at(-1);
@@ -1377,7 +1477,7 @@ export function MobileWorkspaceProvider({ children }: PropsWithChildren) {
       unsubscribe();
       for (const timer of pending.values()) clearTimeout(timer);
     };
-  }, [queryClient, queryScope, persistSessions]);
+  }, [queryClient, queryScope, persistSessions, chatHistory, persistTaskHistory, retainTaskHistory]);
   // The first time a server is listed in this run, it shows what the phone kept, until its own reads
   // replace it. Its first attempt is then quiet, as a return to the app.
   useEffect(() => {
@@ -1524,6 +1624,7 @@ export function MobileWorkspaceProvider({ children }: PropsWithChildren) {
             () => {
               if (isCurrent() && serverId) {
                 conversationStore.lose(agentId);
+                void chatHistory?.remove([serverId, agentId]);
                 persistServer(serverId);
               }
             },
@@ -1532,10 +1633,11 @@ export function MobileWorkspaceProvider({ children }: PropsWithChildren) {
         refresh,
         attach,
       );
+      if (isCurrent() && serverId) persistMainHistory(serverId, agentId);
       refreshOpenExchanges(agentId, serverId);
       return page;
     },
-    [request, conversationStore, refreshOpenExchanges, persistServer],
+    [request, conversationStore, refreshOpenExchanges, persistServer, chatHistory, persistMainHistory],
   );
   // A stable function: an open chat reloads its history when this changes.
   const loadLatestMessages = useCallback(
@@ -1633,6 +1735,7 @@ export function MobileWorkspaceProvider({ children }: PropsWithChildren) {
                   () => {
                     if (context.isCurrent()) {
                       conversationStore.lose(agentId);
+                      void chatHistory?.remove([serverId, agentId]);
                       persistServer(serverId);
                     }
                   },
@@ -1649,7 +1752,7 @@ export function MobileWorkspaceProvider({ children }: PropsWithChildren) {
         persistSessions(serverId);
       })();
     },
-    [conversationStore, persistServer, persistSessions],
+    [conversationStore, persistServer, persistSessions, chatHistory],
   );
 
   const loadServer = useCallback(
@@ -2249,7 +2352,16 @@ export function MobileWorkspaceProvider({ children }: PropsWithChildren) {
         void refreshConversationReads(serverId).catch(() => undefined);
       }
       noteAgentEvent(event);
-      if (event.type === "agents-changed") {
+      if (event.type === "agent-tasks-changed") {
+        retainTaskHistory(serverId, event.snapshot);
+      } else if (event.type === "agent-task-conversation" && chatHistory) {
+        const key = queryKeys.agentTaskConversation(queryScope, serverId, event.taskId);
+        const query = queryClient.getQueryCache().find({ queryKey: key, exact: true });
+        if (query?.getObserversCount()) {
+          const page = queryClient.getQueryData<ConversationSnapshot>(key);
+          if (page) persistTaskHistory(serverId, event.taskId, page);
+        }
+      } else if (event.type === "agents-changed") {
         replaceServerAgents(serverId, event.agents.map(remoteAgentOf), true);
       } else if (event.type === "conversation") {
         const knownIds = serverAgentIds.current.get(serverId) ?? new Set<string>();
@@ -2272,6 +2384,7 @@ export function MobileWorkspaceProvider({ children }: PropsWithChildren) {
         } else void refreshConversationReads(serverId).catch(() => undefined);
         if (conversationStore.get(event.page.agentId)) {
           conversationStore.applyPage(event.page);
+          persistMainHistory(serverId, event.page.agentId);
           refreshOpenExchanges(event.page.agentId, serverId);
         }
       } else if (event.type === "conversation-invalidated") {
@@ -2319,6 +2432,10 @@ export function MobileWorkspaceProvider({ children }: PropsWithChildren) {
       queryScope,
       applyConversationReads,
       applyHostSidebarPins,
+      persistMainHistory,
+      persistTaskHistory,
+      retainTaskHistory,
+      chatHistory,
     ],
   );
 
@@ -2414,6 +2531,7 @@ export function MobileWorkspaceProvider({ children }: PropsWithChildren) {
   );
   // Assigned after hostRequests exists. The chat loop reads it after this render.
   prefetchSessionsRef.current = async (serverId, agentIds, client, context) => {
+    if (chatHistory) return;
     const updatedAt = new Map(
       (cachedSummaries.current.get(serverId) ?? []).map((agent) => [agent.id, agent.updatedAt]),
     );
@@ -2767,11 +2885,44 @@ export function MobileWorkspaceProvider({ children }: PropsWithChildren) {
       },
       requestIntegrationBearer: (input) => runTeamEffect(directory.requestIntegrationBearer(input)),
       ...hostRequests.actions,
+      restoreConversation,
+      restoreTaskConversation,
+      loadAgentTaskConversation: async (input, serverId) => {
+        const valid = sessionMarks.guard(serverId);
+        try {
+          return await hostRequests.actions.loadAgentTaskConversation(input, serverId);
+        } catch (error) {
+          if (valid() && isAccessLoss(error)) void chatHistory?.remove([serverId, input.agentId, input.taskId]);
+          throw error;
+        }
+      },
+      loadAgentTasks: async (agentId, serverId) => {
+        const valid = sessionMarks.guard(serverId);
+        try {
+          return await hostRequests.actions.loadAgentTasks(agentId, serverId);
+        } catch (error) {
+          if (valid() && isAccessLoss(error)) void chatHistory?.retainTasks(serverId, agentId, []);
+          throw error;
+        }
+      },
+      deleteAgentThread: async (input, serverId) => {
+        await hostRequests.actions.deleteAgentThread(input, serverId);
+        sessionMarks.refuseTask(serverId, input.taskId);
+        queryClient.removeQueries({ queryKey: queryKeys.agentTaskConversation(queryScope, serverId, input.taskId) });
+        await chatHistory?.remove([serverId, input.agentId, input.taskId]);
+      },
       deleteMessage: async (serverId, target) => {
         await hostRequests.actions.deleteMessage(serverId, target);
         if (target.kind === "channel") channelStore.removeMessage(serverId, target.channelId, target.messageId);
-        else if (!target.taskId) conversationStore.removeMessage(target.agentId, target.messageId);
-        else return;
+        else if (target.taskId) {
+          const removed = chatHistory?.remove([serverId, target.agentId, target.taskId]);
+          await removeSessionMessage(queryClient, queryScope, serverId, target.taskId, target.messageId, removed);
+          return;
+        } else {
+          const removed = chatHistory?.remove([serverId, target.agentId]);
+          conversationStore.removeMessage(target.agentId, target.messageId);
+          await removed;
+        }
         persistServer(serverId);
       },
       loadAgentAnalytics: async (input, serverId) => {
@@ -3201,6 +3352,9 @@ export function MobileWorkspaceProvider({ children }: PropsWithChildren) {
     browser,
     workflows,
     hostRequests,
+    chatHistory,
+    restoreConversation,
+    restoreTaskConversation,
     persistServer,
     request,
     teamApi,

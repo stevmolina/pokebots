@@ -118,7 +118,6 @@ import { useMobileWorkspace, useMobileWorkspaceSelector } from "@/features/works
 import type { MobileAgentActivity } from "@/features/workspace/model/agent-activity";
 import { queryKeys } from "@/features/workspace/model/query-keys";
 import { canUseChatActions, showsOnline } from "@/features/workspace/model/server-status";
-import { removeSessionMessage } from "@/features/workspace/model/session-copy";
 import { sessionMarks, useSessionRevision } from "@/features/workspace/model/session-freshness";
 import { hostAwaitsQuestion } from "@/features/workspace/model/thread-waits";
 import type { BusySendAction } from "@/features/workspace/model/workspace-types";
@@ -277,6 +276,7 @@ function AgentTaskChat({
     attachmentSupport,
     loadAgentTasks,
     loadAgentTaskConversation,
+    restoreTaskConversation,
     respondToTaskPrompt,
     respondToApproval,
     readsWholeApprovals,
@@ -306,6 +306,9 @@ function AgentTaskChat({
     staleTime: 0,
     queryFn: () => loadAgentTaskConversation({ agentId, taskId }, serverId),
   });
+  useEffect(() => {
+    if (!isDraft && pageMark !== "gone") void restoreTaskConversation({ agentId, taskId }, serverId);
+  }, [agentId, isDraft, pageMark, restoreTaskConversation, serverId, taskId]);
   const cachedPage = conversation.data;
   const visible = listGone || pageMark === "gone" ? undefined : cachedPage;
   const task = list.data?.tasks.find((item) => item.id === taskId);
@@ -557,10 +560,10 @@ function AgentTaskChat({
   const savedCopy =
     isDraft || pageMark === "gone" || (online && pageMark === "current") || !visible
       ? null
-      : conversation.isFetching
-        ? "updating"
-        : !online
-          ? "waiting"
+      : !online
+        ? "waiting"
+        : conversation.isFetching
+          ? null
           : conversation.isError
             ? "failed"
             : "saved";
@@ -804,9 +807,8 @@ function AgentTaskChat({
       if (!removeMessage) return;
       const resolvedId = hostMessageId(message.id);
       await removeMessage(resolvedId);
-      await removeSessionMessage(queryClient, queryScope, serverId, taskId, resolvedId);
     },
-    [removeMessage, hostMessageId, queryClient, queryScope, serverId, taskId],
+    [removeMessage, hostMessageId],
   );
   const deleteMessage = removeMessage && !isDraft && !closed ? deleteTaskMessage : undefined;
   // As in the agent's chat: the mic beside the main control dictates into the draft, and only Send
@@ -944,7 +946,7 @@ function AgentTaskChat({
     if (sessionId && taskId === DRAFT_THREAD_ID) router.setParams<"/task/[taskId]">({ taskId: sessionId });
   }
 
-  if (!task && !isDraft) {
+  if (!task && !isDraft && !visible) {
     if (list.isError)
       return <TaskNote note={t("mobile.server.threads.loadFailed")} retry={() => void list.refetch()} />;
     if (!enabled || list.data)

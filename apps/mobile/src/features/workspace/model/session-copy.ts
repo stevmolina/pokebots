@@ -54,6 +54,29 @@ export function hydrateSessions(
   }
 }
 
+/** Show a selected disk page while the host read proceeds. A host result or refusal wins. */
+export async function restoreTaskPage(
+  client: QueryClient,
+  scope: QueryScope,
+  serverId: string,
+  agentId: string,
+  taskId: string,
+  read: () => Promise<ConversationSnapshot | null>,
+  isCurrent: () => boolean,
+): Promise<void> {
+  const key = queryKeys.agentTaskConversation(scope, serverId, taskId);
+  const canRestore = () =>
+    isCurrent() &&
+    !sessionMarks.isListGone(serverId, agentId) &&
+    sessionMarks.page(serverId, taskId) !== "gone" &&
+    !hasData(client, key);
+  if (!canRestore()) return;
+  const page = await read();
+  if (!page || !canRestore()) return;
+  sessionMarks.mark(serverId, taskId, "saved");
+  client.setQueryData(key, page, { updatedAt: 0 });
+}
+
 function sessionLists(queryClient: QueryClient, scope: QueryScope, serverId: string): AgentTasksSnapshot[] {
   return queryClient
     .getQueriesData<AgentTasksSnapshot>({ queryKey: queryKeys.agentTaskLists(scope, serverId) })
@@ -61,15 +84,22 @@ function sessionLists(queryClient: QueryClient, scope: QueryScope, serverId: str
 }
 
 /** The task lists and pages the phone may seal. Gone pages stay out, so a delete is not written back. */
-export function collectSessions(queryClient: QueryClient, scope: QueryScope, serverId: string): CachedSessions {
+export function collectSessions(
+  queryClient: QueryClient,
+  scope: QueryScope,
+  serverId: string,
+  includePages = true,
+): CachedSessions {
   const lists = sessionLists(queryClient, scope, serverId);
-  const pages = queryClient
-    .getQueriesData<ConversationSnapshot>({ queryKey: [...queryKeys.serverTasks(scope, serverId), "task"] })
-    .flatMap(([key, conversation]) => {
-      const taskId = key.at(-1);
-      if (typeof taskId !== "string" || !conversation || sessionMarks.page(serverId, taskId) === "gone") return [];
-      return [{ taskId, conversation: withoutQuietAnswers(conversation) }];
-    });
+  const pages = includePages
+    ? queryClient
+        .getQueriesData<ConversationSnapshot>({ queryKey: [...queryKeys.serverTasks(scope, serverId), "task"] })
+        .flatMap(([key, conversation]) => {
+          const taskId = key.at(-1);
+          if (typeof taskId !== "string" || !conversation || sessionMarks.page(serverId, taskId) === "gone") return [];
+          return [{ taskId, conversation: withoutQuietAnswers(conversation) }];
+        })
+    : [];
   return { savedAt: Date.now(), lists, pages };
 }
 
@@ -80,6 +110,7 @@ export async function removeSessionMessage(
   serverId: string,
   taskId: string,
   messageId: string,
+  removal?: Promise<void>,
 ) {
   const queryKey = queryKeys.agentTaskConversation(scope, serverId, taskId);
   const currentConnection = sessionMarks.guard(serverId);
@@ -94,6 +125,8 @@ export async function removeSessionMessage(
       },
   );
   sessionMarks.mark(serverId, taskId, "saved");
+  await removal;
+  if (!currentConnection()) return;
   await client.invalidateQueries({ queryKey, exact: true });
 }
 
