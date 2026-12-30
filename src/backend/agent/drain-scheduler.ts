@@ -7,6 +7,7 @@ import {
   type AgentQueueWaitReason,
   type AgentSummary,
   CHANNEL_RESUME_ITEM_TYPE,
+  type ConversationSnapshot,
   type QueueDelivery,
 } from "@pokebots/contracts/ipc";
 import { isFixedSourceText, matchingSourceKeys, sourceText } from "@pokebots/i18n/source";
@@ -1310,10 +1311,31 @@ export class DrainScheduler {
     let requestedRuntime: ThreadAccount | null = null;
     // A thread with its own model whose agent has no automatic backups fails at a limit, with the provider's text.
     let failsAtLimit = false;
+    // Messages published to a side-thread snapshot before slow startup work so clients do not show
+    // Thinking... over an empty transcript. Rolled back if the delivery returns to the queue.
+    let earlyTaskMessages: { threadId: string; ids: Set<string> } | null = null;
+    const restoreBatchQueued = (items: readonly DeliveryContext[]) =>
+      Effect.gen({ self: this }, function* () {
+        for (const item of items) yield* this.#mailbox.restoreQueued(item.delivery.id).pipe(toDeliveryStartFailed);
+        this.#removeEarlyTaskMessages(
+          earlyTaskMessages,
+          items.map((item) => item.delivery.id),
+        );
+      });
     const pickedAt = Date.now();
     yield* Effect.gen({ self: this }, function* () {
       for (const item of batch) this.#hooks.requestStarts?.(item);
       for (const item of batch) yield* this.#mailbox.markStarting(item.delivery.id).pipe(toDeliveryStartFailed);
+      if (taskId !== null) {
+        const taskThreadId = this.#tasks.threadId(taskId);
+        if (taskThreadId)
+          earlyTaskMessages = this.#publishStartingTaskMessages(
+            delivery.recipientAgentId,
+            taskThreadId,
+            batch,
+            channelDelivery,
+          );
+      }
       this.#mailboxSync.emitQueue(delivery.recipientAgentId);
       yield* this.#mailbox.verifyDeliveryAttachments(delivery.id).pipe(toDeliveryStartFailed);
       // An answer whose attachment changed fails alone. The message that starts the turn still runs.
@@ -1331,6 +1353,7 @@ export class DrainScheduler {
       }
       if (failedCompanions.size > 0) {
         batch = batch.filter((item) => !failedCompanions.has(item.delivery.id));
+        this.#syncEarlyTaskMessages(earlyTaskMessages, [...failedCompanions]);
         this.#mailboxSync.emitQueue(delivery.recipientAgentId);
       }
       const agentOwn = yield* this.#store.getOrCreate(delivery.recipientAgentId).pipe(toDeliveryStartFailed);
@@ -1414,6 +1437,10 @@ export class DrainScheduler {
               )
               .pipe(toDeliveryStartFailed);
         }
+        this.#syncEarlyTaskMessages(
+          earlyTaskMessages,
+          batch.map((item) => item.delivery.id),
+        );
         this.#startRetry.forget(delivery.id);
         this.#mailboxSync.emitQueue(agent.id);
         return;
@@ -1431,7 +1458,7 @@ export class DrainScheduler {
           this.#finishingLaneHolds.has(key) ||
           this.#conversation.ensureSnapshot(agent.id, publicThreadId).activeTurnId
         ) {
-          for (const item of batch) yield* this.#mailbox.restoreQueued(item.delivery.id).pipe(toDeliveryStartFailed);
+          yield* restoreBatchQueued(batch);
           this.#mailboxSync.emitQueue(agent.id);
           return;
         }
@@ -1452,7 +1479,7 @@ export class DrainScheduler {
       // failing: a message to a busy agent always waits. `drainAgent` reschedules it in its
       // `finally`, and `mayDrain` holds it there until the turn ends.
       if (snapshot.activeTurnId || this.#finishingLaneHolds.has(key)) {
-        for (const item of batch) yield* this.#mailbox.restoreQueued(item.delivery.id).pipe(toDeliveryStartFailed);
+        yield* restoreBatchQueued(batch);
         this.#mailboxSync.emitQueue(agent.id);
         return;
       }
@@ -1460,7 +1487,8 @@ export class DrainScheduler {
       // Brain context for the first message of a chat, or the first after a long pause, in front of the
       // prompt for every provider. Only for a person's own message in a chat: a teammate, a routine, a
       // channel and a continuation bring their own context. Read before this turn's messages join the
-      // snapshot below.
+      // snapshot below (side-thread messages already published carry this turn's IDs and "starting"
+      // status, so `wantsBrainStartContext` ignores them).
       const brainStartContext = this.#hooks.brainStartContext;
       const opening = batch[0]?.delivery;
       const asksBrain =
@@ -1487,7 +1515,7 @@ export class DrainScheduler {
       // read it again, and hold this delivery back when a turn started meanwhile, as the check above does.
       if (asksBrain) snapshot = this.#conversation.ensureSnapshot(agent.id, threadId);
       if (asksBrain && (snapshot.activeTurnId || this.#finishingLaneHolds.has(key))) {
-        for (const item of batch) yield* this.#mailbox.restoreQueued(item.delivery.id).pipe(toDeliveryStartFailed);
+        yield* restoreBatchQueued(batch);
         this.#mailboxSync.emitQueue(agent.id);
         return;
       }
@@ -1596,30 +1624,7 @@ export class DrainScheduler {
         );
       };
 
-      for (const context of batch) {
-        const { delivery: item } = context;
-        if (context.agentTaskResult) continue;
-        if (snapshot.messages.some((message) => message.id === item.id)) continue;
-        snapshot.messages.push({
-          id: item.id,
-          ...deliverySender(context),
-          replyToMessageId: item.replyToMessageId,
-          attachments: item.attachments,
-          delivery: { id: item.id, status: "starting", position: null },
-          text: item.text,
-          createdAt: item.createdAt,
-          status: "completed",
-          // Marked as the mailbox marks it, so no client shows the setup message.
-          ...(item.sender.kind === "agent"
-            ? {}
-            : this.#mailbox.isWelcomeDelivery(item.id)
-              ? { itemType: AGENT_WELCOME_ITEM_TYPE }
-              : // The continuation of a channel request is not a new message from the person (#8812).
-                channelDelivery && this.#channels?.resumesAfterSubtasks(item.id)
-                ? { itemType: CHANNEL_RESUME_ITEM_TYPE }
-                : {}),
-        });
-      }
+      this.#pushStartingMessages(snapshot, batch, channelDelivery);
       this.#conversation.emitConversation(snapshot);
 
       const startTurn = (providerThreadId: string) =>
@@ -1690,7 +1695,7 @@ export class DrainScheduler {
         // Codex compacts this thread, so the input did not reach it. The messages keep their place
         // and wait for the compaction turn to end.
         if (!stopRequested() && !routineThreadId && isCodexCompactionRefusal(firstStart.failure.cause)) {
-          for (const item of batch) yield* this.#mailbox.restoreQueued(item.delivery.id).pipe(toDeliveryStartFailed);
+          yield* restoreBatchQueued(batch);
           this.#compaction.holdForRefusal(agent.id, threadId, client);
           this.#mailboxSync.emitQueue(agent.id);
           return;
@@ -1791,19 +1796,17 @@ export class DrainScheduler {
             }
             if (current?.status === "starting") {
               yield* this.#mailbox.finishAgentTaskStop(delivery.id).pipe(toDeliveryStartFailed);
+              this.#syncEarlyTaskMessages(earlyTaskMessages, [delivery.id]);
               this.#hooks.postAgentTaskResult(context, sourceText("status.agent.agentTaskStopped"));
             }
-            for (const { delivery: companion } of batch) {
-              if (companion.id !== delivery.id)
-                yield* this.#mailbox.restoreQueued(companion.id).pipe(toDeliveryStartFailed);
-            }
+            yield* restoreBatchQueued(batch.filter(({ delivery: companion }) => companion.id !== delivery.id));
             this.#mailboxSync.emitQueue(delivery.recipientAgentId);
             this.scheduleDrain(delivery.recipientAgentId);
             return;
           }
           // The runner filled up after the check of its room. Nothing ran, so the messages wait.
           if (error instanceof RunnerFullError && runOn !== null) {
-            for (const item of batch) yield* this.#mailbox.restoreQueued(item.delivery.id).pipe(toDeliveryStartFailed);
+            yield* restoreBatchQueued(batch);
             this.#mailboxSync.emitQueue(delivery.recipientAgentId);
             this.#hooks.turnRefusedAsFull(runOn);
             this.#slotWaiters.add(laneKey({ agentId: delivery.recipientAgentId, taskId: laneId }));
@@ -1834,7 +1837,7 @@ export class DrainScheduler {
               (this.#drainCalls.get(delivery.recipientAgentId) ?? 0) === drainCallsAtStart
             )
               this.#providerTurnHolds.add(laneKey({ agentId: delivery.recipientAgentId, taskId: laneId }));
-            for (const item of batch) yield* this.#mailbox.restoreQueued(item.delivery.id).pipe(toDeliveryStartFailed);
+            yield* restoreBatchQueued(batch);
             this.#mailboxSync.emitQueue(delivery.recipientAgentId);
             if (resumeTimedOut)
               logger.warn(
@@ -1861,7 +1864,7 @@ export class DrainScheduler {
               model: requestedModel,
             });
             this.#usageLimits.failed(delivery.recipientAgentId, requestedModel);
-            for (const item of batch) yield* this.#mailbox.restoreQueued(item.delivery.id).pipe(toDeliveryStartFailed);
+            yield* restoreBatchQueued(batch);
             this.#mailboxSync.emitQueue(delivery.recipientAgentId);
             // The move drains the agent again when it ends. A turn of the agent that still runs holds the
             // move, and the lane waits for the drain at that turn's end: a start now fails the same way.
@@ -1883,8 +1886,7 @@ export class DrainScheduler {
           ) {
             const provider = providerForAgent(recipient);
             if (this.#startRetry.schedule(delivery.id, delivery.recipientAgentId, provider)) {
-              for (const item of batch)
-                yield* this.#mailbox.restoreQueued(item.delivery.id).pipe(toDeliveryStartFailed);
+              yield* restoreBatchQueued(batch);
               this.#mailboxSync.emitQueue(delivery.recipientAgentId);
               logger.warn(
                 sessionStartTimedOut
@@ -1939,8 +1941,7 @@ export class DrainScheduler {
           // a channel task goes back to its channel, so that its assignment does not reserve the host.
           if (!messagingDelivery && !failsAtLimit && isPlanLimitDiagnostic(reason)) {
             if (!channelDelivery) {
-              for (const item of batch)
-                yield* this.#mailbox.restoreQueued(item.delivery.id).pipe(toDeliveryStartFailed);
+              yield* restoreBatchQueued(batch);
               this.#mailboxSync.emitQueue(delivery.recipientAgentId);
               // After the restore, so a routine set to skip finds its run back in the queue.
               yield* this.#usageLimits.reached(delivery.recipientAgentId, null, requestedModel, requestedRuntime);
@@ -1967,14 +1968,12 @@ export class DrainScheduler {
             }
           }
           yield* this.#mailbox.markTerminal(delivery.id, "failed", reason).pipe(toDeliveryStartFailed);
+          this.#syncEarlyTaskMessages(earlyTaskMessages, [delivery.id]);
           const failedTaskId = laneTaskId({ agentId: delivery.recipientAgentId, taskId: laneId });
           if (failedTaskId !== null) this.#tasks.startFailed(failedTaskId, reason);
           if (context.agentTaskRequest) this.#hooks.postAgentTaskResult(context, reason);
           // The provider did not read the answers that were to start with it, so they wait for the next turn.
-          for (const { delivery: companion } of batch) {
-            if (companion.id !== delivery.id)
-              yield* this.#mailbox.restoreQueued(companion.id).pipe(toDeliveryStartFailed);
-          }
+          yield* restoreBatchQueued(batch.filter(({ delivery: companion }) => companion.id !== delivery.id));
           this.#mailboxSync.emitQueue(delivery.recipientAgentId);
           // The agent that asked gets the failure as its answer; the drain of the sender below starts it.
           yield* this.#answerFailedRequest(delivery.id, delivery.recipientAgentId);
@@ -2012,6 +2011,88 @@ export class DrainScheduler {
       ),
     );
   }, Effect.uninterruptible);
+
+  /** Appends any deliveries from `batch` that are not already in `snapshot.messages`. */
+  #pushStartingMessages(
+    snapshot: ConversationSnapshot,
+    batch: readonly DeliveryContext[],
+    channelDelivery: boolean,
+  ): string[] {
+    const pushed: string[] = [];
+    for (const context of batch) {
+      const { delivery: item } = context;
+      if (context.agentTaskResult) continue;
+      if (snapshot.messages.some((message) => message.id === item.id)) continue;
+      snapshot.messages.push({
+        id: item.id,
+        ...deliverySender(context),
+        replyToMessageId: item.replyToMessageId,
+        attachments: item.attachments,
+        delivery: { id: item.id, status: "starting", position: null },
+        text: item.text,
+        createdAt: item.createdAt,
+        status: "completed",
+        // Marked as the mailbox marks it, so no client shows the setup message.
+        ...(item.sender.kind === "agent"
+          ? {}
+          : this.#mailbox.isWelcomeDelivery(item.id)
+            ? { itemType: AGENT_WELCOME_ITEM_TYPE }
+            : // The continuation of a channel request is not a new message from the person (#8812).
+              channelDelivery && this.#channels?.resumesAfterSubtasks(item.id)
+              ? { itemType: CHANNEL_RESUME_ITEM_TYPE }
+              : {}),
+      });
+      pushed.push(item.id);
+    }
+    return pushed;
+  }
+
+  /**
+   * Publishes starting side-thread messages before provider startup, thread resume, and Second Brain
+   * lookup so clients show the user message as soon as the thread becomes running.
+   */
+  #publishStartingTaskMessages(
+    agentId: string,
+    taskThreadId: string,
+    batch: readonly DeliveryContext[],
+    channelDelivery: boolean,
+  ): { threadId: string; ids: Set<string> } | null {
+    this.#conversation.registerTaskThread(agentId, taskThreadId);
+    if (!this.#conversation.isExecutionThread(taskThreadId)) return null;
+    const snapshot = this.#conversation.ensureSnapshot(agentId, taskThreadId);
+    const pushed = this.#pushStartingMessages(snapshot, batch, channelDelivery);
+    if (pushed.length === 0) return null;
+    this.#conversation.emitConversation(snapshot);
+    return { threadId: taskThreadId, ids: new Set(pushed) };
+  }
+
+  /** Removes early-published side-thread messages that returned to the queue before `turn/start`. */
+  #removeEarlyTaskMessages(early: { threadId: string; ids: Set<string> } | null, ids: readonly string[]): void {
+    if (!early || ids.length === 0) return;
+    const snapshot = this.#conversation.loadedExecutionSnapshot(early.threadId);
+    if (!snapshot) return;
+    const remove = new Set(ids.filter((id) => early.ids.has(id)));
+    if (remove.size === 0) return;
+    const before = snapshot.messages.length;
+    snapshot.messages = snapshot.messages.filter((message) => !remove.has(message.id));
+    for (const id of remove) early.ids.delete(id);
+    if (snapshot.messages.length !== before) this.#conversation.emitConversation(snapshot);
+  }
+
+  /** Updates early-published side-thread messages whose delivery settled before `turn/start`. */
+  #syncEarlyTaskMessages(early: { threadId: string; ids: Set<string> } | null, ids: readonly string[]): void {
+    if (!early || ids.length === 0) return;
+    const snapshot = this.#conversation.loadedExecutionSnapshot(early.threadId);
+    if (!snapshot) return;
+    let changed = false;
+    for (const id of ids) {
+      if (!early.ids.has(id)) continue;
+      if (!snapshot.messages.some((message) => message.id === id)) continue;
+      this.#mailboxSync.syncDeliveryMessage(snapshot, id);
+      changed = true;
+    }
+    if (changed) this.#conversation.emitConversation(snapshot);
+  }
 
   /** Counts a turn that starts now against the resources of its machine. Returns the release. */
   #reserveTurn(runOn: string | null): () => void {
