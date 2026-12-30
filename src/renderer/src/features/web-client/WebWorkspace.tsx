@@ -182,6 +182,7 @@ import {
   getHostProviderEnvironment,
   getHostProviderUpdates,
   getHostReleaseStatus,
+  getHostRunners,
   getHostSkillLearning,
   getHostTimezone,
   getHostUpdateProgress,
@@ -206,6 +207,7 @@ import {
   startHostUpdate,
   stopHostBackgroundProcess,
   updateAgentAdminSettings,
+  updateHostRunner,
 } from "@pokebots/team-client/team-admin-requests";
 import { clearAgentContext, type TeamApiRequest } from "@pokebots/team-client/team-api-requests";
 import { classifyFailure } from "@pokebots/telemetry";
@@ -427,12 +429,7 @@ import {
   showServerUpdate,
 } from "../servers/server-update-flow";
 import { isToolbarReconnectPhase, toolbarReconnectServers } from "../servers/toolbar-reconnect";
-import {
-  SERVER_UPDATE_RETRY_MS,
-  setServerUpdateCandidates,
-  settleServerUpdates,
-  updateAllServers,
-} from "../servers/update-all-servers";
+import { SERVER_UPDATE_RETRY_MS, setServerUpdateCandidates, settleServerUpdates } from "../servers/update-all-servers";
 import { licenseContactUs, trackLicenseEvent } from "../settings/license-analytics";
 import type { HostClaudeAiToolsCalls } from "../settings/provider-claude-ai-tools";
 import type { HostClaudeCompactWindowCalls } from "../settings/provider-claude-compact-window";
@@ -450,6 +447,7 @@ import { createActiveThreadPreferences, sidebarMainThreadActivity } from "../sid
 import { createServerThreadSettlement, receiveThreadSettlement } from "../sidebar/sidebar-thread-settlement";
 import { ALL_MACHINES_VIEW, createSidebarTopOrders } from "../sidebar/sidebar-top-orders";
 import { isReaderAuthor } from "../team/reader-identity";
+import { refreshServerRunners, useServerRunners } from "../updates/server-runners";
 import { serverUpdateList } from "../updates/server-update-items";
 import type { ServerVaultOptions } from "../vault/ServerVaultPanel";
 import { createVaultStore } from "../vault/stores/vault-store";
@@ -4232,6 +4230,12 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
         : item,
     ),
   );
+  useServerRunners(updateServers, {
+    getRunners: async (serverId) =>
+      runTeamEffect(getHostRunners(updateRequest(serverId)).pipe(Effect.mapError((error) => error.cause))),
+    updateRunner: async (runnerId, serverId) =>
+      runTeamEffect(updateHostRunner(updateRequest(serverId), runnerId).pipe(Effect.mapError((error) => error.cause))),
+  });
   const webServerUpdates = createMemo(() =>
     serverUpdateList(updateServers(), (serverId, button) => void openServerSettings(serverId, button, "updates")),
   );
@@ -4354,7 +4358,8 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
       servers: webServerUpdates().items,
       actionableCount: webServerUpdates().actionableCount,
       updateAllNames: webServerUpdates().askedNames,
-      onUpdateAll: webServerUpdates().actionableCount > 0 ? () => updateAllServers() : undefined,
+      onUpdateAll: webServerUpdates().actionableCount > 0 ? () => webServerUpdates().updateAll() : undefined,
+      onOpen: refreshServerRunners,
     },
   });
   /** The settings page on screen, if any. */

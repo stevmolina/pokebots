@@ -416,6 +416,7 @@ function FooterUpdatesButton(props: { pages: SidebarPages; class?: string }) {
           onUpdateAll={updates().onUpdateAll}
           actionableCount={updates().actionableCount}
           updateAllNames={updates().updateAllNames}
+          onOpen={updates().onOpen}
           class={props.class}
         />
       )}

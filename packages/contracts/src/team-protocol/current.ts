@@ -143,6 +143,7 @@ import { HOST_PERSONALITY_CAPABILITY } from "./host-personality-v1";
 import { HOST_PROVIDER_UPDATE_CAPABILITY } from "./host-provider-update-v1";
 import { HOST_RELEASE_CAPABILITY } from "./host-release-v1";
 import { HOST_RESTART_CAPABILITY } from "./host-restart-v1";
+import { HOST_RUNNERS_CAPABILITY } from "./host-runners-v1";
 import { HOST_TIMEZONE_CAPABILITY } from "./host-timezone-v1";
 import { HOST_TURN_LIMITS_CAPABILITY } from "./host-turn-limits-v1";
 import { HOST_UPDATE_PROGRESS_CAPABILITY } from "./host-update-progress-v1";
@@ -981,6 +982,7 @@ const TEAM_CAPABILITY_REGISTRY = [
   [MOBILE_MESSAGE_ALERTS_CAPABILITY, V10],
   [PUSH_NOTIFICATION_DIRECT_CAPABILITY, V10],
   [LIVE_VOICE_DRAFT_CAPABILITY, V10],
+  [HOST_RUNNERS_CAPABILITY, V10],
 ] as const satisfies readonly (readonly [string, TeamCapabilityPlacement])[];
 
 export const TEAM_CURRENT_CAPABILITIES = TEAM_CAPABILITY_REGISTRY.map(([capability]) => capability);

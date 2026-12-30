@@ -27,6 +27,7 @@ import type {
 import type { RoomsRequest, RoomsResult } from "./rooms";
 import type { SharedRoomsRequest, SharedRoomsResult } from "./shared-rooms";
 import type { AgentActiveQueues } from "./team-protocol/agent-active-queues-v1";
+import type { HostRunners } from "./team-protocol/host-runners-v1";
 import type { IntegrationProfile } from "./team-protocol/pokebots-integrations-v1";
 import type { PullInput, PullResult } from "./team-protocol/pulls-v1";
 import type {
@@ -1641,6 +1642,9 @@ export const IPC_ENDPOINTS = {
     startUpdate: scopedRequest<UpdateRestartRequest, HostUpdateStatus, "required">()("host-admin:start-update"),
     cancelUpdate: scopedQuery<HostUpdateStatus, "required">()("host-admin:cancel-update"),
     getUpdateProgress: scopedQuery<HostUpdateProgress | null, "required">()("host-admin:get-update-progress"),
+    // The headless runners that are paired with the server (`host-runners-v1`). Empty on a host without it.
+    getRunners: scopedQuery<HostRunners, "required">()("host-admin:get-runners"),
+    updateRunner: scopedRequest<string, HostRunners, "required">()("host-admin:update-runner"),
     setUpdateSettings: scopedRequest<HostUpdateSettingsChange, HostUpdateStatus, "required">()(
       "host-admin:set-update-settings",
     ),

@@ -12,7 +12,7 @@ On an updated Linux server with Bun on the service user's path, use `openbot run
 
 Run the owner commands as the home service user. If the home uses a custom data directory, pass `--user-data-dir` with that directory to each owner command. This includes a home with a separate Pokebots profile.
 
-1. Make the home Team API reachable from the runner. The API listens on loopback. Use a private HTTPS reverse proxy that forwards the four runner routes under `/v1/runner/` and allows long polls of 25 seconds. You can also use an SSH tunnel to the loopback port and point the runner at the local end of the tunnel. Plain HTTP is allowed only on loopback. The account and Signal URLs cannot serve as the home URL.
+1. Make the home Team API reachable from the runner. The API listens on loopback. Use a private HTTPS reverse proxy that forwards all routes under `/v1/runner/` and allows long polls of 25 seconds. You can also use an SSH tunnel to the loopback port and point the runner at the local end of the tunnel. Plain HTTP is allowed only on loopback. The account and Signal URLs cannot serve as the home URL.
 2. On the home, issue a code. It expires in 15 minutes by default. Keep the code private.
 
    ```sh
@@ -31,6 +31,50 @@ Run the owner commands as the home service user. If the home uses a custom data 
 ## Start with systemd
 
 Use a user service with `ExecStart=/usr/local/bin/openbot runner run`. For a source installation, set the checkout as `WorkingDirectory` and use the absolute path of Bun followed by `scripts/openbot-runner.ts run`. Include Bun, the provider commands and git in the service's `PATH`. Use the same home directory as the account that ran `join`. Set `Restart=on-failure`. Keep codes and tokens out of the service file. The runner initiates the connection and needs no inbound port.
+
+## Update a runner
+
+An owner or admin sees each runner of a server in the **Updates** list, below its server. The row says if the runner is online and if its program is the one of the server. Select **Update** to send the program of the server to the runner. The desktop app and the web client show the same rows. Keep the server up to date first: the runner always gets the program of its server.
+
+The runner does these steps:
+
+1. It downloads the program through its own connection to the home, with its own token, and checks the size and the SHA-256 value.
+2. It takes no new work and waits until its running turns end.
+3. It stops. Its parent process starts the new program from a file next to the old one.
+4. When the new program reaches the home, the parent replaces the program file. The old file stays as `<file>.previous`.
+5. When the new program ends or does not reach the home in 90 seconds, the parent starts the old program again. The list then says that the new version did not start.
+
+This works only for a runner that runs from its own program file. The service user must own the file and must be able to write to its folder. Make the file one time:
+
+```sh
+bun run build:runner
+install -D -m 0644 .openbot-build/runner.js ~/.local/share/pokebots-runner/runner.js
+```
+
+A user service for it:
+
+```ini
+[Service]
+ExecStart=%h/.bun/bin/bun %h/.local/share/pokebots-runner/runner.js run
+Environment=PATH=%h/.bun/bin:%h/.local/bin:/usr/local/bin:/usr/bin:/bin
+Restart=on-failure
+
+[Install]
+WantedBy=default.target
+```
+
+Do not set `ProtectHome=` or `ReadOnlyPaths=` for that folder. The parent process stays the main process of the service, so an update is not a restart for systemd. The parent itself uses the new code after the next start of the service.
+
+A runner from before this feature shows **Version unknown**. Replace its program file by hand one time and restart its service. Other runners show their state and a short reason, and no button:
+
+| Runner | How to update it |
+| --- | --- |
+| In a container | Use a new image |
+| Part of a Pokebots installation (`openbot runner run`) | Update Pokebots on that computer |
+| From a source checkout | Update the checkout and restart the service |
+| A program file that the service user cannot write | Change the owner of the file and its folder |
+
+`bun run test:runner-update` runs a real home and real runner processes through an update during a turn, a damaged download and a new program that does not start.
 
 ## Remove a runner
 

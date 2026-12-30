@@ -770,6 +770,11 @@ export class SessionRunnerHost implements SessionRunnerPort {
     }
   }
 
+  /** Whether a runner is connected now. */
+  isOnline(runnerId: string): boolean {
+    return this.#live.has(runnerId);
+  }
+
   /** The member who owns a runner, or null for one that this host does not know. */
   ownerOf(runnerId: string): string | null {
     return this.#known.get(runnerId)?.memberId ?? null;

@@ -402,6 +402,7 @@ import {
   HOST_PROVIDER_UPDATE_ROUTES,
 } from "@pokebots/contracts/team-protocol/host-provider-update-v1";
 import { HOST_RESTART_CAPABILITY, HOST_RESTART_ROUTES } from "@pokebots/contracts/team-protocol/host-restart-v1";
+import { HOST_RUNNERS_CAPABILITY, HOST_RUNNERS_ROUTES } from "@pokebots/contracts/team-protocol/host-runners-v1";
 import {
   HOST_TURN_LIMITS_CAPABILITY,
   HOST_TURN_LIMITS_ROUTES,
@@ -683,6 +684,9 @@ import { RemoteRequestError } from "../src/main/remote-server-errors";
 import { RemoteWorkflowError } from "../src/main/remote-service-effects";
 import { decodeTeamMembers } from "../src/main/remote-team-decoding";
 import { RequestedUpdate } from "../src/main/requested-update";
+import { RUNNER_REVISION_PREFIX } from "../src/main/runner-program-file";
+import { RunnerPrograms } from "../src/main/runner-programs";
+import type { PairedRunner } from "../src/main/session-runner-pairing";
 import { SidebarPinStore } from "../src/main/sidebar-pin-store";
 import { SkillLearningPreferenceStore } from "../src/main/skill-learning-preference-store";
 import { SkillMarketplaceFailure, SkillMarketplaceService } from "../src/main/skill-marketplace-service";
@@ -2875,6 +2879,28 @@ const idleUpdater = Object.assign(new EventEmitter(), {
 });
 /** What the host scripts say about a running update, as `HostedUpdateAdapter.installProgress` reads it. */
 let hostProgress: HostUpdateProgress = { step: null, percent: null, restartSeconds: null };
+/** One paired runner that is online, runs an older program, and can replace its own file. */
+const runnerCommit = "a".repeat(40);
+const runnerProgramFile = join(root, "runner.js");
+writeFileSync(runnerProgramFile, `${RUNNER_REVISION_PREFIX}${runnerCommit}`);
+const runnerRecord: PairedRunner = {
+  runnerId: "runner-1",
+  name: "Build machine",
+  kind: "server",
+  trust: "strict",
+  memberId: "ada",
+  createdAt: 1,
+};
+const wokenRunners: string[] = [];
+const runnerPrograms = new RunnerPrograms({
+  pairing: {
+    store: { listPairedRunners: () => [runnerRecord] },
+    dialOut: { wake: (runnerId) => wokenRunners.push(runnerId) },
+  },
+  isOnline: () => true,
+  programPath: runnerProgramFile,
+  ownRevision: undefined,
+});
 const providerUpdates = new RequestedUpdate({
   updater: idleUpdater,
   readProgress: async () => hostProgress,
@@ -3268,6 +3294,7 @@ async function runRouteChecks() {
       browsingMemory,
       providerUpdate: providerUpdates,
       update: providerUpdates,
+      runners: runnerPrograms,
       // A stand-in for `HostService.rotateIdentityKey`; `host-key-rotation-e2e.ts` checks the real
       // signing. This checks the gate and that a refused request never reaches the host.
       hostKey: {
@@ -8332,6 +8359,55 @@ async function runRouteChecks() {
       [summary(withoutCapability), summary(oldStatus)],
     );
     hostProgress = { step: null, percent: null, restartSeconds: null };
+  }
+
+  // ---- The paired headless runners and their updates (host-runners-v1) ----
+  {
+    const capabilities = [HOST_RUNNERS_CAPABILITY];
+    const newPeer = await call("GET", TEAM_API_ROUTES.compatibility, { protocol: TEAM_PROTOCOL_V10 });
+    const oldPeer = await call("GET", TEAM_API_ROUTES.compatibility, { protocol: TEAM_PROTOCOL_V9 });
+    check(
+      "the host advertises host-runners-v1 to a protocol 10 peer and not to a protocol 9 peer",
+      list(field(newPeer.body, "capabilities")).includes(HOST_RUNNERS_CAPABILITY) &&
+        !list(field(oldPeer.body, "capabilities")).includes(HOST_RUNNERS_CAPABILITY),
+      [summary(newPeer), summary(oldPeer)],
+    );
+    const json = { runnerId: "runner-1" };
+    const listed = await call("POST", HOST_RUNNERS_ROUTES.list, { token: adaToken, json: {}, capabilities });
+    const unknown = list(field(listed.body, "runners"))[0];
+    check(
+      "a runner that reported no version is unknown and has no update",
+      listed.status === 200 && field(unknown, "version") === "unknown" && field(unknown, "canUpdate") === false,
+      summary(listed),
+    );
+    runnerPrograms.report("runner-1", { update: "file", revision: "b".repeat(40) }, true);
+    const refused = [];
+    for (const route of [HOST_RUNNERS_ROUTES.list, HOST_RUNNERS_ROUTES.update]) {
+      refused.push(await call("POST", route, { token: bobToken, json: { ...json }, capabilities }));
+      refused.push(await call("POST", route, { token: adaToken, json: { ...json }, capabilities: [] }));
+    }
+    check(
+      "a member gets 403, a peer without the capability gets 400, and no update starts",
+      isDeepStrictEqual(
+        refused.map(({ status }) => status),
+        [403, 400, 403, 400],
+      ) &&
+        !runnerPrograms.hasOffer("runner-1") &&
+        wokenRunners.length === 0,
+      refused.map(summary),
+    );
+    const started = await call("POST", HOST_RUNNERS_ROUTES.update, { token: adaToken, json, capabilities });
+    const updating = list(field(started.body, "runners"))[0];
+    check(
+      "an admin starts the update of an out-of-date runner, and the host wakes that runner with its offer",
+      started.status === 200 &&
+        field(updating, "version") === "outdated" &&
+        field(updating, "step") === "requested" &&
+        field(updating, "canUpdate") === false &&
+        runnerPrograms.takeOffer("runner-1")?.revision === runnerCommit &&
+        isDeepStrictEqual(wokenRunners, ["runner-1"]),
+      summary(started),
+    );
   }
 
   // ---- Server key change (host-key-rotation-v1) ----

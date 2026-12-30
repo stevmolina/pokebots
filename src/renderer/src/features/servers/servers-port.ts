@@ -50,6 +50,7 @@ export interface ServersPort {
     | "checkForUpdate"
     | "getBrainContext"
     | "getRoomsListening"
+    | "getRunners"
     | "getHomeAgentRules"
     | "getUpdateProgress"
     | "getUpdateStatus"
@@ -60,6 +61,7 @@ export interface ServersPort {
     | "setHomeAgentRules"
     | "startUpdate"
     | "updateIdentity"
+    | "updateRunner"
   >;
   hostedServers: Pick<OpenBotDesktopApi["hostedServers"], "list" | "restart" | "wake">;
   localServers: OpenBotDesktopApi["localServers"];

@@ -28,6 +28,7 @@ export function serverSupportsCapability(
     (capability === "pokebots-integrations-v1" ||
       capability === "computer-account-machines-v1" ||
       capability === "rooms-v1" ||
+      capability === "host-runners-v1" ||
       capability === "home-agent-rules-v1" ||
       capability === "home-agent-rules-v2" ||
       capability === "brain-context-v1" ||

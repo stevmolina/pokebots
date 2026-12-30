@@ -4,6 +4,7 @@ import type {
   HostReleaseStatus,
   HostUpdateStatus,
 } from "@pokebots/contracts/ipc";
+import type { HostRunner } from "@pokebots/contracts/team-protocol/host-runners-v1";
 import { sourceText } from "@pokebots/i18n/source";
 import { clone } from "./mock-support";
 
@@ -13,6 +14,8 @@ export interface MockHostUpdateOptions {
   hostRelease?: HostReleaseStatus;
   /** The host's "Update providers automatically" switch. Absent: the host has no `host-provider-update-v1`. */
   hostProviderUpdates?: HostProviderUpdates;
+  /** The headless runners that are paired with the host. */
+  hostRunners?: HostRunner[];
 }
 
 const MOCK_HOST_UPDATE: HostUpdateStatus = {
@@ -36,6 +39,8 @@ type MockHostUpdateApi = Pick<
   | "startUpdate"
   | "cancelUpdate"
   | "getUpdateProgress"
+  | "getRunners"
+  | "updateRunner"
   | "setUpdateSettings"
   | "getProviderUpdates"
   | "setProviderUpdates"
@@ -51,6 +56,7 @@ export function createMockHostUpdate(options: MockHostUpdateOptions): MockHostUp
     if (status.remoteUpdates === "disabled") throw new Error(sourceText("error.update.remoteDisabled"));
     if (status.remoteUpdates === "managed") throw new Error(sourceText("error.update.managedByHost"));
   };
+  let runners = clone(options.hostRunners ?? []);
   let providerUpdates = options.hostProviderUpdates ? clone(options.hostProviderUpdates) : null;
   let release: HostReleaseStatus = options.hostRelease ?? {
     currentVersion: status.currentVersion,
@@ -70,6 +76,13 @@ export function createMockHostUpdate(options: MockHostUpdateOptions): MockHostUp
     },
     getUpdateStatus: async () => clone(status),
     getUpdateProgress: async () => null,
+    getRunners: async () => ({ runners: clone(runners) }),
+    updateRunner: async (runnerId) => {
+      runners = runners.map((runner) =>
+        runner.id === runnerId && runner.canUpdate ? { ...runner, canUpdate: false, step: "downloading" } : runner,
+      );
+      return { runners: clone(runners) };
+    },
     checkForUpdate: async () => {
       refuse();
       return clone(status);

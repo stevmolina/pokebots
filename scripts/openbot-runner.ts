@@ -56,6 +56,8 @@ works only to this computer, for development. The pairing code comes from
 standard input (a hidden prompt on a terminal) or --code-file, never from an
 argument: arguments stay visible to other users in the process list.`;
 
+import { readRunnerProgram } from "../src/main/runner-program-file";
+import { supervisedChild } from "../src/main/runner-supervisor";
 import { serverRunnerId } from "../src/main/session-runner-client";
 import { openRunnerPairingStore } from "../src/main/session-runner-pairing";
 
@@ -241,6 +243,8 @@ function pickHome(dir: string, homeFlag?: string): RunnerPairedHome {
 }
 
 async function runCommand(args: string[]): Promise<void> {
+  const supervisor = supervisedChild();
+  const program = readRunnerProgram(supervisor?.program ?? process.argv[1] ?? "", supervisor?.failed ?? null);
   const parsed = parseFlags(args, { dir: { type: "string" }, home: { type: "string" } }, 0);
   const dir = runnerDirOf(parsed.values);
   const home = pickHome(dir, stringFlag(parsed.values, "home"));
@@ -254,6 +258,17 @@ async function runCommand(args: string[]): Promise<void> {
       kind: home.kind,
       appVersion: appVersion(),
       onUnauthorized: () => void shutdown(0),
+      program,
+      ...(supervisor
+        ? {
+            onConnected: supervisor.connected,
+            onReplace: (id: string, file: string) => {
+              supervisor.replace(id, file);
+              // The message leaves before the process ends.
+              setTimeout(() => process.exit(0), 100);
+            },
+          }
+        : {}),
     });
   } catch (error) {
     fail(error instanceof Error ? error.message : String(error));
@@ -275,6 +290,7 @@ async function runCommand(args: string[]): Promise<void> {
   const stop = () => shutdown(0);
   process.on("SIGINT", () => void stop());
   process.on("SIGTERM", () => void stop());
+  supervisor?.onOrphaned(() => void stop());
   // The poll loop and the state heartbeat keep the process alive.
   await new Promise(() => undefined);
 }

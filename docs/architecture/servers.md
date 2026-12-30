@@ -988,10 +988,19 @@ a host that advertises the capability. See [Computer Use](computer-use.md#termin
 
 `session-runner-v2` adds a runner-only connection for [headless servers](../headless-runner.md).
 The home issues a short-lived code locally. The runner trades it for a private token at
-`/v1/runner/pair`. That token authorizes `state`, `poll` and `out` under the same prefix.
+`/v1/runner/pair`. That token authorizes `state`, `poll`, `out` and `program` under the same prefix.
 The runner sends its state every 30 seconds. A long poll delivers the calls that desktop
 runners receive over their event connection. Both transports use the same provider client
 and session handoff. A runner token grants no member access.
+
+The state has an optional `program` field: the commit of the runner program and how that program can
+update. `RunnerPrograms` (`src/main/runner-programs.ts`) compares the commit with the `runner.js` in the
+package of the home. An owner or admin can ask for an update (`host-runners-v1`). Then the next poll
+answer carries an offer (id, commit, size, SHA-256), and only that runner can read the file from
+`/v1/runner/program`. `RunnerUpdater` checks the file and waits until no session works. The parent process
+(`src/main/runner-supervisor.ts`) tries it beside the old file, and puts it in place when it reaches the
+home. Else the old program starts again. A runner or a home without these fields works as before. See
+[Update a runner](../headless-runner.md#update-a-runner).
 
 `session-runner-v1` adds `POST /v1/client/session-runner/state` with `{ runnerId, available, machineName,
 providers }`, `POST /v1/client/session-runner/out` with `{ messages }` (up to 256 messages, each `{ kind, payload,
@@ -1111,6 +1120,7 @@ host advertises a capability only when its `TeamApiAdmin` member exists.
 | `host-update-v1` | Check for, download and restart into an app update; cancel a restart that waits | `hostAdmin` |
 | `host-update-timed-v1` | Update with a restart that gives running agents 15 seconds, after which their turns continue (`/v1/admin/host/update/start-timed`). Owner or admin. Pokebots only | `hostAdmin` |
 | `host-update-progress-v1` | The step, percent and seconds of a restart of the running update (`/v1/admin/host/update/progress`). Any member. Protocol 10 only. Pokebots only | `hostAdmin` |
+| `host-runners-v1` | List the paired headless runners with their program state, and update one (`/v1/admin/host/runners`, `/v1/admin/host/runners/update`). Owner or admin. Protocol 10 only. Pokebots only | `hostAdmin` |
 | `host-provider-update-v1` | Read and set the host's "Update providers automatically" switch (`/v1/admin/host/update/providers`; an empty body reads). Owner or admin. Pokebots only | `hostAdmin` |
 | `host-timezone-v1` | Read and set the server timezone | `hostAdmin` |
 | `host-turn-limits-v1` | Read and set the turns at the same time on the host (1 to 128, unlimited, or automatic) and the default task limit of an agent (1 to 64). Owner or admin. Protocol 9 only | `hostAdmin` |

@@ -65,6 +65,7 @@ const config: KnipConfig = {
     "osascript",
     // Makes the FIFO whose opens never finish in the exit watchdog E2E script.
     "mkfifo",
+    "systemd-run",
     // Runs variant D of the manual browser tools bench, only when the developer installed it.
     "browser-harness",
     // Reads the memory that programs can still use on macOS, for the machine part of Storage.

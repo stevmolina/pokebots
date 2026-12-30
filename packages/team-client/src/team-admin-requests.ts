@@ -111,6 +111,11 @@ import { HOST_MEMBER_UPDATE_ROUTES } from "@pokebots/contracts/team-protocol/hos
 import { HOST_PERSONALITY_ROUTES } from "@pokebots/contracts/team-protocol/host-personality-v1";
 import { HOST_RELEASE_ROUTES } from "@pokebots/contracts/team-protocol/host-release-v1";
 import { HOST_RESTART_ROUTES } from "@pokebots/contracts/team-protocol/host-restart-v1";
+import {
+  decodeHostRunners,
+  HOST_RUNNERS_ROUTES,
+  type HostRunners,
+} from "@pokebots/contracts/team-protocol/host-runners-v1";
 import { HOST_TIMEZONE_ROUTES } from "@pokebots/contracts/team-protocol/host-timezone-v1";
 import { HOST_UPDATE_PROGRESS_ROUTES } from "@pokebots/contracts/team-protocol/host-update-progress-v1";
 import { LOCAL_SERVERS_ROUTES } from "@pokebots/contracts/team-protocol/local-servers-v1";
@@ -819,6 +824,19 @@ export function getHostUpdateProgress(
   request: TeamApiRequest,
 ): Effect.Effect<HostUpdateProgress, TeamAdminRequestError> {
   return adminCall(() => request("POST", HOST_UPDATE_PROGRESS_ROUTES.progress, decodeHostUpdateProgress, {}));
+}
+
+/** Only for a host with `host-runners-v1`, and for an owner or admin: the runners that are paired with it. */
+export function getHostRunners(request: TeamApiRequest): Effect.Effect<HostRunners, TeamAdminRequestError> {
+  return adminCall(() => request("POST", HOST_RUNNERS_ROUTES.list, decodeHostRunners, {}));
+}
+
+/** The runner takes the program of its server. The answer is the list again; read it for the outcome. */
+export function updateHostRunner(
+  request: TeamApiRequest,
+  runnerId: string,
+): Effect.Effect<HostRunners, TeamAdminRequestError> {
+  return adminCall(() => request("POST", HOST_RUNNERS_ROUTES.update, decodeHostRunners, { runnerId }));
 }
 
 /** The host starts the check and answers at once; read the status again for the outcome. */

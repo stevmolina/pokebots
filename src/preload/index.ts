@@ -121,6 +121,7 @@ import {
   decodeWebhookSecret,
   decodeWebhookTestResult,
 } from "@pokebots/contracts/ipc-events";
+import { decodeHostRunners } from "@pokebots/contracts/team-protocol/host-runners-v1";
 import { decodePullResult } from "@pokebots/contracts/team-protocol/pulls-v1";
 import { contextBridge, ipcRenderer, webUtils } from "electron";
 import {
@@ -1538,6 +1539,8 @@ const openbotApi: OpenBotDesktopApi = {
     checkForUpdate: decodeHostUpdateStatus,
     startUpdate: decodeHostUpdateStatus,
     cancelUpdate: decodeHostUpdateStatus,
+    getRunners: decodeHostRunners,
+    updateRunner: decodeHostRunners,
     getUpdateProgress: (value) => (value === null ? null : decodeHostUpdateProgress(value)),
     setUpdateSettings: decodeHostUpdateStatus,
     getProviderUpdates: decodeHostProviderUpdates,
