@@ -376,8 +376,9 @@ async function deliverTaskMessage(
           await workspace
             .changeQueue(agentId, serverId, "steer", { deliveryId: queued.id, expectedTurnId: target.expectedTurnId })
             .catch(() => undefined);
+        const messageId = receipt.deliveries[0]?.id ?? receipt.messageId;
         void queryClient.invalidateQueries({ queryKey: queryKeys.agentTaskConversation(scope, serverId, taskId) });
-        return { messageId: null };
+        return { messageId: messageId || null };
       },
     });
   if (taskId === null) return send();
