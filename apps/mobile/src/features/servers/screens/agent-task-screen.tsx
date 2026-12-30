@@ -1215,13 +1215,11 @@ function AgentTaskChat({
                 className="py-1.5 text-text-secondary"
               >
                 {t(
-                  savedCopy === "updating"
-                    ? "mobile.chat.history.savedUpdating"
-                    : savedCopy === "waiting"
-                      ? "mobile.chat.history.savedWaiting"
-                      : savedCopy === "failed"
-                        ? "mobile.chat.history.savedFailed"
-                        : "mobile.chat.history.saved",
+                  savedCopy === "waiting"
+                    ? "mobile.chat.history.savedWaiting"
+                    : savedCopy === "failed"
+                      ? "mobile.chat.history.savedFailed"
+                      : "mobile.chat.history.saved",
                 )}
               </Typography.Paragraph>
             ) : null}
