@@ -74,6 +74,7 @@ export function MobileChatView({
   const agents = useMobileWorkspaceSelector((current) => current.agents, sameAgentsApartFromMessage);
   const conversationStore = useMobileWorkspaceSelector((current) => current.conversationStore);
   const server = useMobileWorkspaceSelector((current) => current.servers.find((item) => item.id === agent.serverId));
+  const restoreConversation = useMobileWorkspaceSelector((current) => current.restoreConversation);
   const loadConversation = useMobileWorkspaceSelector((current) => current.loadConversation);
   const loadConversationAround = useMobileWorkspaceSelector((current) => current.loadConversationAround);
   const loadLatestMessages = useMobileWorkspaceSelector((current) => current.loadLatestMessages);
@@ -111,6 +112,9 @@ export function MobileChatView({
     [agent.id, agent.serverId, workspace],
   );
   const conversation = useSyncExternalStore(subscribe, snapshot);
+  useEffect(() => {
+    void restoreConversation(agent.id, agent.serverId);
+  }, [agent.id, agent.serverId, restoreConversation]);
   // Freshness changes without a new conversation object, and a covered chat still has to leave "updating".
   const freshness = useSyncExternalStore(
     useCallback((notify: () => void) => conversationStore.subscribe(agent.id, notify), [agent.id, conversationStore]),
@@ -326,10 +330,10 @@ export function MobileChatView({
       ? "gone"
       : !conversation || conversation.preview || freshness === "empty" || (online && freshness === "current")
         ? null
-        : freshness === "updating" || catchingUp
-          ? "updating"
-          : !online
-            ? "waiting"
+        : !online
+          ? "waiting"
+          : freshness === "updating" || catchingUp
+            ? null
             : historyLoadFailed
               ? "failed"
               : "saved";

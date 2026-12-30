@@ -1,4 +1,6 @@
 // Run with Bun. Only native storage and the host are simulated. No screen time is inferred.
+
+import { Database } from "bun:sqlite";
 import assert from "node:assert/strict";
 import { createCipheriv, createDecipheriv, createHash, randomBytes, randomUUID } from "node:crypto";
 import {
@@ -23,6 +25,9 @@ const AGENT = "synthetic-agent";
 const TOKEN_A = "synthetic-session-alpha";
 const PNG = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==";
 const keychain = new Map();
+let sqliteAvailable = false;
+let selectedRows = 0;
+let rejectInsert = false;
 const uri = (path) => path.replace("file://", "");
 
 class SealedData {
@@ -30,17 +35,20 @@ class SealedData {
   constructor(bytes) {
     this.bytes = bytes;
   }
-  static fromCombined(text) {
-    return new SealedData(Buffer.from(text, "base64"));
+  static fromCombined(data) {
+    return new SealedData(Buffer.from(data, "base64"));
   }
-  async combined() {
-    return this.bytes.toString("base64");
+  async combined(encoding) {
+    return encoding === "base64" ? this.bytes.toString("base64") : this.bytes;
   }
 }
 Bun.plugin({
   name: "phone-native-modules",
   setup(build) {
-    build.module("expo", () => ({ loader: "object", exports: { requireOptionalNativeModule: () => null } }));
+    build.module("expo", () => ({
+      loader: "object",
+      exports: { requireOptionalNativeModule: (name) => (name === "ExpoSQLite" && sqliteAvailable ? {} : null) },
+    }));
     build.module("expo-secure-store", () => ({ loader: "object", exports: { getItemAsync: async () => null } }));
     build.module("react-native", () => ({
       loader: "object",
@@ -68,21 +76,58 @@ Bun.plugin({
         AESEncryptionKey: {
           generate: async () => {
             const bytes = randomBytes(32);
-            return { bytes, encoded: async () => bytes.toString("base64") };
+            return { material: bytes, bytes: async () => bytes, encoded: async () => bytes.toString("base64") };
           },
-          import: async (text) => ({ bytes: Buffer.from(text, "base64") }),
+          import: async (text) => ({
+            material: Buffer.from(text, "base64"),
+            bytes: async () => Buffer.from(text, "base64"),
+          }),
         },
         aesEncryptAsync: async (plain, key, options) => {
           const iv = randomBytes(12);
-          const cipher = createCipheriv("aes-256-gcm", key.bytes, iv).setAAD(options.additionalData);
+          const cipher = createCipheriv("aes-256-gcm", key.material, iv).setAAD(options.additionalData);
           const body = Buffer.concat([cipher.update(plain), cipher.final()]);
           return new SealedData(Buffer.concat([iv, cipher.getAuthTag(), body]));
         },
         aesDecryptAsync: async (sealed, key, options) => {
-          const decipher = createDecipheriv("aes-256-gcm", key.bytes, sealed.bytes.subarray(0, 12))
+          const decipher = createDecipheriv("aes-256-gcm", key.material, sealed.bytes.subarray(0, 12))
             .setAAD(options.additionalData)
             .setAuthTag(sealed.bytes.subarray(12, 28));
           return Buffer.concat([decipher.update(sealed.bytes.subarray(28)), decipher.final()]);
+        },
+      },
+    }));
+    build.module("expo-sqlite", () => ({
+      loader: "object",
+      exports: {
+        openDatabaseAsync: async (name, _options, directory) => {
+          mkdirSync(uri(directory), { recursive: true });
+          const db = new Database(join(uri(directory), name), { strict: true });
+          return {
+            closeAsync: async () => db.close(),
+            execAsync: async (sql) => db.exec(sql),
+            getFirstAsync: async (sql, ...args) => {
+              if (sql.startsWith("SELECT sealed")) selectedRows++;
+              return db.query(sql).get(...args);
+            },
+            runAsync: async (sql, ...args) => {
+              if (rejectInsert && sql.startsWith("INSERT INTO chat_pages")) {
+                rejectInsert = false;
+                throw new Error("Synthetic storage failure");
+              }
+              return db.query(sql).run(...args);
+            },
+            withTransactionAsync: async (operation) => {
+              db.exec("BEGIN");
+              try {
+                await operation();
+                db.exec("COMMIT");
+              } catch (error) {
+                db.exec("ROLLBACK");
+                throw error;
+              }
+            },
+          };
         },
       },
     }));
@@ -284,6 +329,7 @@ try {
     tasksToPrefetch,
     SESSION_PREFETCH_LIMIT,
     removeSessionMessage,
+    restoreTaskPage,
     sessionSignature,
   } = await import("../apps/mobile/src/features/workspace/model/session-copy.ts");
   const plan = tasksToPrefetch(
@@ -372,6 +418,149 @@ try {
   assert.equal(await createWorkspaceCache(SCOPE).read(SERVER), null);
   await deleteWorkspaceCaches();
   assert.equal(keychain.size, 0);
+  // Upgrade released snapshots, then reopen the real on-disk SQLite database with fresh view stores.
+  const legacy = createWorkspaceCache(SCOPE);
+  assert.equal(legacy.history, null);
+  assert.ok(await legacy.write(SERVER, server));
+  assert.ok(await legacy.writeSessions(SERVER, copy));
+  sqliteAvailable = true;
+  const upgraded = createWorkspaceCache(SCOPE);
+  assert.deepEqual((await upgraded.read(SERVER)).conversations, []);
+  assert.deepEqual((await upgraded.readSessions(SERVER)).pages, []);
+  const { deleteChatHistory } = await import("../apps/mobile/src/features/workspace/model/chat-history.ts");
+  await deleteChatHistory();
+  const disk = createWorkspaceCache(SCOPE);
+  const history = disk.history;
+  assert.ok(history);
+  const database = join(profile, "workspace-cache-v1", "chat-history-v1.sqlite");
+  assert.ok(exists(database));
+  const other = createWorkspaceCache("other-synthetic-account");
+  assert.equal(await other.readTaskHistory(SERVER, AGENT, task.id), null);
+  assert.equal(await disk.readTaskHistory("different-server", AGENT, task.id), null);
+  assert.equal(await disk.readTaskHistory(SERVER, "different-agent", task.id), null);
+  assert.equal(await disk.readMainHistory(SERVER, task.id), null);
+
+  const main = new MobileConversationStore(() => () => {});
+  const unsubscribe = main.subscribe(AGENT, () => {});
+  const hostWait = Promise.withResolvers();
+  const latency = performance.now();
+  const hostDelayMs = 30_000;
+  const hostTimer = setTimeout(() => hostWait.resolve(), hostDelayMs);
+  const refresh = { ...page, revision: 0, messages: [{ ...page.messages[0], text: "host updated history" }] };
+  const hostMain = main.loadLatest(
+    AGENT,
+    () => hostWait.promise.then(() => refresh),
+    () => true,
+  );
+  const hostSide = client.fetchQuery({
+    queryKey: pageKey,
+    queryFn: () => readTaskPage(client, scope, SERVER, AGENT, task.id, () => hostWait.promise.then(() => refresh)),
+  });
+  const selectedBefore = selectedRows;
+  main.restore(await disk.readMainHistory(SERVER, AGENT));
+  const mainSavedMs = Math.round(performance.now() - latency);
+  await restoreTaskPage(
+    client,
+    scope,
+    SERVER,
+    AGENT,
+    task.id,
+    () => disk.readTaskHistory(SERVER, AGENT, task.id),
+    () => true,
+  );
+  const sideSavedMs = Math.round(performance.now() - latency);
+  assert.equal(selectedRows - selectedBefore, 2);
+  assert.equal(main.get(AGENT).messages[0].text, TOKEN_A);
+  assert.equal(client.getQueryData(pageKey).messages[0].text, TOKEN_A);
+  assert.equal(main.freshness(AGENT), "updating");
+  assert.equal(client.getQueryState(pageKey).fetchStatus, "fetching");
+  assert.ok(sideSavedMs < hostDelayMs);
+  await Promise.all([hostMain, hostSide]);
+  clearTimeout(hostTimer);
+  const hostReplyMs = Math.round(performance.now() - latency);
+  assert.equal(main.get(AGENT).messages[0].text, refresh.messages[0].text);
+  assert.equal(client.getQueryData(pageKey).messages[0].text, refresh.messages[0].text);
+  assert.equal(sessionMarks.page(SERVER, task.id), "current");
+  const lateDisk = Promise.withResolvers();
+  client.removeQueries({ queryKey: pageKey, exact: true });
+  const lateRestore = restoreTaskPage(
+    client,
+    scope,
+    SERVER,
+    AGENT,
+    task.id,
+    () => lateDisk.promise,
+    () => true,
+  );
+  client.setQueryData(pageKey, refresh);
+  lateDisk.resolve(copy.pages[0].conversation);
+  await lateRestore;
+  assert.deepEqual(client.getQueryData(pageKey), refresh);
+  const forbidden = Promise.withResolvers();
+  client.removeQueries({ queryKey: pageKey, exact: true });
+  const revoked = restoreTaskPage(
+    client,
+    scope,
+    SERVER,
+    AGENT,
+    task.id,
+    () => forbidden.promise,
+    () => true,
+  );
+  sessionMarks.refuseTask(SERVER, task.id);
+  forbidden.resolve(copy.pages[0].conversation);
+  await revoked;
+  assert.equal(client.getQueryData(pageKey), undefined);
+  unsubscribe();
+  client.clear();
+  sessionMarks.clear();
+
+  // An interrupted write rolls back. A damaged row cannot affect an unrelated chat.
+  rejectInsert = true;
+  assert.equal(await history.write([SERVER, AGENT], refresh), false);
+  assert.equal((await history.readMain(SERVER, AGENT)).messages[0].text, TOKEN_A);
+  const bytes = readFileSync(database);
+  for (const secret of [TOKEN_A, SCOPE, SERVER, AGENT, task.id]) assert.equal(bytes.includes(secret), false);
+  const inspector = new Database(database, { strict: true });
+  inspector.query("UPDATE chat_pages SET sealed = zeroblob(length(sealed)) WHERE task = 1").run();
+  assert.equal(await disk.readTaskHistory(SERVER, AGENT, task.id), null);
+  assert.equal((await history.readMain(SERVER, AGENT)).messages[0].text, TOKEN_A);
+  assert.ok(await history.write([SERVER, AGENT, task.id], copy.pages[0].conversation));
+  await history.remove([SERVER, AGENT, task.id]);
+  assert.equal(await disk.readTaskHistory(SERVER, AGENT, task.id), null);
+  const latest = { ...page, messages: [{ ...page.messages[0], text: "z".repeat(3_750_000) }] };
+  for (let n = 0; n < 25; n++) {
+    const id = `synthetic-archive-${n}`;
+    assert.ok(await history.write([SERVER, id], { ...latest, agentId: id }));
+  }
+  assert.equal(await history.readMain(SERVER, AGENT), null);
+  assert.equal(await history.readMain(SERVER, "synthetic-archive-0"), null);
+  assert.equal((await history.readMain(SERVER, "synthetic-archive-24")).messages[0].text.length, 3_750_000);
+  const bytesOnDisk = statSync(database).size;
+  assert.ok(bytesOnDisk <= 100_000_000);
+  await history.retainAgents(SERVER, [AGENT]);
+  assert.equal(await history.readMain(SERVER, "synthetic-archive-24"), null);
+  assert.ok(await history.write([SERVER, AGENT], page));
+  assert.ok(await history.write([SERVER, AGENT, task.id], copy.pages[0].conversation));
+  await history.retainTasks(SERVER, AGENT, []);
+  assert.equal(await disk.readTaskHistory(SERVER, AGENT, task.id), null);
+  assert.ok(await other.history.write([SERVER, AGENT], page));
+  await disk.remove(SERVER);
+  assert.equal(await disk.readMainHistory(SERVER, AGENT), null);
+  await disk.retain([SERVER]);
+  const inFlight = history.write([SERVER, AGENT], page);
+  await deleteWorkspaceCache(SCOPE);
+  await inFlight;
+  assert.equal(await history.readMain(SERVER, AGENT), null);
+  assert.equal(await createWorkspaceCache(SCOPE).readMainHistory(SERVER, AGENT), null);
+  assert.ok(await other.readMainHistory(SERVER, AGENT));
+  await other.retain([]);
+  assert.equal(await other.readMainHistory(SERVER, AGENT), null);
+  inspector.close();
+  await deleteWorkspaceCaches();
+  assert.equal(exists(database), false);
+  assert.equal(keychain.size, 0);
+  const sqliteHistory = { mainSavedMs, sideSavedMs, hostReplyMs, bytesOnDisk, selectedRows: 2 };
   const a = target(),
     b = target();
   assert.notEqual(a.localId, b.localId);
@@ -431,7 +620,14 @@ try {
     ],
   );
   mkdirSync(OUT, { recursive: true });
-  const report = { samples: SAMPLES, measuredMs, requests, unique: accepted.size, screenMeasured: false };
+  const report = {
+    samples: SAMPLES,
+    measuredMs,
+    sqliteHistory,
+    requests,
+    unique: accepted.size,
+    screenMeasured: false,
+  };
   writeFileSync(join(OUT, "report.json"), JSON.stringify(report, null, 2));
   console.log("PASS", report);
 } finally {

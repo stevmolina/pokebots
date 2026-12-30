@@ -245,8 +245,8 @@ export class MobileConversationStore {
   }
 
   /** The chat as the phone keeps it: the last latest page and the messages after it. A refused chat is not kept. */
-  cachedPage(agentId: string): ConversationPage | undefined {
-    if (this.#gone.has(agentId)) return undefined;
+  cachedPage(agentId: string, includeSaved = true): ConversationPage | undefined {
+    if (this.#gone.has(agentId) || (!includeSaved && this.#cached.has(agentId))) return undefined;
     const current = this.#loaded(agentId);
     const entry = current && !current.detached ? this.#trim(agentId, current) : undefined;
     if (!entry) return undefined;
@@ -263,6 +263,7 @@ export class MobileConversationStore {
     const live = cursor ? undefined : this.#liveDeltas.get(page.agentId);
     if (!cursor && current && page.revision < (live?.base ?? current.revision) && !this.#cached.has(page.agentId))
       return;
+    const fromCache = this.#cached.has(page.agentId);
     if (!cursor) this.#cached.delete(page.agentId);
     const sameThread = current?.threadId === page.threadId;
     const indices = sameThread ? this.#indices.get(page.agentId) : undefined;
@@ -270,7 +271,7 @@ export class MobileConversationStore {
     // A window around a searched message stays until a latest page meets it or the reader asks for the latest messages.
     if (!cursor && current?.detached && !overlap && !attach) return;
     // A disconnected latest page must not leave an invisible gap in the history.
-    const retain = Boolean(sameThread && (cursor || overlap));
+    const retain = Boolean(sameThread && (cursor || (overlap && (!fromCache || page.revision === current?.revision))));
     const oldMessages = retain && current ? current.messages : [];
     const oldById = new Map(oldMessages.map((message) => [message.id, message]));
     const fetched = page.messages.map((message) => {
