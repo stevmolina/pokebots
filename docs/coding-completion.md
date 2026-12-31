@@ -18,8 +18,9 @@ It is on by default, on a computer and on a server. It needs a GitHub connection
 - Only GitHub proves a merge. The text of an agent never does.
 - GitHub can say "blocked" for a moment after the checks. A missing review becomes a question only after 10 minutes on the same commit. Requested changes are work for the agent.
 - When the budget of GitHub reads ends in a sweep, the work that waited longest goes first in the next one. A read that the budget stopped starts no timer, no wake and no question.
-- After the merge, the owner must send a completed reply that names the pull requests and their result. A completed turn alone is insufficient. Without a requested release or deployment, the work ends there: a report can say that the app build or the server install is still pending. When the request asked for a release or deployment, a report that says that it is pending keeps the owner working. The owner then waits with `await_event`, not in an open turn.
-- Failed checks, stalled checks, missing deployment evidence and unfinished reports continue after three attempts, up to the existing limit of 24 wakes per message. Other blockers give one question after three wakes without progress. A question of the agent in the same chat comes first.
+- After the merge, the work ends with at most one report. A completed reply after the merge that names each pull request is the report, in any language and with any words. Without such a reply, the host wakes the owner one time, and the end of that turn ends the work, whatever the reply says. A message, a question or a Stop during that turn does not cause a second report. The person gets no question about the report after it. The host sends a new report wake only when the turn of the last one did not run or failed, or when another pull request was merged after it.
+- Without a requested release or deployment, a report can say that the app build or the server install is still pending. When the request asked for a release or deployment, a report that says that it is pending keeps the owner working. The owner then waits with `await_event`, not in an open turn.
+- Failed checks, stalled checks, missing deployment evidence, reports whose turn failed and unfinished reports of a requested deployment continue after three attempts, each 15 minutes, up to the existing limit of 24 wakes per message. Other blockers give one question after three wakes without progress. A question of the agent in the same chat comes first.
 - Stop, and Skip on such a question, pause the work. The next message of the person continues it. A restart is not a Stop, and neither is "Send now" on a queued message.
 - "Don't code yet", "stop, I will do it myself" and similar words pause it too. Then only a request to go on continues it: a new coding request, "merge it", "go ahead", "continue" or "yes".
 - A message that is canceled in the queue ends its request, or gives open work back its state before the message. An edited one is read again.
@@ -36,7 +37,7 @@ A ready PR must clear conflicts, failed or pending checks and requested changes.
 | State | In the chat | What happens next |
 | --- | --- | --- |
 | `open` | Working | The host reads GitHub after each turn and each minute, and wakes the owner when it can do something |
-| `reporting` | Working | The owner reports the result |
+| `reporting` | Working | The owner reports the result, one time for each merge |
 | `needs-user` | Needs You | The answer, or any message of the person, continues the work |
 | `paused` | As its last turn ended | The next message of the person continues it, or only a request to go on after a pause with words |
 | `done`, `canceled` | As its last turn ended | Nothing |

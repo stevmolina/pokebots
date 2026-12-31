@@ -192,7 +192,14 @@ export interface CodingWork {
   progress: string;
   attempts: number;
   /** The wake that is on its way or that ended last. Written before the send. */
-  wake: { key: string; reason: CodingBlockerCode; at: number; settled: boolean } | null;
+  wake: {
+    key: string;
+    reason: CodingBlockerCode;
+    at: number;
+    settled: boolean;
+    /** How many pull requests were merged at the send. Absent in a record of an older version. */
+    merged?: number;
+  } | null;
   wakes: number;
   /** `wakes` at the newest message of a person. It limits the turns that no person asked for. */
   wakesAtMessage: number;

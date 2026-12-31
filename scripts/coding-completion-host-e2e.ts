@@ -687,7 +687,7 @@ async function child(root: string, policy: boolean): Promise<void> {
     const opener = await agent("Opener", ({ text }) => {
       if (text.includes("GitHub confirms")) {
         reports += 1;
-        return [{ text: "Merged #10. TestFlight is pending." }];
+        return [{ text: "Ya está integrado en main. TestFlight queda pendiente." }];
       }
       return [{ edits: "src/header.tsx" }, { opens: link(10) }, { text: "I changed the header." }];
     });
@@ -697,7 +697,11 @@ async function child(root: string, policy: boolean): Promise<void> {
     check("a pull request without a request starts work and holds the chat", inWorking(opener), work(opener)?.criteria);
     merge(10);
     await until("the report", () => work(opener)?.state === "done");
-    check("one report after the merge ends the work, also when a build is pending", reports === 1, reports);
+    check(
+      "one report after the merge ends the work, in any language, also when a build is pending",
+      reports === 1,
+      reports,
+    );
     const releaser = await agent("Releaser", ({ text }) =>
       text.includes("GitHub confirms")
         ? [

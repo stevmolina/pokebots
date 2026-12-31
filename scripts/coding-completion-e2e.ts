@@ -637,12 +637,162 @@ try {
       assert.match(text, /Do not wait for app builds, TestFlight, server installs or device checks/u);
       assert.doesNotMatch(text, /keep working|await_event|after-merge rules/u);
     }
-    world.reply("PR #10 is not merged.");
-    await world.pass(MINUTE);
-    assert.equal(world.state, "reporting", "a report that denies the merge is no report");
     world.reply("Merged #10. The Mac build is pending and it is not installed yet.");
-    await world.pass();
+    await world.pass(MINUTE);
     assert.equal(world.state, "done");
+    assert.equal(world.turns.size, 0);
+  });
+
+  /** Many quiet sweeps. A second report wake or a question would come in this time. */
+  const wait = async (world: World) => {
+    for (let turn = 0; turn < 30; turn += 1) await world.pass(20 * MINUTE);
+  };
+  const reportWakes = (world: World) =>
+    [...world.turns.values()].filter(({ text }) => text.includes("GitHub confirms"));
+  const merged = (world: World, ask = "Fix the login bug") => {
+    world.autoReport = false;
+    world.say(ask);
+    world.open(12);
+    world.now += MINUTE;
+    world.merge(12);
+  };
+
+  await check("a report in Spanish without a merge word ends the work without a wake", async (world) => {
+    merged(world);
+    world.now += SECOND;
+    world.reply("El PR #12 está integrado en main.");
+    await wait(world);
+    assert.equal(world.state, "done");
+    assert.equal(reportWakes(world).length, 0);
+  });
+
+  await check("one merge gives at most one report wake, whatever the report says", async (world) => {
+    merged(world);
+    world.nextResult = "running";
+    await world.pass(MINUTE);
+    const [key, turn] = [...world.turns.entries()][0] ?? [];
+    assert.ok(key && turn);
+    world.nextResult = "completed";
+    world.turns.set(key, { ...turn, result: "completed" });
+    world.now += MINUTE;
+    world.reply("Ya está integrado en main.");
+    await wait(world);
+    assert.equal(reportWakes(world).length, 1);
+    assert.equal(world.shown, 0, "the person gets no question");
+    assert.equal(world.state, "done");
+  });
+
+  await check("a message or a question during the report turn gives no second report wake", async (world) => {
+    for (const interrupt of [
+      () => void world.say("thanks"),
+      () => void world.say("ok merge it"),
+      () => void world.engine.needsPerson("owner", null, "Which color next?", ["Red", "Blue"]),
+      () => {
+        world.engine.personStopped("owner", null);
+        world.say("continue");
+      },
+    ]) {
+      world.turns.clear();
+      merged(world);
+      world.nextResult = "running";
+      await world.pass(MINUTE);
+      const [key, turn] = [...world.turns.entries()][0] ?? [];
+      assert.ok(key && turn);
+      interrupt();
+      world.nextResult = "completed";
+      world.turns.set(key, { ...turn, result: "completed" });
+      world.reply("Listo.");
+      await wait(world);
+      assert.equal(reportWakes(world).length, 1);
+      assert.equal(world.state, "done");
+      world.chat().opened = [];
+      world.chat().lastReply = null;
+    }
+  });
+
+  await check("a report wake that failed is sent again, and the first one that ends is the last", async (world) => {
+    merged(world);
+    for (const result of ["refused", "failed", "completed"] as const) {
+      world.nextResult = result;
+      await world.pass(20 * MINUTE);
+    }
+    await wait(world);
+    assert.equal(reportWakes(world).length, 3);
+    assert.equal(world.shown, 0);
+    assert.equal(world.state, "done");
+  });
+
+  await check("a pull request or a request after the merge goes on, with its own report", async (world) => {
+    merged(world);
+    world.beforeWake = () => {
+      world.beforeWake = undefined;
+      world.open(13);
+    };
+    await world.pass(MINUTE);
+    assert.equal(world.state, "open");
+    assert.deepEqual(world.codes, ["not-merged"]);
+    world.merge(13);
+    await wait(world);
+    assert.equal(world.state, "done");
+    assert.equal(reportWakes(world).length, 2, "one for each merge");
+
+    const more = new World(profile, "more-code");
+    merged(more);
+    more.nextResult = "running";
+    await more.pass(MINUTE);
+    more.nextResult = "completed";
+    more.now += MINUTE;
+    more.say("Implement the export feature too");
+    await more.pass(MINUTE);
+    assert.equal(more.state, "open");
+    assert.deepEqual(more.codes, ["no-pull-request"]);
+  });
+
+  await check("a merge by somebody else during the report turn is still reported", async (world) => {
+    world.autoReport = false;
+    world.say("Implement the feature and open a PR for my review");
+    world.open(9);
+    world.nextResult = "running";
+    await world.pass(MINUTE);
+    const [key, turn] = [...world.turns.entries()][0] ?? [];
+    assert.ok(key && turn);
+    world.now += MINUTE;
+    world.merge(9);
+    world.turns.set(key, { ...turn, result: "completed" });
+    world.nextResult = "completed";
+    await wait(world);
+    assert.equal(world.turns.size, 2);
+    assert.match(world.lastText(), /somebody merged it/u);
+    assert.equal(world.state, "done");
+  });
+
+  await check("records of an older version that wait for a report end without another wake", async (world) => {
+    merged(world);
+    world.nextResult = "running";
+    await world.pass(MINUTE);
+    const [key, turn] = [...world.turns.entries()][0] ?? [];
+    assert.ok(key && turn);
+    world.nextResult = "completed";
+    const saved = JSON.parse(readFileSync(world.file, "utf8"));
+    const [work] = saved.works;
+    work.wake = { key, reason: "report", at: work.wake.at, settled: true };
+    work.wakes = 24;
+    world.reply("Ya está integrado en main.");
+    const question = { key: "old", code: "report", explanation: "?", options: [], answers: [] };
+    for (const [record, result, wakes] of [
+      [work, "completed", 1],
+      [{ ...work, state: "needs-user", question }, "completed", 1],
+      [{ ...work, wakes: 1 }, "failed", 2],
+    ] as const) {
+      world.turns.clear();
+      world.turns.set(key, { ...turn, result });
+      writeFileSync(world.file, JSON.stringify({ ...saved, works: [record] }));
+      world.restart();
+      await wait(world);
+      assert.equal(world.state, "done");
+      assert.equal(world.turns.size, wakes);
+      assert.equal(world.shown, 0);
+    }
   });
 
   await check("a requested release stays with the agent, which waits outside its turn", async (world) => {

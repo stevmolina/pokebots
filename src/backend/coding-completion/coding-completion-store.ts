@@ -97,6 +97,7 @@ const WorkSchema = Schema.Struct({
       reason: Schema.Literals(BLOCKER_CODES),
       at: Schema.Finite,
       settled: Schema.Boolean,
+      merged: Schema.optionalKey(Schema.Int),
     }),
   ),
   wakes: Schema.Int,
@@ -119,6 +120,17 @@ const decodeWork = Schema.decodeUnknownOption(WorkSchema);
 
 export function isFinished(work: CodingWork): boolean {
   return work.state === "done" || work.state === "canceled";
+}
+
+/**
+ * An older version settled a report wake also when its turn completed, and then sent the next one. The host
+ * still knows how that turn ended, so the engine asks for it once more instead of a new report.
+ */
+function askReportAgain(work: CodingWork): CodingWork {
+  const { wake, state, question, criteria } = work;
+  if (wake?.reason !== "report" || wake.merged !== undefined || criteria.deployment) return work;
+  if (state !== "reporting" && question?.code !== "report") return work;
+  return { ...work, wake: { ...wake, settled: false } };
 }
 
 /**
@@ -217,7 +229,7 @@ export class CodingCompletionStore {
       this.#setAside(0);
       return;
     }
-    const works = value.works.flatMap((work) => Option.toArray(decodeWork(work)));
+    const works = value.works.flatMap((work) => Option.toArray(decodeWork(work))).map(askReportAgain);
     const enrollAfter = Schema.is(Schema.Finite)(value.enrollAfter) ? value.enrollAfter : this.#enrollAfter;
     if (works.length < value.works.length) {
       if (!this.#setAside(works.length)) return;

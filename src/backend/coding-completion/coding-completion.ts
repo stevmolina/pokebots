@@ -10,6 +10,7 @@ import {
   type DeploymentFact,
   deploymentCommits,
   joinStatus,
+  mergedCount,
   progressOf,
   pullRequestName,
   reportsResult,
@@ -194,9 +195,14 @@ function takeConfirmation(work: CodingWork, question: string): void {
   );
 }
 
+/** The end of a report turn still counts after a message, a question or a Stop, so the person gets one report. */
+function dropWake(work: CodingWork): void {
+  if (work.wake && work.wake.reason !== "report") work.wake.settled = true;
+}
+
 function resetWake(work: CodingWork): void {
   work.attempts = 0;
-  if (work.wake) work.wake.settled = true;
+  dropWake(work);
 }
 
 function addPull(work: CodingWork, ref: PullRequestRef, source: TrackedPullRequest["source"], addedAt: number): void {
@@ -320,6 +326,8 @@ export class CodingCompletion {
           if (hints.builds) {
             work.requestedAt = now;
             delete work.landsOnly;
+            // New code gets a report of its own.
+            if (work.wake) work.wake.settled = true;
           }
           for (const ref of intent.pullRequests) addPull(work, ref, "person", now);
         }
@@ -854,7 +862,7 @@ export class CodingCompletion {
   #actComplete(work: CodingWork, chat: CodingChat, idle: boolean): Effect.Effect<void> {
     const reported = chat.status === "completed" && reportsResult(work, chat.lastReply);
     if (work.state === "needs-user") {
-      if (work.question?.code === "report" && !reported) {
+      if (work.question?.code === "report" && !reported && work.wake?.settled !== false) {
         this.#showQuestion(work);
         return Effect.void;
       }
@@ -920,7 +928,7 @@ export class CodingCompletion {
       next.wakes += 1;
       next.attempts = attempts + 1;
       next.progress = progress;
-      next.wake = { key, reason, at: now, settled: false };
+      next.wake = { key, reason, at: now, settled: false, merged: mergedCount(next) };
     });
     return this.#sendWake(id, key, blockers, false);
   }
@@ -955,7 +963,11 @@ export class CodingCompletion {
       if (!reported) return;
       // The after-merge steps can open one more pull request. Then the work continues.
       if (codeBlockers(reported).length > 0) this.#again = true;
-      else if (chat?.status === "completed" && reportsResult(reported, chat.lastReply)) this.#finish(id);
+      else if (reported.criteria.deployment) {
+        if (chat?.status === "completed" && reportsResult(reported, chat.lastReply)) this.#finish(id);
+      }
+      // GitHub proves the merge, so the words of the report do not matter. A merge after the send is news.
+      else if (mergedCount(reported) === (fresh.wake.merged ?? mergedCount(reported))) this.#finish(id);
     }
   }
 
@@ -1026,7 +1038,7 @@ export class CodingCompletion {
         options,
         answers,
       };
-      if (record.wake) record.wake.settled = true;
+      dropWake(record);
     });
     if (next) this.#showQuestion(next);
   }
