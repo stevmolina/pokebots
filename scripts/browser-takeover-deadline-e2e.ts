@@ -83,6 +83,7 @@ const tabs: BrowserTab[] = [
 const events: AgentEvent[] = [];
 const browserLog: string[] = [];
 const submitted: string[] = [];
+const lateMessages: string[] = [];
 /** When set, the fill fails with this error, as a page that the fill cannot complete. */
 let fillFailure: Error | undefined;
 
@@ -131,6 +132,7 @@ const registry = new AttentionRegistry({
   emitError: () => {},
   emitRuntimeSnapshot: () => {},
   lateAnswerTarget: () => ({}),
+  sendLateAnswer: (_agentId, _target, text) => lateMessages.push(text),
 });
 
 let nextRequest = 1;
@@ -255,9 +257,9 @@ try {
     return next;
   });
 
-  await step("the end of the turn closes a waiting card, and a new turn gets a new card", async () => {
+  await step("the end of the turn closes a waiting password card, and a new turn gets a new card", async () => {
     const resolved = count("browser-takeover-resolved");
-    const first = answerOf(await call("request_takeover", "turn-3", DEADLINE_MS));
+    const first = answerOf(await call("submit_secret", "turn-3", DEADLINE_MS));
     assert.equal(first.status, "waiting");
     registry.clearForTurn(THREAD, "turn-3", true);
     assert.equal(count("browser-takeover-resolved"), resolved + 1);
@@ -268,6 +270,20 @@ try {
     assert.equal(openCards().length, 1, "the old cancel answered the new turn");
     registry.clearForTurn(THREAD, "turn-4", true);
     return answerOf(await fresh);
+  });
+
+  await step("the end of the turn keeps a waiting takeover, and Done then sends one message", async () => {
+    lateMessages.length = 0;
+    const first = answerOf(await call("request_takeover", "turn-late", DEADLINE_MS));
+    assert.equal(first.status, "waiting");
+    assert.match(first.next ?? "", /The card stays open, also after your turn/);
+    registry.clearForTurn(THREAD, "turn-late", true);
+    const requestId = openCards()[0]?.requestId;
+    assert(requestId !== undefined, "the end of the turn closed the card");
+    await runCauseEffect(registry.respondToBrowserTakeover({ requestId, decision: "complete" }));
+    assert.deepEqual(lateMessages.splice(0), ["> example.test\n\nI’m done"]);
+    assert.equal(openCards().length, 0);
+    return first;
   });
 
   await step("with no deadline the call waits, and a second call for the tab is refused", async () => {
@@ -289,7 +305,7 @@ try {
     const other = answerOf(await call("submit_secret", "turn-6", DEADLINE_MS));
     assert.equal(other.success, false);
     assert.equal(openCards().length, 1);
-    registry.clearForTurn(THREAD, "turn-6", true);
+    registry.clearForTurn(THREAD, "turn-6", false);
     return other;
   });
 

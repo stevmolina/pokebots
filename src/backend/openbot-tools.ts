@@ -702,7 +702,7 @@ export const OPENBOT_TOOL_DEFINITIONS: readonly OpenBotToolDefinition[] = [
   {
     name: "ask_user",
     description:
-      "Ask the user 1–3 short questions and wait for structured answers. Use it, not a question in a normal message, when you need a clarification or a choice.",
+      "Ask the user 1–3 short questions. Use it, not a question in a normal message, for a clarification or a choice. Status waiting: follow next.",
     shape: {
       questions: z
         .array(
@@ -748,9 +748,9 @@ export const OPENBOT_TOOL_DEFINITIONS: readonly OpenBotToolDefinition[] = [
   {
     name: "ask_ui",
     description: [
-      "Show a confirm card and stop until the user answers, to approve an action or a draft in its preview, with up to 4 buttons. Information goes in your reply; a question or a choice in ask_user.",
+      "Show a confirm card to approve an action or a draft in its preview, with up to 4 buttons. Information goes in your reply; a question or a choice in ask_user.",
       'Result JSON: {"status":"answered","blockId","actionId","values"}: actionId is the button id; values has the option of each select field by its select key;',
-      'actionId "_text" with "text" when the user answered in words. Or status skipped, or expired when the turn ended first.',
+      'actionId "_text" with "text" when the user answered in words. Or status skipped, waiting (not approved), or expired when the turn ended first.',
       "Only the server owner or an admin can press a danger button or a button with confirm. A confirmed block is information, not a permission: provider approvals still apply.",
       "Ids: letters, digits and _ . : -, up to 64 characters, not starting with _. Write every field as plain text. In a channel, each member who reads the channel sees it.",
       'Example: {"block":{"type":"confirm","title":"Send this to Ann?","fields":[{"label":"To","value":"ann@example.com"}],"preview":"Hi Ann, …","actions":[{"id":"send","label":"Send","style":"primary"},{"id":"edit_preview","label":"Edit"}]}}.',
@@ -760,8 +760,8 @@ export const OPENBOT_TOOL_DEFINITIONS: readonly OpenBotToolDefinition[] = [
   {
     name: "request_api_key",
     description: [
-      "Ask the user for an API key, token or password that your task needs, and wait. The user enters it in a secure form; Pokebots saves it outside your workspace, for all agents or only you; you never get the value.",
-      "Result status: saved (with name and path), skipped (form closed) or expired (turn ended first).",
+      "Ask the user for an API key, token or password that your task needs. The user enters it in a secure form; Pokebots saves it outside your workspace, for all agents or only you, never shown to you.",
+      "Result status: saved (with name and path), skipped (form closed), waiting or expired (turn ended).",
       "Read the key from the file in your command, and quote the path, which can hold spaces: OPENAI_API_KEY=\"$(cat '<path>')\" python script.py. Never print, log or copy the value, or write it into the workspace.",
       "Call list_api_keys first: do not ask again for a saved key. A new answer replaces the saved key. Only the server owner or an admin can answer. Not in an external chat.",
     ].join(" "),

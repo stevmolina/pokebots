@@ -244,10 +244,9 @@ try {
   await step("a skip saves nothing and returns no value", async () => {
     const skipped = requestKey({ name: "STRIPE_API_KEY", title: "Stripe key" }, "turn-3");
     await answer(skipped.id, {});
-    assert.deepEqual(agentAnswer(client.answers.get(skipped.id)), {
-      status: "skipped",
-      blockId: `block-${skipped.id}`,
-    });
+    const { next, ...rest } = agentAnswer(client.answers.get(skipped.id));
+    assert.deepEqual(rest, { status: "skipped", blockId: `block-${skipped.id}` });
+    assert.match(next ?? "", /Go on with the task by another approach/);
     const names = (await Effect.runPromise(apiKeys.list(AGENT))).map((key) => key.name);
     assert.deepEqual(names, ["OPENAI_API_KEY"]);
   });

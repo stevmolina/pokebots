@@ -515,6 +515,10 @@ export interface AgentServiceOptions {
    * compaction runs ten times as long. Tests make it short.
    */
   contextCompactionTimeoutMs?: number;
+  /** How long a call of an agent waits for a person (`PERSON_WAIT_MS`). Tests make it short. */
+  personWaitMs?: number;
+  /** The words of the button that ends a browser takeover, in the language of this computer. */
+  takeoverDoneText?: () => string;
   /** The pause with no turn before a conversation's memory review runs early. Tests make it short. */
   memoryReviewIdleMs?: number;
   preferredProvider?: AgentProvider;
@@ -1691,6 +1695,9 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         ),
       storedMessage: (agentId, threadId, messageId) =>
         store.database.readConversationMessages(agentId, threadId, [messageId])[0],
+      ...(options.personWaitMs === undefined ? {} : { personWaitMs: options.personWaitMs }),
+      ...(options.takeoverDoneText === undefined ? {} : { takeoverDoneText: options.takeoverDoneText }),
+      routineTurn: (turnId) => this.#mailbox.findDeliveryByTurn(turnId)?.delivery.sender.kind === "routine",
       hostQuestionSkipped: (agentId, target) => this.#coding.questionSkipped(agentId, target.taskId ?? null),
     });
     this.#coding = new CodingChats({
@@ -9617,7 +9624,8 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     // setup message, which the person did not write (#12449).
     const waitingTurnId = snapshot.activeTurnId;
     const releaseQuestions = Effect.sync(() => {
-      if (!targetThreadId || fromCodingHost) return;
+      // A late answer answers its own card. After a late takeover, an open question still needs its answer.
+      if (!targetThreadId || fromCodingHost || answersCard) return;
       if (!welcome && !agentSetup)
         this.#attention.closeDetachedForUserMessage(agent.id, targetThreadId, scripted || isAutomaticSender(sender));
       if (waitingTurnId && waitingTurnId !== this.#stoppedTurn(agent.id, task?.taskId ?? null))
@@ -10210,13 +10218,14 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       );
   }
 
-  /** `fromMember`: the answer came from a member's device through the Team API. */
+  /** `fromMember`: the answer came from a member's device through the Team API. `sender` is that member. */
   respondToBrowserTakeover(
     input: RespondToBrowserTakeoverInput,
     fromMember = false,
+    sender?: ConversationMessageSender,
   ): Effect.Effect<void, AgentLifecycleFailed> {
     return this.#attention
-      .respondToBrowserTakeover(input, fromMember)
+      .respondToBrowserTakeover(input, fromMember, sender)
       .pipe(
         Effect.mapError(
           (failure) => new AgentLifecycleFailed({ operation: "respondToBrowserTakeover", cause: failure.cause }),

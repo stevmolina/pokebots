@@ -477,6 +477,8 @@ export async function routeAgents(
           decision: browserTakeoverDecision(body.decision),
         },
         true,
+        // A takeover that ends after its call sends a message, which names the member who finished it.
+        memberSender(member),
       ),
     );
     return empty(204);
