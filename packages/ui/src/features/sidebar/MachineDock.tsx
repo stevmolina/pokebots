@@ -1,9 +1,10 @@
 import type { ServerSummary } from "@pokebots/contracts/ipc";
 import { ArrowLeft, Check, DropdownMenu, Ellipsis, Input, Plus, Search } from "@pokebots/ui";
-import type { JSX } from "@solidjs/web";
-import { createEffect, createMemo, createSignal, For, onSettled, Show } from "solid-js";
+import { createMemo, createSignal, For, Show } from "solid-js";
 import { createMenuSearch } from "../../components/createMenuSearch";
 import { useText } from "../../text";
+import { AllMachinesMark } from "../servers/MachineIcon";
+import { ServerMark } from "../servers/ServerRail";
 import type { SidebarProps } from "./sidebar-types";
 
 // Keep duplicate names distinct without showing host addresses or changing a server's name.
@@ -22,55 +23,9 @@ function machineLabels(servers: readonly ServerSummary[]) {
   return labels;
 }
 
-/** Only the machine names scroll. All and the directory stay in reach at the ends of the strip. */
-function MachineStrip(props: { currentId: string | undefined; children: JSX.Element }) {
-  let view: HTMLDivElement | undefined;
-  let pills: HTMLDivElement | undefined;
-  function measure() {
-    if (!view) return;
-    const offset = Math.abs(view.scrollLeft);
-    view.toggleAttribute("data-fade-start", offset > 1);
-    view.toggleAttribute("data-fade-end", offset + view.clientWidth < view.scrollWidth - 1);
-  }
-  onSettled(() => {
-    if (!view || !pills) return;
-    const observer = new ResizeObserver(measure);
-    observer.observe(view);
-    observer.observe(pills);
-    return () => observer.disconnect();
-  });
-  createEffect(
-    () => props.currentId,
-    () => {
-      view?.querySelector("[data-current]")?.scrollIntoView({ block: "nearest", inline: "center" });
-    },
-  );
-  function wheel(event: WheelEvent) {
-    if (!view || event.ctrlKey || Math.abs(event.deltaX) >= Math.abs(event.deltaY)) return;
-    if (view.scrollWidth <= view.clientWidth) return;
-    const unit =
-      event.deltaMode === WheelEvent.DOM_DELTA_PAGE
-        ? view.clientWidth
-        : event.deltaMode === WheelEvent.DOM_DELTA_LINE
-          ? view.clientHeight
-          : 1;
-    event.preventDefault();
-    view.scrollLeft += (view.matches(":dir(rtl)") ? -1 : 1) * event.deltaY * unit;
-  }
-  return (
-    <div class="machine-strip" ref={view} onScroll={measure} onWheel={wheel}>
-      <div class="machine-strip-pills" ref={pills}>
-        {props.children}
-      </div>
-    </div>
-  );
-}
+const MACHINE_SHORTCUTS = 3;
 
-/**
- * The machine filter of the account menu: a text pill for "All", then one pill with the name of each
- * machine. The pills scroll sideways when they do not fit. The last button opens a search of all
- * machines, with the button that adds a machine.
- */
+/** One-tap machine filters and a searchable directory for all machines. */
 export function MachineDock(props: {
   menu: NonNullable<SidebarProps["serverMenu"]>;
   chips: SidebarProps["machineChips"];
@@ -89,7 +44,12 @@ export function MachineDock(props: {
       .trim() || server.name;
   const selected = (server: ServerSummary) =>
     !props.allSelected && (props.filter ? server.id === props.filter : server.active);
-  const currentId = createMemo(() => servers().find(selected)?.id);
+  const shortcuts = createMemo(() => {
+    const visible = servers().slice(0, MACHINE_SHORTCUTS);
+    const current = servers().find(selected);
+    if (current && !visible.includes(current)) visible[MACHINE_SHORTCUTS - 1] = current;
+    return visible;
+  });
   const results = createMemo(() =>
     servers().filter((s) => nameOf(s).toLowerCase().includes(query().trim().toLowerCase())),
   );
@@ -98,9 +58,19 @@ export function MachineDock(props: {
     if (props.chips) props.chips.onChoose(id);
     else props.menu.onSelect(id);
   }
-  function toggleBrowse() {
-    setQuery("");
-    setBrowse(!browse());
+  let moreButton: HTMLElement | undefined;
+  let searchField: HTMLInputElement | undefined;
+  function focusAfterRowsChange(element: HTMLElement | undefined) {
+    // The menu restores its highlighted row when the collection changes.
+    requestAnimationFrame(() => element?.focus({ preventScroll: true }));
+  }
+  function changeQuery(value: string) {
+    setQuery(value);
+    if (document.activeElement === searchField) focusAfterRowsChange(searchField);
+  }
+  function closeDirectory() {
+    setBrowse(false);
+    requestAnimationFrame(() => focusAfterRowsChange(moreButton));
   }
   const hasAll = () => servers().length > 0 && Boolean(props.menu.allMachines || props.chips);
   return (
@@ -113,47 +83,53 @@ export function MachineDock(props: {
               <DropdownMenu.Item
                 class="machine-pill"
                 aria-label={t("server.allMachines.title")}
-                data-current={props.allSelected ? "" : undefined}
+                aria-current={props.allSelected ? "true" : undefined}
                 onSelectAfterClose={() => {
                   if (props.menu.allMachines) props.menu.allMachines.onSelect();
                   else props.chips?.onChoose(null);
                 }}
               >
-                {t("files.type.all")}
+                <AllMachinesMark />
+                <span class="machine-pill-name">{t("files.type.all")}</span>
               </DropdownMenu.Item>
             </Show>
-            <MachineStrip currentId={currentId()}>
-              <For each={servers()} keyed={(s) => s.id}>
-                {(server) => (
-                  <DropdownMenu.Item
-                    class="machine-pill"
-                    title={nameOf(server())}
-                    data-current={selected(server()) ? "" : undefined}
-                    data-offline={server().state === "online" ? undefined : ""}
-                    onSelectAfterClose={() => select(server().id)}
-                  >
-                    <span class="machine-pill-name">{shortName(server())}</span>
-                  </DropdownMenu.Item>
-                )}
-              </For>
-            </MachineStrip>
-            <DropdownMenu.Item
-              class="machine-more"
-              title={t("sidebar.footer.machines")}
-              aria-label={t("sidebar.footer.machines")}
-              closeOnSelect={false}
-              onSelect={() => {
-                setBrowse(true);
-                setQuery("");
-              }}
-            >
-              <Ellipsis size={18} aria-hidden="true" />
-            </DropdownMenu.Item>
+            <For each={shortcuts()} keyed={(server) => server.id}>
+              {(server) => (
+                <DropdownMenu.Item
+                  class="machine-pill"
+                  aria-label={nameOf(server())}
+                  title={nameOf(server())}
+                  aria-current={selected(server()) ? "true" : undefined}
+                  data-offline={server().state === "online" ? undefined : ""}
+                  onSelectAfterClose={() => select(server().id)}
+                >
+                  <ServerMark server={server()} />
+                  <span class="machine-pill-name">{shortName(server())}</span>
+                </DropdownMenu.Item>
+              )}
+            </For>
+            <Show when={servers().length > MACHINE_SHORTCUTS || props.menu.onAdd}>
+              <DropdownMenu.Item
+                ref={(element) => {
+                  moreButton = element;
+                }}
+                class="machine-more"
+                title={t("sidebar.footer.machines")}
+                aria-label={t("sidebar.footer.machines")}
+                closeOnSelect={false}
+                onSelect={() => {
+                  setQuery("");
+                  setBrowse(true);
+                }}
+              >
+                <Ellipsis size={18} aria-hidden="true" />
+              </DropdownMenu.Item>
+            </Show>
           </div>
         }
       >
         <div class="machine-directory">
-          <DropdownMenu.Item closeOnSelect={false} onSelect={toggleBrowse} aria-label={t("common.back")}>
+          <DropdownMenu.Item closeOnSelect={false} onSelect={closeDirectory} aria-label={t("common.back")}>
             <ArrowLeft size={15} aria-hidden="true" />
             {t("sidebar.footer.machines")}
           </DropdownMenu.Item>
@@ -172,16 +148,24 @@ export function MachineDock(props: {
         <div class="ui-search-select-search">
           <Search aria-hidden="true" />
           <Input
-            ref={search.bindField}
+            ref={(field) => {
+              searchField = field;
+              search.bindField(field);
+              focusAfterRowsChange(field);
+            }}
             class="ui-search-select-input"
             aria-label={t("common.search")}
             placeholder={t("common.search")}
             value={query()}
-            onValueChange={setQuery}
+            onValueChange={changeQuery}
             onKeyDown={search.onFieldKey}
           />
         </div>
-        <div class="machine-results" ref={search.bindList}>
+        <div
+          class="machine-results"
+          ref={search.bindList}
+          style={{ "--machine-result-count": Math.max(1, servers().length) }}
+        >
           <For
             each={results()}
             keyed={(s) => s.id}
@@ -191,6 +175,7 @@ export function MachineDock(props: {
               <DropdownMenu.Item
                 class="machine-result"
                 title={nameOf(server())}
+                aria-current={selected(server()) ? "true" : undefined}
                 onSelectAfterClose={() => select(server().id)}
               >
                 <span class="machine-status" data-online={server().state === "online" ? "" : undefined} />
