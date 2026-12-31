@@ -28,6 +28,11 @@ export interface StoredSharedRoom {
   features: SharedRoomFeature[];
   /** Room messages up to this id came before I joined. They show, and they start nothing. */
   joinedThrough: number;
+  /**
+   * The ids of my bots that this server put in the room list. The list is one for my account, so this
+   * tells the bots that this server can take out from those of my other machines.
+   */
+  listed?: string[];
 }
 
 /** A coordinator note with this id prefix says that the bots stopped at the limit. */
