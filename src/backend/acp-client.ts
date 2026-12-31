@@ -555,7 +555,7 @@ export const OPENBOT_ACP_CLIENT_CAPABILITIES = {
   session: { configOptions: { boolean: {} } },
 } as const;
 
-export const OPENBOT_ACP_CLIENT_INFO = { name: "openbot", title: "OpenBot", version: "0.1.0" } as const;
+export const OPENBOT_ACP_CLIENT_INFO = { name: "openbot", title: "Pokebots", version: "0.1.0" } as const;
 
 /** Each check answers that it found no refusal when it cannot tell. */
 export interface AcpSavedSignInCheck {
@@ -2185,7 +2185,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
                   Effect.sync(() =>
                     this.emit(
                       "diagnostic",
-                      this.#redact(`OpenBot could not turn on its ${this.#label} MCP servers: ${error}`),
+                      this.#redact(`Pokebots could not turn on its ${this.#label} MCP servers: ${error}`),
                     ),
                   ),
                 ),
@@ -2219,7 +2219,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
             const connectLimit = this.#flavor.mcpConnectLimitMs;
             if (connectLimit !== undefined && this.#supportsSessionResume && mcp.dropped(sentAt, connectLimit)) {
               // The agent continued without OpenBot's tools and would not connect to the same token again (#10749).
-              this.emit("diagnostic", `${this.#label} did not load OpenBot's tools in time. The session opens again.`);
+              this.emit("diagnostic", `${this.#label} did not load Pokebots' tools in time. The session opens again.`);
               mcpServers = [...given, ...mcp.renew()];
               const retriedAt = Date.now();
               const retry = this.#restoreSessionEffect(
@@ -2230,7 +2230,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
               const retried = yield* Effect.result(sessionTransport ? retry : this.#whileProcessWrites(retry));
               // The session works as before without the tools; a later session of the directory tries again.
               if (Result.isFailure(retried) || mcp.dropped(retriedAt, connectLimit))
-                this.emit("diagnostic", `${this.#label} still did not load OpenBot's tools.`);
+                this.emit("diagnostic", `${this.#label} still did not load Pokebots' tools.`);
             }
             // The turn would run with no OpenBot tools, and the model would make up their errors (#3058).
             if (this.#flavor.mcpServersLoadWithSession && !mcp.reached())
@@ -3413,7 +3413,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
         // As after any request that timed out, a process that does not answer a probe is ended.
         if (resumed.failure.cause instanceof TimeoutError)
           yield* Effect.forkIn(this.#endIfUnresponsive(thread), this.#scope);
-        logger.warn("OpenBot ended a turn whose prompt got no update.", {
+        logger.warn("Pokebots ended a turn whose prompt got no update.", {
           provider: this.provider,
           reason: this.#redact(failureText(resumed.failure.cause)),
         });
@@ -3472,13 +3472,13 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
     const transport = this.#threads.get(sessionId)?.transport ?? this.#transport;
     const discarded = yield* Effect.result(transport.run(lostTurns.discard(sessionId), this.#requestTimeoutMs));
     if (Result.isFailure(discarded)) {
-      logger.warn("OpenBot could not discard the turns that an ACP agent lost.", {
+      logger.warn("Pokebots could not discard the turns that an ACP agent lost.", {
         provider: this.provider,
         reason: this.#redact(failureText(discarded.failure.cause)),
       });
       return false;
     }
-    logger.info("OpenBot discarded the turns that an ACP agent lost.", { provider: this.provider });
+    logger.info("Pokebots discarded the turns that an ACP agent lost.", { provider: this.provider });
     return true;
   });
 
@@ -3604,7 +3604,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
     const server = thread.restore.mcpServers.find((entry) => entry.name === name);
     if (!server) return;
     if (thread.mcp.servers.some((bridge) => bridge === server)) {
-      this.emit("diagnostic", this.#redact(`${this.#label} could not start OpenBot's MCP server ${name}: ${reason}`));
+      this.emit("diagnostic", this.#redact(`${this.#label} could not start Pokebots' MCP server ${name}: ${reason}`));
       return;
     }
     const kind = mcpProviderFailureKind(reason);
@@ -5133,7 +5133,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
       )
       .pipe(toProviderClientOperationError);
     if (!isDynamicToolResult(result))
-      return yield* providerFailure(new Error("OpenBot returned an invalid dynamic tool result."));
+      return yield* providerFailure(new Error("Pokebots returned an invalid dynamic tool result."));
     if (turn?.id === params.turnId && params.tool === ROUTINE_NO_UPDATE_TOOL) turn.quietNoUpdate = endsQuiet(result);
     return yield* providerSync(() => result);
   });

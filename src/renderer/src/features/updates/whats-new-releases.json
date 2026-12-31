@@ -594,7 +594,7 @@
         "type": "added",
         "items": [
           "Start a workflow from GitHub: a GitHub trigger runs on new issues, comments, pull requests, reviews, failed checks or a mention of @openbotgit.",
-          "Change GitHub from a workflow: comment, label, assign, review, close or create an issue as the OpenBot GitHub App.",
+          "Change GitHub from a workflow: comment, label, assign, review, close or create an issue as the Pokebots GitHub App.",
           "Marketplace has 17 new Pokebots agents, such as QA Tester, PR Shepherd and Chief of Staff, and 15 new skills for them.",
           "Usage shows the OpenCode Go monthly limit as a third bar."
         ]
@@ -670,7 +670,7 @@
       {
         "type": "changed",
         "items": [
-          "A provider uses the CLI that you installed when it is the same version as Pokebots's copy or newer.",
+          "A provider uses the CLI that you installed when it is the same version as Pokebots' copy or newer.",
           "Your analytics answer follows your account to your other devices. If you turned analytics off before this version, it stays off on this computer until you change it here.",
           "Drag the grip of the Instructions field to make it taller."
         ]
@@ -1287,7 +1287,7 @@
         "items": [
           "The rail of a long chat stays smooth while you scroll.",
           "Side question in the composer + menu opens the side question pane.",
-          "An agent template that contains Pokebots's own skills installs again."
+          "An agent template that contains Pokebots' own skills installs again."
         ]
       }
     ]

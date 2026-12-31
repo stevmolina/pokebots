@@ -656,7 +656,7 @@ export function vaultRequestFormSpec(args: VaultRequestArguments): UiBlockSpec |
   });
   return (
     normalizeUiBlockSpec({ type: "form", title: args.title, fields, submit: sourceText("status.agent.vaultSave") }) ??
-    "OpenBot could not show this form. Use a shorter title or shorter values and retry."
+    "Pokebots could not show this form. Use a shorter title or shorter values and retry."
   );
 }
 
@@ -673,7 +673,7 @@ export function vaultPromptResult(
 
 /** Done on a phone or in a web browser: the card there cannot send a sign-in from the user's own device. */
 const TAKEOVER_SIGN_IN_MISSING_NEXT =
-  "No sign-in came from the user's own device. Take a fresh snapshot. If the page still asks for a sign-in, tell the user in one short sentence that this site accepts only a sign-in from the OpenBot desktop app on their computer, then call request_takeover with reason sign-in-blocked once more so that they can answer the card there. If this result comes again, do not ask again: tell the user and end your turn.";
+  "No sign-in came from the user's own device. Take a fresh snapshot. If the page still asks for a sign-in, tell the user in one short sentence that this site accepts only a sign-in from the Pokebots desktop app on their computer, then call request_takeover with reason sign-in-blocked once more so that they can answer the card there. If this result comes again, do not ask again: tell the user and end your turn.";
 
 /**
  * The person selected Cancel on the card. A turn end or a closed tab also cancels, so only this result
@@ -709,7 +709,7 @@ export function browserTakeoverResult(
           ...(secureInputFailed === undefined
             ? {}
             : {
-                secureInput: `OpenBot could not finish entering the value.${secureInputFailed ? ` ${secureInputFailed}` : ""} The page went to the user.`,
+                secureInput: `Pokebots could not finish entering the value.${secureInputFailed ? ` ${secureInputFailed}` : ""} The page went to the user.`,
               }),
           ...(decision === "complete"
             ? { next: signInMissing ? TAKEOVER_SIGN_IN_MISSING_NEXT : "Take a fresh snapshot and continue the task." }
@@ -753,7 +753,7 @@ export function browserUserControlResult(): DynamicToolResult {
 }
 
 export function browserTakeoverError(
-  message = "OpenBot could not create a browser takeover request.",
+  message = "Pokebots could not create a browser takeover request.",
 ): DynamicToolResult {
   return {
     success: false,

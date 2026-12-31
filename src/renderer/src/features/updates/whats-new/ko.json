@@ -594,7 +594,7 @@
         "type": "added",
         "items": [
           "GitHub에서 워크플로를 시작할 수 있어요: GitHub 트리거는 새 이슈, 댓글, 풀 리퀘스트, 리뷰, 실패한 검사 또는 @openbotgit 멘션에서 실행돼요.",
-          "워크플로에서 GitHub를 변경할 수 있어요: OpenBot GitHub App으로 댓글 달기, 레이블 지정, 담당자 지정, 리뷰, 이슈 닫기나 만들기를 할 수 있어요.",
+          "워크플로에서 GitHub를 변경할 수 있어요: Pokebots GitHub App으로 댓글 달기, 레이블 지정, 담당자 지정, 리뷰, 이슈 닫기나 만들기를 할 수 있어요.",
           "마켓플레이스에 QA Tester, PR Shepherd, Chief of Staff 같은 새 Pokebots 에이전트 17개와 이들을 위한 새 스킬 15개가 추가됐어요.",
           "사용량에 OpenCode Go 월간 한도가 세 번째 막대로 표시돼요."
         ]

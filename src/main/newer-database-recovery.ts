@@ -61,7 +61,7 @@ export async function recoverFromNewerDatabase(options: NewerDatabaseRecoveryOpt
   }
   if (loopVersion) {
     logger.warn(
-      `An older OpenBot started over newer data, and OpenBot ${loopVersion} did not start. Not installing it.`,
+      `An older Pokebots started over newer data, and Pokebots ${loopVersion} did not start. Not installing it.`,
     );
     await showLatestDidNotStart(options.translate, loopVersion);
   } else {
@@ -145,7 +145,7 @@ async function installLatest(
   const downloaded = nextPhase(updater, ["ready", "up-to-date", "unsupported", "error"]);
   // With automatic download on, the check starts the download of an available release.
   const checked = await Effect.runPromise(updater.checkForUpdates());
-  logger.info(`An older OpenBot started over newer data. Update check: ${checked.phase}.`);
+  logger.info(`An older Pokebots started over newer data. Update check: ${checked.phase}.`);
   if (checked.phase !== "available" && checked.phase !== "downloading" && checked.phase !== "ready") {
     downloaded.cancel();
     return;

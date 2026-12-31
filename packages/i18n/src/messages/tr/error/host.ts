@@ -18,7 +18,7 @@ export const messages = {
   "error.host.ownerIdentityUnavailable": "Ana makine sahibi kimliği kullanılamıyor.",
   "error.host.reserveAddressFailed": "Genel adres rezerve edilemedi.",
   "error.host.publishFailed": "Bu Pokebots yayımlanamadı.",
-  "error.host.mobileConnectPublishFailed": "Bu OpenBot Mobile Connect için yayımlanamadı.",
+  "error.host.mobileConnectPublishFailed": "Bu Pokebots Mobile Connect için yayımlanamadı.",
   "error.host.mobileConnectHostChanged": "Mobile Connect ana makinesi değişti. Tekrar deneyin.",
   "error.host.mobileConnectHostMismatch": "Hesabınızda bu sunucu için farklı bir anahtar var. Tekrar deneyin.",
   "error.host.noServer": "Bu bilgisayarda değiştirilecek bir sunucu yok.",

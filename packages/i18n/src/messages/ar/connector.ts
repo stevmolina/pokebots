@@ -15,11 +15,11 @@ export const messages = {
   "connector.github.cancel": "إلغاء",
   "connector.github.connectedAs": "متصل باسم @{login}",
   "connector.github.repositoriesTitle": "المستودعات",
-  "connector.github.repositoriesDescription": "يمكن للوكلاء استخدام المستودعات المثبَّت فيها OpenBot GitHub App فقط.",
+  "connector.github.repositoriesDescription": "يمكن للوكلاء استخدام المستودعات المثبَّت فيها Pokebots GitHub App فقط.",
   "connector.github.chooseRepositories": "اختيار المستودعات",
   "connector.github.repositoriesLoading": "جارٍ قراءة المستودعات من GitHub",
   "connector.github.repositoriesFailed": "تعذّر على Pokebots قراءة المستودعات من GitHub.",
-  "connector.github.noRepositories": "لم يُثبَّت OpenBot GitHub App على أي مستودع بعد.",
+  "connector.github.noRepositories": "لم يُثبَّت Pokebots GitHub App على أي مستودع بعد.",
   "connector.github.moreRepositories": {
     zero: "ولا مستودعات أخرى",
     one: "ومستودع آخر",

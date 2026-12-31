@@ -380,7 +380,7 @@ export class RoutineScheduler implements RoutineDueSource {
     try {
       this.#routines.markPausedByRun(routineId, { scheduledFor });
     } catch (error) {
-      logger.warn("OpenBot could not keep why a run paused its routine.", {
+      logger.warn("Pokebots could not keep why a run paused its routine.", {
         error: error instanceof Error ? error.message : String(error),
       });
       return;
@@ -1550,7 +1550,7 @@ export class RoutineScheduler implements RoutineDueSource {
     if (!webhooks) throw new RoutineInputError("This server cannot create webhook routines.");
     if (!requestedByPerson()) {
       throw new RoutineInputError(
-        "Only a person's message, in your OpenBot chat or a thread they opened, can create, change or delete a webhook routine. Ask the user to request it there.",
+        "Only a person's message, in your Pokebots chat or a thread they opened, can create, change or delete a webhook routine. Ask the user to request it there.",
       );
     }
     return webhooks;

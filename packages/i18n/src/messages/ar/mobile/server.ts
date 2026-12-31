@@ -921,11 +921,11 @@ export const messages = {
   "mobile.server.connectors.github.connectedAs": "متصل باسم @{login}",
   "mobile.server.connectors.github.chooseRepositories": "اختيار المستودعات",
   "mobile.server.connectors.github.repositoriesFooter":
-    "يمكن للوكلاء استخدام المستودعات المثبّت عليها OpenBot GitHub App فقط.",
+    "يمكن للوكلاء استخدام المستودعات المثبّت عليها Pokebots GitHub App فقط.",
   "mobile.server.connectors.github.repositoriesTitle": "المستودعات",
   "mobile.server.connectors.github.repositoriesLoading": "جارٍ قراءة المستودعات من GitHub",
   "mobile.server.connectors.github.repositoriesFailed": "تعذّر على Pokebots قراءة المستودعات من GitHub.",
-  "mobile.server.connectors.github.noRepositories": "لم يُثبّت OpenBot GitHub App على أي مستودع بعد.",
+  "mobile.server.connectors.github.noRepositories": "لم يُثبّت Pokebots GitHub App على أي مستودع بعد.",
   "mobile.server.connectors.github.moreRepositories": {
     zero: "ولا مستودعات أخرى",
     one: "ومستودع واحد آخر",

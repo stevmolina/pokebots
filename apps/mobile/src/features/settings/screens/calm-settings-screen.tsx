@@ -393,7 +393,7 @@ export function CalmSettingsScreen() {
 /** The app's mark, name and version at the end of Settings, as About shows them. */
 function CalmSettingsFooter() {
   const { t } = useText();
-  const name = Constants.expoConfig?.name ?? "OpenBot";
+  const name = Constants.expoConfig?.name ?? "Pokebots";
   const version = Constants.expoConfig?.version ?? t("mobile.settings.about.development");
   const build = Application.nativeBuildVersion;
   return (

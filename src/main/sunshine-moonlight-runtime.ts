@@ -598,7 +598,7 @@ export class SunshineMoonlightRuntime {
           },
           this.#moonlight,
         ).pipe(Effect.mapError(this.#failStart("moonlight")));
-        this.#options.onDiagnostic?.("moonlight", "OpenBot: Moonlight Web is ready.\n");
+        this.#options.onDiagnostic?.("moonlight", "Pokebots: Moonlight Web is ready.\n");
         const paired = yield* this.#bootstrapMoonlightEffect(moonlightPort).pipe(
           Effect.mapError(this.#failStart("pairing")),
         );
@@ -887,7 +887,7 @@ export class SunshineMoonlightRuntime {
       )).hosts;
       this.#options.onDiagnostic?.(
         "moonlight",
-        `OpenBot: found ${hosts.length} local Moonlight hosts for streamer slot ${slot}.\n`,
+        `Pokebots: found ${hosts.length} local Moonlight hosts for streamer slot ${slot}.\n`,
       );
       // Stored hosts keep their original port. Recreate the managed endpoint before pairing,
       // including when another user claimed this runtime's previous port after restart.
@@ -922,7 +922,7 @@ export class SunshineMoonlightRuntime {
       if (host.paired !== "Paired") {
         this.#options.onDiagnostic?.(
           "moonlight",
-          `OpenBot: pairing local host ${host.host_id} for streamer slot ${slot}.\n`,
+          `Pokebots: pairing local host ${host.host_id} for streamer slot ${slot}.\n`,
         );
         yield* this.#pairMoonlightEffect(baseUrl, host.host_id, user);
       }
@@ -1053,7 +1053,7 @@ export class SunshineMoonlightRuntime {
                 Effect.mapError(desktopFailure),
               );
               if (typeof message === "object" && "Pin" in message) {
-                this.#options.onDiagnostic?.("moonlight", "OpenBot: received local pairing PIN.\n");
+                this.#options.onDiagnostic?.("moonlight", "Pokebots: received local pairing PIN.\n");
                 const pairingId = yield* this.#waitForPairingRequestEffect();
                 yield* sunshineRequestEffect(
                   yield* desktopSync(() => this.#requireSunshineHttpsPort()),
@@ -1062,7 +1062,7 @@ export class SunshineMoonlightRuntime {
                   join(this.#options.stateDirectory, "sunshine-cert.pem"),
                   JSON.stringify({ pairing_id: pairingId, pin: message.Pin, name: "OpenBot Remote Desktop" }),
                 );
-                this.#options.onDiagnostic?.("moonlight", "OpenBot: submitted local pairing PIN.\n");
+                this.#options.onDiagnostic?.("moonlight", "Pokebots: submitted local pairing PIN.\n");
                 pinSubmitted = true;
                 continue;
               }
@@ -1152,13 +1152,13 @@ export class SunshineMoonlightRuntime {
     // A file that is not there gives `error` and no `exit`. With no listener, Node throws it as an
     // uncaught exception. The child then counts as ended, so the readiness wait of the start fails.
     child.on("error", (error) => {
-      this.#options.onDiagnostic?.(source, `OpenBot: ${source} had a process error (${error.message}).\n`);
+      this.#options.onDiagnostic?.(source, `Pokebots: ${source} had a process error (${error.message}).\n`);
     });
     child.once("exit", (code, signal) => {
       // A stop clears the field before it waits. A start in progress fails its own readiness wait.
       if ((source === "sunshine" ? this.#sunshine : this.#moonlight) !== child || !this.#state) return;
       this.#state = null;
-      this.#options.onDiagnostic?.(source, `OpenBot: ${source} exited unexpectedly (${signal ?? `code ${code}`}).\n`);
+      this.#options.onDiagnostic?.(source, `Pokebots: ${source} exited unexpectedly (${signal ?? `code ${code}`}).\n`);
       this.#options.onExit?.(source);
     });
   }

@@ -513,12 +513,12 @@ if (hasSingleInstanceLock) {
       previousStartHalt = takeStartHalt(app.getPath("userData"));
       if (previousStartHalt)
         logger.warn(
-          `The previous run of OpenBot ${previousStartHalt.appVersion} stopped its start loop (${previousStartHalt.reason}). This start tries again.`,
+          `The previous run of Pokebots ${previousStartHalt.appVersion} stopped its start loop (${previousStartHalt.reason}). This start tries again.`,
         );
     }
     if (attempts.consecutiveFailures > 0)
       logger.warn(
-        `OpenBot ${attempts.appVersion} did not finish its start ${attempts.consecutiveFailures} times in a row (previous start: ${attempts.previousOutcome}, last failure: ${attempts.lastFailure ?? "none"}).`,
+        `Pokebots ${attempts.appVersion} did not finish its start ${attempts.consecutiveFailures} times in a row (previous start: ${attempts.previousOutcome}, last failure: ${attempts.lastFailure ?? "none"}).`,
       );
     // After crashes at launch, AppKit asks before `ready` whether to reopen the windows, and its
     // modal alert stops the start until someone answers. OpenBot restores no macOS window state.
@@ -532,11 +532,11 @@ if (hasSingleInstanceLock) {
   // A file request that never finishes must not keep the process and its lock after an exit.
   stopStuckExitAfterLimit(join(app.getPath("userData"), "logs"));
   if (startedOnXWayland === "monitor")
-    logger.warn("The Wayland session had no monitor, so OpenBot uses XWayland until the next start.");
+    logger.warn("The Wayland session had no monitor, so Pokebots uses XWayland until the next start.");
   if (startedOnXWayland === "above-apps")
-    logger.info("The agent dock or the Dynamic Island shows above other apps, so OpenBot uses XWayland.");
+    logger.info("The agent dock or the Dynamic Island shows above other apps, so Pokebots uses XWayland.");
   if (startedOnXWayland === "software-rendering")
-    logger.info("Software rendering is on, so OpenBot uses XWayland: on Wayland its window can stay empty.");
+    logger.info("Software rendering is on, so Pokebots uses XWayland: on Wayland its window can stay empty.");
 }
 // Linux: the GPU stays on until it fails on this computer (#992). `userData` has its final path here.
 configureLinuxGpu({
@@ -1418,7 +1418,7 @@ function requestDesktopNotificationPermission(
 function haltServerStart(reason: StartHaltReason): Omit<StartHaltRecord, "version"> {
   const appVersion = app.getVersion();
   logger.error(
-    `OpenBot ${appVersion} stopped its start loop (${reason}). It starts again after an update or a restart of the server or of the service.`,
+    `Pokebots ${appVersion} stopped its start loop (${reason}). It starts again after an update or a restart of the server or of the service.`,
   );
   const record = { reason, appVersion, haltedAt: Date.now() };
   writeStartHalt(app.getPath("userData"), record);
@@ -1442,7 +1442,7 @@ async function enterServerSafeMode(halt: Omit<StartHaltRecord, "version">): Prom
     // A quit that came during the start: its teardown did not see the safe mode.
     if (shutdownStarted) await Effect.runPromise(serverSafeMode.stop);
   } catch (error) {
-    logger.warn("The safe mode did not start. OpenBot quits.", toLogValue(error));
+    logger.warn("The safe mode did not start. Pokebots quits.", toLogValue(error));
     app.quit();
     return;
   }
@@ -1462,12 +1462,12 @@ async function recoverFromStartLoop(): Promise<
   const summary = startAttempts.summary();
   if (serverStartGuard) {
     if (previousStartHalt) {
-      logger.warn(`OpenBot ${summary.appVersion} is in a start loop. It stopped the loop before, so it tries again.`);
+      logger.warn(`Pokebots ${summary.appVersion} is in a start loop. It stopped the loop before, so it tries again.`);
       return null;
     }
     return { halt: haltServerStart("start_failed") };
   }
-  logger.warn(`OpenBot ${summary.appVersion} is in a start loop. Showing the recovery window.`);
+  logger.warn(`Pokebots ${summary.appVersion} is in a start loop. Showing the recovery window.`);
   // An earlier release that cannot open the data would install this release again over it.
   const databaseSchemaVersion = readDatabaseSchemaVersion(app.getPath("userData"));
   const previousRelease = compatiblePreviousRelease({
@@ -1515,7 +1515,7 @@ async function presentApplication(): Promise<void> {
     ((process.platform === "darwin" || process.platform === "win32") && app.isPackaged)
   ) {
     if (!app.setAsDefaultProtocolClient("openbot")) {
-      logger.warn("Unable to register the openbot:// scheme. Invitation links will not open OpenBot.");
+      logger.warn("Unable to register the openbot:// scheme. Invitation links will not open Pokebots.");
     }
   }
 }
@@ -2181,7 +2181,7 @@ if (!hasSingleInstanceLock) {
       // the process still holds the single-instance lock. Exit now, not at the install deadline.
       updater.on("status", (status) => {
         if (!shutdownStarted || status.errorCode !== "install_failed") return;
-        logger.error("OpenBot update install failed after shutdown preparation and will exit now.");
+        logger.error("Pokebots update install failed after shutdown preparation and will exit now.");
         exitAfterLogFlush();
       });
       built.requestedUpdate.on("preference", forwardUpdatePreference);
@@ -2240,7 +2240,7 @@ if (!hasSingleInstanceLock) {
           })
         ) {
           void runCauseEffect(built.centralAuthInitialization.pipe(Effect.flatMap(() => host.start(true)))).catch(
-            (error) => logger.error("Unable to republish this OpenBot:", toLogValue(error)),
+            (error) => logger.error("Unable to republish this Pokebots:", toLogValue(error)),
           );
         }
       };
@@ -2501,7 +2501,7 @@ if (!hasSingleInstanceLock) {
       }
       // The Windows error box ends the text at a NUL character, so control characters are replaced.
       const message = (error instanceof Error ? error.message : String(error)).replace(/[^\P{Cc}\n\t]/gu, "�");
-      logger.error("OpenBot failed to start:", toLogValue(error));
+      logger.error("Pokebots failed to start:", toLogValue(error));
       // Data that a newer version saved has its own recovery, and a new release ends that loop.
       if (!(error instanceof NewerDatabaseError)) startAttempts?.failed("error");
       // A server stops its start loop when a restart cannot help (data from a newer version), or at the
@@ -2616,7 +2616,7 @@ const SHUTDOWN_DEADLINE_MS = 30_000;
 
 function forceExitAfterShutdownDeadline(deadlineMs: number): void {
   setTimeout(() => {
-    logger.error(`OpenBot did not quit within ${deadlineMs} ms and will exit now.`);
+    logger.error(`Pokebots did not quit within ${deadlineMs} ms and will exit now.`);
     runMarker?.quitTimedOut();
     exitAfterLogFlush();
   }, deadlineMs);

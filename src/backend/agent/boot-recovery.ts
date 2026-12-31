@@ -564,7 +564,7 @@ export class BootRecovery {
   ) {
     const interrupted = {
       terminal: "interrupted" as const,
-      reason: "OpenBot restarted before this delivery reached a confirmed terminal state.",
+      reason: "Pokebots restarted before this delivery reached a confirmed terminal state.",
     };
     const recovered = yield* this.#readDeliveryTurn(delivery, batchIds).pipe(
       Effect.flatMap((turn) =>

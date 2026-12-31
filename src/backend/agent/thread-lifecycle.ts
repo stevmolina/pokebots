@@ -154,7 +154,9 @@ const RELOAD_WAITS_FOR_BACKGROUND: ReadonlySet<AgentProvider> = new Set(["claude
 /** Per server key, the `tools` table Codex saved for it: each tool's approval. */
 type CodexToolApprovals = Array<[string, DynamicRecord]>;
 /** The start of the title that `#nameSession` gives a session in the provider's own thread list. */
-const SESSION_NAME_PREFIX = "OpenBot · ";
+const SESSION_NAME_PREFIX = "Pokebots · ";
+/** The prefix before the rename. A session that has it gets the new name. */
+const LEGACY_SESSION_NAME_PREFIX = "OpenBot · ";
 
 /** The instruction file that the developer instructions name, and its text when they carry it. */
 interface InstructionsFileInPrompt {
@@ -1098,7 +1100,12 @@ export class ThreadLifecycle {
   ) {
     const name = `${SESSION_NAME_PREFIX}${agent.name}`;
     if (!client.nameThread || currentName === name) return;
-    if (currentName !== null && !currentName.startsWith(SESSION_NAME_PREFIX)) return;
+    if (
+      currentName !== null &&
+      !currentName.startsWith(SESSION_NAME_PREFIX) &&
+      !currentName.startsWith(LEGACY_SESSION_NAME_PREFIX)
+    )
+      return;
     yield* client
       .nameThread(externalThreadId, name)
       .pipe(

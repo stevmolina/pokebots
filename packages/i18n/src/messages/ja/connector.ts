@@ -18,11 +18,11 @@ export const messages = {
   "connector.github.connectedAs": "@{login} として接続済み",
   "connector.github.repositoriesTitle": "リポジトリ",
   "connector.github.repositoriesDescription":
-    "エージェントが使えるのは、OpenBot GitHub App がインストールされたリポジトリだけです。",
+    "エージェントが使えるのは、Pokebots GitHub App がインストールされたリポジトリだけです。",
   "connector.github.chooseRepositories": "リポジトリを選ぶ",
   "connector.github.repositoriesLoading": "GitHub からリポジトリを読み込んでいます",
   "connector.github.repositoriesFailed": "Pokebots は GitHub からリポジトリを読み込めませんでした。",
-  "connector.github.noRepositories": "OpenBot GitHub App はまだどのリポジトリにもインストールされていません。",
+  "connector.github.noRepositories": "Pokebots GitHub App はまだどのリポジトリにもインストールされていません。",
   "connector.github.moreRepositories": { other: "ほか {count} 件のリポジトリ" },
   "connector.github.private": "非公開",
   "connector.github.disconnect": "切断",

@@ -171,7 +171,7 @@ export const messages = {
   "error.remote.sessionInvalid": "Удалённая сессия некорректна.",
   "error.remote.ticketInvalid": "Билет подключения некорректен.",
   "error.remote.mobileUpdateRequired":
-    "Обновите OpenBot Mobile или приложение для компьютера, прежде чем подключаться.",
+    "Обновите Pokebots Mobile или приложение для компьютера, прежде чем подключаться.",
   "error.remote.connectionStepFailed": "Не удалось выполнить этот шаг подключения.",
   "error.remote.signalNotConnected": "Signal не подключён.",
   "error.remote.signalFrameUnreadable": "Signal прислал кадр, который этот узел не может прочитать.",

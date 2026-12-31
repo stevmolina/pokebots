@@ -76,9 +76,9 @@ const LOOP_RESOLUTION_MS = 100;
 // The `serviceName` that `agent-database-host-process.ts` and the voice `*-host-process.ts` files
 // give `utilityProcess.fork`. Electron reports it as the `name` of a metric and of a gone process.
 const UTILITY_GROUPS = new Map<string, ProcessGroup & ChildType>([
-  ["OpenBot databases", "database_host"],
-  ["OpenBot voice transcription", "voice_host"],
-  ["OpenBot speech", "voice_host"],
+  ["Pokebots databases", "database_host"],
+  ["Pokebots voice transcription", "voice_host"],
+  ["Pokebots speech", "voice_host"],
 ]);
 
 export interface ResourceMonitorOptions {

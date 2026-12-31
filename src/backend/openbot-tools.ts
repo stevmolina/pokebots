@@ -217,7 +217,7 @@ export const acknowledgeRequestToolSchema = z.object({
  * stay in the contract: OpenBot makes forms itself, and older chats show both.
  */
 export const askUiToolSchema = z.object({
-  blockId: uiBlockIdSchema.optional().describe("Your id for this block. OpenBot makes one when you omit it."),
+  blockId: uiBlockIdSchema.optional().describe("Your id for this block. Omit it to get a new one."),
   block: z.strictObject({
     type: z.literal("confirm"),
     title: uiTextSchema(UI_BLOCK_LIMITS.title),
@@ -309,7 +309,7 @@ export const OPENBOT_TOOL_DEFINITIONS: readonly OpenBotToolDefinition[] = [
   {
     name: "list_sites",
     description:
-      "List the static sites of this OpenBot server, with its site limit and the slots in use. Use this before retrying a hosting mutation.",
+      "List the static sites of this server, with its site limit and the slots in use. Use this before retrying a hosting mutation.",
     shape: {},
   },
   {
@@ -343,7 +343,7 @@ export const OPENBOT_TOOL_DEFINITIONS: readonly OpenBotToolDefinition[] = [
   {
     name: "attach_files_to_response",
     description:
-      'Attach existing local files (screenshots, charts, reports, ZIPs) to your response. OpenBot copies them and previews images. Pass folder, such as "Reports/2026", only when the user or your instructions name a Library folder; a missing folder is made.',
+      'Attach existing local files (screenshots, charts, reports, ZIPs) to your response. Pokebots copies them and previews images. Pass folder, such as "Reports/2026", only when the user or your instructions name a Library folder; a missing folder is made.',
     shape: {
       paths: z.array(z.string().min(1).max(INPUT_LIMITS.path)).min(1).max(INPUT_LIMITS.attachments),
       folder: libraryFolderArgument.optional(),
@@ -373,7 +373,7 @@ export const OPENBOT_TOOL_DEFINITIONS: readonly OpenBotToolDefinition[] = [
   },
   {
     name: "set_backdrop",
-    description: `Put a full-screen HTML scene behind the user's whole OpenBot window. Use it only when the user asks to set or change the backdrop. Each call replaces your last page, so send the whole new page. It runs in the html_render sandbox with no clicks or keys: build no controls. Fill the frame and follow resize. Keep the center plain because the chat shows over it, and draw no text. Animate with requestAnimationFrame and stop for prefers-reduced-motion. The user can undo it. Do not repeat the page in your reply.`,
+    description: `Put a full-screen HTML scene behind the user's whole Pokebots window. Use it only when the user asks to set or change the backdrop. Each call replaces your last page, so send the whole new page. It runs in the html_render sandbox with no clicks or keys: build no controls. Fill the frame and follow resize. Keep the center plain because the chat shows over it, and draw no text. Animate with requestAnimationFrame and stop for prefers-reduced-motion. The user can undo it. Do not repeat the page in your reply.`,
     shape: setBackdropToolSchema.shape,
   },
   {
@@ -466,7 +466,7 @@ export const OPENBOT_TOOL_DEFINITIONS: readonly OpenBotToolDefinition[] = [
   {
     name: "list_agents",
     description:
-      "List local Pokebots agents: name, title, description (300 chars; read_agent has all), status (working, queued, ready), queuedMessages, turnStartedAt, waitingFor while working, lastActivityAt, openWaits, openThreads. Changed files are not tracked.",
+      "List local agents: name, title, description (300 chars; read_agent has all), status (working, queued, ready), queuedMessages, turnStartedAt, waitingFor while working, lastActivityAt, openWaits, openThreads. Changed files are not tracked.",
     shape: {},
   },
   {
@@ -484,25 +484,25 @@ export const OPENBOT_TOOL_DEFINITIONS: readonly OpenBotToolDefinition[] = [
   {
     name: "read_agent",
     description:
-      "Read one local Pokebots agent's setup (omit agentId for yourself): profile, provider, model, reasoning effort, account, backup models, return model after a limit or error, access, permissions, Computer Use, notifications, browser profile, skills, routines, openThreads, and MCP servers. Read-only. Call before changing an agent.",
+      "Read one local agent's setup (omit agentId for yourself): profile, provider, model, reasoning effort, account, backup models, return model after a limit or error, access, permissions, Computer Use, notifications, browser profile, skills, routines, openThreads, and MCP servers. Read-only. Call before changing an agent.",
     shape: readAgentToolSchema.shape,
   },
   {
     name: "create_agent",
     description:
-      "Create a persistent local OpenBot agent when the user asks for a new teammate. Choose its profile from the user's request and supply its first task. The new agent gets your provider, model, effort and account. Set provider, model, or reasoningEffort only when the user asks for different ones; call list_models first. Use update_profile for an existing agent. After it exists, add skills with install_local_skill and routines with create_routine as needed. A new agent gets your own access and Computer Use limits.",
+      "Create a persistent local agent when the user asks for a new teammate. Choose its profile from the user's request and supply its first task. The new agent gets your provider, model, effort and account. Set provider, model, or reasoningEffort only when the user asks for different ones; call list_models first. Use update_profile for an existing agent. After it exists, add skills with install_local_skill and routines with create_routine as needed. A new agent gets your own access and Computer Use limits.",
     shape: createAgentToolSchema.shape,
   },
   {
     name: "update_profile",
     description:
-      "Update a local OpenBot agent’s name, title, description, avatar, provider, model, reasoning effort, account, backup models, access, Computer Use, or notifications from the user’s request. You can restrict access to workspace and turn Computer Use off; only the user can widen them again. For an avatar color, use avatarHue. For an image, use avatarPath. Call list_models before you change a model, an account, or the backup models. A new model, provider or account applies from the agent's next turn; other fields apply now. While it works, access with a provider change fails. backupModels replaces the whole list. For several agents, use update_agents.",
+      "Update a local agent’s name, title, description, avatar, provider, model, reasoning effort, account, backup models, access, Computer Use, or notifications from the user’s request. You can restrict access to workspace and turn Computer Use off; only the user can widen them again. For an avatar color, use avatarHue. For an image, use avatarPath. Call list_models before you change a model, an account, or the backup models. A new model, provider or account applies from the agent's next turn; other fields apply now. While it works, access with a provider change fails. backupModels replaces the whole list. For several agents, use update_agents.",
     shape: updateProfileToolSchema.shape,
   },
   {
     name: "update_agents",
     description:
-      "Give several local OpenBot agents the same provider, model, reasoning effort, access, Computer Use, or notifications setting in one call, from the user's request. Each agent gets the checks of update_profile, one after the other; one failure does not stop or undo the others. The result has updated and failed counts and, for each agent id, ok with its new settings or the error. A provider or model that list_models does not list fails the whole call. Tell the user which agents failed and why. Only the user can widen access or turn Computer Use on. Call list_models before you change a model.",
+      "Give several local agents the same provider, model, reasoning effort, access, Computer Use, or notifications setting in one call, from the user's request. Each agent gets the checks of update_profile, one after the other; one failure does not stop or undo the others. The result has updated and failed counts and, for each agent id, ok with its new settings or the error. A provider or model that list_models does not list fails the whole call. Tell the user which agents failed and why. Only the user can widen access or turn Computer Use on. Call list_models before you change a model.",
     shape: updateAgentsToolSchema.shape,
   },
   {
@@ -515,7 +515,7 @@ export const OPENBOT_TOOL_DEFINITIONS: readonly OpenBotToolDefinition[] = [
   {
     name: "set_commit_co_author",
     description:
-      "Turn the OpenBot co-author trailer in the git commits of all agents off or on, when the user asks. The owner approves a card.",
+      "Turn the Pokebots co-author trailer in the git commits of all agents off or on, when the user asks. The owner approves a card.",
     shape: setCommitCoAuthorToolSchema.shape,
   },
   {
@@ -563,7 +563,7 @@ export const OPENBOT_TOOL_DEFINITIONS: readonly OpenBotToolDefinition[] = [
         .min(1)
         .max(INPUT_LIMITS.routineInstruction)
         .describe(
-          `What to do with each request. OpenBot adds the request body to the run as untrusted data. ${ROUTINE_INSTRUCTION_SUMMARY}`,
+          `What to do with each request. Pokebots adds the request body to the run as untrusted data. ${ROUTINE_INSTRUCTION_SUMMARY}`,
         ),
       eventType: webhookEventTypeZodSchema.optional(),
       filters: webhookFiltersZodSchema.optional(),
@@ -624,13 +624,13 @@ export const OPENBOT_TOOL_DEFINITIONS: readonly OpenBotToolDefinition[] = [
   {
     name: ROUTINE_NO_UPDATE_TOOL,
     description:
-      "Only when nothing is for the user: a scheduled, script or webhook routine run with nothing to report, or a teammate's update that wants no answer. OpenBot collapses your answer and sends no notification. A requested reminder or message is a report, unless the task's conditions say to send nothing. A manual Test run shows your answer.",
+      "Only when nothing is for the user: a scheduled, script or webhook routine run with nothing to report, or a teammate's update that wants no answer. Pokebots collapses your answer and sends no notification. A requested reminder or message is a report, unless the task's conditions say to send nothing. A manual Test run shows your answer.",
     shape: {},
   },
   {
     name: ROUTINE_REPORT_FAILURE_TOOL,
     description:
-      "Only in a routine run whose task could not be done, such as when a needed server, file or service is down. OpenBot ends the run as failed with your reason. Still give your answer. Not for a done task with bad news.",
+      "Only in a routine run whose task could not be done, such as when a needed server, file or service is down. Pokebots ends the run as failed with your reason. Still give your answer. Not for a done task with bad news.",
     shape: routineReportFailureToolSchema.shape,
   },
   {
@@ -760,7 +760,7 @@ export const OPENBOT_TOOL_DEFINITIONS: readonly OpenBotToolDefinition[] = [
   {
     name: "request_api_key",
     description: [
-      "Ask the user for an API key, token or password that your task needs, and wait. The user enters it in a secure form; OpenBot saves it outside your workspace, for all agents or only you; you never get the value.",
+      "Ask the user for an API key, token or password that your task needs, and wait. The user enters it in a secure form; Pokebots saves it outside your workspace, for all agents or only you; you never get the value.",
       "Result status: saved (with name and path), skipped (form closed) or expired (turn ended first).",
       "Read the key from the file in your command, and quote the path, which can hold spaces: OPENAI_API_KEY=\"$(cat '<path>')\" python script.py. Never print, log or copy the value, or write it into the workspace.",
       "Call list_api_keys first: do not ask again for a saved key. A new answer replaces the saved key. Only the server owner or an admin can answer. Not in an external chat.",
@@ -776,9 +776,9 @@ export const OPENBOT_TOOL_DEFINITIONS: readonly OpenBotToolDefinition[] = [
   {
     name: "save_api_key",
     description: [
-      "Save a key, token or password that you have, such as one the user pasted, in the OpenBot Vault for every agent; list_api_keys gives its path.",
+      "Save a key, token or password that you have, such as one the user pasted, in the Vault for every agent; list_api_keys gives its path.",
       "It replaces a Vault key with this name and deletes your own key with this name.",
-      'Returns {"status":"added"|"updated","name","path"}, never the key. Do not repeat the key. Only for a request of a person in your OpenBot chat.',
+      'Returns {"status":"added"|"updated","name","path"}, never the key. Do not repeat the key. Only for a request of a person in your own chat.',
     ].join(" "),
     shape: saveApiKeyToolSchema.shape,
   },
@@ -801,7 +801,7 @@ export const OPENBOT_TOOL_DEFINITIONS: readonly OpenBotToolDefinition[] = [
   {
     name: "show_setting",
     description:
-      "When the user asks how to do something in OpenBot or for a feature, find the setting that does it and show a card that opens it: a row of OpenBot Settings or your agent settings, or the steps of a server action. Only the user changes it. Words return matches; then call again with one id.",
+      "When the user asks how to do something in Pokebots or for a feature, find the setting that does it and show a card that opens it: a row of Pokebots Settings or your agent settings, or the steps of a server action. Only the user changes it. Words return matches; then call again with one id.",
     shape: {
       setting: z
         .string()
@@ -813,12 +813,12 @@ export const OPENBOT_TOOL_DEFINITIONS: readonly OpenBotToolDefinition[] = [
   {
     name: "send_feedback",
     description:
-      "Send a bug report or a feature idea for OpenBot itself as a public GitHub issue. OpenBot adds the version, system, model and errors. The user reads the text and approves it before it is sent.",
+      "Send a bug report or a feature idea for Pokebots itself as a public GitHub issue. Pokebots adds the version, system, model and errors. The user reads the text and approves it before it is sent.",
     shape: {
       kind: z
         .enum(["bug", "idea"])
         .describe(
-          "bug: something in OpenBot does not work. idea: a feature request or another change that the user wants.",
+          "bug: something in Pokebots does not work. idea: a feature request or another change that the user wants.",
         ),
       title: z
         .string()
@@ -830,7 +830,7 @@ export const OPENBOT_TOOL_DEFINITIONS: readonly OpenBotToolDefinition[] = [
         .min(1)
         .max(1000)
         .describe(
-          "In one to three plain sentences, in the user's language. For a bug: what went wrong and what the user expected, with the exact error text. For an idea: what the user wants OpenBot to do.",
+          "In one to three plain sentences, in the user's language. For a bug: what went wrong and what the user expected, with the exact error text. For an idea: what the user wants Pokebots to do.",
         ),
       details: z
         .string()
@@ -846,7 +846,7 @@ export const OPENBOT_TOOL_DEFINITIONS: readonly OpenBotToolDefinition[] = [
       found_by: z
         .enum(FEEDBACK_FINDERS)
         .describe(
-          "Default user. agent: you found it yourself; send that unasked only when OpenBot fails again after one retry, not for the user's code, network, accounts or provider limits.",
+          "Default user. agent: you found it yourself; send that unasked only when Pokebots fails again after one retry, not for the user's code, network, accounts or provider limits.",
         )
         .optional(),
       surface: z.enum(FEEDBACK_SURFACES).describe("Where the user saw it, when the chat makes it clear.").optional(),
@@ -925,7 +925,7 @@ export const OPENBOT_DYNAMIC_TOOLS = {
   type: "namespace",
   name: "openbot",
   description:
-    "Attach files to the current response, keep structured data in the shared SQLite database, and work with persistent OpenBot teammates.",
+    "Attach files to the current response, keep structured data in the shared SQLite database, and work with persistent Pokebots teammates.",
   tools: OPENBOT_TOOL_DEFINITIONS.filter(
     ({ name }) =>
       (AGENT_FEEDBACK_ON || name !== "send_feedback") && (CODING_COMPLETION_ON || name !== CODING_WORK_TOOL),

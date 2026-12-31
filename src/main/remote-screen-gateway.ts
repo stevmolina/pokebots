@@ -894,7 +894,7 @@ export class RemoteScreenGateway {
           if (message.includes("FatalDescription")) {
             this.#options.onDiagnostic?.(
               "moonlight",
-              `OpenBot: Moonlight rejected remote session ${session.snapshot.id}: ${message.slice(0, 500)}\n`,
+              `Pokebots: Moonlight rejected remote session ${session.snapshot.id}: ${message.slice(0, 500)}\n`,
             );
             this.#audit(session, "error", "moonlight_stream_rejected");
           }
@@ -1146,7 +1146,7 @@ export class RemoteScreenGateway {
     const cause = error instanceof RemoteRuntimeStartError ? error.cause : error;
     this.#options.onDiagnostic?.(
       stage === "sunshine" ? "sunshine" : "moonlight",
-      `OpenBot: the remote desktop runtime did not start (${stage ?? "runtime"}): ${describeCause(cause)}\n`,
+      `Pokebots: the remote desktop runtime did not start (${stage ?? "runtime"}): ${describeCause(cause)}\n`,
     );
     return new RemoteScreenError(
       503,

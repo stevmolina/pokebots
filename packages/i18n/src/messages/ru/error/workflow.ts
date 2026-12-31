@@ -74,9 +74,9 @@ export const messages = {
   "error.workflow.githubChoseNothing": "Модель не выбрала ни одной метки или человека из этого репозитория.",
   "error.workflow.githubNotConnected": "Подключите GitHub на компьютере, на котором работает этот рабочий процесс.",
   "error.workflow.githubNoAccess":
-    "OpenBot GitHub App не видит этот репозиторий или элемент. Откройте GitHub и дайте приложению доступ.",
+    "Pokebots GitHub App не видит этот репозиторий или элемент. Откройте GitHub и дайте приложению доступ.",
   "error.workflow.githubNoWrite":
-    "OpenBot GitHub App не может изменять этот репозиторий. Откройте GitHub и дайте приложению доступ.",
+    "Pokebots GitHub App не может изменять этот репозиторий. Откройте GitHub и дайте приложению доступ.",
   "error.workflow.githubLocked": "Это обсуждение заблокировано на GitHub.",
   "error.workflow.githubRefused": "GitHub отклонил изменение: {detail}",
   "error.workflow.githubUnreachable": "Pokebots не удалось связаться с GitHub. Запустите шаг снова.",

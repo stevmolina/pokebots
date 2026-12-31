@@ -592,7 +592,7 @@
         "type": "added",
         "items": [
           "从 GitHub 启动工作流：GitHub 触发器会在出现新议题、评论、拉取请求、评审、检查失败或有人提及 @openbotgit 时运行。",
-          "从工作流更改 GitHub：以 OpenBot GitHub App 的身份评论、添加标签、指派、评审、关闭或创建议题。",
+          "从工作流更改 GitHub：以 Pokebots GitHub App 的身份评论、添加标签、指派、评审、关闭或创建议题。",
           "市场新增 17 个 Pokebots 助手，例如 QA Tester、PR Shepherd 和 Chief of Staff，以及为它们准备的 15 个新技能。",
           "“用量”以第三个进度条显示 OpenCode Go 的每月限额。"
         ]

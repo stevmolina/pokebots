@@ -17,11 +17,11 @@ export const messages = {
   "connector.github.connectedAs": "מחובר בתור @{login}",
   "connector.github.repositoriesTitle": "מאגרים",
   "connector.github.repositoriesDescription":
-    "סוכנים יכולים להשתמש רק במאגרים שבהם מותקנת אפליקציית OpenBot GitHub App.",
+    "סוכנים יכולים להשתמש רק במאגרים שבהם מותקנת אפליקציית Pokebots GitHub App.",
   "connector.github.chooseRepositories": "בחירת מאגרים",
   "connector.github.repositoriesLoading": "קורא את המאגרים מ-GitHub",
   "connector.github.repositoriesFailed": "Pokebots לא הצליח לקרוא את המאגרים מ-GitHub.",
-  "connector.github.noRepositories": "אפליקציית OpenBot GitHub App עדיין לא מותקנת באף מאגר.",
+  "connector.github.noRepositories": "אפליקציית Pokebots GitHub App עדיין לא מותקנת באף מאגר.",
   // {count} is a number, such as 12.
   "connector.github.moreRepositories": { one: "ועוד מאגר אחד", two: "ועוד שני מאגרים", other: "ועוד {count} מאגרים" },
   // A badge next to a repository that only its members can see.

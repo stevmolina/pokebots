@@ -2,7 +2,7 @@ import { sortConversationMessages } from "@pokebots/contracts/conversation-order
 import type { ConversationMessage } from "@pokebots/contracts/ipc";
 import { redactSecrets, redactText } from "@pokebots/logging";
 import type { OpenBotDatabase } from "../openbot-database";
-import { HANDOFF_END, HANDOFF_START, renderHandoffMessage } from "./delivery-content";
+import { currentHandoffStart, HANDOFF_END, HANDOFF_START, renderHandoffMessage } from "./delivery-content";
 
 const HANDOFF_CHARACTERS = 32_000;
 const OLDER_CHARACTERS = 4_000;
@@ -254,7 +254,8 @@ export function handoffHasHistory(handoff: string): boolean {
 
 const HANDOFF_PACKET_END = `\n${HANDOFF_END}`;
 
-function handoffParts(handoff: string | undefined): { packet: boolean; history: string; digests: string[] } {
+function handoffParts(saved: string | undefined): { packet: boolean; history: string; digests: string[] } {
+  const handoff = saved === undefined ? undefined : currentHandoffStart(saved);
   const body =
     handoff?.startsWith(HANDOFF_START) && handoff.endsWith(HANDOFF_PACKET_END)
       ? handoff.slice(0, -HANDOFF_PACKET_END.length).trimEnd()

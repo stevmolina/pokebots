@@ -71,9 +71,9 @@ export const messages = {
   "error.workflow.githubChoseNothing": "Model nie wybrał żadnej etykiety ani osoby z tego repozytorium.",
   "error.workflow.githubNotConnected": "Połącz GitHub na komputerze, na którym działa ten przepływ pracy.",
   "error.workflow.githubNoAccess":
-    "OpenBot GitHub App nie widzi tego repozytorium ani elementu. Otwórz GitHub i daj jej dostęp.",
+    "Pokebots GitHub App nie widzi tego repozytorium ani elementu. Otwórz GitHub i daj jej dostęp.",
   "error.workflow.githubNoWrite":
-    "OpenBot GitHub App nie może zmieniać tego repozytorium. Otwórz GitHub i daj jej dostęp.",
+    "Pokebots GitHub App nie może zmieniać tego repozytorium. Otwórz GitHub i daj jej dostęp.",
   "error.workflow.githubLocked": "Ta rozmowa jest zablokowana w GitHub.",
   "error.workflow.githubRefused": "GitHub odrzucił zmianę: {detail}",
   "error.workflow.githubUnreachable": "Pokebots nie mógł połączyć się z GitHub. Uruchom krok ponownie.",

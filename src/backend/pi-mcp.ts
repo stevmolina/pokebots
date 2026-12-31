@@ -84,7 +84,7 @@ function serverName(kind: "external" | "local", name: string): string {
 /** Added to each result of Pi's own `tool_search`. Pi names a tool `mcp__<server>__<tool>`. */
 function piToolSearchNote(): string {
   const openbot = `mcp__${serverName("local", OPENBOT_DYNAMIC_TOOLS.name)}`;
-  return `This search loads only the tools of the servers in <mcp_servers>. It never finds OpenBot or browser tools: find them with ${openbot}__tool_search, and run them with ${openbot}__tool_call.`;
+  return `This search loads only the tools of the servers in <mcp_servers>. It never finds Pokebots or browser tools: find them with ${openbot}__tool_search, and run them with ${openbot}__tool_call.`;
 }
 
 export interface PiMcpExtension {

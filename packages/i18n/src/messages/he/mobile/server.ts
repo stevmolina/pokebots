@@ -950,11 +950,11 @@ export const messages = {
   "mobile.server.connectors.github.connectedAs": "מחובר בתור @{login}",
   "mobile.server.connectors.github.chooseRepositories": "בחירת מאגרים",
   "mobile.server.connectors.github.repositoriesFooter":
-    "סוכנים יכולים להשתמש רק במאגרים שבהם מותקנת אפליקציית OpenBot GitHub App.",
+    "סוכנים יכולים להשתמש רק במאגרים שבהם מותקנת אפליקציית Pokebots GitHub App.",
   "mobile.server.connectors.github.repositoriesTitle": "מאגרים",
   "mobile.server.connectors.github.repositoriesLoading": "קורא את המאגרים מ-GitHub",
   "mobile.server.connectors.github.repositoriesFailed": "Pokebots לא הצליח לקרוא את המאגרים מ-GitHub.",
-  "mobile.server.connectors.github.noRepositories": "אפליקציית OpenBot GitHub App עדיין לא מותקנת באף מאגר.",
+  "mobile.server.connectors.github.noRepositories": "אפליקציית Pokebots GitHub App עדיין לא מותקנת באף מאגר.",
   "mobile.server.connectors.github.moreRepositories": {
     one: "ועוד מאגר אחד",
     two: "ועוד שני מאגרים",

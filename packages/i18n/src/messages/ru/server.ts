@@ -514,7 +514,7 @@ export const messages = {
       "На этом сервере максимальное число участников: {count}. Удалите участника, чтобы пригласить нового человека.",
   },
   "server.invite.qrLabel": "QR-код приглашения",
-  "server.invite.qrDescription": "Отсканируйте этот код в OpenBot Mobile, чтобы присоединиться к серверу.",
+  "server.invite.qrDescription": "Отсканируйте этот код в Pokebots Mobile, чтобы присоединиться к серверу.",
   "server.invite.accepted": "Приглашение принято",
   "server.invite.expired": "Приглашение истекло",
   "server.invite.sent": "Приглашение отправлено",
@@ -522,7 +522,7 @@ export const messages = {
   "server.invite.acceptedDescription":
     "Участник присоединился к этому серверу. Создайте новую ссылку, чтобы пригласить кого-то ещё.",
   "server.invite.expiredDescription": "Создайте новую ссылку, чтобы пригласить человека.",
-  "server.invite.linkReadyDescription": "Поделитесь ссылкой или отсканируйте QR-код в OpenBot Mobile.",
+  "server.invite.linkReadyDescription": "Поделитесь ссылкой или отсканируйте QR-код в Pokebots Mobile.",
   "server.invite.pendingTitle": "Ожидающие приглашения",
   "server.invite.pendingCount": "Ожидают: {total}",
   "server.invite.noPending": "Ожидающих приглашений нет.",

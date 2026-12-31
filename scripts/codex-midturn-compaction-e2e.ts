@@ -32,7 +32,7 @@ const userData = join(root, "user-data");
 const home = join(root, "home");
 const fakeCodex = join(root, "codex");
 const fakeLog = join(root, "codex.jsonl");
-const NOTE_MARKER = "OpenBot note, not a message from the user";
+const NOTE_MARKER = "Pokebots note, not a message from the user";
 const CODEX_ERROR = "Error running remote compact task: Connection failed: error sending request";
 // A compaction may start in 200 ms, and a started compaction runs for 2 s at most.
 const COMPACTION_TIMEOUT_MS = 200;

@@ -1272,7 +1272,7 @@ try {
   report.checks.legacyRequesterPermissions = true;
   await access("chat");
 
-  const externalToolRefusal = /Use this tool in an OpenBot agent chat or side thread/;
+  const externalToolRefusal = /Use this tool in a Pokebots agent chat or side thread/;
   await runCauseEffect(
     mailbox.enqueue({
       sender: { kind: "agent", agentId: target.id },

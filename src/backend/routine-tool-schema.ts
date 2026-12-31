@@ -84,7 +84,7 @@ export const routineLimitPolicyZodSchema = z
   .describe("At the provider usage limit: wait (default; always for once) runs it after the reset, skip drops it.");
 
 const ROUTINE_MISSED_POLICY_MEANING =
-  "Runs that came due while OpenBot or its server was off: skip records and drops them; run-once runs the newest at start and records the rest.";
+  "Runs that came due while Pokebots or its server was off: skip records and drops them; run-once runs the newest at start and records the rest.";
 
 export const routineMissedPolicyZodSchema = z
   .enum(ROUTINE_MISSED_POLICIES)

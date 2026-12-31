@@ -170,7 +170,7 @@ export const messages = {
   "error.remote.signalInvalidMessage": "Signal zwrócił nieprawidłową wiadomość.",
   "error.remote.sessionInvalid": "Zdalna sesja jest nieprawidłowa.",
   "error.remote.ticketInvalid": "Bilet połączenia jest nieprawidłowy.",
-  "error.remote.mobileUpdateRequired": "Zaktualizuj OpenBot Mobile lub aplikację desktopową przed połączeniem.",
+  "error.remote.mobileUpdateRequired": "Zaktualizuj Pokebots Mobile lub aplikację desktopową przed połączeniem.",
   "error.remote.connectionStepFailed": "Nie udało się ukończyć tego kroku połączenia.",
   "error.remote.signalNotConnected": "Signal nie jest połączony.",
   "error.remote.signalFrameUnreadable": "Signal wysłał ramkę, której ten węzeł nie może odczytać.",

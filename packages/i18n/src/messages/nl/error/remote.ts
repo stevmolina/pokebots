@@ -175,7 +175,7 @@ export const messages = {
   "error.remote.signalInvalidMessage": "Signal gaf een ongeldig bericht terug.",
   "error.remote.sessionInvalid": "De externe sessie is ongeldig.",
   "error.remote.ticketInvalid": "Het verbindingsticket is ongeldig.",
-  "error.remote.mobileUpdateRequired": "Werk OpenBot Mobile of de desktop-app bij voordat je verbinding maakt.",
+  "error.remote.mobileUpdateRequired": "Werk Pokebots Mobile of de desktop-app bij voordat je verbinding maakt.",
   "error.remote.connectionStepFailed": "Kan deze verbindingsstap niet voltooien.",
   "error.remote.signalNotConnected": "Signal is niet verbonden.",
   "error.remote.signalFrameUnreadable": "Signal stuurde een frame dat deze peer niet kan lezen.",

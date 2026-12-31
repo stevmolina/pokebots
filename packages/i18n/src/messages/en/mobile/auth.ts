@@ -70,7 +70,7 @@ export const messages = defineMessages("mobile.auth", {
   "mobile.auth.email.error.verifyFailed": "Pokebots could not verify the code. Try again.",
   "mobile.auth.error.sessionEnded": "Your session has ended. Sign in again.",
   "mobile.auth.error.connectionInProgress": "Another connection is in progress. Wait for it to finish.",
-  "mobile.auth.error.invalidCode": "This is not a valid OpenBot Mobile Connect code.",
+  "mobile.auth.error.invalidCode": "This is not a valid Pokebots Mobile Connect code.",
   "mobile.auth.error.codeOutdated": "Generate a new Mobile Connect code in an updated desktop app.",
   "mobile.auth.error.alreadySignedIn": "You are already signed in. Sign out before connecting another account.",
   "mobile.auth.error.desktopUnreachable":

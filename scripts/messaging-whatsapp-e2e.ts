@@ -954,23 +954,23 @@ try {
             ?.text ?? "";
         const dedicated = await prompt();
         assert.ok(dedicated.includes("Place: a direct message to you."), "A dedicated number lost its own framing.");
-        assert.ok(!dedicated.includes("message from the OpenBot user"), "A dedicated number answers as the owner.");
+        assert.ok(!dedicated.includes("message from the Pokebots user"), "A dedicated number answers as the owner.");
         await runCauseEffect(messaging.setWhatsAppOwnNumber(OWNER, true));
         try {
           const personal = await prompt();
           assert.ok(
-            personal.includes("The person writes to the OpenBot user, not to you."),
+            personal.includes("The person writes to the Pokebots user, not to you."),
             "The agent reads a message to the owner as a message to itself.",
           );
           assert.ok(
-            personal.includes("WhatsApp shows your answer as a message from the OpenBot user."),
+            personal.includes("WhatsApp shows your answer as a message from the Pokebots user."),
             "The agent does not know that its answer shows as the owner.",
           );
           assert.ok(!personal.includes("Place: a direct message to you."), "The personal number kept the bot framing.");
         } finally {
           await runCauseEffect(messaging.setWhatsAppOwnNumber(OWNER, false));
         }
-        return { dedicated: "direct message to you", personal: "writes to the OpenBot user" };
+        return { dedicated: "direct message to you", personal: "writes to the Pokebots user" };
       },
     );
 

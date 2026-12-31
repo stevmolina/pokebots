@@ -172,7 +172,7 @@ export const messages = {
   "error.remote.signalInvalidMessage": "Signal devolvió un mensaje no válido.",
   "error.remote.sessionInvalid": "La sesión remota no es válida.",
   "error.remote.ticketInvalid": "El ticket de conexión no es válido.",
-  "error.remote.mobileUpdateRequired": "Actualiza OpenBot Mobile o la aplicación de escritorio antes de conectarte.",
+  "error.remote.mobileUpdateRequired": "Actualiza Pokebots Mobile o la aplicación de escritorio antes de conectarte.",
   "error.remote.connectionStepFailed": "No se pudo completar este paso de conexión.",
   "error.remote.signalNotConnected": "Signal no está conectado.",
   "error.remote.signalFrameUnreadable": "Signal envió una trama que este par no puede leer.",

@@ -165,7 +165,7 @@ export const messages = {
   "error.remote.signalInvalidMessage": "أعاد Signal رسالة غير صالحة.",
   "error.remote.sessionInvalid": "الجلسة البعيدة غير صالحة.",
   "error.remote.ticketInvalid": "تذكرة الاتصال غير صالحة.",
-  "error.remote.mobileUpdateRequired": "حدّث OpenBot Mobile أو تطبيق الحاسوب المكتبي قبل الاتصال.",
+  "error.remote.mobileUpdateRequired": "حدّث Pokebots Mobile أو تطبيق الحاسوب المكتبي قبل الاتصال.",
   "error.remote.connectionStepFailed": "تعذّر إكمال خطوة الاتصال هذه.",
   "error.remote.signalNotConnected": "Signal غير متصل.",
   "error.remote.signalFrameUnreadable": "أرسل Signal إطارًا لا يستطيع هذا النظير قراءته.",

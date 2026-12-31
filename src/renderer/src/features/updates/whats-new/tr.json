@@ -594,7 +594,7 @@
         "type": "added",
         "items": [
           "GitHub'dan bir iş akışı başlatın: GitHub tetikleyicisi yeni sorunlarda, yorumlarda, çekme isteklerinde, incelemelerde, başarısız kontrollerde veya @openbotgit bahsetmesinde çalışır.",
-          "Bir iş akışından GitHub'ı değiştirin: OpenBot GitHub App olarak yorum yapın, etiket ekleyin, atayın, inceleyin, bir sorunu kapatın veya oluşturun.",
+          "Bir iş akışından GitHub'ı değiştirin: Pokebots GitHub App olarak yorum yapın, etiket ekleyin, atayın, inceleyin, bir sorunu kapatın veya oluşturun.",
           "Pazaryeri'nde QA Tester, PR Shepherd ve Chief of Staff gibi 17 yeni Pokebots ajanı ve bunlar için 15 yeni beceri var.",
           "Kullanım, OpenCode Go aylık limitini üçüncü bir çubuk olarak gösterir."
         ]

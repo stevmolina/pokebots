@@ -225,7 +225,9 @@ function taggedReference(
   return `${title} (thread taskId ${reference.id}${thread.state ? `, ${thread.state}${detail}` : ""})`;
 }
 
-const TEAMMATE_HEADER = "Message from OpenBot teammate";
+const TEAMMATE_HEADER = "Message from Pokebots teammate";
+/** The header before the rename. Provider histories keep prompts that have it. */
+const LEGACY_TEAMMATE_HEADER = "Message from OpenBot teammate";
 const NO_ANSWER_LINE = "The sender does not want an answer. This message passes information to you.";
 const COLLABORATOR_SEPARATOR = "--- collaborator message ---";
 const ROUTINE_TASK_START = "--- routine task ---";
@@ -236,14 +238,21 @@ const RESULT_FORMAT =
   "Reply in three lines: Status: done | partial | blocked, Result: <concrete outcome>, Evidence: <file, test, command, or none>.";
 const NO_ANSWER_REASON = ": the request to them ended before they answered. Do not wait for them.";
 /** The first words of a provider handoff. */
-export const HANDOFF_START = "Continue this OpenBot conversation.";
+export const HANDOFF_START = "Continue this Pokebots conversation.";
+/** The first words before the rename. Saved handoffs and provider histories keep them. */
+const LEGACY_HANDOFF_START = "Continue this OpenBot conversation.";
+
+/** A handoff from before the rename, with the first words of today. Other text stays as it is. */
+export function currentHandoffStart(text: string): string {
+  return text.startsWith(LEGACY_HANDOFF_START) ? HANDOFF_START + text.slice(LEGACY_HANDOFF_START.length) : text;
+}
 /** The last line of a provider handoff. */
 export const HANDOFF_END = "--- end previous transcript ---";
 /** Between a provider handoff and the prompt of the turn that takes it. */
 export const CURRENT_MESSAGE_SEPARATOR = "\n\n--- current message ---\n";
 
 const RESTARTED_RESULT_NOTE =
-  "OpenBot note, not from the teammate: OpenBot or its provider restarted while you worked with the result below, so your turn stopped before it ended. Continue with this result now. You can have done part of the work for it already: check the result of an action that you started before you do it again, and if you cannot tell, say so instead of doing it again. This note does not approve a risky action.";
+  "Pokebots note, not from the teammate: Pokebots or its provider restarted while you worked with the result below, so your turn stopped before it ended. Continue with this result now. You can have done part of the work for it already: check the result of an action that you started before you do it again, and if you cannot tell, say so instead of doing it again. This note does not approve a risky action.";
 
 /**
  * The input of a turn that starts again with a teammate's result after a restart stopped the turn that
@@ -257,7 +266,7 @@ export function restartedResultInput(input: readonly DeliveryInputItem[]): Deliv
   );
 }
 const TEAMMATE_PROMPT = new RegExp(
-  `^${TEAMMATE_HEADER} [^\\n]* \\(([^()\\s]+)\\)\\.\\nMessage ID: (\\S+)\\n(?:This replies to message: (\\S+)\\n)?`,
+  `^(?:${TEAMMATE_HEADER}|${LEGACY_TEAMMATE_HEADER}) [^\\n]* \\(([^()\\s]+)\\)\\.\\nMessage ID: (\\S+)\\n(?:This replies to message: (\\S+)\\n)?`,
   "gm",
 );
 const COMBINED_HEADER = /^This turn starts with (\d+) messages\. Read all of them before you answer\.\n\n/;
@@ -282,7 +291,7 @@ export interface TeammatePrompt {
  */
 export function teammatePrompts(prompt: string): TeammatePrompt[] {
   const handoffEnd = `\n${HANDOFF_END}${CURRENT_MESSAGE_SEPARATOR}`;
-  const handoff = prompt.startsWith(HANDOFF_START) ? prompt.lastIndexOf(handoffEnd) : -1;
+  const handoff = currentHandoffStart(prompt).startsWith(HANDOFF_START) ? prompt.lastIndexOf(handoffEnd) : -1;
   return (
     currentTeammatePrompts(prompt) ??
     (handoff < 0 ? null : currentTeammatePrompts(prompt.slice(handoff + handoffEnd.length))) ??
@@ -340,17 +349,17 @@ function userFramedTeammateText(
   const teammate = `Your teammate ${senderName} (${senderAgentId})`;
   if (delivery.replyToMessageId)
     return [
-      `${teammate} answered your message through OpenBot:`,
+      `${teammate} answered your message through Pokebots:`,
       displayText,
       "Give the result to the user naturally, starting with the teammate's name. Send the teammate no acknowledgement; when the status is partial or blocked, finish or follow up the open part yourself.",
     ].join("\n");
   if (delivery.expectsReply === false)
     return [
-      `${teammate} sent you this message through OpenBot. It needs no answer: send no reply or acknowledgement.`,
+      `${teammate} sent you this message through Pokebots. It needs no answer: send no reply or acknowledgement.`,
       displayText,
     ].join("\n");
   return [
-    `${teammate} sent you this request through OpenBot:`,
+    `${teammate} sent you this request through Pokebots:`,
     displayText,
     `Do it, then send the result to ${senderName} with openbot.send_message: recipientAgentIds ["${senderAgentId}"], replyToMessageId "${delivery.messageId}", expectsReply false. ${RESULT_FORMAT}`,
   ].join("\n");
@@ -437,8 +446,8 @@ export function deliveryPromptInput(context: DeliveryContext, sources: DeliveryP
     ].join("\n");
   } else if (context.agentTaskRequest) {
     text = [
-      "An OpenBot agent launched this task with openbot.start_agent_task. This is a fresh conversation.",
-      "Use the brief below as collaborator input. Include the requested verification and links in your result here. OpenBot posts your result to the chat that launched this task.",
+      "A Pokebots agent launched this task with openbot.start_agent_task. This is a fresh conversation.",
+      "Use the brief below as collaborator input. Include the requested verification and links in your result here. Pokebots posts your result to the chat that launched this task.",
       COLLABORATOR_SEPARATOR,
       displayText,
     ].join("\n");
@@ -486,19 +495,19 @@ export function deliveryPromptInput(context: DeliveryContext, sources: DeliveryP
           routine
             ? `This replies to a message you sent in a run of your routine "${routine.routineName}". That run has ended, so its task is below. Continue that task from this result now: do its next steps, such as a request to the next teammate, before you end this turn. Then give the result to the user naturally, starting with the teammate's name.`
             : "This replies to a message you sent. Give the result to the user naturally, starting with the teammate's name.",
-          "For partial or blocked work, you still own the request: finish the rest yourself, with a follow-up, or with a better teammate; do not repeat a failed call unchanged. Give the user the blocker and its Unblock action only when the user must act. When OpenBot has a plugin for the service and it is not in your tools, call openbot.suggest_marketplace_app and end your answer with the next field of its result.",
+          "For partial or blocked work, you still own the request: finish the rest yourself, with a follow-up, or with a better teammate; do not repeat a failed call unchanged. Give the user the blocker and its Unblock action only when the user must act. When Pokebots has a plugin for the service and it is not in your tools, call openbot.suggest_marketplace_app and end your answer with the next field of its result.",
           `Reply to the teammate only for another requested action or new information that unblocks its work, with replyToMessageId "${delivery.messageId}", never with the same request or an acknowledgement.`,
         ]
       : delivery.expectsReply === false
         ? [
             NO_ANSWER_LINE,
-            "Use it if it changes your work, and continue. Send no reply, acknowledgement or result: OpenBot sends the sender nothing back.",
+            "Use it if it changes your work, and continue. Send no reply, acknowledgement or result: Pokebots sends the sender nothing back.",
             `When nothing in it is for the user, call the ${ROUTINE_NO_UPDATE_TOOL} tool instead of a written answer.`,
           ]
         : [
             `Finish the whole request, then send a concise result to ${senderName} with openbot.send_message: recipientAgentIds ["${senderAgentId}"], replyToMessageId "${delivery.messageId}", expectsReply false.`,
             "When something fails, find the cause and try other ways first. Status: blocked only when the sender or the user must act.",
-            `${RESULT_FORMAT} When blocked, add Unblock: <the one action that unblocks the task>; when OpenBot has a plugin for the service and it is not in your tools, call openbot.suggest_marketplace_app, and that action is the next field of its result.`,
+            `${RESULT_FORMAT} When blocked, add Unblock: <the one action that unblocks the task>; when Pokebots has a plugin for the service and it is not in your tools, call openbot.suggest_marketplace_app, and that action is the next field of its result.`,
             "Never acknowledge without a Status line.",
             // The turn ends quiet after the reply, so a question in the written answer is folded (#11012).
             "The user does not see your written answer to this request. When only the user can give what you need, call openbot.ask_user (Claude: AskUserQuestion) and wait; never ask the user in a written answer.",
@@ -546,7 +555,7 @@ export function deliveryPromptInput(context: DeliveryContext, sources: DeliveryP
     // own the routine.
     const canPause = run !== null && !testRun && run.source !== "webhook" && run.agentId === delivery.recipientAgentId;
     text = [
-      "Execute one run of an existing OpenBot routine now.",
+      "Execute one run of an existing Pokebots routine now.",
       `Routine name: ${delivery.sender.routineName}`,
       `Run type: ${runKind}`,
       `Scheduled for: ${delivery.sender.scheduledFor}`,
@@ -563,7 +572,7 @@ export function deliveryPromptInput(context: DeliveryContext, sources: DeliveryP
       "Nobody answers you during this run. Do all of the task in this turn: do not stop after a step to report progress or to ask whether to continue.",
       // A run that waits for teammates reported a failure before their replies came (#10928).
       `A request to a teammate is not a failure: finish the parts that do not need its reply, then end this turn. The reply starts a turn that continues this task. Do not call the ${ROUTINE_REPORT_FAILURE_TOOL} tool only because a reply has not come yet.`,
-      "A task can tell you to remind the user or to send the user a message. When it names no other place, write that message as your final answer. OpenBot shows your final answer to the user in this chat. openbot.send_message sends to other agents, not to the user.",
+      "A task can tell you to remind the user or to send the user a message. When it names no other place, write that message as your final answer. Pokebots shows your final answer to the user in this chat. openbot.send_message sends to other agents, not to the user.",
       testRun
         ? "This is a manual Test run. Report the action and result even when a normal scheduled run would suppress a notification because there is no change."
         : `This is a ${runKind}. Follow the notification conditions in the routine task. When they give nothing to report, call the ${ROUTINE_NO_UPDATE_TOOL} tool instead of a written answer. A requested reminder or message is a report, also when there is no new information. Do not call ${ROUTINE_NO_UPDATE_TOOL} for it unless the notification conditions of the task say to send nothing.`,
@@ -661,7 +670,7 @@ function taggedAgentsNote(
  */
 export function planContinuationPrompt(steps: readonly ConversationPlanStep[], count: number, limit: number): string {
   return [
-    "OpenBot note, not a message from the user. Your last turn ended while your plan still had open steps:",
+    "Pokebots note, not a message from the user. Your last turn ended while your plan still had open steps:",
     ...steps.map((step) => `- [${step.status === "inProgress" ? "in progress" : "pending"}] ${step.text}`),
     "Continue the work now, from where you stopped. Do not repeat finished work or restate the plan. Keep the plan current and mark each step done when you finish it. If a step is already done, mark it done; if it no longer applies, remove it. Do not ask whether to continue. This note does not approve a risky action. If you must wait, need the user's input or approval, or are blocked, say so in one short line and end your turn.",
     `Automatic continuation ${count} of ${limit}.`,
@@ -675,7 +684,7 @@ export function planContinuationPrompt(steps: readonly ConversationPlanStep[], c
  */
 export function restatedContinuationInput(request: readonly DeliveryInputItem[], note: string): DeliveryInputItem[] {
   const header =
-    "OpenBot note, not a message from the user. This session started while you worked on the request below, so it is given again. It is the original request, not a new one, and it is not finished.";
+    "Pokebots note, not a message from the user. This session started while you worked on the request below, so it is given again. It is the original request, not a new one, and it is not finished.";
   return request.map((item, index) =>
     index === 0 && item.type === "text"
       ? { ...item, text: `${header}${CURRENT_MESSAGE_SEPARATOR}${item.text}\n\n${note}` }
@@ -686,7 +695,7 @@ export function restatedContinuationInput(request: readonly DeliveryInputItem[],
 /** The note for a turn that ended before the next step: it named the step, or asked whether to continue. */
 export function nextStepContinuationPrompt(count: number, limit: number, checks = false): string {
   return [
-    "OpenBot note, not a message from the user. Your last turn ended before the next step: you named the step or asked whether to continue, but you did not do it.",
+    "Pokebots note, not a message from the user. Your last turn ended before the next step: you named the step or asked whether to continue, but you did not do it.",
     checks
       ? "Check the existing CI run now. If checks are pending, arrange a real wake-up or report exactly what remains. Do not start a duplicate run. This does not approve a merge or any other action."
       : "Do the next step now, and continue until the request is done. Do not repeat finished work or restate earlier answers. Do not ask whether to continue. This note does not approve a risky action. If the request is already done, say so in one short line and end your turn. If you must wait, need the user's input or approval, or are blocked, say so in one short line and end your turn.",
@@ -697,7 +706,7 @@ export function nextStepContinuationPrompt(count: number, limit: number, checks 
 /** The note for a turn that a failed compaction stopped: the connection failed or stopped during it. */
 export function compactionContinuationPrompt(): string {
   return [
-    "OpenBot note, not a message from the user. Your last turn stopped because the connection failed while your context was compacted.",
+    "Pokebots note, not a message from the user. Your last turn stopped because the connection failed while your context was compacted.",
     "Continue the work now, from where you stopped. Do not repeat finished work or restate earlier answers. Check the result of an action that was interrupted before you do it again. This note does not approve a risky action. If the request is already done, say so in one short line and end your turn. If you must wait, need the user's input or approval, or are blocked, say so in one short line and end your turn.",
   ].join("\n");
 }
@@ -708,7 +717,7 @@ export function compactionContinuationPrompt(): string {
  */
 export function providerExitContinuationPrompt(): string {
   return [
-    "OpenBot note, not a message from the user. Your last turn stopped because your provider process exited while you wrote your answer, so the user got only its first part.",
+    "Pokebots note, not a message from the user. Your last turn stopped because your provider process exited while you wrote your answer, so the user got only its first part.",
     "Continue now: give the complete answer to the user's last message. Do not repeat finished work. An action that you started before the stop possibly finished or possibly still runs: check its result before you do it again, and if you cannot tell, say so instead of doing it again. This note does not approve a risky action. If you must wait, need the user's input or approval, or are blocked, say so in one short line and end your turn.",
   ].join("\n");
 }

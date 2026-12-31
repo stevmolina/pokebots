@@ -664,12 +664,12 @@ export const messages = {
   "mobile.server.connectors.github.connectedAs": "@{login} として接続済み",
   "mobile.server.connectors.github.chooseRepositories": "リポジトリを選ぶ",
   "mobile.server.connectors.github.repositoriesFooter":
-    "エージェントが使えるのは、OpenBot GitHub App がインストールされたリポジトリだけです。",
+    "エージェントが使えるのは、Pokebots GitHub App がインストールされたリポジトリだけです。",
   "mobile.server.connectors.github.repositoriesTitle": "リポジトリ",
   "mobile.server.connectors.github.repositoriesLoading": "GitHub からリポジトリを読み込んでいます",
   "mobile.server.connectors.github.repositoriesFailed": "Pokebots は GitHub からリポジトリを読み込めませんでした。",
   "mobile.server.connectors.github.noRepositories":
-    "OpenBot GitHub App はまだどのリポジトリにもインストールされていません。",
+    "Pokebots GitHub App はまだどのリポジトリにもインストールされていません。",
   "mobile.server.connectors.github.moreRepositories": { other: "ほか {count} 件のリポジトリ" },
   "mobile.server.connectors.github.private": "非公開",
   "mobile.server.connectors.github.filterLabel": "リポジトリを絞り込む",

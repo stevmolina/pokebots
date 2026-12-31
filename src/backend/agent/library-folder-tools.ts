@@ -130,7 +130,7 @@ function ownFolder(own: readonly LibraryFolder[], path: string): LibraryFolder {
 
 /** A refusal of the store has a message for a person. An I/O error has a code, and its message can name a path. */
 function refusalReason(cause: unknown): string {
-  return cause instanceof Error && !("code" in cause) ? cause.message : "OpenBot could not save the Library folders.";
+  return cause instanceof Error && !("code" in cause) ? cause.message : "Pokebots could not save the Library folders.";
 }
 
 /**
@@ -145,7 +145,7 @@ export function placeInLibraryFolder(
   fileIds: readonly string[],
 ): Effect.Effect<AttachedLibraryFolder> {
   const notPlaced = (reason: string): AttachedLibraryFolder => ({ placed: false, reason });
-  if (!store) return Effect.succeed(notPlaced("Library folders are not available on this OpenBot."));
+  if (!store) return Effect.succeed(notPlaced("Library folders are not available on this Pokebots."));
   let names: string[];
   try {
     names = folderPathNames(folder);

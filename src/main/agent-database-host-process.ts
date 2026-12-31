@@ -30,7 +30,7 @@ const OUTPUT_TAIL_CHARS = 1_900;
 
 export function spawnAgentDatabaseHost(): AgentDatabaseHostProcess {
   const child = utilityProcess.fork(join(__dirname, "agent-database-host.js"), [], {
-    serviceName: "OpenBot databases",
+    serviceName: "Pokebots databases",
     // Only stderr, for the log when the host does not start (#10463).
     stdio: ["ignore", "ignore", "pipe"],
   });

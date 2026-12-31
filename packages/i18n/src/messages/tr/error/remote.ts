@@ -171,7 +171,7 @@ export const messages = {
   "error.remote.signalInvalidMessage": "Signal geçersiz bir mesaj döndürdü.",
   "error.remote.sessionInvalid": "Uzak oturum geçersiz.",
   "error.remote.ticketInvalid": "Bağlantı bileti geçersiz.",
-  "error.remote.mobileUpdateRequired": "Bağlanmadan önce OpenBot Mobile veya masaüstü uygulamasını güncelleyin.",
+  "error.remote.mobileUpdateRequired": "Bağlanmadan önce Pokebots Mobile veya masaüstü uygulamasını güncelleyin.",
   "error.remote.connectionStepFailed": "Bu bağlantı adımı tamamlanamadı.",
   "error.remote.signalNotConnected": "Signal bağlı değil.",
   "error.remote.signalFrameUnreadable": "Signal, bu eşin okuyamayacağı bir çerçeve gönderdi.",
