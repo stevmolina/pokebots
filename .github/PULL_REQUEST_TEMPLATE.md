@@ -14,6 +14,8 @@
 
 <!-- Describe the user-visible outcome and why this is the smallest useful change. -->
 
+<!-- Changed a service (provider, host, credential or deployment)? Update docs/services.md. If CI asks for it and the page needs no change, add this line outside of a comment: Service docs: not needed - <reason> -->
+
 ## Verification
 
 - [ ] Narrow checks for what changed: `bun run check:paths <paths>`, a targeted `tsc`, and the affected test files — CI owns the full suite
