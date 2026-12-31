@@ -2624,10 +2624,16 @@ expires after about 15 minutes. Files added from this screen are limited to 512 
 joined-server transport. No brain content is stored in the account service.
 
 When Brain context is on (Server Settings > Agents, on by default) and an agent has the Second Brain
-connection, the computer that runs the agent sends the first message of each new chat, and of a
-chat that was quiet for 6 hours, with the agent's workspace folder path, to Agent Brain at
-`brain.mcpbox.dev`. The answer goes into that turn's prompt to the agent's provider, with secrets
-taken out, and is not saved by Pokebots apart from the chat history that the provider keeps. A brain
-that does not answer in 4.5 seconds is skipped. When Pokebots cannot read the brain (no answer in
-time, no sign-in, a network or HTTP error), the prompt gets a short note instead, which tells the
-agent to call the Second Brain `context` tool itself. The note has no brain content.
+connection, the computer that runs the agent sends the first message of each new chat, of a chat
+that was quiet for 6 hours, and each message that starts a new topic in a chat, with the agent's
+workspace folder path, to Agent Brain at `brain.mcpbox.dev`. A local word comparison with the recent
+messages decides what a new topic is. The answer goes into that turn's prompt to the agent's
+provider, with secrets taken out, and is not saved by Pokebots apart from the chat history that the
+provider keeps. A brain that does not answer in 4.5 seconds (2 seconds for a new topic) is skipped.
+When Pokebots cannot read the brain at the start of a chat (no answer in time, no sign-in, a network
+or HTTP error), the prompt gets a short note instead, which tells the agent to call the Second Brain
+`context` tool itself. The note has no brain content.
+
+When a person sends a message to an agent, the computer that runs the agent also searches that
+agent's saved memories with the message, on that computer. The best matches (at most 3) go into the
+turn's prompt to the agent's provider, with secrets taken out.

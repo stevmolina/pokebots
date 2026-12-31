@@ -46,6 +46,8 @@ const writes = new Set<BrainRequest["operation"]>(["addFile", "remember", "updat
  * call on 2026-11-26, more than the 3 s that this used to be.
  */
 export const BRAIN_START_CONTEXT_TIMEOUT_MS = 4_500;
+/** The same in the middle of a chat. It stays below `BRAIN_TOPIC_CONTEXT_WAIT_MS`, 2 s. */
+export const BRAIN_TOPIC_CONTEXT_TIMEOUT_MS = 1_900;
 const START_CONTEXT_LIMIT = 12_000;
 const startContextReply = z.object({ text: z.string().optional(), context: z.string().optional() });
 const startSearchReply = z.object({
@@ -60,20 +62,23 @@ const startSearchReply = z.object({
     .optional(),
 });
 
-/** Why a new chat starts without brain context. Logged on its own, with no question and no text. */
+/** Why a turn starts without brain context. Logged on its own, with no question and no text. */
 export type BrainSkipReason = "timeout" | "no-token" | "network" | "unreadable" | "empty" | `http-${number}`;
 /**
- * An empty brain has nothing to add. Any other reason means the brain was not read, so the turn gets
- * the `unavailable` note and the agent can read the brain itself.
+ * An empty brain has nothing to add. Any other reason means the brain was not read, so the first turn
+ * of a chat gets the `unavailable` note and the agent can read the brain itself. In the middle of a chat
+ * the turn gets nothing.
  */
-function skipped(
-  reason: BrainSkipReason,
-  report?: (outcome: BrainSkipReason | "ok") => void,
-): BrainStartContext | null {
-  logger.info("A new chat starts without Second Brain context.", { reason });
-  report?.(reason);
-  return reason === "empty" ? null : { kind: "unavailable" };
+function skipped(reason: BrainSkipReason, midChat: boolean, report?: BrainReport): BrainStartContext | null {
+  logger.info(
+    midChat ? "A new topic starts without Second Brain context." : "A new chat starts without Second Brain context.",
+    { reason },
+  );
+  // A slow answer to the short mid-chat limit says nothing about the connection.
+  if (!(midChat && reason === "timeout")) report?.(reason);
+  return reason === "empty" || midChat ? null : { kind: "unavailable" };
 }
+type BrainReport = (outcome: BrainSkipReason | "ok") => void;
 const contextText = (text: string): BrainStartContext => ({ kind: "text", text });
 
 const isSuccess = (status: number) => status >= 200 && status < 300;
@@ -82,6 +87,8 @@ export interface BrainStartContextInput {
   question: string;
   /** The agent's workspace folder, so the brain can pick the project it belongs to. */
   cwd?: string;
+  /** A new topic in a chat that runs, not the first message: a shorter wait, and no note on failure. */
+  midChat?: boolean;
 }
 
 /**
@@ -122,14 +129,16 @@ export class BrainService {
    * What the brain knows about the first message of a chat, as text for the turn prompt; `unavailable`
    * when the brain could not be read; or null when it is not a brain connection or has nothing.
    * Uses the `context` route, and the `search` route while a brain has no `context` route yet. Never
-   * fails and never waits more than `BRAIN_START_CONTEXT_TIMEOUT_MS`: a chat starts without it then.
+   * fails and never waits more than `BRAIN_START_CONTEXT_TIMEOUT_MS`, or
+   * `BRAIN_TOPIC_CONTEXT_TIMEOUT_MS` in the middle of a chat: the turn starts without it then.
    */
   startContext(sources: BrainStartContextSources, input: BrainStartContextInput) {
+    const midChat = input.midChat === true;
     return this.#startContext(sources, input).pipe(
-      Effect.catch((reason) => Effect.sync(() => skipped(reason, sources.report))),
+      Effect.catch((reason) => Effect.sync(() => skipped(reason, midChat, sources.report))),
       Effect.timeoutOrElse({
-        duration: BRAIN_START_CONTEXT_TIMEOUT_MS,
-        orElse: () => Effect.sync(() => skipped("timeout", sources.report)),
+        duration: midChat ? BRAIN_TOPIC_CONTEXT_TIMEOUT_MS : BRAIN_START_CONTEXT_TIMEOUT_MS,
+        orElse: () => Effect.sync(() => skipped("timeout", midChat, sources.report)),
       }),
     );
   }
@@ -159,7 +168,7 @@ export class BrainService {
       renew = (rejected) => oauth.refreshAccessToken(connection.url, rejected).pipe(Effect.orElseSucceed(() => null));
     }
     if (token) registerSecretValue(token);
-    if (!token) return skipped("no-token", report);
+    if (!token) return skipped("no-token", input.midChat === true, report);
     const fetcher = this.options.fetch ?? fetch;
     const unreadable = () => "unreadable" as const;
     const send = (path: string, query: Record<string, string>, accessToken: string) =>
@@ -205,19 +214,19 @@ export class BrainService {
       budget: "6000",
     });
     if (context.status !== 404) {
-      if (!isSuccess(context.status)) return skipped(`http-${context.status}`, report);
+      if (!isSuccess(context.status)) return skipped(`http-${context.status}`, input.midChat === true, report);
       const reply = startContextReply.safeParse(context.value);
       const text = reply.success ? (reply.data.text ?? reply.data.context ?? "") : "";
-      if (!text.trim()) return skipped("empty", report);
+      if (!text.trim()) return skipped("empty", input.midChat === true, report);
       report?.("ok");
       return contextText(redactSecrets(text.trim()).slice(0, START_CONTEXT_LIMIT));
     }
     // A brain without the `context` route yet: its best claims for the message.
     const search = yield* get("/search", { query: searchTerms(question), limit: "8" });
-    if (!isSuccess(search.status)) return skipped(`http-${search.status}`, report);
+    if (!isSuccess(search.status)) return skipped(`http-${search.status}`, input.midChat === true, report);
     const reply = startSearchReply.safeParse(search.value);
     const claims = reply.success ? (reply.data.claims ?? []) : [];
-    if (claims.length === 0) return skipped("empty", report);
+    if (claims.length === 0) return skipped("empty", input.midChat === true, report);
     report?.("ok");
     return contextText(
       redactSecrets(

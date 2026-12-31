@@ -734,7 +734,7 @@ export const messages = {
   "server.settings.brainContext": "大脑上下文",
   "server.settings.brainContextEnable": "用大脑上下文开始聊天",
   "server.settings.brainContextDescription":
-    "在新聊天的第一条消息之前，以及安静 6 小时之后，连接了 Second Brain 的智能体会收到大脑对这条消息所知道的内容。如果大脑在 4.5 秒内没有回应，聊天会在没有它的情况下开始。",
+    "在新聊天的第一条消息之前，以及安静 6 小时之后，连接了 Second Brain 的智能体会收到大脑对这条消息所知道的内容。如果大脑在 4.5 秒内没有回应，聊天会在没有它的情况下开始。在聊天中途，当一条消息开始新话题时也是如此，时限为 2 秒。",
   "server.settings.brainContextLoadFailed": "无法加载大脑上下文设置。",
   "server.settings.roomsListening": "Rooms 监听",
   "server.settings.roomsListeningDescription":
