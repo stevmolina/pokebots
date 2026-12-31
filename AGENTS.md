@@ -456,9 +456,11 @@ app (`/Applications/Pokebots.app`), which `electron-builder.custom.yml` builds. 
   only when it is ready. If a part waits for a login, a key or a device, ship the rest without it.
 - A review that cannot run (no quota, no answer in 10 minutes) does not hold a PR. Review the diff
   yourself and merge.
-- Low-risk PRs merge after the quick checks; the slow tests run on `main`. Sensitive paths run all
-  tests first ([needs-slow-tests.sh](.github/scripts/needs-slow-tests.sh)). Run the test of the
-  code you changed before the push.
+- Low-risk PRs merge after quick checks of the changed files; `main` runs the rest. Sensitive paths
+  run all tests first ([needs-slow-tests.sh](.github/scripts/needs-slow-tests.sh)). Run the test of
+  the code you changed before the push.
+- Small UI change (style, text, icon, layout): one before and after screenshot is the proof. No
+  recording, no device run, no reviewer agent. Push, turn on auto-merge, report and end the turn.
 - Right before you push, run `git fetch && git rebase origin/main`. Fix conflicts there, not
   after CI starts.
 - Turn on auto-merge (`gh pr merge <pr> --squash --auto`) as soon as the PR opens.
