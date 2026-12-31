@@ -910,7 +910,8 @@ such as the SHA-512 or the size of a file.
 ### Release to all installs
 
 1. Push the tag. The release goes to 10% of the installs.
-2. Wait about one day. Then examine the release:
+2. Wait about one day. Then examine the release. The two report workflows and the script above read
+   upstream OpenBot data; for Pokebots, use the `openpanel` skill and the dashboard:
    - Run the [release regression report](../.agents/skills/openpanel/SKILL.md#release-regression-report):
      `gh workflow run release-regression.yml`. It posts to the private Discord channel. It compares
      the two newest releases that each have 30 computers in the last 14 days. For some hours, a
@@ -1028,8 +1029,9 @@ How the apps use it:
 
 Before a staged rollout goes to 100%, run the release health check. It compares how the new release
 starts and keeps running with the release before it, over the same hours after each GitHub Release was
-published, from production analytics. Run it with the read-only ClickHouse access of the `openpanel`
-skill (`.agents/skills/openpanel/SKILL.md`):
+published, from production analytics. This check reads upstream OpenBot data and does not work for
+Pokebots ([`openpanel` skill](../.agents/skills/openpanel/SKILL.md#upstream-only)). Upstream runs it as
+follows:
 
 ```sh
 MAIN="$(dirname "$(git rev-parse --path-format=absolute --git-common-dir)")"

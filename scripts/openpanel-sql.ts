@@ -9,14 +9,19 @@ import { Schema } from "effect";
 import { loadSharedDevelopmentEnvironment } from "./development-environment";
 import { readScriptArguments } from "./script-arguments";
 
-// Read-only SQL on the OpenPanel ClickHouse, for the openpanel skill. The user openbot_readonly can only
+// UPSTREAM ONLY: this reads the data of OpenBot, not of Pokebots. Pokebots uses OpenPanel Cloud, which
+// gives no ClickHouse access. Use scripts/openpanel.ts or the dashboard (.agents/skills/openpanel).
+//
+// Read-only SQL on the OpenPanel ClickHouse. The user openbot_readonly can only
 // SELECT from the view openbot_readonly.events (openpanel.events of project openbot). The server sets
 // readonly=1 and the time, memory, thread and result limits. ClickHouse has no public port: the script
 // opens an SSH tunnel to the container, or uses OPENPANEL_CLICKHOUSE_URL when a tunnel is already open.
 // The credentials are OPENPANEL_CLICKHOUSE_USER and OPENPANEL_CLICKHOUSE_PASSWORD in
 // apps/auth-api/.env.dev and .env.production. They are decrypted for each run and never written out.
 
-const USAGE = `Usage:
+const USAGE = `UPSTREAM ONLY: reads OpenBot data. It does not work for Pokebots, which uses OpenPanel Cloud.
+
+Usage:
   bun scripts/openpanel-sql.ts query '<sql>' [options]   SELECT from \`events\` (no FORMAT clause)
   bun scripts/openpanel-sql.ts query - [options]         read the SQL from stdin
   bun scripts/openpanel-sql.ts preset <name> [options]   percentiles with sample sizes
