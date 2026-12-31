@@ -9,7 +9,7 @@ import { Button, ItemActions } from "@pokebots/ui";
 import type { AgentProfile } from "@pokebots/ui/data";
 import { ChannelMemberRow } from "@pokebots/ui/features/channels/ChannelMemberRow";
 import { useText } from "@pokebots/ui/text";
-import { createEffect, createSignal, For, Show } from "solid-js";
+import { createSignal, For, Show } from "solid-js";
 import { useChannels } from "../channels/channels-context";
 import type { MachineBots } from "./room-machine-bots";
 
@@ -24,6 +24,8 @@ interface ElsewhereBot {
 }
 
 interface Joining {
+  /** The room that the bot was chosen for. Another room shows nothing of it. */
+  channelId: string;
   key: string;
   id: string;
   serverId: string;
@@ -43,16 +45,11 @@ export function createElsewhereBots(input: {
 }) {
   const channels = useChannels();
   const { t, errorMessage } = useText();
-  const [joining, setJoining] = createSignal<Joining[]>([]);
+  const [joins, setJoins] = createSignal<Joining[]>([]);
   /** Added here, until the room lists them. */
-  const [added, setAdded] = createSignal<ElsewhereBot[]>([]);
-  createEffect(
-    () => input.channelId(),
-    () => {
-      setJoining([]);
-      setAdded([]);
-    },
-  );
+  const [additions, setAdditions] = createSignal<(ElsewhereBot & { channelId: string })[]>([]);
+  const joining = () => joins().filter((each) => each.channelId === input.channelId());
+  const added = () => additions().filter((each) => each.channelId === input.channelId());
   const owner = (id: string) => input.lists().find((list) => list.bots.some((bot) => bot.id === id));
 
   const bots = (): ElsewhereBot[] => {
@@ -76,10 +73,10 @@ export function createElsewhereBots(input: {
     const room = input.room();
     const channelId = input.channelId();
     if (!room || !channelId) return;
-    const key = `${bot.serverId}:${bot.id}`;
-    const entry: Joining = { key, id: bot.id, serverId: bot.serverId, name: bot.name, error: "" };
-    if (joining().some((each) => each.key === key && !each.error)) return;
-    setJoining((current) => [...current.filter((each) => each.key !== key), entry]);
+    const key = `${channelId}:${bot.serverId}:${bot.id}`;
+    const entry: Joining = { channelId, key, id: bot.id, serverId: bot.serverId, name: bot.name, error: "" };
+    if (joins().some((each) => each.key === key && !each.error)) return;
+    setJoins((current) => [...current.filter((each) => each.key !== key), entry]);
     const machine = input.lists().find((list) => list.machine.id === bot.serverId)?.machine.name ?? "";
     try {
       const result = await channels.sharedRooms.execute(
@@ -93,17 +90,15 @@ export function createElsewhereBots(input: {
         bot.serverId,
       );
       if (!result.connected) throw new Error(t("sharedRooms.machine.signedOut", { machine }));
-      if (input.channelId() !== channelId) return;
-      setJoining((current) => current.filter((each) => each.key !== key));
-      setAdded((current) => [
-        ...current.filter((each) => each.id !== bot.id),
-        { key, id: bot.id, serverId: bot.serverId, name: bot.name, profile: bot.profile, machine },
+      setJoins((current) => current.filter((each) => each.key !== key));
+      setAdditions((current) => [
+        ...current.filter((each) => each.key !== key),
+        { channelId, key, id: bot.id, serverId: bot.serverId, name: bot.name, profile: bot.profile, machine },
       ]);
       void channels.refresh().catch(() => undefined);
     } catch (cause) {
-      if (input.channelId() !== channelId) return;
       const error = errorMessage(cause, t("sharedRooms.failed"));
-      setJoining((current) => current.map((each) => (each.key === key ? { ...each, error } : each)));
+      setJoins((current) => current.map((each) => (each.key === key ? { ...each, error } : each)));
     }
   }
 
@@ -112,7 +107,7 @@ export function createElsewhereBots(input: {
     joining,
     added: () => added().map((bot) => bot.id),
     add,
-    dismiss: (key: string) => setJoining((current) => current.filter((each) => each.key !== key)),
+    dismiss: (key: string) => setJoins((current) => current.filter((each) => each.key !== key)),
   };
 }
 

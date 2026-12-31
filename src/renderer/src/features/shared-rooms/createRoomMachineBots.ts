@@ -1,5 +1,5 @@
 import type { AppTranslate } from "@pokebots/i18n";
-import { createEffect, createSignal, untrack } from "solid-js";
+import { createEffect, createMemo, createSignal, untrack } from "solid-js";
 import { useChannels } from "../channels/channels-context";
 import { type MachineBots, type MachineProblem, type RoomMachine, readMachineBots } from "./room-machine-bots";
 
@@ -43,12 +43,14 @@ export function createRoomMachineBots(input: { active: () => boolean; me: () => 
     setLoading(false);
   }
 
-  // One string, so that a poll of the servers that changes nothing does not read again.
+  // A memo of one string, so that a new message or a poll that changes nothing does not read again.
+  const wanted = createMemo(() =>
+    input.active()
+      ? JSON.stringify([input.me(), store.machines().map((each) => [each.id, each.state, each.merges])])
+      : "",
+  );
   createEffect(
-    () =>
-      input.active()
-        ? JSON.stringify([input.me(), store.machines().map((each) => [each.id, each.state, each.merges])])
-        : "",
+    () => wanted(),
     (key) => {
       if (key) return void untrack(load);
       latest += 1;

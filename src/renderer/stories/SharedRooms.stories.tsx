@@ -5,11 +5,14 @@ import { decodeSharedRoomsRequest } from "@pokebots/contracts/shared-rooms-decod
 import { ROOM_THREADS_CAPABILITY } from "@pokebots/contracts/team-protocol/room-threads-v1";
 import { ROOMS_CAPABILITY, ROOMS_ROUTE } from "@pokebots/contracts/team-protocol/rooms-v1";
 import { SHARED_ROOM_BOT_PERMISSIONS_CAPABILITY } from "@pokebots/contracts/team-protocol/shared-room-bot-permissions-v1";
+import { SHARED_ROOM_MACHINES_CAPABILITY } from "@pokebots/contracts/team-protocol/shared-room-machines-v1";
 import { SHARED_ROOMS_CAPABILITY, SHARED_ROOMS_ROUTE } from "@pokebots/contracts/team-protocol/shared-rooms-v1";
 import type { TeamApiRequest } from "@pokebots/team-client/team-api-requests";
 import { Toaster } from "@pokebots/ui";
 import { createSignal, onCleanup, onSettled } from "solid-js";
 import type { Meta, StoryObj } from "storybook-solidjs-vite";
+import { App } from "../src/App";
+import { saveRemoteWorkspaceFrame } from "../src/features/servers/remote-workspace-frame";
 import {
   CreateRoomDialogView,
   InvitePeopleDialogView,
@@ -22,7 +25,7 @@ import { createMockOpenBot } from "../src/preview/mock-openbot";
 import type { MockSharedRoomsScenario } from "../src/preview/mock-shared-rooms";
 import { mockWebRuntimeFor } from "../src/preview/mock-web-runtime";
 import { OpenBotPlayground } from "../src/preview/OpenBotPlayground";
-import { STORY_AGENTS } from "./fixtures";
+import { STORY_AGENT_SUMMARIES, STORY_AGENTS, STORY_SERVERS } from "./fixtures";
 import "../src/features/web-client/web-client.css";
 
 const SELECTION_KEY = "openbot:selected-channel:v1";
@@ -209,6 +212,82 @@ export const BotPermissionsLight: Story = { render: () => <OpenBotPermissions />
 export const LongNames: Story = room({ longNames: true });
 export const LongNamesLight: Story = { ...room({ longNames: true }), globals: light };
 
+/** A bot of another machine of the same account. */
+const machineBots = (from: number, id: string, name: string) =>
+  STORY_AGENT_SUMMARIES.slice(from, from + 1).map((agent) => ({ ...agent, id, name }));
+const PC_BOTS = machineBots(1, "pc-desk", "Desk helper");
+const HOME_BOTS = machineBots(2, "home-invoices", "Invoices");
+
+/** This computer, a PC that is online and a home server that is offline, all of one account. */
+const MACHINES = STORY_SERVERS.map((server) => ({
+  ...server,
+  name: server.kind === "local" ? "This Mac" : server.id === "team" ? "PC" : "Home server",
+  compatibility: {
+    localAppVersion: "1.0.0",
+    hostAppVersion: "1.0.0",
+    localProtocol: { minimum: 1, maximum: 10 },
+    hostProtocol: { minimum: 1, maximum: 10 },
+    negotiatedProtocol: 10,
+    capabilities: [SHARED_ROOMS_CAPABILITY, SHARED_ROOM_MACHINES_CAPABILITY],
+  },
+}));
+
+/** The room settings of a person with several machines, with the Add bot list open. */
+function MachineBots(props: { pcFails?: boolean }) {
+  window.localStorage.setItem(SELECTION_KEY, JSON.stringify({ "user-1": { local: ROOM_CHANNEL } }));
+  const home = MACHINES.find((server) => server.name === "Home server");
+  if (home) saveRemoteWorkspaceFrame("user-1", home.id, { agents: HOME_BOTS });
+  onSettled(() => {
+    let opened = false;
+    const open = () => {
+      if (!document.querySelector(".channel-editor"))
+        document.querySelector<HTMLButtonElement>("button.channel-title")?.click();
+      const add = document.querySelector<HTMLButtonElement>(
+        '[aria-label="Your bots"] .channel-member-add:not(:disabled)',
+      );
+      if (add && !opened) {
+        opened = true;
+        add.scrollIntoView({ block: "center" });
+        requestAnimationFrame(() => add.click());
+      }
+      return opened;
+    };
+    const observer = new MutationObserver(() => {
+      if (open()) observer.disconnect();
+    });
+    observer.observe(document.body, { childList: true, subtree: true, attributes: true });
+    return () => observer.disconnect();
+  });
+  return (
+    <OpenBotPlayground
+      dependencies={{
+        renderApp: () => <App />,
+        createMock: (options) => {
+          const mock = createMockOpenBot(options);
+          const { listAgents } = mock.api.agent;
+          mock.api.agent.listAgents = async (serverId) => {
+            if (serverId !== "team") return listAgents(serverId);
+            if (props.pcFails) throw new Error("The PC did not answer.");
+            return PC_BOTS;
+          };
+          // The home server stays off, so the list shows the reason.
+          mock.api.servers.retryConnection = () => new Promise<never>(() => undefined);
+          const { execute } = mock.api.sharedRooms;
+          mock.api.sharedRooms.execute = async (request, serverId) =>
+            request.kind === "open" && serverId === "team" ? { connected: true } : execute(request, serverId);
+          return mock;
+        },
+      }}
+      options={{ sharedRooms: true, servers: MACHINES }}
+    />
+  );
+}
+
+export const AddBotFromAnyMachine: Story = { render: () => <MachineBots /> };
+export const AddBotFromAnyMachineLight: Story = { render: () => <MachineBots />, globals: light };
+export const AddBotListFailed: Story = { render: () => <MachineBots pcFails /> };
+export const AddBotListFailedLight: Story = { render: () => <MachineBots pcFails />, globals: light };
+
 const bots = STORY_AGENTS.slice(0, 3).map((agent) => ({ id: agent.id, name: agent.name, profile: agent }));
 const server = { servers: [], serverId: "local", onChange: () => undefined };
 const contacts = [
@@ -288,6 +367,22 @@ const invitation = invitationWith(bots);
 export const InvitationDialogOneBot: Story = invitationWith(bots.slice(0, 1));
 export const InvitationDialog: Story = invitation;
 export const InvitationDialogLight: Story = { ...invitation, globals: light };
+
+/** The bots of the chosen server did not load: the dialog says so and offers to try again. */
+export const InvitationDialogBotsFailed: Story = {
+  render: () => (
+    <JoinRoomDialogView
+      roomName="Pricing review"
+      from="Ben"
+      bots={[]}
+      botsStatus={{ status: "failed", onRetry: () => undefined }}
+      server={invitationServer()}
+      onJoin={async () => undefined}
+      onDecline={async () => undefined}
+      onClose={() => undefined}
+    />
+  ),
+};
 
 const invite = (failed: boolean): Story => ({
   render: () => (
