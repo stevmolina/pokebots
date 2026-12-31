@@ -13,14 +13,14 @@ const LAST_CHOICE_STORAGE_KEY = "openbot:new-agent-machine";
 /** A computer that says nothing for this long cannot take the agent, so the form does not wait more. */
 const ANSWER_MS = 8_000;
 
-export interface NewAgentMachineReading {
+interface NewAgentMachineReading {
   id: string;
   problem: NewAgentMachineProblem | null;
   metrics: MachineMetrics | null;
 }
 
 /** A provider that can answer: on, and signed in or still in its check. An old host sends no list. */
-export function hasAiAccount(status: AgentStatus): boolean {
+function hasAiAccount(status: AgentStatus): boolean {
   return (
     status.providers?.some((item) => !item.off && (item.state === "available" || item.state === "checking")) ?? true
   );
@@ -45,7 +45,7 @@ function rank(metrics: MachineMetrics | null): [group: number, pressure: number]
  * The computer for a new agent, of those that can take it: the first of `preferred` that can, else the
  * least busy. Computers that are equally busy keep their order. Null when none can take it.
  */
-export function pickNewAgentMachine(
+function pickNewAgentMachine(
   readings: readonly NewAgentMachineReading[],
   preferred: readonly (string | null)[],
 ): string | null {
