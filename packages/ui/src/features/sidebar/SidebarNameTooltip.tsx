@@ -35,6 +35,7 @@ export function SidebarNameTooltip(tooltipProps: {
       enabled={props.compact === true || tooltipProps.machine !== undefined}
       openDelay={SIDEBAR_NAME_TOOLTIP_OPEN_DELAY}
       menuOpen={tooltipProps.menuOpen}
+      openOnFocus={tooltipProps.machine !== undefined}
       class="sidebar-name-tooltip"
       content={
         <>
