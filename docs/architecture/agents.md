@@ -1018,6 +1018,15 @@ the machine. The runner side is in [Computer Use](computer-use.md#bot-sessions-o
 - **Start.** `POST /v1/agent-thread-placement/start` starts a side thread that runs on `runOn` from its first
   turn. It takes the optional runtime of `agent-thread-runtime-v1`. If the placement fails, the host discards the
   new thread.
+- **Auto.** `SessionRunnerHost.autoPlacement` picks the home or a trusted owner server. Offline, stale and
+  signed-out machines are skipped. A desktop runner is manual only. CPU, memory, disk and reserved turns first say
+  whether a machine has room for one more turn (`isResourcePressured`); memory and disk do not rank it. The
+  machines with room rank by CPU busy percent points (`runnerPressure`). Machines within 10 points of the least
+  busy one are equal, and a runner then goes before the home, because the home also runs the server. A machine
+  with no complete reading ranks after each machine that has one. A reserved turn counts 5 points and 300 MiB.
+  A runner sends no core count and no CPU pressure value: it counts the same on each machine, and only the home
+  ranks with its CPU pressure. A runner under pressure says `busy`. The `Auto placement` log line has each score
+  and reading. `bun run test:session-runner-auto` checks these rules.
 - **Attachments.** Auto can send managed files to an owner server that reports
   `readiness.managedAttachments`. The current delivery supplies the file identity and digest.
   The home checks the bytes again before it sends them. The runner checks them before it

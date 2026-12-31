@@ -32,8 +32,14 @@ let allowed = true;
 let active = 0;
 let guard: number | null = null;
 let holdSample = false;
-let machine = { cpuPercent: 50, memoryAvailableBytes: 8 * gib, diskFreeBytes: 40 * gib };
-let readings: readonly { machine: number; reason: string; score: number | null }[] = [];
+let machine: {
+  cpuPercent: number;
+  memoryAvailableBytes: number;
+  diskFreeBytes: number;
+  hostCpuSomePercent?: number;
+  quotaCpuPercent?: number;
+} = { cpuPercent: 50, memoryAvailableBytes: 8 * gib, diskFreeBytes: 40 * gib };
+let readings: Parameters<NonNullable<ConstructorParameters<typeof SessionRunnerHost>[0]>["onPlacement"] & {}>[0] = [];
 const host = new SessionRunnerHost({
   onPlacement: (values) => {
     readings = values;
@@ -145,8 +151,8 @@ try {
   await store.revokeRunner("OVH-Personal-VPS");
   await pair("east");
   check("quieter trusted server", ready("east"));
-  assert.equal(readings.find((item) => item.reason === "selected")?.score, 0.2);
-  assert.equal(readings.find((item) => item.machine === 0)?.score, 0.5);
+  assert.equal(readings.find((item) => item.reason === "selected")?.score, 20);
+  assert.equal(readings.find((item) => item.machine === 0)?.score, 50);
   check("home only work stays home", ready(null), { homeOnly: true, homeReason: "attachments" });
   assert(readings.some((item) => item.reason === "attachments"));
   check("provider without a tool bridge", unavailable, { provider: "pi" });
@@ -173,7 +179,7 @@ try {
   check("member lost access", ready(null));
   allowed = true;
   report("east", { load: { ...load, cpuPercent: 50 } });
-  check("equal readings prefer home despite a failed CLI probe", ready(null));
+  check("equal readings prefer the runner despite a failed CLI probe", ready("east"));
   homeReady = false;
   check("unavailable managed provider", ready("east"));
   report("east", { providers: ["claude"] });
@@ -232,13 +238,14 @@ try {
 
   await pair("west");
   check("consistent server tie", ready("east"));
+  report("east", { load: { ...load, cpuPercent: 85 } });
+  check("a busier processor loses", ready("west"));
   for (const [label, change] of Object.entries({
-    higherCPU: { cpuPercent: 85 },
     lessMemory: { memoryAvailableBytes: 2 * gib },
     lessDisk: { diskFreeBytes: 2 * gib },
   })) {
     report("east", { load: { ...load, ...change } });
-    check(label, ready("west"));
+    check(`${label} with room for a turn does not rank`, ready("east"));
   }
   report("east", { load: { ...load, memoryAvailableBytes: 2 * gib } });
   report("west", { load: { ...load, memoryAvailableBytes: 2 * gib } });
@@ -282,6 +289,77 @@ try {
   report("east");
   check("loaded home goes to the healthy trusted runner", ready("east"));
 
+  // The home and one runner as equals.
+  report("east");
+  const mib = 1_048_576;
+  /** Restarts the home with these readings and reports the runner with those. No turn is reserved. */
+  async function compare(
+    homeReading: Partial<typeof machine>,
+    runner: Partial<SessionRunnerLoad>,
+    changes: Partial<SessionRunnerState> = {},
+  ): Promise<void> {
+    now += 61_000;
+    machine = { cpuPercent: 54, memoryAvailableBytes: 8 * gib, diskFreeBytes: 40 * gib, ...homeReading };
+    await restart();
+    report("east", { load: { ...load, cpuPercent: 10, ...runner }, ...changes });
+  }
+  const reasons = () => readings.filter((item) => item.memoryMiB !== undefined).map((item) => item.reason);
+
+  await compare({}, { memoryAvailableBytes: 1331 * mib });
+  check("home at 54% CPU loses to an idle runner with 1.3 GiB free", ready("east"));
+  assert.deepEqual(reasons(), ["rank", "selected"]);
+  assert.deepEqual(
+    readings.find((item) => item.reason === "selected"),
+    {
+      machine: host.machines("owner", "agent").findIndex((entry) => entry.id === "east"),
+      reason: "selected",
+      score: 10,
+      cpuPercent: 10,
+      memoryMiB: 1331,
+      diskMiB: 40960,
+      reserved: 0,
+    },
+  );
+  // 1331 MiB less 300 MiB is 1031 MiB, above the 1 GiB gate. A second reserved turn leaves 731 MiB.
+  host.reserveTurn("east");
+  check("1.3 GiB takes a second turn", ready("east"));
+  host.reserveTurn("east");
+  check("1.3 GiB does not take a third turn before its next reading", ready(null));
+  assert.deepEqual(reasons(), ["selected", "busy"]);
+
+  await compare({ cpuPercent: 20 }, { cpuPercent: 30 });
+  check("10 points above the home is a near tie for the runner", ready("east"));
+  assert.deepEqual(reasons(), ["near-tie", "selected"]);
+  await compare({ cpuPercent: 20 }, { cpuPercent: 31 });
+  check("11 points above the home is not a tie", ready(null));
+  await compare({ cpuPercent: 30 }, { cpuPercent: 20 });
+  check("a runner 10 points below the home wins", ready("east"));
+  await compare({ cpuPercent: 10 }, { cpuPercent: 80 });
+  check("an idle home beats a busy runner", ready(null));
+  await compare({ cpuPercent: 54 }, { cpuPercent: 95 });
+  check("a full runner is skipped", ready(null));
+  await compare({ cpuPercent: 54 }, { memoryAvailableBytes: gib - 1 });
+  check("a runner short of memory is skipped", ready(null));
+  await compare({ cpuPercent: 54 }, {}, { busy: true });
+  check("a runner that says busy is skipped", ready(null));
+  assert.equal(readings.find((item) => item.reason === "busy")?.reportsBusy, true);
+  await compare({ hostCpuSomePercent: 45 }, { cpuPercent: 60 });
+  check("CPU pressure on the home counts as busy CPU", ready("east"));
+  await compare({ cpuPercent: 20, quotaCpuPercent: 80 }, { cpuPercent: 50 });
+  check("quota CPU on the home counts as busy CPU", ready("east"));
+
+  await compare({ cpuPercent: 20 }, { cpuPercent: 20 });
+  const starts: (string | null)[] = [];
+  for (let turn = 0; turn < 8; turn += 1) {
+    const placed = place();
+    assert(placed.state === "ready");
+    starts.push(placed.runOn);
+    host.reserveTurn(placed.runOn);
+  }
+  assert.deepEqual(starts, ["east", "east", "east", null, "east", null, "east", null]);
+  facts.push("several starts in a row spread out, the runner first");
+
+  report("east");
   // The queue asks before the Team API runs, as at each start of the server.
   const booted = new SessionRunnerHost({ now: () => now, storePath: join(dir, "runners.json"), autoHomeServer: true });
   const request = { memberId: "owner", agentId: "agent", provider: "codex" as const, needsGitHub: false };

@@ -247,7 +247,30 @@ function decodeFetched(value: unknown): SessionWorkFetched {
 interface PlacementReading {
   machine: number;
   reason: string;
+  /** CPU busy in percent points, reservations included. Null when busy or with no complete reading. */
   score: number | null;
+  /** What Auto read, for each machine that it judged by load. */
+  cpuPercent?: number | null;
+  memoryMiB?: number | null;
+  diskMiB?: number | null;
+  reserved?: number;
+  /** The machine said itself that it is busy. */
+  reportsBusy?: boolean;
+}
+
+/** Machines this close in CPU busy percent points count as equal. */
+const AUTO_NEAR_TIE_PERCENT = 10;
+/** The score of a machine with no complete reading. Such machines rank only against each other. */
+const NO_READING_SCORE = 100;
+
+function loadFacts(load: SessionRunnerLoad | undefined, reserved: number): Partial<PlacementReading> {
+  const mib = (bytes: number | null | undefined) => (bytes == null ? null : Math.floor(bytes / 1_048_576));
+  return {
+    cpuPercent: load?.cpuPercent ?? null,
+    memoryMiB: mib(load?.memoryAvailableBytes),
+    diskMiB: mib(load?.diskFreeBytes),
+    reserved,
+  };
 }
 
 interface SessionRunnerHostOptions {
@@ -580,8 +603,14 @@ export class SessionRunnerHost implements SessionRunnerPort {
     const remote = !homeOnly && ["codex", "claude", "muse", "grok", "antigravity"].includes(provider) ? provider : null;
     // Use positions in the authorized machine list. Names and session IDs stay out of logs.
     const readings: PlacementReading[] = [];
-    const record = (id: string | null, reason: string, score: number | null = null) => {
-      readings.push({ machine: id === null ? 0 : machines.findIndex((entry) => entry.id === id), reason, score });
+    const record = (
+      id: string | null,
+      reason: string,
+      score: number | null = null,
+      facts?: Partial<PlacementReading>,
+    ) => {
+      const machine = id === null ? 0 : machines.findIndex((entry) => entry.id === id);
+      readings.push({ machine, reason, score, ...facts });
     };
     const finish = (result: AutoPlacement): AutoPlacement => {
       const selected = result.state === "ready" ? result.runOn : undefined;
@@ -613,7 +642,8 @@ export class SessionRunnerHost implements SessionRunnerPort {
         )
       : [];
     /** A null score is a machine under pressure. `known` is false while it has no complete reading. */
-    const eligible: { runOn: string | null; score: number | null; known: boolean }[] = [];
+    const eligible: { runOn: string | null; score: number | null; known: boolean; facts: Partial<PlacementReading> }[] =
+      [];
     let offline = false;
 
     const homeAllowed =
@@ -628,7 +658,7 @@ export class SessionRunnerHost implements SessionRunnerPort {
       const found = this.#homePlacement();
       // The GitHub check is not known before the first reading, so the work waits for it.
       if (found.starting || !needsGitHub || found.github !== false)
-        eligible.push({ runOn: null, score: found.score, known: found.known });
+        eligible.push({ runOn: null, score: found.score, known: found.known, facts: found.facts });
       else record(null, "github");
     } else record(null, "home-provider");
 
@@ -660,22 +690,35 @@ export class SessionRunnerHost implements SessionRunnerPort {
       }
       const load = hasRunnerLoad(machine.load) ? machine.load : null;
       let score: number | null = null;
+      const reserved = this.#reserved(machine.id);
       // `startRoom` already counts the limit, so the score looks at the resources only.
       if (this.startRoom(machine.id) > 0)
-        score = load ? (runnerPressure({ ...load, runningThreads: 0 }, this.#reserved(machine.id)) ?? null) : 1;
-      eligible.push({ runOn: machine.id, score, known: load !== null });
+        score = load ? (runnerPressure({ ...load, runningThreads: 0 }, reserved) ?? null) : NO_READING_SCORE;
+      const facts = loadFacts(machine.load, reserved);
+      if (live.state.busy) facts.reportsBusy = true;
+      eligible.push({ runOn: machine.id, score, known: load !== null, facts });
     }
 
-    // Known readings first, then the most room. The sort is stable, so the home wins a tie.
-    const [best] = eligible
-      .flatMap(({ runOn, score, known }) => (score === null ? [] : [{ runOn, score, known }]))
-      .sort((a, b) => Number(b.known) - Number(a.known) || a.score - b.score);
-    for (const { runOn, score, known } of eligible) {
-      record(
-        runOn,
-        score === null ? "busy" : best?.runOn === runOn ? "selected" : known ? "rank" : "no-reading",
-        known ? score : null,
-      );
+    // Known readings first. Then each machine within the margin of the least busy one is equal, and a
+    // runner goes before the home, because the home also runs this server.
+    const open = eligible.flatMap((entry) => (entry.score === null ? [] : [{ ...entry, score: entry.score }]));
+    const measured = open.filter((entry) => entry.known);
+    const pool = measured.length > 0 ? measured : open;
+    const lowest = Math.min(...pool.map((entry) => entry.score));
+    const near = pool.filter((entry) => entry.score - lowest <= AUTO_NEAR_TIE_PERCENT);
+    const [best] = near.sort((a, b) => Number(a.runOn === null) - Number(b.runOn === null) || a.score - b.score);
+    for (const { runOn, score, known, facts } of eligible) {
+      const reason =
+        score === null
+          ? "busy"
+          : best?.runOn === runOn
+            ? "selected"
+            : !known
+              ? "no-reading"
+              : score - lowest <= AUTO_NEAR_TIE_PERCENT
+                ? "near-tie"
+                : "rank";
+      record(runOn, reason, known && score !== null ? Math.round(score) : null, facts);
     }
     if (best) return finish({ state: "ready", runOn: best.runOn });
     if (eligible.length > 0) return finish({ state: "busy" });
@@ -683,7 +726,13 @@ export class SessionRunnerHost implements SessionRunnerPort {
   }
 
   /** How the home stands for one more turn. */
-  #homePlacement(): { score: number | null; known: boolean; starting: boolean; github: boolean | undefined } {
+  #homePlacement(): {
+    score: number | null;
+    known: boolean;
+    starting: boolean;
+    github: boolean | undefined;
+    facts: Partial<PlacementReading>;
+  } {
     const active = this.#countLocalActiveTurns();
     const reserved = this.#reserved(HOME_MACHINE_ID);
     const maxThreads = runnerMaxThreads();
@@ -701,8 +750,10 @@ export class SessionRunnerHost implements SessionRunnerPort {
       starting ||
       (room !== null && room <= 0) ||
       (snapshot !== undefined && (snapshot.busy || isResourcePressured(snapshot.load, reserved)));
-    const score = busy ? null : load ? (runnerPressure({ ...load, runningThreads: 0 }, reserved) ?? null) : 1;
-    return { score, known: load !== null, starting, github: snapshot?.readiness.github };
+    const measure = load && { ...load, ...this.#metrics?.cpuSignals(), runningThreads: 0 };
+    const score = busy ? null : measure ? (runnerPressure(measure, reserved) ?? null) : NO_READING_SCORE;
+    const facts = loadFacts(snapshot?.load, reserved);
+    return { score, known: load !== null, starting, github: snapshot?.readiness.github, facts };
   }
 
   startRoom(runOn: string): number {
