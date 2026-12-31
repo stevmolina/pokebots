@@ -9,6 +9,7 @@ import {
   CHANNEL_RESUME_ITEM_TYPE,
   type ConversationSnapshot,
   type QueueDelivery,
+  signInFailureNote,
 } from "@pokebots/contracts/ipc";
 import { isFixedSourceText, matchingSourceKeys, sourceText } from "@pokebots/i18n/source";
 import { createOpenBotLogger } from "@pokebots/logging";
@@ -38,7 +39,7 @@ import { causeHelpers } from "../effect-boundary";
 import { channelLane, type DeliveryContext, laneChannelId, type MailboxStore, MESSAGING_LANE } from "../mailbox-store";
 import type { MessagingThreads } from "../messaging/messaging-threads";
 import { decodeTurnResponse } from "../protocol";
-import { ProviderSignInError } from "../provider-client-effects";
+import { ProviderSignInError, SignInExpiredError } from "../provider-client-effects";
 import { RunnerFullError } from "../session-runner/remote-session-client";
 import type { AutoPlacement } from "../session-runner/session-runner-port";
 import {
@@ -1970,6 +1971,8 @@ export class DrainScheduler {
           yield* this.#mailbox.markTerminal(delivery.id, "failed", reason).pipe(toDeliveryStartFailed);
           this.#syncEarlyTaskMessages(earlyTaskMessages, [delivery.id]);
           const failedTaskId = laneTaskId({ agentId: delivery.recipientAgentId, taskId: laneId });
+          if (error instanceof SignInExpiredError && !channelDelivery && !messagingDelivery)
+            this.#noteSignInFailure(delivery.recipientAgentId, delivery.id, failedTaskId, laneId, error);
           if (failedTaskId !== null) this.#tasks.startFailed(failedTaskId, reason);
           if (context.agentTaskRequest) this.#hooks.postAgentTaskResult(context, reason);
           // The provider did not read the answers that were to start with it, so they wait for the next turn.
@@ -2120,6 +2123,33 @@ export class DrainScheduler {
           },
         }),
       );
+  }
+
+  /**
+   * Keeps the sign-in of a session that did not start in its chat, as the note of a failed turn does,
+   * so the Connect card stays after a restart.
+   */
+  #noteSignInFailure(
+    agentId: string,
+    deliveryId: string,
+    taskId: string | null,
+    laneId: string | null,
+    error: SignInExpiredError,
+  ): void {
+    const threadId =
+      taskId !== null ? this.#tasks.threadId(taskId) : laneId === null ? this.#store.get(agentId)?.threadId : null;
+    if (!threadId) return;
+    const snapshot = this.#conversation.ensureSnapshot(agentId, threadId);
+    const { provider, machineId, message } = error;
+    const note = signInFailureNote(
+      deliveryId,
+      { kind: "sign-in-expired", provider, ...(machineId ? { scope: "runner", machineId } : { scope: "home" }) },
+      message,
+      new Date().toISOString(),
+    );
+    if (snapshot.messages.some((entry) => entry.id === note.id)) return;
+    snapshot.messages.push(note);
+    this.#conversation.emitConversation(snapshot);
   }
 
   /**

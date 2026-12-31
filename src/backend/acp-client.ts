@@ -25,7 +25,11 @@ import {
 } from "@agentclientprotocol/sdk";
 import { agentProviderName } from "@pokebots/contracts/agent-providers";
 import { attachmentMimeTypeForName } from "@pokebots/contracts/attachment-files";
-import type { AgentSessionSettingsSnapshot, AgentSessionSettingValue } from "@pokebots/contracts/ipc";
+import {
+  type AgentSessionSettingsSnapshot,
+  type AgentSessionSettingValue,
+  SIGN_IN_EXPIRED_PARAM,
+} from "@pokebots/contracts/ipc";
 import { type DynamicRecord, isBoolean, isString } from "@pokebots/contracts/runtime-values";
 import { type SourceMessages, sourceText } from "@pokebots/i18n/source";
 import { createOpenBotLogger, redactText } from "@pokebots/logging";
@@ -283,6 +287,8 @@ interface AcpTurn {
   providerError: string | null;
   /** The agent's process lost its sign-in (`AcpFlavor.signInLostChunk`), and ends after this turn. */
   signInLost: boolean;
+  /** The server refused the saved account sign-in, so a new sign-in fixes the turn. */
+  signInExpired?: boolean;
   /**
    * The cause of the failure that ends this turn, when OpenBot knows it better than the error that
    * the turn ends with: that error is then a sentence for the user. Null: the error decides.
@@ -3091,6 +3097,8 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
         if (refusal !== null) {
           logger.warn("An ACP agent's server refused its saved sign-in.", { provider: this.provider, refusal });
           turn.failureCause = "authentication";
+          // "lasting": the server refused the saved account sign-in itself, not only this turn.
+          turn.signInExpired = refusal !== "turn";
           yield* this.#completeTurn(thread, turn, "failed", this.options.signInMessage);
           if (refusal === "turn") return;
           // The next process starts signed out, so the provider offers its sign-in.
@@ -4750,6 +4758,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
           turnId: turn.id,
           message,
           causeCode,
+          ...(turn.signInExpired ? { [SIGN_IN_EXPIRED_PARAM]: true } : {}),
           ...(turn.accountLink ? { link: turn.accountLink } : {}),
         },
       });

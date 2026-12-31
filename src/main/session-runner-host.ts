@@ -29,6 +29,7 @@ import { createOpenBotLogger, redactSecrets, toLogValue } from "@pokebots/loggin
 import { Effect } from "effect";
 import { providerLabel } from "../backend/agent/thread-items";
 import { type AgentProvider, ProviderStoppedError } from "../backend/agent-client";
+import { SignInExpiredError } from "../backend/provider-client-effects";
 import { RemoteSessionClient, SessionRunnerCallFailed } from "../backend/session-runner/remote-session-client";
 import type {
   AutoPlacement,
@@ -857,16 +858,21 @@ export class SessionRunnerHost implements SessionRunnerPort {
   }
 
   /**
-   * The text for a runner that refused to start because its own sign-in does not work. A runner before
-   * `signInExpired` says only that the CLI is not ready or signed in.
+   * The error for a runner that refused to start because its own sign-in does not work. The
+   * `session-runner` protocols carry a refusal as its text only, so this compares the sentence. A
+   * runner before `signInExpired` says only that the CLI is not ready or signed in.
    */
-  #signInRefusal(runOn: string, provider: AgentProvider, reason: string): string | null {
+  #signInRefusal(runOn: string, provider: AgentProvider, reason: string): SignInExpiredError | null {
     const name = agentProviderName(provider);
     const signedOut =
       reason === sourceText("error.provider.signInExpired", { provider: name }) ||
       reason === sourceText("error.provider.cliNotReady", { provider: providerLabel(provider) });
     return signedOut
-      ? sourceText("error.agent.runnerSignInExpired", { machine: this.machineName(runOn), provider: name })
+      ? new SignInExpiredError({
+          message: sourceText("error.agent.runnerSignInExpired", { machine: this.machineName(runOn), provider: name }),
+          provider,
+          machineId: runOn,
+        })
       : null;
   }
 
@@ -900,11 +906,11 @@ export class SessionRunnerHost implements SessionRunnerPort {
           ? new ProviderStoppedError(input.provider, error.message)
           : error instanceof SessionRunnerCallFailed
             ? // The runner's own words can send the person to a setting that it does not have.
+              (this.#signInRefusal(runOn, input.provider, error.message) ??
               new Error(
-                this.#signInRefusal(runOn, input.provider, error.message) ??
-                  this.providerRefusal(runOn, input.provider) ??
+                this.providerRefusal(runOn, input.provider) ??
                   sourceText("error.agent.runnerRefused", { reason: error.message }),
-              )
+              ))
             : error instanceof Error
               ? error
               : new Error(String(error)),

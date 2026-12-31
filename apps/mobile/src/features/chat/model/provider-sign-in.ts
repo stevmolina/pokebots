@@ -1,19 +1,52 @@
 import { agentProviderName } from "@pokebots/contracts/agent-providers";
-import { type AgentProviderId, DEFAULT_PROVIDER_ACCOUNT_ID, type HostProviderAccounts } from "@pokebots/contracts/ipc";
+import {
+  type AgentProviderId,
+  DEFAULT_PROVIDER_ACCOUNT_ID,
+  type HostProviderAccounts,
+  type ProviderSignInFailure,
+} from "@pokebots/contracts/ipc";
 import { sourceText } from "@pokebots/i18n/mobile";
 
 /**
- * The rules of the Connect card that a chat shows for an expired AI provider sign-in. A host sends
- * the failure as English source text, so the card matches that text, also in the reader's language.
- * A host that sends other words keeps the plain error text.
+ * The rules of the Connect card that a chat shows for an expired AI provider sign-in. The host's note
+ * states the failure as a value (`providerSignInFailure`). The text matching below is only the legacy
+ * fallback for a host that sends no note.
  */
 
 function matches(error: string, message: string, localize: (text: string) => string): boolean {
   return error === message || error === localize(message);
 }
 
-/** Whether the home server's own sign-in of the provider expired. OpenCode signs in with a key. */
-export function isHomeSignInExpired(
+/**
+ * Whose sign-in a failed message ran into, or null for another error. The host's value decides. A
+ * runner's sentence names the provider, and `isFailedRunner` then checks the machine.
+ */
+export function failedSignInScope(
+  stated: ProviderSignInFailure | undefined,
+  reason: string,
+  provider: AgentProviderId,
+  localize: (text: string) => string,
+): ProviderSignInFailure["scope"] | null {
+  if (provider === "opencode") return null;
+  if (stated?.provider === provider) return stated.scope;
+  if (legacyHomeSignInExpired(reason, provider, localize)) return "home";
+  return reason.includes(agentProviderName(provider)) ? "runner" : null;
+}
+
+/** Whether `machine` is the computer whose sign-in failed the message. */
+export function isFailedRunner(
+  stated: ProviderSignInFailure | undefined,
+  reason: string,
+  provider: AgentProviderId,
+  machine: { id: string; name: string },
+  localize: (text: string) => string,
+): boolean {
+  if (stated?.provider === provider && stated.machineId) return stated.machineId === machine.id;
+  return legacyRunnerSignInExpired(reason, provider, machine.name, localize);
+}
+
+/** Legacy: whether the text says that the home server's own sign-in expired. OpenCode signs in with a key. */
+function legacyHomeSignInExpired(
   error: string,
   provider: AgentProviderId,
   localize: (text: string) => string,
@@ -26,8 +59,8 @@ export function isHomeSignInExpired(
   );
 }
 
-/** Whether the sign-in of `machine`, a runner, expired. The home sign-in does not fix that one. */
-export function isRunnerSignInExpired(
+/** Legacy: whether the text says that the sign-in of `machine`, a runner, expired. */
+function legacyRunnerSignInExpired(
   error: string,
   provider: AgentProviderId,
   machine: string,

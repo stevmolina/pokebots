@@ -67,6 +67,7 @@ import {
   presentChatMessages,
   projectChatMessages,
   withQuestionContext,
+  withSignInFailures,
 } from "@/features/chat/model/chat-messages";
 import type { AgentChatTarget } from "@/features/chat/model/chat-target";
 import { useTaskComposerDraft } from "@/features/chat/model/composer-drafts";
@@ -87,7 +88,7 @@ import {
   taskOutboxHostId,
 } from "@/features/chat/model/outbox";
 import type { OutboxStore } from "@/features/chat/model/outbox-store";
-import { isHomeSignInExpired, signInResendId, signInResendMode } from "@/features/chat/model/provider-sign-in";
+import { failedSignInScope, signInResendId, signInResendMode } from "@/features/chat/model/provider-sign-in";
 import {
   answerlessTurnSummaries,
   finishedTurnSummaries,
@@ -337,7 +338,10 @@ function AgentTaskChat({
     () =>
       visible
         ? withQuestionContext(
-            projectChatMessages(visible.messages, memberId, accountUserId, progressUpdates, activeTurnId),
+            withSignInFailures(
+              projectChatMessages(visible.messages, memberId, accountUserId, progressUpdates, activeTurnId),
+              visible.messages,
+            ),
             activeTurnId,
           )
         : NO_MESSAGES,
@@ -963,7 +967,10 @@ function AgentTaskChat({
     lastMessage?.kind === "message" &&
     lastMessage.status === "failed" &&
     provider !== undefined &&
-    isHomeSignInExpired(failure, provider, sourceText);
+    failure !== "" &&
+    // A runner's card needs the host's value here: its sentence alone does not say that it is a sign-in.
+    (lastMessage.signInFailure?.provider === provider ||
+      failedSignInScope(undefined, failure, provider, sourceText) === "home");
   const shownMessages =
     signInUnderMessage || resent
       ? messages.map((row) => {

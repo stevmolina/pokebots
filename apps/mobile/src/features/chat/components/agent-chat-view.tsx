@@ -36,6 +36,7 @@ import {
   projectChatMessages,
   withFailureReasons,
   withQuestionContext,
+  withSignInFailures,
 } from "../model/chat-messages";
 import { requestComposerFocus, requestComposerText } from "../model/composer-requests";
 import { messageActionsOpen } from "../model/message-actions-sheet";
@@ -217,7 +218,10 @@ export function MobileChatView({
     steers,
     conversation?.messages,
   );
-  const messages = useMemo(() => withFailureReasons(projected, queue.deliveries), [projected, queue.deliveries]);
+  const messages = useMemo(
+    () => withSignInFailures(withFailureReasons(projected, queue.deliveries), conversation?.messages ?? []),
+    [projected, queue.deliveries, conversation?.messages],
+  );
   const [historyLoadFailed, setHistoryLoadFailed] = useState(false);
   const [catchingUp, setCatchingUp] = useState(false);
   useLayoutEffect(

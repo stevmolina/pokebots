@@ -7,6 +7,9 @@
 //   message. A prompt can ask for a behavior: `[turn:ID]` names the answer ("Done: ID"), `[write:NAME]`
 //   writes the file NAME in the working folder, `[spawn]` starts a background subagent "Survey ID" that
 //   never ends, and `[wait]` holds the answer until the file `release` exists in the temporary folder.
+//   `[auth-failed]` fails with the SDK code `authentication_failed` and a sentence that OpenBot does
+//   not know, `[auth-blocked]` sends that code with Cloudflare's block page, and `[mcp401]` fails with
+//   the 401 of a tool and no code.
 // - `createHome()`: the real `AgentService` on a temporary profile, with `SessionRunnerHost` linked to
 //   `SessionRunnerClient`s directly (no HTTP). An event goes to `handleCall` of the client, and a
 //   message of the client goes to `setState` or `receive` of the host, as the Team API routes do.
@@ -99,6 +102,14 @@ const finish = (tag) => {
   write({ type: "result", subtype: "success", is_error: false, result: text, session_id: sessionId, uuid: randomUUID(),
     duration_ms: 1, duration_api_ms: 1, num_turns: 1, total_cost_usd: 0.01, usage, permission_denials: [] });
 };
+const fail = (text, error) => {
+  const usage = { input_tokens: 1, output_tokens: 0 };
+  if (error) write({ type: "assistant", error, message: { id: "msg_" + randomUUID(), type: "message", role: "assistant",
+    model: ${JSON.stringify(CLAUDE_MODEL)}, content: [{ type: "text", text }], stop_reason: null, usage },
+    parent_tool_use_id: null, session_id: sessionId, uuid: randomUUID() });
+  write({ type: "result", subtype: "success", is_error: true, result: text, session_id: sessionId, uuid: randomUUID(),
+    duration_ms: 1, duration_api_ms: 1, num_turns: 1, total_cost_usd: 0, usage, permission_denials: [] });
+};
 const spawn = (title) => {
   const id = "toolu_" + randomUUID();
   const task = "task-" + randomUUID().slice(0, 8);
@@ -126,6 +137,10 @@ const turn = (message) => {
   const written = /\\[write:([A-Za-z0-9._-]+)\\]/.exec(own);
   if (written) fs.writeFileSync(path.join(process.cwd(), written[1]), "content of " + written[1] + " from " + tag + "\\n");
   if (own.includes("[spawn]")) spawn("Survey " + tag);
+  if (own.includes("[auth-failed]")) return fail("The seat key evaporated.", "authentication_failed");
+  if (own.includes("[auth-blocked]"))
+    return fail("Failed to authenticate. API Error: 403 Attention Required! | Cloudflare", "authentication_failed");
+  if (own.includes("[mcp401]")) return fail('MCP server "tracker" failed: HTTP 401 Unauthorized');
   if (!own.includes("[wait]")) return finish(tag);
   const timer = setInterval(() => {
     if (!fs.existsSync(${JSON.stringify(releaseFile)})) return;
@@ -270,7 +285,7 @@ interface ClientEvents {
 }
 
 /** The real Claude client. Only the account, usage and model reads are answered here. */
-class ClaudeStandIn extends EventEmitter<ClientEvents> implements AgentClient {
+export class ClaudeStandIn extends EventEmitter<ClientEvents> implements AgentClient {
   readonly provider = "claude";
   readonly contextCompaction = "native";
   readonly #real: InstanceType<typeof ClaudeAgentClient>;

@@ -1,3 +1,4 @@
+import { AGENT_PROVIDERS } from "@pokebots/contracts/agent-providers";
 import { redactText } from "@pokebots/logging";
 import { Effect, Result, Schema } from "effect";
 import { causeHelpers } from "./effect-boundary";
@@ -16,6 +17,16 @@ export const { rewrap: toProviderClientOperationError } = causeHelpers(ProviderC
 /** A sign-in failure with a safe message for the user. The provider status shows it as it is. */
 export class ProviderSignInError extends Schema.TaggedError<ProviderSignInError>()("ProviderSignInError", {
   message: Schema.String,
+}) {}
+
+/**
+ * A session that did not start because the account sign-in of its provider is dead. `machineId` names
+ * the runner whose sign-in it is, and is absent for this computer's own.
+ */
+export class SignInExpiredError extends Schema.TaggedError<SignInExpiredError>()("SignInExpiredError", {
+  message: Schema.String,
+  provider: Schema.Literals(AGENT_PROVIDERS),
+  machineId: Schema.optionalKey(Schema.String),
 }) {}
 
 /** The most characters of a provider's own reason that a failed sign-in shows. */
