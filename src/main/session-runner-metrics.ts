@@ -138,20 +138,21 @@ export function isResourcePressured(
 }
 
 /**
- * How full the tightest of CPU, memory and disk is, so the machine with the most room sorts first.
- * Undefined under pressure or at a limit of the owner. One GiB is the reserve for RAM and disk.
+ * How busy the processor is, in percent points, so Auto can rank the machines that have room. Memory
+ * and disk only say whether one more turn fits: they never rank. Undefined under pressure or at a limit
+ * of the owner. A CPU pressure signal counts as its share of the threshold where it becomes pressure.
+ * A reserved turn counts the same on each machine, because the heartbeat does not say how many cores
+ * a runner has.
  */
 export function runnerPressure(load: RequiredRunnerLoad & Partial<MachineReading>, reserved = 0): number | undefined {
   if (threadLimitReached(load.runningThreads, load.maxThreads) || isResourcePressured(load, reserved)) return undefined;
-  return Math.max(
-    (load.cpuPercent + reserved * TURN_RESERVE_CPU_PERCENT) / 100,
-    ((load.quotaCpuPercent ?? 0) + reserved * TURN_RESERVE_CPU_PERCENT) / 100,
-    (load.hostCpuSomePercent ?? 0) / PRESSURE_CPU_SOME_PERCENT,
-    (load.hostMemorySomePercent ?? 0) / PRESSURE_MEMORY_SOME_PERCENT,
-    (load.cgroupCpuFullPercent ?? 0) / PRESSURE_CPU_FULL_PERCENT,
-    LOW_MEMORY_BYTES / (load.memoryAvailableBytes - reserved * TURN_RESERVE_BYTES),
-    MIN_DISK_BYTES / load.diskFreeBytes,
+  const busiest = Math.max(
+    load.cpuPercent,
+    load.quotaCpuPercent ?? 0,
+    ((load.hostCpuSomePercent ?? 0) * 100) / PRESSURE_CPU_SOME_PERCENT,
+    ((load.cgroupCpuFullPercent ?? 0) * 100) / PRESSURE_CPU_FULL_PERCENT,
   );
+  return busiest + reserved * TURN_RESERVE_CPU_PERCENT;
 }
 
 /** Mean CPU over the trailing 3 minutes. Samples without a reading do not count. */
@@ -257,6 +258,16 @@ export class SessionRunnerMetrics {
     this.#updatePressure(reading);
     const busy = threadLimitReached(runningThreads, maxThreads) || this.#pressured;
     return { load, readiness: { ...this.#readiness }, busy };
+  }
+
+  /** The CPU signals of the latest sample that stay local, so only this computer can rank with them. */
+  cpuSignals(): Pick<MachineReading, "quotaCpuPercent" | "hostCpuSomePercent" | "cgroupCpuFullPercent"> {
+    const { quotaCpuPercent, hostCpuSomePercent, cgroupCpuFullPercent } = this.#reading(this.#now());
+    return {
+      quotaCpuPercent: quotaCpuPercent ?? null,
+      hostCpuSomePercent: hostCpuSomePercent ?? null,
+      cgroupCpuFullPercent: cgroupCpuFullPercent ?? null,
+    };
   }
 
   /** Whether memory holds new turns now. */
