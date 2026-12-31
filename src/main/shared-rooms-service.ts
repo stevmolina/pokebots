@@ -30,6 +30,7 @@ import {
 import {
   SHARED_ROOM_GUEST_PREFIX,
   type StoredSharedRoom,
+  sharedRoomBotsElsewhere,
   sharedRoomStopped,
   sharedRoomView,
   storedSharedRoom,
@@ -336,7 +337,11 @@ export class SharedRoomsService {
     let list: SharedRoomAgent[] = bots;
     if (room.features.includes("bots")) {
       if (room.connection !== "ok") return;
-      const others = yield* this.#otherBots(root, room, agents);
+      // A host from before `listed` kept no record: what it listed of its own bots is in the last list.
+      const local = new Set(agents.map((agent) => agent.id));
+      const listedBefore = room.listed ?? previous.flatMap((bot) => (bot.id && local.has(bot.id) ? [bot.id] : []));
+      const members = bots.map((bot) => ({ id: bot.id, name: bot.name }));
+      const others = yield* this.#otherBots(root, room.me.id, { listed: listedBefore }, members);
       if (!others) return;
       // What is listed already stays first, so two machines do not push each other out at the limit.
       const listedNow = new Set(previous.map((bot) => bot.id));
@@ -362,28 +367,27 @@ export class SharedRoomsService {
       logger.info("The agents of a shared room were listed.", { roomId: bridge.roomId, count: bots.length });
   });
 
-  /**
-   * The bots that my other machines listed. Null when the list cannot be read: a write then would drop
-   * them. A bot of this server, by its id or by what it listed before, is not one of them.
-   */
+  /** The bots that my other machines listed. Null when the list cannot be read: a write then would drop them. */
   readonly #otherBots = Effect.fn("SharedRoomsService.otherBots")(function* (
     this: SharedRoomsService,
     root: string,
-    room: StoredSharedRoom,
-    agents: ReturnType<SharedRoomsHost["agents"]>,
+    personId: string,
+    record: Pick<StoredSharedRoom, "listed">,
+    members: { id: string; name: string }[],
   ): Effect.fn.Return<SharedRoomAgent[] | null, SharedRoomsError> {
     const detail = yield* this.#ask(decodeRoomDetail, root).pipe(Effect.catch(() => Effect.succeed(null)));
     if (!detail) return null;
-    const ids = new Set([...agents.map((agent) => agent.id), ...(room.listed ?? [])]);
-    const names = new Set(agents.map((agent) => agent.name.trim().slice(0, 60).toLowerCase()));
-    return (detail.members.find((member) => member.id === room.me.id)?.bots ?? [])
-      .filter((bot) => (bot.id ? !ids.has(bot.id) : !names.has(bot.name.toLowerCase())))
-      .map((bot) => ({
+    const mine = detail.members.find((member) => member.id === personId)?.bots ?? [];
+    return sharedRoomBotsElsewhere(
+      mine.map((bot) => ({
         ...(bot.id ? { id: bot.id } : {}),
         name: bot.name,
         open: bot.open === true,
         ...(bot.look ? { look: bot.look } : {}),
-      }));
+      })),
+      record,
+      members,
+    );
   });
 
   /**

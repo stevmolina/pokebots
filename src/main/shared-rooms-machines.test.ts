@@ -2,6 +2,7 @@
 // Rooms client. The Rooms service is the fixture of the E2E check, or a real one: set ROOMS_CHECKOUT and
 // ROOMS_PYTHON. No agent or provider runs. All people and bots are sample data.
 import { spawn } from "node:child_process";
+import { randomUUID } from "node:crypto";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
@@ -20,7 +21,7 @@ import { ChannelBridgeService } from "./channel-bridge-service";
 import { RoomsService } from "./rooms-service";
 import { SharedRoomsService } from "./shared-rooms-service";
 
-const NAMES = ["ana", ...Array.from({ length: 12 }, (_, index) => `p${index + 1}`)];
+const NAMES = ["ana", "bea", ...Array.from({ length: 12 }, (_, index) => `p${index + 1}`)];
 const real = Boolean(process.env.ROOMS_CHECKOUT && process.env.ROOMS_PYTHON);
 
 let root = "";
@@ -141,6 +142,27 @@ async function openHost(person: string, bots: [string, string][]) {
     /** The bot members of the local chat. */
     members: (channelId: string) => channels.store.get(channelId).members.map((member) => member.agentId),
     settings: (channelId: string) => storedSharedRoom(channels.store.get(channelId))?.settings,
+    /** The person of this host writes in the chat. */
+    say: (channelId: string, text: string) =>
+      runCauseEffect(
+        channels.command(
+          {
+            type: "send",
+            operationId: randomUUID(),
+            channelId,
+            text,
+            recipientAgentId: null,
+            replyToMessageId: null,
+            attachmentDraftIds: [],
+          },
+          owner,
+        ),
+      ),
+    /** The bots of this host that got a task. They stay queued: every bot reads as busy. */
+    started: (channelId: string) => channels.store.tasks(channelId).map((task) => task.ownerAgentId),
+    /** How many messages of the room the chat shows. */
+    received: (channelId: string, text: string) =>
+      channels.store.messages(channelId, undefined, 50).filter((entry) => entry.message.text.includes(text)).length,
     summaries,
   };
 }
@@ -155,9 +177,9 @@ async function api(person: string, path: string, body?: object) {
   return (await reply.json()) as { members: { id: string; bots?: { id?: string; name: string; open: boolean }[] }[] };
 }
 
-/** The bots that the Rooms service lists for a person, as the room owner sees them. */
+/** The bots that the Rooms service lists for a person, as a member of the room sees them. */
 async function listed(roomId: string, person: string): Promise<string[]> {
-  const json = await api("ana", `/rooms/${roomId}`);
+  const json = await api(person, `/rooms/${roomId}`);
   return (json.members.find((member) => member.id === `user-${person}`)?.bots ?? [])
     .map((bot) => bot.id ?? bot.name)
     .sort();
@@ -168,12 +190,13 @@ const listedSoon = (roomId: string, person: string, ids: string[]) =>
     interval: 100,
   });
 
-/** A new room of Ana, with an invite link. */
+let rooms = 0;
+/** A new room with an invite link. The real service limits the rooms of one person in an hour. */
 async function newRoom() {
-  const ana = await openHost("ana", [["ana-bot", "Writer"]]);
-  const made = await ana.run({ kind: "create", name: "Launch", people: [], agentIds: ["ana-bot"], guests: "answer" });
-  const { link } = await ana.run({ kind: "link", channelId: made.channelId as string });
-  return { ana, roomId: made.room?.roomId as string, link: link as string };
+  const host = await openHost(rooms++ % 2 ? "bea" : "ana", [["owner-bot", "Host"]]);
+  const made = await host.run({ kind: "create", name: "Launch", people: [], agentIds: ["owner-bot"], guests: "answer" });
+  const { link } = await host.run({ kind: "link", channelId: made.channelId as string });
+  return { roomId: made.room?.roomId as string, link: link as string };
 }
 const join_ = async (host: Host, link: string, agentIds: string[], guests: SharedRoomGuests = "answer") =>
   (await host.run({ kind: "join", link, agentIds, guests })).channelId as string;
@@ -276,5 +299,35 @@ describe("two machines of one account", () => {
     pc.summaries.splice(1, 1);
     await pc.run({ kind: "settings", channelId: onPc, settings: { together: false } });
     await listedSoon(roomId, "p9", ["pc-coder", "mac-designer"]);
+  });
+
+  it("starts only the bot of the machine that a mention names", async () => {
+    const { roomId, link } = await newRoom();
+    const pc = await openHost("p10", PC);
+    const mac = await openHost("p10", MAC);
+    const onPc = await join_(pc, link, ["pc-coder"]);
+    const onMac = await join_(mac, link, ["mac-designer"]);
+    await listedSoon(roomId, "p10", ["pc-coder", "mac-designer"]);
+    // Each host reads the full list after the other one wrote it.
+    await pc.run({ kind: "people", channelId: onPc });
+    await mac.run({ kind: "people", channelId: onMac });
+    await pc.say(onPc, "@Designer draw the hero");
+    await vi.waitFor(() => expect(mac.started(onMac)).toEqual(["mac-designer"]), { timeout: 8_000 });
+    expect(pc.started(onPc)).toEqual([]);
+  });
+
+  it("starts only the bot of this machine when both machines have one with that name", async () => {
+    const { roomId, link } = await newRoom();
+    const pc = await openHost("p11", [["pc-chief", "Chief"]]);
+    const mac = await openHost("p11", [["mac-chief", "Chief"]]);
+    const onPc = await join_(pc, link, ["pc-chief"]);
+    const onMac = await join_(mac, link, ["mac-chief"]);
+    await listedSoon(roomId, "p11", ["pc-chief", "mac-chief"]);
+    await pc.run({ kind: "people", channelId: onPc });
+    await mac.run({ kind: "people", channelId: onMac });
+    await pc.say(onPc, "@Chief plan the week");
+    await vi.waitFor(() => expect(mac.received(onMac, "plan the week")).toBe(1), { timeout: 8_000 });
+    expect(pc.started(onPc)).toEqual(["pc-chief"]);
+    expect(mac.started(onMac)).toEqual([]);
   });
 });
