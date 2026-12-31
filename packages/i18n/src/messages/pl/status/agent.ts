@@ -111,6 +111,10 @@ export const messages = {
   "status.agent.memoryChangesWithConflicts":
     "Wspomnienia: zapisane {saved}, zaktualizowane {updated}, zapomniane {forgotten}, niezmienione {notChanged}, bo inny wątek zmienił je wcześniej.",
   "status.agent.mcpToolCall": "Uruchomić narzędzie {tool} serwera MCP {name}.",
+  "status.agent.computerTimeUp": "Dzisiejszy czas komputera w chmurze się skończył. Odnawia się o {time} UTC.",
+  "status.agent.computerTimeRoutineName": "Kontynuacja pracy na komputerze w chmurze ({context})",
+  "status.agent.computerTimeRoutineInstruction":
+    'Czas komputera w chmurze się odnowił. Wywołaj openbot.computer_start z kontekstem "{context}" i dokończ pracę przerwaną na tym czacie. Jeśli jest już zrobiona lub niepotrzebna, powiedz to w jednym wierszu.',
   "status.agent.deviceApproval": "Agent prosi o płatne urządzenie. Osoba musi je zatwierdzić w sekcji Urządzenia.",
   "status.agent.deviceSession": "Agent uruchomił urządzenie. Otwórz je w sekcji Urządzenia.",
   "status.agent.uiBlockClosedByMessage": "Zamknięto po nowej wiadomości",

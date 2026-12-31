@@ -110,6 +110,10 @@ export const messages = {
   "status.agent.memoryChangesWithConflicts":
     "Память: сохранено {saved}, обновлено {updated}, забыто {forgotten}, не изменено {notChanged}, потому что другая ветка изменила их раньше.",
   "status.agent.mcpToolCall": "Запустить инструмент {tool} MCP-сервера {name}.",
+  "status.agent.computerTimeUp": "Время облачного компьютера на сегодня закончилось. Оно обновится в {time} UTC.",
+  "status.agent.computerTimeRoutineName": "Продолжить работу на облачном компьютере ({context})",
+  "status.agent.computerTimeRoutineInstruction":
+    'Время облачного компьютера обновилось. Вызови openbot.computer_start с контекстом "{context}" и заверши работу, остановленную в этом чате. Если она уже сделана или не нужна, скажи об этом одной строкой.',
   "status.agent.deviceApproval":
     "Агент просит платное устройство. Человек должен подтвердить это в разделе «Устройства».",
   "status.agent.deviceSession": "Агент запустил устройство. Откройте его в разделе «Устройства».",

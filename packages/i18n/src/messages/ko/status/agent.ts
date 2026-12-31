@@ -115,6 +115,10 @@ export const messages = {
   "status.agent.mcpToolCall": "MCP 서버 {name}의 도구 {tool}을(를) 실행해요.",
   "status.agent.mcpSignInRequested":
     "MCP 서버 {name}에 로그인이 필요해요. 마켓플레이스, 앱, {name}에서 로그인해 주세요.",
+  "status.agent.computerTimeUp": "오늘의 클라우드 컴퓨터 시간을 모두 사용했습니다. {time} UTC에 초기화됩니다.",
+  "status.agent.computerTimeRoutineName": "클라우드 컴퓨터 작업 계속({context})",
+  "status.agent.computerTimeRoutineInstruction":
+    '클라우드 컴퓨터 시간이 초기화되었습니다. 컨텍스트 "{context}"로 openbot.computer_start를 호출하고 이 채팅에서 중단된 작업을 끝내세요. 이미 끝났거나 더 이상 필요 없으면 한 줄로 알려 주세요.',
   "status.agent.deviceApproval": "에이전트가 유료 기기를 요청합니다. '기기'에서 사람이 승인해야 합니다.",
   "status.agent.deviceSession": "에이전트가 기기를 시작했습니다. '기기'에서 여세요.",
   "status.agent.uiBlockClosedByMessage": "새 메시지로 종료되었어요",

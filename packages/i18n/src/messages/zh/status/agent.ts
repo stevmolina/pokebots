@@ -110,6 +110,10 @@ export const messages = {
   "status.agent.mcpServerRemove": "从该服务器上的每个助手移除 MCP 服务器 {name} 及其登录。",
   "status.agent.mcpToolCall": "运行 MCP 服务器 {name} 的工具 {tool}。",
   "status.agent.mcpSignInRequested": "MCP 服务器 {name} 需要登录。请在 市场、应用、{name} 中登录。",
+  "status.agent.computerTimeUp": "今天的云电脑时间已用完，将在 {time}（UTC）重置。",
+  "status.agent.computerTimeRoutineName": "继续云电脑上的工作（{context}）",
+  "status.agent.computerTimeRoutineInstruction":
+    '云电脑时间已重置。请用上下文 "{context}" 调用 openbot.computer_start，完成本对话中中断的工作。如果已经完成或不再需要，请用一行说明。',
   "status.agent.deviceApproval": "代理请求使用付费设备。需要有人在“设备”中批准。",
   "status.agent.deviceSession": "代理启动了一台设备。请在“设备”中打开。",
   "status.agent.uiBlockClosedByMessage": "因新消息而关闭",

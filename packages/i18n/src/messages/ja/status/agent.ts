@@ -108,6 +108,11 @@ export const messages = {
   "status.agent.memoryChangesWithConflicts":
     "メモリー: {saved} 件保存、{updated} 件更新、{forgotten} 件忘却、{notChanged} 件は別のスレッドが先に変更したため未変更。",
   "status.agent.mcpToolCall": "MCP サーバー {name} のツール {tool} を実行します。",
+  "status.agent.computerTimeUp":
+    "今日のクラウドコンピューターの時間を使い切りました。{time}（UTC）にリセットされます。",
+  "status.agent.computerTimeRoutineName": "クラウドコンピューターの作業を続ける（{context}）",
+  "status.agent.computerTimeRoutineInstruction":
+    'クラウドコンピューターの時間がリセットされました。コンテキスト "{context}" で openbot.computer_start を呼び出し、このチャットで中断した作業を完了してください。完了済みまたは不要な場合は、1行でそう伝えてください。',
   "status.agent.deviceApproval": "エージェントが有料デバイスを求めています。「デバイス」で人が承認する必要があります。",
   "status.agent.deviceSession": "エージェントがデバイスを開始しました。「デバイス」で開いてください。",
   "status.agent.uiBlockClosedByMessage": "新しいメッセージで閉じられました",

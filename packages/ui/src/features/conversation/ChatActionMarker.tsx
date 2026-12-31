@@ -1314,6 +1314,7 @@ function markerLabel(
   if (marker.kind === "skill-suggestion") return t("chat.marker.skillSuggestion");
   if (marker.kind === "mcp-sign-in") return t("chat.marker.mcpSignIn");
   if (marker.kind === "computer-live-view") return t("chat.marker.computerLiveView");
+  if (marker.kind === "computer-time-up") return t("chat.computerTimeUp.title");
   if (marker.kind === "device-session") return t("chat.marker.deviceSession");
   if (marker.kind === "server-install") return t("chat.marker.serverInstall");
   if (marker.kind === "skill-lifecycle") return t(SKILL_ACTION_LABELS[marker.action]);
@@ -1394,6 +1395,7 @@ function markerAccessibleLabel(
     marker.kind === "setting-link" ||
     marker.kind === "mcp-sign-in" ||
     marker.kind === "computer-live-view" ||
+    marker.kind === "computer-time-up" ||
     marker.kind === "device-session" ||
     marker.kind === "server-install" ||
     marker.kind === "model-switch" ||

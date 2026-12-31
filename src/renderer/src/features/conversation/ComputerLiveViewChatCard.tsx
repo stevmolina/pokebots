@@ -8,6 +8,7 @@ import {
 import { useText } from "@pokebots/ui/text";
 import { Portal } from "@solidjs/web";
 import { createEffect, createMemo, createSignal, Show } from "solid-js";
+import { ComputerTimeUpChatCard } from "./ComputerTimeUpChatCard";
 import { openWithPage } from "./computer-live-view-opener";
 import { useConversationViewScope } from "./conversation-scope";
 import type { ConversationProps } from "./conversation-types";
@@ -128,6 +129,8 @@ export function useThreadComputerLiveViewCard() {
   const { props } = useConversationViewScope();
   return (message: AgentMessage) => {
     const marker = message.actionMarker;
+    if (marker?.kind === "computer-time-up")
+      return <ComputerTimeUpChatCard resetsAt={marker.resetsAt} saved={marker.saved} routineId={marker.routineId} />;
     if (marker?.kind !== "computer-live-view") return undefined;
     return (
       <ComputerLiveViewChatCard
