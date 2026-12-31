@@ -366,7 +366,6 @@ import { HostService } from "./host-service";
 import { HostTurnLimitsPreferenceStore } from "./host-turn-limits-preference-store";
 import { HostUpdateCoordinator } from "./host-update-coordinator";
 import { CLIENT_USE_WINDOW_MS, HostedServerActivity } from "./hosted-server-activity";
-import { IDLE_RELEASE_SECONDS, type IdleReleaseWork } from "./idle-release";
 import {
   applyHostedServerAccount,
   type HostedServerEnvironment,
@@ -375,6 +374,7 @@ import {
 import { HostedServerDesktopService, withHostingDeveloperKey } from "./hosted-server-service";
 import { HostedServerStartRetry } from "./hosted-server-start-retry";
 import { HostedSiteDesktopService } from "./hosted-site-service";
+import { IDLE_RELEASE_SECONDS, type IdleReleaseWork } from "./idle-release";
 import { IdleRestart } from "./idle-restart";
 import { IndependentServer } from "./independent/server";
 import { loadIngressQueueKey } from "./ingress-queue-key";
@@ -5591,6 +5591,8 @@ export async function createApplicationServices({
     // Removes the servers deleted while signed out. Each start registers its own server.
     Effect.runFork(localServers.accountChanged());
   }
+  // Assigned below, where the services that it reads exist. Until then this server keeps its connections.
+  let childIsQuiet = (): boolean => false;
   if (localServerChild) {
     await runCauseEffect(
       startLocalServerChild({
@@ -5601,6 +5603,7 @@ export async function createApplicationServices({
         members: localServerMembers,
         marketplace: localServerMarketplace,
         continueTurns: resumeAgentsAfterRestart,
+        quiet: () => childIsQuiet(),
         readCommands: (onLine) => {
           if (localServerControl) createInterface({ input: localServerControl }).on("line", onLine);
         },
@@ -5959,8 +5962,7 @@ export async function createApplicationServices({
       live: [
         ...(service.hasLiveVoice() ? ["call"] : []),
         ...(remoteServers.hasActiveTransfers() || hostBlockers.includes("file-transfer") ? ["file-transfer"] : []),
-        ...(hostBlockers.includes("remote-desktop") ||
-        remoteDesktop.list().some((session) => session.phase !== "error")
+        ...(hostBlockers.includes("remote-desktop") || remoteDesktop.list().some((session) => session.phase !== "error")
           ? ["remote-desktop"]
           : []),
       ],
@@ -5970,6 +5972,10 @@ export async function createApplicationServices({
         ...(Date.now() - (host.lastClientUseAt() ?? 0) < IDLE_RELEASE_SECONDS * 1_000 ? ["device-use"] : []),
       ],
     };
+  };
+  childIsQuiet = () => {
+    const work = describeAwayWork();
+    return work.tasks.length === 0 && work.live.length === 0 && work.recent.length === 0;
   };
   const hostUpdateCoordinator = new HostUpdateCoordinator({
     uid: typeof process.getuid === "function" ? process.getuid() : 0,

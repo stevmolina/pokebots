@@ -307,16 +307,17 @@ export class TeamWebRtcHostGateway {
   ).bind(this);
 
   /** Joins Signal again after `release`. It returns at once: a failed join is tried again. */
-  readonly restore = Effect.fn("HostGateway.restore")(
-    function* (this: TeamWebRtcHostGateway) {
-      if (!this.#released) return;
-      this.#released = false;
-      this.#rejoinFailures = 0;
-      if (!(this.#options.privateNetwork?.() ?? false)) this.#directListener?.allow();
-      this.#rejoin();
-    },
-    (operation) => this.#releaseWrites.withPermit(operation),
-  ).bind(this);
+  readonly restore = Effect.fn("HostGateway.restore")(() =>
+    this.#releaseWrites.withPermit(
+      Effect.sync(() => {
+        if (!this.#released) return;
+        this.#released = false;
+        this.#rejoinFailures = 0;
+        if (!(this.#options.privateNetwork?.() ?? false)) this.#directListener?.allow();
+        this.#rejoin();
+      }),
+    ),
+  );
 
   /** Applies a changed network route to the connected host. A later connection reads it itself. */
   readonly applyNetworkRoute = Effect.fn("HostGateway.applyNetworkRoute")(function* (this: TeamWebRtcHostGateway) {

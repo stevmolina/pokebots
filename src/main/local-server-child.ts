@@ -115,6 +115,8 @@ export interface LocalServerReady {
 const localServerCommandSchema = Schema.Union([
   Schema.Struct({ type: Schema.Literal("publish"), machineToken: Schema.String }),
   Schema.Struct({ type: Schema.Literal("unpublish") }),
+  // The desktop app is on battery with its user away, so this server must also let the computer sleep.
+  Schema.Struct({ type: Schema.Literal("away"), away: Schema.Boolean }),
   Schema.Struct({ type: Schema.Literal("members"), members: Schema.Unknown }),
   Schema.Struct({ type: Schema.Literal("members-unavailable") }),
   // The desktop app quits into an update, so the next start of this server continues the turns that stop.
@@ -372,10 +374,24 @@ export function formatLocalServerReady(ready: LocalServerReady): string {
   return `${LOCAL_SERVER_READY_PREFIX}${JSON.stringify(ready)}\n`;
 }
 
+/**
+ * Closes or connects the device connections as the desktop app asks. The desktop app does not see all
+ * the work of this server, so a server with work connects, or stays connected.
+ */
+export function answerAway(
+  away: boolean,
+  quiet: () => boolean,
+  host: Pick<HostService, "releaseDevices" | "restoreDevices">,
+) {
+  return Effect.suspend(() => (away && quiet() ? host.releaseDevices() : host.restoreDevices()));
+}
+
 export interface StartLocalServerChildOptions {
   environment: LocalServerChildEnvironment;
   teamStore: Pick<TeamStore, "configured" | "configure" | "getIdentity" | "getOwnerMemberId">;
-  host: Pick<HostService, "startLoopbackOnly" | "applyAccountDirectory">;
+  host: Pick<HostService, "startLoopbackOnly" | "applyAccountDirectory" | "releaseDevices" | "restoreDevices">;
+  /** True when no work of this server needs its device connections. */
+  quiet: () => boolean;
   /** The reads of the account directory that wait for the parent. */
   members: Pick<LocalServerMembers, "answer">;
   /** The Marketplace reads that wait for the parent. */
@@ -404,6 +420,7 @@ export const startLocalServerChild = Effect.fn("LocalServerChild.start")(functio
   members,
   marketplace,
   continueTurns,
+  quiet,
   warn,
 }: StartLocalServerChildOptions) {
   if (!teamStore.configured)
@@ -423,6 +440,10 @@ export const startLocalServerChild = Effect.fn("LocalServerChild.start")(functio
     if (!command) return;
     if (command.type === "marketplace") {
       marketplace.answer(command);
+      return;
+    }
+    if (command.type === "away") {
+      Effect.runFork(commands.withPermit(answerAway(command.away, quiet, host)));
       return;
     }
     if (command.type === "continue-turns") {

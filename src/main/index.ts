@@ -68,6 +68,7 @@ import { stopStuckExitAfterLimit } from "./exit-watchdog";
 import { hostAllowsTenantLaunch } from "./host-update-coordinator";
 import { hostedDiskRestoreProbe, takeHostedServerEnvironment } from "./hosted-server-bootstrap";
 import { takeHostingDeveloperKey } from "./hosted-server-service";
+import { IdleRelease, watchPower } from "./idle-release";
 import { accountIpcHandlers } from "./ipc/account-handlers";
 import { acpRegistryIpcHandlers } from "./ipc/acp-registry-handlers";
 import { agentAdminIpcHandlers } from "./ipc/agent-admin-handlers";
@@ -139,8 +140,6 @@ import { vaultIpcHandlers } from "./ipc/vault-handlers";
 import { voiceIpcHandlers } from "./ipc/voice-handlers";
 import { workflowIpcHandlers } from "./ipc/workflow-handlers";
 import { KeepAwake } from "./keep-awake";
-import { IdleRelease, watchPower } from "./idle-release";
-import { readWindowHolds } from "./window-holds";
 import { updateKeepsAgents } from "./keeper-mode";
 import { stopAppImageCrashpadHandlerAtExit } from "./linux-appimage-crashpad";
 import { relaunchApp } from "./linux-appimage-relaunch";
@@ -217,6 +216,7 @@ import { quitIntoUpdate } from "./update-readiness";
 import { UPDATE_INSTALL_TIMEOUT_MS } from "./update-service";
 import { setInitialWindowGlass, setWindowAppearance } from "./window-appearance";
 import { placeWindowButtons } from "./window-buttons";
+import { readWindowHolds } from "./window-holds";
 import { restartOutsideWindowsPackage } from "./windows-package-restart";
 
 const logger = createOpenBotLogger("main");
@@ -2424,10 +2424,12 @@ if (!hasSingleInstanceLock) {
             return { ...work, live: [...work.live, ...held] };
           },
           release: async () => {
+            built.localServers?.setAway(true);
             await Effect.runPromise(remoteServers.suspend());
             await runCauseEffect(host.releaseDevices());
           },
           restore: async () => {
+            built.localServers?.setAway(false);
             await runCauseEffect(host.restoreDevices());
             await Effect.runPromise(remoteServers.wakeIfSuspended());
           },

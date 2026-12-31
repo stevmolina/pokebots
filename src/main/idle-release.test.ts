@@ -11,11 +11,22 @@ import {
 
 const NOTHING: IdleReleaseWork = { tasks: [], live: [], recent: [] };
 
+interface Computer {
+  onBattery: boolean;
+  idle: IdleState;
+  keepsAwake: boolean;
+  work: IdleReleaseWork;
+  connected: boolean;
+  blockers: Set<number>;
+  releases: number;
+  restores: number;
+}
+
 /** A computer with a power source, a user, work and connections. */
 function computer() {
-  const state = {
+  const state: Computer = {
     onBattery: true,
-    idle: "locked" as IdleState,
+    idle: "locked",
     keepsAwake: false,
     work: NOTHING,
     connected: true,
@@ -54,16 +65,19 @@ describe("IdleRelease", () => {
   beforeEach(() => void vi.useFakeTimers());
   afterEach(() => void vi.useRealTimers());
 
-  it.each<IdleState>(["locked", "idle"])("releases on battery when the computer is %s and nothing runs", async (idle) => {
-    const { state, idleRelease } = computer();
-    state.idle = idle;
-    idleRelease.start();
-    await vi.advanceTimersByTimeAsync(RELEASE_SETTLE_MS - 15_000);
-    expect(state.connected).toBe(true);
-    await settle();
-    expect(state.connected).toBe(false);
-    expect(state.blockers.size).toBe(0);
-  });
+  it.each<IdleState>(["locked", "idle"])(
+    "releases on battery when the computer is %s and nothing runs",
+    async (idle) => {
+      const { state, idleRelease } = computer();
+      state.idle = idle;
+      idleRelease.start();
+      await vi.advanceTimersByTimeAsync(RELEASE_SETTLE_MS - 15_000);
+      expect(state.connected).toBe(true);
+      await settle();
+      expect(state.connected).toBe(false);
+      expect(state.blockers.size).toBe(0);
+    },
+  );
 
   it.each([
     ["on the power adapter", { onBattery: false }],

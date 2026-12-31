@@ -1,39 +1,43 @@
-import { EventEmitter } from "node:events";
 import { Effect } from "effect";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { RemoteWorkflowError } from "./remote-service-effects";
+import { TeamStore } from "./team-store";
+import { TeamWebRtcBridge } from "./team-webrtc-bridge";
 import { TeamWebRtcHostGateway } from "./team-webrtc-host-gateway";
-
-vi.mock("electron", () => ({ app: {}, BrowserWindow: class {}, MessageChannelMain: class {} }));
 
 const HOST = "host-1";
 
 /** Signal as the host sees it: a host that is in `joined` can get devices. */
+class SignalBridge extends TeamWebRtcBridge {
+  readonly joined = new Set<string>();
+  readonly calls: string[] = [];
+
+  override readonly start = Effect.fn("SignalBridge.start")(() => Effect.void);
+
+  override readonly connect = Effect.fn("SignalBridge.connect")((input: { peerId: string; token: string }) =>
+    Effect.sync(() => {
+      this.calls.push(`connect ${input.token}`);
+      this.joined.add(input.peerId);
+      this.emit("signalReady", input.peerId);
+    }),
+  );
+
+  override readonly disconnect = Effect.fn("SignalBridge.disconnect")((peerId: string) =>
+    Effect.sync(() => {
+      this.calls.push("disconnect");
+      this.joined.delete(peerId);
+    }),
+  );
+}
+
 function signal() {
-  const joined = new Set<string>();
-  const calls: string[] = [];
-  const bridge = Object.assign(new EventEmitter(), {
-    start: () => Effect.void,
-    connect: ({ peerId, token }: { peerId: string; token: string }) =>
-      Effect.sync(() => {
-        calls.push(`connect ${token}`);
-        joined.add(peerId);
-        bridge.emit("signalReady", peerId);
-      }),
-    disconnect: (peerId: string) =>
-      Effect.sync(() => {
-        calls.push("disconnect");
-        joined.delete(peerId);
-      }),
-    disconnectPeer: () => Effect.void,
-    setPrivateNetwork: () => Effect.void,
-    send: () => Effect.void,
-  });
+  const bridge = new SignalBridge();
   let tickets = 0;
   const renewal = { fails: 0 };
   const gateway = new TeamWebRtcHostGateway({
-    bridge: bridge as never,
-    store: {} as never,
+    bridge,
+    // Release and restore do not read the store; no device connects here.
+    store: new TeamStore("/tmp/unused-team.json"),
     appVersion: "1.0.0",
     transferDirectory: "/tmp/unused",
     renewSignal: () =>
@@ -50,7 +54,7 @@ function signal() {
     Effect.runPromise(
       gateway.start({ hostId: HOST, signalUrl: "wss://signal.test", ticket: "first", localApiPort: 1 }),
     );
-  return { gateway, bridge, joined, calls, renewal, start };
+  return { gateway, joined: bridge.joined, calls: bridge.calls, renewal, start };
 }
 
 describe("TeamWebRtcHostGateway release", () => {
