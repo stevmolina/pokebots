@@ -707,7 +707,7 @@ async function child(root: string, policy: boolean): Promise<void> {
         ? [
             {
               text:
-                ++releases === 1 ? "Merged #52. TestFlight is pending." : "Merged #52. Verified the installed build.",
+                ++releases === 1 ? "Merged #52. TestFlight is pending." : "La versión ya se puede usar en TestFlight.",
             },
           ]
         : [{ opens: link(52) }, { text: "The checks run." }],

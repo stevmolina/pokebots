@@ -14,6 +14,7 @@ import {
   progressOf,
   pullRequestName,
   reportsResult,
+  saysPending,
   targetBranch,
 } from "./coding-evaluation";
 import {
@@ -912,8 +913,17 @@ export class CodingCompletion {
     );
     // A stalled check or release needs recovery, even after the first three attempts.
     // Keep the overall wake budget so a broken integration cannot spin forever.
+    // A report turn that ran and says "still pending" again needs a person. A chat with an open wait is busy.
+    const stillPending =
+      reason === "report" &&
+      work.criteria.deployment &&
+      work.wake?.reason === "report" &&
+      chat.lastReply !== null &&
+      chat.lastReply.at >= work.wake.at &&
+      saysPending(chat.lastReply.text);
     const recovering =
       attempts >= this.#limits.attempts &&
+      !stillPending &&
       (reason === "checks-failed" || reason === "waiting-checks" || reason === "deployment" || reason === "report");
     const exhausted = spent || (attempts >= this.#limits.attempts && !recovering);
     const delay = this.#delays[exhausted ? 0 : Math.min(attempts, this.#delays.length - 1)] ?? 0;
@@ -962,11 +972,11 @@ export class CodingCompletion {
       const reported = this.#active(id);
       if (!reported) return;
       // The after-merge steps can open one more pull request. Then the work continues.
-      if (codeBlockers(reported).length > 0) this.#again = true;
-      else if (reported.criteria.deployment) {
-        if (chat?.status === "completed" && reportsResult(reported, chat.lastReply)) this.#finish(id);
-      }
-      // GitHub proves the merge, so the words of the report do not matter. A merge after the send is news.
+      // A deployment that nothing confirms is a blocker too.
+      if (codingBlockers(reported, undefined).length > 0) this.#again = true;
+      // The proof is there, so the words of the report do not matter, except that the delivery is still pending.
+      else if (reported.criteria.deployment && saysPending(chat?.lastReply?.text ?? "")) return;
+      // A merge after the send is news.
       else if (mergedCount(reported) === (fresh.wake.merged ?? mergedCount(reported))) this.#finish(id);
     }
   }
@@ -1083,7 +1093,10 @@ export class CodingCompletion {
 
   #settleWake(id: string): void {
     this.#change(id, (next) => {
-      if (next.wake) next.wake.settled = true;
+      if (!next.wake) return;
+      next.wake.settled = true;
+      // The store asks again about a report without this number, and once is enough.
+      next.wake.merged ??= mergedCount(next);
     });
   }
 

@@ -194,6 +194,11 @@ const NOT_YET = new RegExp(
 const DELIVERY_PENDING =
   /\b(?:testflight|installation|deployment|rollout|upload|device verification|mac build|simulator check)\b[^.!?\n]{0,60}\b(?:pending|unverified|queued|waiting|not started|not confirmed|not verified|in progress|failed)\b|\b(?:cannot|couldn['’]t|can['’]t|unable to) verify (?:the |its )?(?:installation|deployment|upload)\b/iu;
 
+/** Whether an answer says in clear words that the requested delivery is not there yet. */
+export function saysPending(text: string): boolean {
+  return NOT_YET.test(text) || DELIVERY_PENDING.test(text);
+}
+
 /** How many pull requests of the work GitHub shows as merged. */
 export function mergedCount(work: CodingWork): number {
   return work.pullRequests.filter((pull) => pull.status?.state === "merged").length;
@@ -201,7 +206,8 @@ export function mergedCount(work: CodingWork): number {
 
 /**
  * Whether the last answer already gave the person the final result. GitHub proves the merge, so an answer
- * after it that names each pull request is enough, in any language. Only a requested deployment also needs words.
+ * after it that names each pull request is enough, in any language. A requested deployment also needs words,
+ * because the answer can be older than its proof.
  */
 export function reportsResult(work: CodingWork, reply: { text: string; at: number } | null): boolean {
   if (!reply) return false;
@@ -215,5 +221,5 @@ export function reportsResult(work: CodingWork, reply: { text: string; at: numbe
     if (knownAt === null || knownAt === undefined || reply.at < knownAt) return false;
   }
   if (!work.criteria.deployment) return true;
-  return !NOT_YET.test(reply.text) && !DELIVERY_PENDING.test(reply.text) && LIVE.test(reply.text);
+  return !saysPending(reply.text) && LIVE.test(reply.text);
 }

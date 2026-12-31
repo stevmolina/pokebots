@@ -748,6 +748,65 @@ try {
     assert.deepEqual(more.codes, ["no-pull-request"]);
   });
 
+  const release = (world: World, proven = true) => {
+    merged(world, "Fix the login bug in the app and ship it to TestFlight");
+    if (proven) world.deployments.set("12".padStart(40, "0"), "yes");
+  };
+
+  await check("a release report with unknown words ends the work after one wake", async (world) => {
+    release(world);
+    world.beforeWake = () => world.reply("El PR #12 ya se puede usar en TestFlight.");
+    await wait(world);
+    assert.equal(reportWakes(world).length, 1);
+    assert.equal(world.shown, 0);
+    assert.equal(world.state, "done");
+  });
+
+  await check("a release report that says pending stays open and asks once after three wakes", async (world) => {
+    release(world);
+    world.beforeWake = () => world.reply("Merged #12. TestFlight is pending.");
+    await world.pass(MINUTE);
+    assert.equal(world.state, "reporting");
+    world.chat().status = "busy";
+    await wait(world);
+    assert.equal(reportWakes(world).length, 1, "an open wait keeps the chat busy, so nobody is disturbed");
+    assert.equal(world.shown, 0);
+    world.chat().status = "completed";
+    await wait(world);
+    world.restart();
+    await wait(world);
+    assert.equal(reportWakes(world).length, 3);
+    assert.equal(world.shown, 1);
+    assert.equal(world.state, "needs-user");
+    world.beforeWake = () => world.reply("Ya se puede usar.");
+    world.say("Try again");
+    await wait(world);
+    assert.equal(reportWakes(world).length, 4);
+    assert.equal(world.state, "done");
+  });
+
+  await check("a release without proof never ends by a report", async (world) => {
+    release(world, false);
+    world.beforeWake = () => world.reply("Merged #12. It is live.");
+    await wait(world);
+    assert.equal(reportWakes(world).length, 0);
+    assert.notEqual(world.state, "done");
+    assert.equal(world.engine.get("owner", null)?.deploymentConfirmedBy, null);
+
+    // The after-merge steps open one more pull request, and its commit has no proof yet.
+    const more = new World(profile, "unproven-commit");
+    release(more);
+    more.beforeWake = () => {
+      more.beforeWake = undefined;
+      more.reply("Listo.");
+      more.open(13);
+      more.merge(13);
+    };
+    await wait(more);
+    assert.deepEqual(more.codes, ["deployment"]);
+    assert.notEqual(more.state, "done");
+  });
+
   await check("a merge by somebody else during the report turn is still reported", async (world) => {
     world.autoReport = false;
     world.say("Implement the feature and open a PR for my review");
@@ -778,11 +837,18 @@ try {
     work.wake = { key, reason: "report", at: work.wake.at, settled: true };
     work.wakes = 24;
     world.reply("Ya está integrado en main.");
+    const release = {
+      ...work,
+      criteria: { ...work.criteria, deployment: true },
+      deploymentConfirmedBy: "github",
+    };
     const question = { key: "old", code: "report", explanation: "?", options: [], answers: [] };
     for (const [record, result, wakes] of [
       [work, "completed", 1],
       [{ ...work, state: "needs-user", question }, "completed", 1],
       [{ ...work, wakes: 1 }, "failed", 2],
+      [release, "completed", 1],
+      [{ ...release, state: "needs-user", question }, "completed", 1],
     ] as const) {
       world.turns.clear();
       world.turns.set(key, { ...turn, result });

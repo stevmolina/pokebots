@@ -127,8 +127,8 @@ export function isFinished(work: CodingWork): boolean {
  * still knows how that turn ended, so the engine asks for it once more instead of a new report.
  */
 function askReportAgain(work: CodingWork): CodingWork {
-  const { wake, state, question, criteria } = work;
-  if (wake?.reason !== "report" || wake.merged !== undefined || criteria.deployment) return work;
+  const { wake, state, question } = work;
+  if (wake?.reason !== "report" || wake.merged !== undefined) return work;
   if (state !== "reporting" && question?.code !== "report") return work;
   return { ...work, wake: { ...wake, settled: false } };
 }
