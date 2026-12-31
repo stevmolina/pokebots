@@ -263,7 +263,11 @@ export class SessionRunnerMetrics {
   /** The CPU signals of the latest sample that stay local, so only this computer can rank with them. */
   cpuSignals(): Pick<MachineReading, "quotaCpuPercent" | "hostCpuSomePercent" | "cgroupCpuFullPercent"> {
     const { quotaCpuPercent, hostCpuSomePercent, cgroupCpuFullPercent } = this.#reading(this.#now());
-    return { quotaCpuPercent, hostCpuSomePercent, cgroupCpuFullPercent };
+    return {
+      quotaCpuPercent: quotaCpuPercent ?? null,
+      hostCpuSomePercent: hostCpuSomePercent ?? null,
+      cgroupCpuFullPercent: cgroupCpuFullPercent ?? null,
+    };
   }
 
   /** Whether memory holds new turns now. */
