@@ -727,9 +727,8 @@ async function commandPlan() {
   summarize(lines);
   if (process.env.GITHUB_ACTIONS) {
     if (!needsRuntime) out(`::notice title=No over-the-air update::${lines[1]?.slice(2)}`);
-    // iPhone builds start by themselves. The APK has only a manual workflow.
     else if (!overTheAir.includes("android")) {
-      out("::notice title=Android::Android phones need a new APK. Run the `Pokebots Android APK` workflow.");
+      out("::notice title=Android::Android phones need a new APK. This run starts `Pokebots Android APK`.");
     }
   }
   return 0;

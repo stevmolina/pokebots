@@ -110,9 +110,14 @@ A job that GitHub cannot give a Mac to within 15 minutes is cancelled. Run it ag
 
 ## Pokebots Android APK
 
-**Actions → Pokebots Android APK → Run workflow**, on `main`. It builds the app, signs it, and puts
-`Pokebots.apk` on the `android-latest` prerelease. pokebots.xyz links to that file, and the link stays
-the same for each build.
+The build starts by itself. When a push to `main` changes the phone app and Android cannot get it over
+the air, the `Start the Android APK build` job of `Pokebots Apple release` starts this workflow. It
+starts no build when one with the same or a newer commit works or worked. When the release plan fails,
+it starts a build to be safe. You can also start it by hand: **Actions → Pokebots Android APK → Run
+workflow**, on `main`.
+
+The workflow builds the app, signs it, and puts `Pokebots.apk` on the `android-latest` prerelease.
+pokebots.xyz links to that file, and the link stays the same for each build.
 
 - The app ID is `xyz.pokebots.mobile`. The build number is the run number times 100 plus the attempt.
   Android refuses a lower number, so do not rename the workflow file.
@@ -125,6 +130,39 @@ the same for each build.
 - This build has no push notifications: they need a Firebase project for this app ID. It can get
   [over-the-air updates](../apps/mobile/README.md#over-the-air-updates) when it has the Pokebots
   certificate.
+
+## Release watcher
+
+`Release watcher` (`.github/workflows/release-watch.yml`, `scripts/release-watch.ts`) says if each
+target of `main` is published. It runs when a release workflow ends, every 4 hours, and by hand. It
+writes a table to the run summary. To read the same table from your computer:
+
+```sh
+GH_TOKEN="$(gh auth token)" node scripts/release-watch.ts watch --dry-run
+```
+
+"Current" means published. It does not mean installed on a device or a server.
+
+| Target | Delivered by | What "current" proves |
+| --- | --- | --- |
+| Web | Dokploy (no workflow) | `/health/ready` of `api.pokebots.xyz` gives the revision. |
+| Server image | `server-image.yml` | The image is on GHCR. |
+| Mac build | `pokebots-mac-build.yml` | The workflow has the app, or an app with the same native parts. |
+| Mac UI update | `update-manifest.yml` | The workflow passed. |
+| iOS | `pokebots-apple-release.yml` | The update went over the air, or TestFlight took the upload. |
+| Android | `pokebots-apple-release.yml`, `pokebots-android-apk.yml` | The update went over the air, or `android-latest` has an APK with the commit that needs it. |
+
+- A target with no changed file after its last publish is current. A cancelled run with a newer run
+  is not a failure.
+- The watcher reruns the failed jobs of a run once. It does this only for the first attempt of the
+  newest run of a workflow with no other work, so a rerun cannot publish old code. It does not rerun
+  CI: [main-red-revert](../.github/workflows/main-red-revert.yml) does that.
+- A target that is `failed`, `behind` or `stuck` goes in one issue, `Release incomplete` (label
+  `release-incomplete`). The watcher updates it and closes it when each target in it is current.
+- A run is `stuck` after 45 minutes (web), 90 minutes (server image, Mac), 120 minutes (Android) or
+  150 minutes (iOS).
+- The web paths in the script are a copy of the [Dokploy watch paths](pokebots-dokploy.md#deployment).
+  Change the two together.
 
 ## Pokebots versions and tags
 
