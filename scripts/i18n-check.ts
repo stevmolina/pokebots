@@ -339,9 +339,14 @@ const code = CODE_ROOTS.flatMap((root) => files(resolve(ROOT, root), CODE_EXTENS
   .filter((path) => !path.startsWith(MESSAGES))
   .map((path) => readFileSync(path, "utf8"))
   .join("\n");
+// One pass over the code collects every quoted name. A search of all the code for each key took 2 minutes
+// in CI. The lookahead leaves the closing quote, because it can also open the next name.
+const quotedNames = new Set(Array.from(code.matchAll(/(["'`])([\w.-]+)(?=\1)/g), (match) => match[2]));
 for (const [key, name] of owner) {
   if (RELEASED_SOURCE_KEYS.has(key)) continue;
-  if (!code.includes(`"${key}"`) && !code.includes(`'${key}'`) && !code.includes(`\`${key}\``)) {
+  if (!/^[\w.-]+$/.test(key))
+    failures.push(`en/${name}.ts: ${key} has a character other than letters, digits, _, . and -.`);
+  if (!quotedNames.has(key)) {
     failures.push(`en/${name}.ts: ${key} is not used. Remove it, or name it as a literal where it renders.`);
   }
 }

@@ -33,7 +33,7 @@ renderer-to-main trust boundary. [Main-process rules](../main/AGENTS.md#trust-bo
 
 - `scripts/verify-preload-bundle.ts` runs the built bundle and compares `window.openbot` with
   `IPC_ENDPOINTS` at the places that `IPC_GROUP_PATHS` gives. A method written by hand needs an
-  entry in `HAND_WRITTEN_METHODS`. CI runs it after the build in `check:desktop:static`.
+  entry in `HAND_WRITTEN_METHODS`. CI runs it after the build in the `Check` job.
 
 Run one test file: `bun run test:desktop -- src/preload/<name>.test.ts`. For a channel change, also
 run `bun run test:desktop -- src/main/ipc-channel-coverage.test.ts`.

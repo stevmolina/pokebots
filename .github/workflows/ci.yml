@@ -33,8 +33,13 @@ jobs:
   detect:
     # A pull request runs each lane only when a path the lane reads changed. A path every
     # workspace reads - the lockfile, a shared package, a workflow - runs all of them. A push to
-    # main and a manual run always run every lane: `deploy-production` needs them, and a skipped
-    # need would skip the deploy.
+    # `main` of Pokebots does the same with all paths since the last green run of `main`, and runs
+    # every lane when it cannot read them. A manual run, and `main` of another repository, run every
+    # lane: `deploy-production` needs them there, and a skipped need would skip the deploy.
+    #
+    # `scoped` is true for a pull request with no sensitive path and no change to a tool or its
+    # settings. Then lint reads only the changed files, and `Tests (desktop)` runs only the tests that
+    # import a changed file. `main` runs both in full after the merge.
     #
     # The slow lanes are `desktop`, `api`, `remote` and `storybook`. A pull request runs them only when
     # `.github/scripts/needs-slow-tests.sh` finds a sensitive path, and never while it is a draft. The
@@ -50,7 +55,13 @@ jobs:
     name: Detect changed areas
     runs-on: ubuntu-latest
     timeout-minutes: 5
+    permissions:
+      contents: read
+      # `last-green-main.sh` reads the last green run.
+      actions: read
     outputs:
+      scoped: ${{ steps.lanes.outputs.scoped }}
+      migrations: ${{ steps.lanes.outputs.migrations }}
       code: ${{ steps.lanes.outputs.code }}
       docs: ${{ steps.lanes.outputs.docs }}
       desktop: ${{ steps.lanes.outputs.desktop }}
@@ -74,9 +85,13 @@ jobs:
         env:
           EVENT_NAME: ${{ github.event_name }}
           DRAFT: ${{ github.event.pull_request.draft == true }}
+          GH_TOKEN: ${{ github.token }}
         run: |
           slow=true
-          if [[ "$EVENT_NAME" != "pull_request" ]]; then
+          scoped=false
+          if [[ "$EVENT_NAME" == "push" && "$GITHUB_REPOSITORY" == "stevmolina/pokebots" ]]; then
+            changed="$(bash .github/scripts/last-green-main.sh)" || changed="package.json"
+          elif [[ "$EVENT_NAME" != "pull_request" ]]; then
             changed="package.json"
           else
             # Without `--no-renames`, a moved file lists only its new path, and a move to `docs/`
@@ -84,9 +99,13 @@ jobs:
             changed="$(git diff --name-only --no-renames HEAD^1 HEAD)"
             if [[ "$DRAFT" == "true" ]] || ! bash .github/scripts/needs-slow-tests.sh <<<"$changed"; then
               slow=false
+              # A tool, its settings or a dependency can change the result for a file that did not change.
+              tools='(^|/)(package\.json|tsconfig[^/]*\.json|biome[^/]*\.json|vitest[^/]*|bunfig\.toml)$|^(tools|vendor|patches)/|^(bun\.lock|\.nvmrc)$|^\.github/actions/'
+              grep -Eq "$tools" <<<"$changed" || scoped=true
             fi
           fi
-          echo "Slow tests in this run: $slow" >> "$GITHUB_STEP_SUMMARY"
+          echo "scoped=$scoped" >> "$GITHUB_OUTPUT"
+          echo "Slow tests in this run: $slow. Only changed files in lint and tests: $scoped." >> "$GITHUB_STEP_SUMMARY"
           # Markdown that no build or test reads changes no lane. Not every Markdown file: the API
           # bundles CHANGELOG.md, and the renderer bundles Markdown from `resources/`. The skills in
           # `.agents/skills/` are instructions for coding agents; no build or test reads them.
@@ -124,8 +143,14 @@ jobs:
           slow_lane lane api '^(apps/(auth-api|site-router)|src/renderer|resources)/|^(apps/mobile/)?CHANGELOG\.md$'
           slow_lane lane remote '^(remote|scripts)/'
           slow_lane lane storybook '^(src|apps/(auth-api|status)|\.storybook|resources|marketplace|build)/|^scripts/(sidebar-machine-switch|all-machines-agent-refresh|chat-table-thread|saved-chats|chat-scroll-streaming|show-answers)-'
+          # The database, the phone app and the servers do not read `packages/ui`, the interface of the
+          # desktop and web app. Without this filter, a change of a color ran the checks of all three.
+          everything="$changed"
+          changed="$(grep -Ev '^packages/ui/' <<<"$everything" || true)"
           lane schema '^(src/backend/|scripts/(released-schema-fixtures\.ts|released-migration-sources\.json)$)'
+          lane migrations '^(src/backend/migrations/|scripts/(released-migration-sources\.json|check-frozen-migrations\.ts|frozen-migrations\.ts)$)'
           lane surfaces '^(apps/(mobile|mobile-updates|site-router|status|update-publisher)|remote|scripts)/'
+          changed="$everything"
           # The files that the native build of the phone app reads, for `mobile-runtime`.
           if grep -Eq '^(apps/mobile/(app\.json|app\.config\.js|eas\.json|package\.json|fingerprint\.config\.js|\.gitignore|modules/|plugins/|certs/|assets/|src/features/share/extension/)|patches/|bun\.lock$|scripts/mobile-share-sender\.ts$)' <<<"$changed"; then
             echo "native=true" >> "$GITHUB_OUTPUT"
@@ -154,13 +179,12 @@ jobs:
     steps:
       - name: Check out repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # The first parent of the merge commit is the base of the changed files.
+          fetch-depth: 2
 
       - name: Set up Bun
         uses: ./.github/actions/setup-bun
-
-      - name: Check unused files and dependencies
-        if: env.CODE == 'true'
-        run: bun run knip:check
 
       - name: Check image asset directories
         if: env.CODE == 'true'
@@ -169,8 +193,9 @@ jobs:
       - name: Check Markdown links and anchors
         run: bun run check:doc-links
 
+      # The history takes about 25 s, so it comes only for the two checks that read it.
       - name: Get migration release history
-        if: env.CODE == 'true'
+        if: needs.detect.result != 'success' || needs.detect.outputs.migrations == 'true' || needs.detect.outputs.schema == 'true'
         run: |
           if [[ $(git rev-parse --is-shallow-repository) == true ]]; then
             git fetch --unshallow --no-tags origin
@@ -178,7 +203,7 @@ jobs:
           git fetch --no-tags origin 'refs/tags/v*:refs/tags/v*'
 
       - name: Check frozen migrations
-        if: env.CODE == 'true'
+        if: needs.detect.result != 'success' || needs.detect.outputs.migrations == 'true' || needs.detect.outputs.schema == 'true'
         run: bun run check:migrations
 
       # Fails when the pull request adds the old product name or `@openbot/` scope to first-party code.
@@ -187,13 +212,32 @@ jobs:
         if: github.event_name == 'pull_request' && env.CODE == 'true' && !contains(github.event.pull_request.labels.*.name, 'allow-openbot-references')
         run: bun run check:openbot-references
 
-      # The desktop check and the released schema check are the two long steps, so they run side by
-      # side. The translation check and the ratchets run in `catalogs`, on their own runner: on one
-      # runner with 4 vCPUs, the three long checks together took longer than two runners.
+      # These are the steps of `check:desktop:static`, side by side: lint of all files takes 80 s, and
+      # the others together 20 s. The translation check and the ratchets run in `catalogs`, on their
+      # own runner: on one runner with 4 vCPUs, the long checks together took longer than two runners.
       - parallel:
-          - name: Check desktop application
+          - name: Lint
             if: env.CODE == 'true'
-            run: bun run check:desktop:static
+            env:
+              SCOPED: ${{ needs.detect.outputs.scoped }}
+            run: |
+              if [[ "$SCOPED" == "true" ]]; then
+                bun run lint --changed --since=HEAD^1 --no-errors-on-unmatched
+              else
+                bun run lint
+              fi
+
+          - name: Check types and UI rules
+            if: env.CODE == 'true'
+            run: bun run check:ui && bun run desktop:typecheck
+
+          - name: Build the desktop application
+            if: env.CODE == 'true'
+            run: bun run build && bun run verify:preload && bun run test:window-routing
+
+          - name: Check unused files and dependencies
+            if: env.CODE == 'true'
+            run: bun run knip:check
 
           # Fails after a release that changed the database schema until `releases.json` has it. It
           # takes about 50 s, so it runs only when the database code changes: a new migration must be
@@ -390,6 +434,9 @@ jobs:
     steps:
       - name: Check out repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # The first parent of the merge commit is the base of the changed files.
+          fetch-depth: 2
 
       - name: Set up Bun
         uses: ./.github/actions/setup-bun
@@ -397,7 +444,15 @@ jobs:
           install: ignore-scripts
 
       - name: Run desktop tests
+        if: needs.detect.outputs.scoped != 'true'
         run: bun run test:desktop
+
+      # `--changed` follows imports. The IPC coverage test reads the source files as text, so it is named.
+      - name: Run the desktop tests of the changed files
+        if: needs.detect.outputs.scoped == 'true'
+        run: |
+          bun run test:desktop --changed HEAD^1 --passWithNoTests
+          bun run test:desktop src/main/ipc-channel-coverage.test.ts
 
   service-e2e:
     # The short service E2E tests share one runner: each needs only Bun and a loopback port, and on
@@ -1496,10 +1551,20 @@ jobs:
 
       # The page that the iOS share extension runs, driven in the runner's Chrome as the extension's
       # web view does. Then the update server of the mobile app on a local bucket, asked for updates
-      # as a phone does. Both ran on their own runners before; they need no device or external service.
-      - name: Run the share extension page E2E test
-        if: ${{ !cancelled() }}
-        run: bun run test:mobile-share-sender
+      # as a phone does. They need no device or external service, and run
+      # side by side. The startup test above measures times, so it runs alone.
+      - parallel:
+          - name: Run the share extension page E2E test
+            if: ${{ !cancelled() }}
+            run: bun run test:mobile-share-sender
+
+          - name: Run the mobile update server E2E test
+            if: ${{ !cancelled() }}
+            run: bun run test:mobile-ota
+
+          - name: Run the update publisher E2E test
+            if: ${{ !cancelled() }}
+            run: bun run test:update-publisher
 
       - name: Upload the share extension page E2E report
         if: always()
@@ -1508,14 +1573,6 @@ jobs:
           name: mobile-share-sender-e2e
           path: .openbot-build/mobile-share-sender-e2e/report.json
           if-no-files-found: ignore
-
-      - name: Run the mobile update server E2E test
-        if: ${{ !cancelled() }}
-        run: bun run test:mobile-ota
-
-      - name: Run the update publisher E2E test
-        if: ${{ !cancelled() }}
-        run: bun run test:update-publisher
 
       - name: Upload the update publisher E2E report
         if: always()
