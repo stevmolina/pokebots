@@ -10,9 +10,11 @@ import {
   type DeploymentFact,
   deploymentCommits,
   joinStatus,
+  mergedCount,
   progressOf,
   pullRequestName,
   reportsResult,
+  saysPending,
   targetBranch,
 } from "./coding-evaluation";
 import {
@@ -194,9 +196,14 @@ function takeConfirmation(work: CodingWork, question: string): void {
   );
 }
 
+/** The end of a report turn still counts after a message, a question or a Stop, so the person gets one report. */
+function dropWake(work: CodingWork): void {
+  if (work.wake && work.wake.reason !== "report") work.wake.settled = true;
+}
+
 function resetWake(work: CodingWork): void {
   work.attempts = 0;
-  if (work.wake) work.wake.settled = true;
+  dropWake(work);
 }
 
 function addPull(work: CodingWork, ref: PullRequestRef, source: TrackedPullRequest["source"], addedAt: number): void {
@@ -320,6 +327,8 @@ export class CodingCompletion {
           if (hints.builds) {
             work.requestedAt = now;
             delete work.landsOnly;
+            // New code gets a report of its own.
+            if (work.wake) work.wake.settled = true;
           }
           for (const ref of intent.pullRequests) addPull(work, ref, "person", now);
         }
@@ -854,7 +863,7 @@ export class CodingCompletion {
   #actComplete(work: CodingWork, chat: CodingChat, idle: boolean): Effect.Effect<void> {
     const reported = chat.status === "completed" && reportsResult(work, chat.lastReply);
     if (work.state === "needs-user") {
-      if (work.question?.code === "report" && !reported) {
+      if (work.question?.code === "report" && !reported && work.wake?.settled !== false) {
         this.#showQuestion(work);
         return Effect.void;
       }
@@ -904,8 +913,17 @@ export class CodingCompletion {
     );
     // A stalled check or release needs recovery, even after the first three attempts.
     // Keep the overall wake budget so a broken integration cannot spin forever.
+    // A report turn that ran and says "still pending" again needs a person. A chat with an open wait is busy.
+    const stillPending =
+      reason === "report" &&
+      work.criteria.deployment &&
+      work.wake?.reason === "report" &&
+      chat.lastReply !== null &&
+      chat.lastReply.at >= work.wake.at &&
+      saysPending(chat.lastReply.text);
     const recovering =
       attempts >= this.#limits.attempts &&
+      !stillPending &&
       (reason === "checks-failed" || reason === "waiting-checks" || reason === "deployment" || reason === "report");
     const exhausted = spent || (attempts >= this.#limits.attempts && !recovering);
     const delay = this.#delays[exhausted ? 0 : Math.min(attempts, this.#delays.length - 1)] ?? 0;
@@ -920,7 +938,7 @@ export class CodingCompletion {
       next.wakes += 1;
       next.attempts = attempts + 1;
       next.progress = progress;
-      next.wake = { key, reason, at: now, settled: false };
+      next.wake = { key, reason, at: now, settled: false, merged: mergedCount(next) };
     });
     return this.#sendWake(id, key, blockers, false);
   }
@@ -954,8 +972,12 @@ export class CodingCompletion {
       const reported = this.#active(id);
       if (!reported) return;
       // The after-merge steps can open one more pull request. Then the work continues.
-      if (codeBlockers(reported).length > 0) this.#again = true;
-      else if (chat?.status === "completed" && reportsResult(reported, chat.lastReply)) this.#finish(id);
+      // A deployment that nothing confirms is a blocker too.
+      if (codingBlockers(reported, undefined).length > 0) this.#again = true;
+      // The proof is there, so the words of the report do not matter, except that the delivery is still pending.
+      else if (reported.criteria.deployment && saysPending(chat?.lastReply?.text ?? "")) return;
+      // A merge after the send is news.
+      else if (mergedCount(reported) === (fresh.wake.merged ?? mergedCount(reported))) this.#finish(id);
     }
   }
 
@@ -1026,7 +1048,7 @@ export class CodingCompletion {
         options,
         answers,
       };
-      if (record.wake) record.wake.settled = true;
+      dropWake(record);
     });
     if (next) this.#showQuestion(next);
   }
@@ -1071,7 +1093,10 @@ export class CodingCompletion {
 
   #settleWake(id: string): void {
     this.#change(id, (next) => {
-      if (next.wake) next.wake.settled = true;
+      if (!next.wake) return;
+      next.wake.settled = true;
+      // The store asks again about a report without this number, and once is enough.
+      next.wake.merged ??= mergedCount(next);
     });
   }
 

@@ -185,10 +185,8 @@ const LIVE =
   /\b(?:deployed|live|released|published|installed|in production|desplegad[oa]s?|publicad[oa]s?|instalad[oa]s?|en producci[oó]n)\b/iu;
 const NOT_YET_BEFORE =
   "\\b(?:not|never|isn'?t|aren'?t|wasn'?t|hasn'?t|will|to be|once|until|when|if|before|being|cannot|can'?t|no (?:est[aá]n?|ha sido|fue)|sin|cuando|hasta que)\\s+(?:[^\\s,.;:]+\\s+){0,2}?";
-const MERGE_DONE = "merged|landed|shipped|merge(?:ado|ada)|fusionad[oa]";
-const NOT_MERGED = new RegExp(`${NOT_YET_BEFORE}(?:${MERGE_DONE})\\b`, "iu");
 const NOT_YET = new RegExp(
-  `${NOT_YET_BEFORE}(?:${MERGE_DONE}|deployed|live|released|published|installed|desplegad[oa]|publicad[oa])\\b`,
+  `${NOT_YET_BEFORE}(?:merged|landed|shipped|merge(?:ado|ada)|fusionad[oa]|deployed|live|released|published|installed|desplegad[oa]|publicad[oa])\\b`,
   "iu",
 );
 
@@ -196,7 +194,21 @@ const NOT_YET = new RegExp(
 const DELIVERY_PENDING =
   /\b(?:testflight|installation|deployment|rollout|upload|device verification|mac build|simulator check)\b[^.!?\n]{0,60}\b(?:pending|unverified|queued|waiting|not started|not confirmed|not verified|in progress|failed)\b|\b(?:cannot|couldn['’]t|can['’]t|unable to) verify (?:the |its )?(?:installation|deployment|upload)\b/iu;
 
-/** Whether the last answer already gave the person the final result. In doubt no: then the owner reports once more. */
+/** Whether an answer says in clear words that the requested delivery is not there yet. */
+export function saysPending(text: string): boolean {
+  return NOT_YET.test(text) || DELIVERY_PENDING.test(text);
+}
+
+/** How many pull requests of the work GitHub shows as merged. */
+export function mergedCount(work: CodingWork): number {
+  return work.pullRequests.filter((pull) => pull.status?.state === "merged").length;
+}
+
+/**
+ * Whether the last answer already gave the person the final result. GitHub proves the merge, so an answer
+ * after it that names each pull request is enough, in any language. A requested deployment also needs words,
+ * because the answer can be older than its proof.
+ */
 export function reportsResult(work: CodingWork, reply: { text: string; at: number } | null): boolean {
   if (!reply) return false;
   for (const pull of work.pullRequests) {
@@ -204,13 +216,10 @@ export function reportsResult(work: CodingWork, reply: { text: string; at: numbe
       return false;
     // A person can merge a pull request that had to stay open. Then the report says so.
     const merged = work.criteria.finish === "merged" || pull.status?.state === "merged";
-    if (merged && !MERGED.test(reply.text)) return false;
+    if (merged && work.criteria.deployment && !MERGED.test(reply.text)) return false;
     const knownAt = merged ? pull.status?.mergedAt : pull.addedAt;
     if (knownAt === null || knownAt === undefined || reply.at < knownAt) return false;
   }
-  const anyMerged = work.pullRequests.some((pull) => pull.status?.state === "merged");
-  if (work.criteria.finish === "pull-request" && !work.criteria.deployment && !anyMerged) return true;
-  // Without a requested deployment, "merged, not installed yet" is the final result.
-  if (!work.criteria.deployment) return !NOT_MERGED.test(reply.text);
-  return !NOT_YET.test(reply.text) && !DELIVERY_PENDING.test(reply.text) && LIVE.test(reply.text);
+  if (!work.criteria.deployment) return true;
+  return !saysPending(reply.text) && LIVE.test(reply.text);
 }
