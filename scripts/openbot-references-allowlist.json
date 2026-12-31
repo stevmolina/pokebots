@@ -149,6 +149,10 @@
     {
       "pattern": "\\bopt\\/OpenBot\\/(?:app|hosted)\\b",
       "reason": "The released folder of the app in the server image. The hosts and their scripts use this path."
+    },
+    {
+      "pattern": "^\\s*const LEGACY_(?:TEAMMATE_HEADER|HANDOFF_START|SESSION_NAME_PREFIX) = \"[^\"]*OpenBot[^\"]*\";$",
+      "reason": "Prompts, handoffs and session names saved before the rename. The app still reads them."
     }
   ]
 }
