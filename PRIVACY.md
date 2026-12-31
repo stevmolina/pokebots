@@ -92,7 +92,7 @@ The web client records the product events that "Product analytics" describes. At
 of the browser, described in "Product analytics", to the account service. It does not send email codes, credentials,
 message content, file content, or search queries to telemetry.
 
-Production builds of OpenBot desktop, the browser client at `/app`, the configured mobile app, and the website use a
+Production builds of OpenBot desktop, the browser client at `/app`, the configured mobile app, and the website use
 OpenPanel Cloud, a managed service, for product analytics. Development builds, previews, tests, and Storybook do not send analytics.
 
 The production account service also sends OpenPanel an event when a paid plan or a hosted server
