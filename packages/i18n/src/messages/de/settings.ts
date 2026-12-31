@@ -339,9 +339,9 @@ export const messages = {
   "settings.shortcutRecorder.needsModifier": "Nimm {keys} in das Tastenkürzel auf.",
   "settings.analytics.title": "Analysedaten mit meinem Konto verknüpfen",
   "settings.analytics.description":
-    "An: Nutzungs- und Zuverlässigkeitsmetadaten gehen mit deiner Konto-ID und E-Mail-Adresse an das von Pokebots selbst betriebene Analysesystem, mit den Websites, die du und deine Agenten besuchen, der Tool-Nutzung und einer täglichen Übersicht deiner Einrichtung. Aus: Nur die grundlegende Nutzung, etwa Durchläufe und Token-Zahlen, geht mit einer zufälligen Installations-ID. Chats, Dateien und Prompts werden nie gesendet.",
+    "An: Nutzungs- und Zuverlässigkeitsmetadaten gehen mit deiner Konto-ID und E-Mail-Adresse an das Analysesystem von Pokebots, mit den Websites, die du und deine Agenten besuchen, der Tool-Nutzung und einer täglichen Übersicht deiner Einrichtung. Aus: Nur die grundlegende Nutzung, etwa Durchläufe und Token-Zahlen, geht mit einer zufälligen Installations-ID. Chats, Dateien und Prompts werden nie gesendet.",
   "settings.analytics.webDescription":
-    "An: Nutzungs- und Zuverlässigkeitsmetadaten gehen mit deiner Konto-ID und E-Mail-Adresse an das von Pokebots selbst betriebene Analysesystem. Aus: Dieselben Metadaten gehen nur mit einer zufälligen Installations-ID. Chats, Dateien und Prompts werden nie gesendet. Diese Einstellung gilt für diesen Browser.",
+    "An: Nutzungs- und Zuverlässigkeitsmetadaten gehen mit deiner Konto-ID und E-Mail-Adresse an das Analysesystem von Pokebots. Aus: Dieselben Metadaten gehen nur mit einer zufälligen Installations-ID. Chats, Dateien und Prompts werden nie gesendet. Diese Einstellung gilt für diesen Browser.",
   "settings.localAccess.title": "Bot OS auf diesem Computer meine Bots verwalten lassen",
   "settings.localAccess.description":
     "An: Programme, die auf diesem Computer unter deinem Benutzer laufen, können die Chats und Dateien deiner Bots lesen. Sie können auch die Bots sowie ihre Anweisungen, Erinnerungen, Fähigkeiten und Routinen lesen und ändern. Sie brauchen kein Konto. Auch deine Bots können solche Programme sein, auch manche Bots mit dem Zugriff „Nur Arbeitsbereich“. Aus: Programme können das nicht.",
