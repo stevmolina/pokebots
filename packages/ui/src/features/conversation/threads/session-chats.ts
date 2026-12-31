@@ -62,6 +62,24 @@ export function sessionChats(
   return { working: rows("working"), done: rows("done"), settled: rows("settled") };
 }
 
+/**
+ * The chat of this bot that the member had open before the open one, from the visits of this device.
+ * Undefined before the member leaves a chat, or when that chat is gone.
+ */
+export function previousChat(
+  chats: readonly SessionChat[],
+  activeId: string,
+  visits: ThreadHeaderProps["visits"],
+): SessionChat | undefined {
+  let last: { chat: SessionChat; leftAt: number } | undefined;
+  for (const chat of chats) {
+    const leftAt = visits?.get(chat.key)?.leftAt;
+    if (chat.key === activeId || leftAt === undefined) continue;
+    if (!last || leftAt > last.leftAt) last = { chat, leftAt };
+  }
+  return last?.chat;
+}
+
 /** The states that ask the user to look at a chat: it waits for the user, or it has output to read. */
 export function asksForUser(state: ChatState): boolean {
   return state === "needsYou" || state === "doneUnread";
