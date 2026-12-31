@@ -1,5 +1,6 @@
 import type { AgentStatus, ServerSummary } from "@pokebots/contracts/ipc";
 import {
+  MACHINE_TOOL_IDS,
   type MachineProblem,
   type MachineSetup,
   type MachineToolId,
@@ -25,13 +26,13 @@ export interface MachineSetupCalls {
 }
 
 async function readTools(reads: readonly MachineToolRead[]): Promise<MachineTools> {
-  if (reads.length === 0) return { connected: [], reconnect: [], checked: "none" };
   const results = await Promise.allSettled(reads.map(async ({ tool, read }) => ({ tool, state: await read() })));
   const answered = results.flatMap((result) => (result.status === "fulfilled" ? [result.value] : []));
   return {
     connected: answered.filter((entry) => entry.state === "connected").map((entry) => entry.tool),
     reconnect: answered.filter((entry) => entry.state === "reconnect").map((entry) => entry.tool),
-    checked: answered.length === results.length ? "all" : answered.length > 0 ? "some" : "none",
+    // A tool with no read, such as for a member or an old host, is unknown too, and not "not connected".
+    checked: answered.length === MACHINE_TOOL_IDS.length ? "all" : answered.length > 0 ? "some" : "none",
   };
 }
 

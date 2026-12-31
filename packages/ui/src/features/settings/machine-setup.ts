@@ -7,7 +7,8 @@
 import { providerDisplayName } from "@pokebots/contracts/agent-providers";
 import type { AgentStatus } from "@pokebots/contracts/ipc";
 
-export type MachineToolId = "github" | "slack" | "discord" | "telegram" | "whatsapp" | "cloudComputers";
+export const MACHINE_TOOL_IDS = ["github", "slack", "discord", "telegram", "whatsapp", "cloudComputers"] as const;
+export type MachineToolId = (typeof MACHINE_TOOL_IDS)[number];
 
 /** `reconnect`: the connection exists and does not work until the user connects it again. */
 export type MachineToolState = "connected" | "reconnect" | "off";
@@ -20,7 +21,7 @@ export type MachineProblem =
 export interface MachineTools {
   connected: readonly MachineToolId[];
   reconnect: readonly MachineToolId[];
-  /** `all`: each tool was read. `some`: a read failed. `none`: this account cannot read them here. */
+  /** `all`: each tool was read. `some`: at least one is unknown. `none`: all of them are unknown. */
   checked: "all" | "some" | "none";
 }
 
