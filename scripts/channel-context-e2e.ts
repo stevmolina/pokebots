@@ -70,8 +70,8 @@ const { OpenBotDatabase } = await import("../src/backend/openbot-database");
 
 const PERSON = { id: "local", name: "Alex" };
 const PACKET_STARTS = [
-  "You have one assignment in a shared OpenBot channel chat.",
-  "You have a new assignment in the same shared OpenBot channel chat.",
+  "You have one assignment in a shared Pokebots channel chat.",
+  "You have a new assignment in the same shared Pokebots channel chat.",
 ];
 const CHANNEL_RULE = "Use channel_history for earlier history";
 const SUMMARY_REQUEST = "Summarize shared facts";

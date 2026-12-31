@@ -173,7 +173,7 @@ export const messages = defineMessages("error.remote", {
   "error.remote.signalInvalidMessage": "Signal returned an invalid message.",
   "error.remote.sessionInvalid": "The remote session is invalid.",
   "error.remote.ticketInvalid": "The connection ticket is invalid.",
-  "error.remote.mobileUpdateRequired": "Update OpenBot Mobile or the desktop app before connecting.",
+  "error.remote.mobileUpdateRequired": "Update Pokebots Mobile or the desktop app before connecting.",
   "error.remote.connectionStepFailed": "Could not complete this connection step.",
   "error.remote.signalNotConnected": "Signal is not connected.",
   "error.remote.signalFrameUnreadable": "Signal sent a frame this peer cannot read.",

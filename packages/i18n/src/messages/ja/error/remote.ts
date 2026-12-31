@@ -175,7 +175,7 @@ export const messages = {
   "error.remote.signalInvalidMessage": "Signal が無効なメッセージを返しました。",
   "error.remote.sessionInvalid": "リモートセッションが無効です。",
   "error.remote.ticketInvalid": "接続チケットが無効です。",
-  "error.remote.mobileUpdateRequired": "接続する前に、OpenBot Mobile またはデスクトップアプリを更新してください。",
+  "error.remote.mobileUpdateRequired": "接続する前に、Pokebots Mobile またはデスクトップアプリを更新してください。",
   "error.remote.connectionStepFailed": "この接続ステップを完了できませんでした。",
   "error.remote.signalNotConnected": "Signal に接続していません。",
   "error.remote.signalFrameUnreadable": "Signal から、このピアが読み取れないフレームが送信されました。",

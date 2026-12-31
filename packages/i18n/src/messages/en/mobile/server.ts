@@ -984,11 +984,11 @@ export const messages = defineMessages("mobile.server", {
   "mobile.server.connectors.github.connectedAs": "Connected as @{login}",
   "mobile.server.connectors.github.chooseRepositories": "Choose repositories",
   "mobile.server.connectors.github.repositoriesFooter":
-    "Agents can use only the repositories where the OpenBot GitHub App is installed.",
+    "Agents can use only the repositories where the Pokebots GitHub App is installed.",
   "mobile.server.connectors.github.repositoriesTitle": "Repositories",
   "mobile.server.connectors.github.repositoriesLoading": "Reading the repositories from GitHub",
   "mobile.server.connectors.github.repositoriesFailed": "Pokebots could not read the repositories from GitHub.",
-  "mobile.server.connectors.github.noRepositories": "The OpenBot GitHub App is not installed on a repository yet.",
+  "mobile.server.connectors.github.noRepositories": "The Pokebots GitHub App is not installed on a repository yet.",
   "mobile.server.connectors.github.moreRepositories": {
     one: "And {count} more repository",
     other: "And {count} more repositories",

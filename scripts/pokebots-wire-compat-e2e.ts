@@ -5,6 +5,8 @@ import { sourceText } from "@pokebots/i18n/source-english";
 import type { MessageCatalog } from "../packages/i18n/src/message";
 import { source as english } from "../packages/i18n/src/messages/en/source";
 import { releasedSourceMessages } from "../packages/i18n/src/source-wire-compat";
+import { teammatePrompts } from "../src/backend/agent/delivery-content";
+import { appendRoutineDigest, handoffHasHistory, unsentHandoff } from "../src/backend/agent/handoff-history";
 
 const templates: MessageCatalog = english;
 const aliases = Object.entries(releasedSourceMessages);
@@ -55,6 +57,26 @@ for (const message of [`Provider: ${legacyCopy}`, `${legacyCopy}\n`, "OpenBot co
   assert.equal(localizeSourceText(message, "es"), message);
 }
 
+// Provider histories and saved handoffs keep the prompts from before the rename.
+for (const product of ["OpenBot", "Pokebots"]) {
+  const start = `Continue this ${product} conversation.`;
+  const end = "--- end previous transcript ---";
+  const teammate = `Message from ${product} teammate Chief (agent-1).\nMessage ID: message-1\n\n--- collaborator message ---\nHello`;
+  for (const prompt of [teammate, `${start}\n\nEarlier text\n\n${end}\n\n--- current message ---\n${teammate}`]) {
+    const [found, ...others] = teammatePrompts(prompt);
+    assert.equal(others.length, 0, product);
+    assert.equal(found?.senderAgentId, "agent-1", product);
+    assert.equal(found?.messageId, "message-1", product);
+    assert.equal(found?.text, "Hello", product);
+  }
+  assert.equal(handoffHasHistory(`${start}\n\nEarlier text\n\n${end}`), true, product);
+  assert.equal(handoffHasHistory(`${start}\n\n${end}`), false, product);
+  const saved = `${start}\n\nEarlier text\n\n${end}`;
+  const appended = appendRoutineDigest(saved, "Daily", "Done");
+  assert.ok(appended.includes("Earlier text") && appended.includes("Done"), product);
+  assert.ok(!unsentHandoff(appended, saved)?.includes("Earlier text"), product);
+}
+
 mkdirSync(".openbot-build", { recursive: true });
 const report = ".openbot-build/pokebots-wire-compat-e2e.json";
 writeFileSync(
@@ -63,7 +85,7 @@ writeFileSync(
     {
       passed: true,
       aliases: aliases.length,
-      cases: ["fixed", "parameterized", "plural with nested detail", "unmatched"],
+      cases: ["fixed", "parameterized", "plural with nested detail", "unmatched", "teammate prompts and handoffs"],
     },
     null,
     2,

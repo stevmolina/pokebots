@@ -15,11 +15,11 @@ export const messages = {
   "connector.github.cancel": "取消",
   "connector.github.connectedAs": "已连接为 @{login}",
   "connector.github.repositoriesTitle": "仓库",
-  "connector.github.repositoriesDescription": "助手只能使用已安装 OpenBot GitHub App 的仓库。",
+  "connector.github.repositoriesDescription": "助手只能使用已安装 Pokebots GitHub App 的仓库。",
   "connector.github.chooseRepositories": "选择仓库",
   "connector.github.repositoriesLoading": "正在从 GitHub 读取仓库",
   "connector.github.repositoriesFailed": "Pokebots 无法从 GitHub 读取仓库。",
-  "connector.github.noRepositories": "尚未在任何仓库上安装 OpenBot GitHub App。",
+  "connector.github.noRepositories": "尚未在任何仓库上安装 Pokebots GitHub App。",
   // {count} is a number, such as 12.
   "connector.github.moreRepositories": { one: "还有 {count} 个仓库", other: "还有 {count} 个仓库" },
   // A badge next to a repository that only its members can see.

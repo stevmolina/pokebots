@@ -726,7 +726,7 @@ export class CodexAppServerClient extends EventEmitter<ClientEvents> {
         const requestTurn = notificationTurnKey(message.params);
         if (requestTurn !== null && this.#abandonedTurns.has(requestTurn)) {
           // OpenBot ended this turn: nobody answers its approvals or tool calls any more.
-          this.#write({ id: message.id, error: { code: -32_000, message: "OpenBot stopped this turn." } });
+          this.#write({ id: message.id, error: { code: -32_000, message: "Pokebots stopped this turn." } });
           return;
         }
         const id = randomUUID();

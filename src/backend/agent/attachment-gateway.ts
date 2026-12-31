@@ -499,8 +499,8 @@ export class AttachmentGateway {
       new Error(
         `${
           scope.allowAnyReadablePath
-            ? "Upload files must exist, be regular files, and be readable by OpenBot."
-            : "Attachment files must exist inside this agent's workspace or the OpenBot shared directory."
+            ? "Upload files must exist, be regular files, and be readable by Pokebots."
+            : "Attachment files must exist inside this agent's workspace or the Pokebots shared directory."
         } Reason: ${[...new Set(reasons)].join("; ")}.`,
       ),
     );

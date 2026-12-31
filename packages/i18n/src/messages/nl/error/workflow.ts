@@ -79,9 +79,9 @@ export const messages = {
   "error.workflow.githubChoseNothing": "Het model koos geen label of persoon van deze repository.",
   "error.workflow.githubNotConnected": "Verbind GitHub op de computer waarop deze workflow draait.",
   "error.workflow.githubNoAccess":
-    "De OpenBot GitHub App kan deze repository of dit item niet zien. Open GitHub en geef de app toegang.",
+    "De Pokebots GitHub App kan deze repository of dit item niet zien. Open GitHub en geef de app toegang.",
   "error.workflow.githubNoWrite":
-    "De OpenBot GitHub App kan deze repository niet wijzigen. Open GitHub en geef de app toegang.",
+    "De Pokebots GitHub App kan deze repository niet wijzigen. Open GitHub en geef de app toegang.",
   "error.workflow.githubLocked": "Dit gesprek is vergrendeld op GitHub.",
   "error.workflow.githubRefused": "GitHub heeft de wijziging geweigerd: {detail}",
   "error.workflow.githubUnreachable": "Pokebots kon GitHub niet bereiken. Voer de stap opnieuw uit.",

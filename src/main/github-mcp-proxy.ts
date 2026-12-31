@@ -36,15 +36,15 @@ const MAX_BODY_BYTES = 4 * 1024 * 1024;
 const MISSING_PERMISSION = "Resource not accessible by integration";
 /** For the agent, which tells the user. GitHub needs `administration: write` to create a repository. */
 const REPOSITORY_CREATION_HINT =
-  'OpenBot cannot create repositories for this owner. GitHub needs the "Administration: write" permission of the ' +
+  'Pokebots cannot create repositories for this owner. GitHub needs the "Administration: write" permission of the ' +
   "PokebotsApp on that account. An owner of the account installs PokebotsApp there, or approves its pending " +
   "permission request, in GitHub settings: Applications > Installed GitHub Apps (for an organization, in the " +
   "organization settings). Organization policy can also block repository creation. Tell the user this, and do " +
   "not try another credential. The user can also create the repository on github.com.";
 /** The same call with a sign-in of the earlier GitHub App: installing PokebotsApp does not change that token. */
 const REPOSITORY_CREATION_RECONNECT_HINT =
-  "OpenBot cannot create repositories with this GitHub sign-in, which the earlier GitHub App issued. Tell the " +
-  "user to reconnect GitHub in OpenBot: Marketplace > Apps > GitHub. The new sign-in uses PokebotsApp. Then an " +
+  "Pokebots cannot create repositories with this GitHub sign-in, which the earlier GitHub App issued. Tell the " +
+  "user to reconnect GitHub in Pokebots: Marketplace > Apps > GitHub. The new sign-in uses PokebotsApp. Then an " +
   "owner of the account installs PokebotsApp there, or approves its pending permission request. Do not try " +
   "another credential. The user can also create the repository on github.com.";
 /** A refusal or a missing item in GitHub's text, which is also how GitHub hides a repository from the app. */
@@ -53,9 +53,9 @@ const NOT_FOUND_OR_REFUSED = /\b40[34]\b|Not Found/u;
 const RATE_LIMIT = /rate limit/iu;
 /** For the agent, which tells the user. The user token reaches only repositories where the app is installed. */
 const notVisibleHint = (repository: string) =>
-  `OpenBot cannot see ${repository} on GitHub. It does not exist, or it is a private repository where the OpenBot ` +
+  `Pokebots cannot see ${repository} on GitHub. It does not exist, or it is a private repository where the Pokebots ` +
   'GitHub App is not installed: GitHub then answers "Not Found", and git answers "Write access to repository not ' +
-  'granted". Check the owner and the name. When they are correct, tell the user to add the repository in OpenBot: ' +
+  'granted". Check the owner and the name. When they are correct, tell the user to add the repository in Pokebots: ' +
   "Marketplace > Apps > GitHub > Choose repositories.";
 
 export interface GitHubMcpProxyOptions {

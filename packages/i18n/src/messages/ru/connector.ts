@@ -16,11 +16,11 @@ export const messages = {
   "connector.github.connectedAs": "Подключено как @{login}",
   "connector.github.repositoriesTitle": "Репозитории",
   "connector.github.repositoriesDescription":
-    "Агенты могут использовать только те репозитории, где установлено приложение OpenBot GitHub App.",
+    "Агенты могут использовать только те репозитории, где установлено приложение Pokebots GitHub App.",
   "connector.github.chooseRepositories": "Выбрать репозитории",
   "connector.github.repositoriesLoading": "Чтение репозиториев с GitHub",
   "connector.github.repositoriesFailed": "Pokebots не удалось прочитать репозитории с GitHub.",
-  "connector.github.noRepositories": "Приложение OpenBot GitHub App пока не установлено ни в один репозиторий.",
+  "connector.github.noRepositories": "Приложение Pokebots GitHub App пока не установлено ни в один репозиторий.",
   "connector.github.moreRepositories": {
     one: "И ещё {count} репозиторий",
     few: "И ещё {count} репозитория",

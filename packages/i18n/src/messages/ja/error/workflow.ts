@@ -78,9 +78,9 @@ export const messages = {
   "error.workflow.githubChoseNothing": "モデルはこのリポジトリのラベルもユーザーも選択しませんでした。",
   "error.workflow.githubNotConnected": "このワークフローを実行するコンピューターで GitHub に接続してください。",
   "error.workflow.githubNoAccess":
-    "OpenBot GitHub App はこのリポジトリまたは項目を参照できません。GitHub を開いてアクセスを許可してください。",
+    "Pokebots GitHub App はこのリポジトリまたは項目を参照できません。GitHub を開いてアクセスを許可してください。",
   "error.workflow.githubNoWrite":
-    "OpenBot GitHub App はこのリポジトリを変更できません。GitHub を開いてアクセスを許可してください。",
+    "Pokebots GitHub App はこのリポジトリを変更できません。GitHub を開いてアクセスを許可してください。",
   "error.workflow.githubLocked": "この会話は GitHub でロックされています。",
   "error.workflow.githubRefused": "GitHub が変更を拒否しました: {detail}",
   "error.workflow.githubUnreachable": "Pokebots は GitHub に接続できませんでした。ステップをもう一度実行してください。",

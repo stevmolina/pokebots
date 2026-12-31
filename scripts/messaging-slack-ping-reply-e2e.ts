@@ -310,7 +310,7 @@ try {
     assert.equal(link.agentId, orchestrator.agentId, "The reply did not go to the Slack Orchestrator.");
     const origin = mailbox.messagingOrigin(queued.delivery.id);
     assert.deepEqual(origin?.replyTo, {
-      authorName: "OpenBot, a post by your teammate Research",
+      authorName: "Pokebots, a post by your teammate Research",
       text: `<@${PINGED}> which logo do we ship: A or B?`,
       sentAt: origin?.replyTo?.sentAt,
     });

@@ -134,7 +134,7 @@ export class IdleRestart {
     this.#publish({ ...status, waitingFor: [] });
     this.#keepHold();
     if (status.target === "relaunch") {
-      this.#log("Restarting OpenBot: no work runs.");
+      this.#log("Restarting Pokebots: no work runs.");
       this.#resumeAgentsAfterRestart(true);
       try {
         this.#relaunch();

@@ -243,7 +243,7 @@ export class SignInRelayClient {
       Effect.as(true),
       Effect.catch((error) =>
         Effect.sync(() => {
-          logger.warn("OpenBot could not open a relayed sign-in page:", toLogValue(error.cause));
+          logger.warn("Pokebots could not open a relayed sign-in page:", toLogValue(error.cause));
           return false;
         }),
       ),
@@ -275,7 +275,10 @@ export class SignInRelayClient {
         return { status: 200, message: "error.mcp.redirectRelayed" };
       },
     }).catch((error: unknown) => {
-      logger.warn("OpenBot could not listen for a relayed sign-in, so only a pasted address works:", toLogValue(error));
+      logger.warn(
+        "Pokebots could not listen for a relayed sign-in, so only a pasted address works:",
+        toLogValue(error),
+      );
       return null;
     });
   }

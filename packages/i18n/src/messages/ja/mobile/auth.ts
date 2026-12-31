@@ -71,7 +71,7 @@ export const messages = {
   "mobile.auth.email.error.verifyFailed": "Pokebots はコードを確認できませんでした。もう一度お試しください。",
   "mobile.auth.error.sessionEnded": "セッションが終了しました。もう一度サインインしてください。",
   "mobile.auth.error.connectionInProgress": "別の接続が進行中です。完了するまでお待ちください。",
-  "mobile.auth.error.invalidCode": "これは有効な OpenBot Mobile Connect コードではありません。",
+  "mobile.auth.error.invalidCode": "これは有効な Pokebots Mobile Connect コードではありません。",
   "mobile.auth.error.codeOutdated": "最新のデスクトップアプリで新しい Mobile Connect コードを生成してください。",
   "mobile.auth.error.alreadySignedIn":
     "すでにサインインしています。別のアカウントを接続する前にサインアウトしてください。",

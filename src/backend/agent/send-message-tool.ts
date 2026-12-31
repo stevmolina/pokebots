@@ -82,7 +82,7 @@ export const handleSendMessageTool = Effect.fn("SendMessageTool.handle")(
     senderAgentId: string,
   ): Effect.fn.Return<OpenBotToolResponse, ToolOperationFailed> {
     if (params.tool !== "send_message" || !isRecord(params.arguments)) {
-      throw new Error(`Unsupported OpenBot tool: ${params.tool}`);
+      throw new Error(`Unsupported Pokebots tool: ${params.tool}`);
     }
     const recipientValues = params.arguments.recipientAgentIds;
     if (!Array.isArray(recipientValues) || !recipientValues.every((item) => isString(item))) {

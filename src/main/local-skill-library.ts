@@ -60,7 +60,7 @@ export class LocalSkillLibrary {
         }
         const skillId = published[index] ?? "";
         // The cause can quote the skill text, so the log has only the ID.
-        logger.warn(`OpenBot skipped local skill ${skillId}: its latest revision could not be read.`);
+        logger.warn(`Pokebots skipped local skill ${skillId}: its latest revision could not be read.`);
         const cause = result.failure.cause;
         unreadable.push({ skillId, error: cause instanceof Error ? cause.message : String(cause) });
       }

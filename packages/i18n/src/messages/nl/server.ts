@@ -557,7 +557,7 @@ export const messages = {
     other: "Deze server heeft het maximum van {count} leden. Verwijder een lid om een nieuwe persoon uit te nodigen.",
   },
   "server.invite.qrLabel": "QR-code van uitnodiging",
-  "server.invite.qrDescription": "Scan deze code in OpenBot Mobile om lid te worden van deze server.",
+  "server.invite.qrDescription": "Scan deze code in Pokebots Mobile om lid te worden van deze server.",
   "server.invite.accepted": "Uitnodiging geaccepteerd",
   "server.invite.expired": "Uitnodiging verlopen",
   "server.invite.sent": "Uitnodiging verstuurd",
@@ -565,7 +565,7 @@ export const messages = {
   "server.invite.acceptedDescription":
     "Het lid is bij deze server gekomen. Maak een nieuwe link om iemand anders uit te nodigen.",
   "server.invite.expiredDescription": "Maak een nieuwe link om iemand uit te nodigen.",
-  "server.invite.linkReadyDescription": "Deel de link of scan de QR-code in OpenBot Mobile.",
+  "server.invite.linkReadyDescription": "Deel de link of scan de QR-code in Pokebots Mobile.",
   "server.invite.pendingTitle": "Openstaande uitnodigingen",
   "server.invite.pendingCount": "{total} openstaand",
   "server.invite.noPending": "Geen openstaande uitnodigingen.",

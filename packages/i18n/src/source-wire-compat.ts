@@ -19,6 +19,12 @@ export const fixedSourceMessages = {
 
 // English wire values from before PR #335 (c5e850e77^). Keep them while supported peers read them.
 export const releasedSourceMessages = {
+  "error.workflow.githubNoAccess":
+    "The OpenBot GitHub App cannot see this repository or item. Open GitHub and give it access.",
+  "error.workflow.githubNoWrite":
+    "The OpenBot GitHub App cannot change this repository. Open GitHub and give it access.",
+  "error.remote.mobileUpdateRequired": "Update OpenBot Mobile or the desktop app before connecting.",
+  "status.remote.suspendedDetail": "Update OpenBot Mobile or the desktop app before connecting.\n{detail}",
   "error.agent.compactionLoopStopped":
     "{provider} compacted the context again and again, and each time it stayed too full to continue, so OpenBot stopped this turn. Turn off the MCP servers or computer use that this agent does not need, then send a message. If you or the agent changed when {provider} compacts, undo that change.",
   "error.agent.copyNameFailed": "OpenBot could not create a unique agent copy name.",

@@ -8,7 +8,7 @@ import { useText } from "../../text";
 import { restartReasonKey } from "./restart-reasons";
 import { presentUpdateStatus } from "./update-status";
 
-const PRODUCT_NAME = "OpenBot";
+const PRODUCT_NAME = "Pokebots";
 
 export interface UpdateRequiredScreenProps {
   /** A status with `requiredVersion`: this version is below the lowest supported one. */

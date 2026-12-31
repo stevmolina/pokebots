@@ -594,7 +594,7 @@
         "type": "added",
         "items": [
           "GitHub からワークフローを開始できます：GitHub トリガーは、新しい issue、コメント、プルリクエスト、レビュー、失敗したチェック、@openbotgit へのメンションで実行されます。",
-          "ワークフローから GitHub を変更できます：OpenBot GitHub App として、コメント、ラベル付け、担当者の割り当て、レビュー、issue のクローズや作成を行います。",
+          "ワークフローから GitHub を変更できます：Pokebots GitHub App として、コメント、ラベル付け、担当者の割り当て、レビュー、issue のクローズや作成を行います。",
           "マーケットプレイスに、QA Tester、PR Shepherd、Chief of Staff など 17 の新しい Pokebots エージェントと、それらのための 15 の新しいスキルが加わりました。",
           "「使用量」に OpenCode Go の月間上限が 3 本目のバーとして表示されます。"
         ]

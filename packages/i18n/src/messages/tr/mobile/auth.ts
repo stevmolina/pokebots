@@ -72,7 +72,7 @@ export const messages = {
   "mobile.auth.email.error.verifyFailed": "Pokebots kodu doğrulayamadı. Tekrar deneyin.",
   "mobile.auth.error.sessionEnded": "Oturumunuz sona erdi. Tekrar oturum açın.",
   "mobile.auth.error.connectionInProgress": "Başka bir bağlantı işlemi sürüyor. Bitmesini bekleyin.",
-  "mobile.auth.error.invalidCode": "Bu geçerli bir OpenBot Mobile Connect kodu değil.",
+  "mobile.auth.error.invalidCode": "Bu geçerli bir Pokebots Mobile Connect kodu değil.",
   "mobile.auth.error.codeOutdated": "Güncellenmiş bir masaüstü uygulamasında yeni bir Mobile Connect kodu oluşturun.",
   "mobile.auth.error.alreadySignedIn": "Zaten oturum açtınız. Başka bir hesap bağlamadan önce oturumu kapatın.",
   "mobile.auth.error.desktopUnreachable":

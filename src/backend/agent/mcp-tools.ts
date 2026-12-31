@@ -63,17 +63,17 @@ const setEnabledSchema = z.strictObject({ name: serverName, enabled: z.boolean()
 // The agents of each server are the user's choice (#10992): an agent that says they cannot be limited misleads the user.
 const MCP_SCOPE = "The user selects which agents get each server, in Marketplace, Apps.";
 const MCP_APPROVAL =
-  "The user's request is the permission: call the tool without asking first. OpenBot asks the user to approve when your access needs it.";
+  "The user's request is the permission: call the tool without asking first. Pokebots asks the user to approve when your access needs it.";
 
 export const MCP_SERVER_TOOL_DEFINITIONS = [
   {
     name: "list_mcp_servers",
-    description: `List the MCP servers of this OpenBot server: name, transport, on or off, address or command, the names of its headers and environment variables, sign-in, and forYou: you get its tools when it is on. Values are never shown. ${MCP_SCOPE} Read-only.`,
+    description: `List the MCP servers of this Pokebots server: name, transport, on or off, address or command, the names of its headers and environment variables, sign-in, and forYou: you get its tools when it is on. Values are never shown. ${MCP_SCOPE} Read-only.`,
     shape: {},
   },
   {
     name: "save_mcp_server",
-    description: `Add an MCP server, or change one by its name, only when the user asks for it. ${MCP_SCOPE} ${MCP_APPROVAL} OpenBot saves it when it answers or needs only a sign-in or key. Result: ready with its tools; needs_sign_in (a Sign in card is in the chat: wait for the user); needs_key (the user enters it in Marketplace, Apps; never ask for a key in chat); or the error. Headers and environment values are not set here: the user adds a stdio server that needs an environment key in Marketplace, Apps. A server that holds keys keeps its transport, address origin, command, arguments and folder. New tools reach the agents from their next turn.`,
+    description: `Add an MCP server, or change one by its name, only when the user asks for it. ${MCP_SCOPE} ${MCP_APPROVAL} Pokebots saves it when it answers or needs only a sign-in or key. Result: ready with its tools; needs_sign_in (a Sign in card is in the chat: wait for the user); needs_key (the user enters it in Marketplace, Apps; never ask for a key in chat); or the error. Headers and environment values are not set here: the user adds a stdio server that needs an environment key in Marketplace, Apps. A server that holds keys keeps its transport, address origin, command, arguments and folder. New tools reach the agents from their next turn.`,
     shape: saveMcpServerToolSchema.shape,
   },
   {

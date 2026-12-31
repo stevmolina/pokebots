@@ -500,7 +500,7 @@ export const messages = {
     other: "Questo server ha il massimo di {count} membri. Rimuovi un membro per invitare una nuova persona.",
   },
   "server.invite.qrLabel": "Codice QR dell'invito",
-  "server.invite.qrDescription": "Inquadra questo codice in OpenBot Mobile per unirti a questo server.",
+  "server.invite.qrDescription": "Inquadra questo codice in Pokebots Mobile per unirti a questo server.",
   "server.invite.accepted": "Invito accettato",
   "server.invite.expired": "Invito scaduto",
   "server.invite.sent": "Invito inviato",
@@ -508,7 +508,7 @@ export const messages = {
   "server.invite.acceptedDescription":
     "Il membro si è unito a questo server. Crea un nuovo link per invitare qualcun altro.",
   "server.invite.expiredDescription": "Crea un nuovo link per invitare qualcuno.",
-  "server.invite.linkReadyDescription": "Condividi il link o inquadra il codice QR in OpenBot Mobile.",
+  "server.invite.linkReadyDescription": "Condividi il link o inquadra il codice QR in Pokebots Mobile.",
   "server.invite.pendingTitle": "Inviti in sospeso",
   "server.invite.pendingCount": "{total} in sospeso",
   "server.invite.noPending": "Nessun invito in sospeso.",

@@ -2155,7 +2155,7 @@ function launchedTaskResult(task: AgentThreadRecord): OpenBotToolResponse {
     threadId: task.threadId,
     agentId: task.agentId,
     title: task.title,
-    note: "The task is queued in its own thread. Continue your work or end your turn. OpenBot posts the result in this chat. Use openbot.stop_agent_task with this threadId to stop it.",
+    note: "The task is queued in its own thread. Continue your work or end your turn. Pokebots posts the result in this chat. Use openbot.stop_agent_task with this threadId to stop it.",
   });
 }
 

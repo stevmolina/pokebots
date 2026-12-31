@@ -96,7 +96,7 @@ export async function startLoopbackCallbackServer(
     void readFormBody(request).then((form) => {
       reading.delete(socket);
       if (form === null) {
-        logger.warn("A sign-in callback was posted with a body that OpenBot cannot read.", {
+        logger.warn("A sign-in callback was posted with a body that Pokebots cannot read.", {
           contentType: request.headers["content-type"] ?? null,
         });
         return send({ status: 400, message: "error.mcp.redirectNotSignIn" });

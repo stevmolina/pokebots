@@ -2107,7 +2107,7 @@ export class BrowserHost {
       throw new Error(`${action} is unavailable while the page shows a filled card. Use snapshots until it navigates.`);
     if (tab.secretShown)
       throw new Error(
-        `${action} is unavailable while the page can show a password or code that OpenBot typed. Use snapshots until it navigates.`,
+        `${action} is unavailable while the page can show a password or code that Pokebots typed. Use snapshots until it navigates.`,
       );
   }
 
@@ -5283,7 +5283,7 @@ function boundedCaptureDataUrl(image: NativeImage): string {
   // A typed failure in `browserSync`, so the agent reads the reason, not a failed tool request (#5991).
   if (size.width <= 0 || size.height <= 0)
     throw new Error(
-      "Browser screenshot is empty: the page drew no image. This can happen while the OpenBot window is minimized or hidden. If it is, ask the person to open the OpenBot window, then try again.",
+      "Browser screenshot is empty: the page drew no image. This can happen while the Pokebots window is minimized or hidden. If it is, ask the person to open the Pokebots window, then try again.",
     );
   const area = size.width * size.height;
   const scale = Math.sqrt(MAX_ENCODED_CAPTURE_PIXELS / area);

@@ -69,7 +69,7 @@ export const messages = {
   "mobile.auth.email.error.verifyFailed": "Pokebots 无法验证该验证码，请重试。",
   "mobile.auth.error.sessionEnded": "你的会话已结束，请重新登录。",
   "mobile.auth.error.connectionInProgress": "另一个连接正在进行中，请等它完成。",
-  "mobile.auth.error.invalidCode": "这不是有效的 OpenBot Mobile Connect 验证码。",
+  "mobile.auth.error.invalidCode": "这不是有效的 Pokebots Mobile Connect 验证码。",
   "mobile.auth.error.codeOutdated": "请在更新后的桌面应用中重新生成 Mobile Connect 验证码。",
   "mobile.auth.error.alreadySignedIn": "你已登录。连接其他账号前请先退出登录。",
   "mobile.auth.error.desktopUnreachable":

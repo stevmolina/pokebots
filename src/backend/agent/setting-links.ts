@@ -13,7 +13,7 @@ interface SettingLinkEntry {
   words: string;
 }
 
-const APP = "OpenBot Settings";
+const APP = "Pokebots Settings";
 const AGENT = "agent settings (side panel of the agent's chat)";
 
 const SETTING_LINKS: Record<SettingLinkId, SettingLinkEntry> = {
@@ -44,7 +44,7 @@ const SETTING_LINKS: Record<SettingLinkId, SettingLinkEntry> = {
   "general.external-links": {
     title: "Open external links in",
     place: `${APP} > General`,
-    about: "Open links from chats in the OpenBot browser or the default browser of the computer.",
+    about: "Open links from chats in the Pokebots browser or the default browser of the computer.",
     words: "links browser chrome safari default open url",
   },
   "appearance.theme": {
@@ -56,7 +56,7 @@ const SETTING_LINKS: Record<SettingLinkId, SettingLinkEntry> = {
   "appearance.language": {
     title: "Language",
     place: `${APP} > Appearance`,
-    about: "The language of the OpenBot menus, buttons and messages.",
+    about: "The language of the Pokebots menus, buttons and messages.",
     words: "translation locale interface english polish german spanish french",
   },
   "appearance.interface-size": {
@@ -98,7 +98,7 @@ const SETTING_LINKS: Record<SettingLinkId, SettingLinkEntry> = {
   "appearance.logo-color": {
     title: "Logo color",
     place: `${APP} > Appearance`,
-    about: "The color of the OpenBot icon in the Dock, the taskbar and the Dynamic Island.",
+    about: "The color of the Pokebots icon in the Dock, the taskbar and the Dynamic Island.",
     words: "app icon dock icon",
   },
   "notifications.desktop": {
@@ -140,7 +140,7 @@ const SETTING_LINKS: Record<SettingLinkId, SettingLinkEntry> = {
   "voice.read-replies": {
     title: "Read replies aloud",
     place: `${APP} > Voice`,
-    about: "When the user dictates a message, OpenBot reads the agent's reply aloud.",
+    about: "When the user dictates a message, Pokebots reads the agent's reply aloud.",
     words: "text to speech tts speak voice output read aloud audio say",
   },
   "voice.speech-voice": {
@@ -158,13 +158,13 @@ const SETTING_LINKS: Record<SettingLinkId, SettingLinkEntry> = {
   "phones.devices": {
     title: "Your phones",
     place: `${APP} > Phones`,
-    about: "Connect the OpenBot phone app (iPhone, Android) to this computer, and see the connected phones.",
+    about: "Connect the Pokebots phone app (iPhone, Android) to this computer, and see the connected phones.",
     words: "mobile iphone android ios app pair qr code",
   },
   "app.launch-at-login": {
-    title: "Launch OpenBot at login",
+    title: "Launch Pokebots at login",
     place: `${APP} > App`,
-    about: "Open OpenBot when the user signs in to the computer.",
+    about: "Open Pokebots when the user signs in to the computer.",
     words: "startup autostart boot login items",
   },
   "app.restore-workspace": {
@@ -218,13 +218,13 @@ const SETTING_LINKS: Record<SettingLinkId, SettingLinkEntry> = {
   "updates.track": {
     title: "Update track",
     place: `${APP} > Updates`,
-    about: "Stable or beta releases of OpenBot.",
+    about: "Stable or beta releases of Pokebots.",
     words: "beta nightly channel version",
   },
   "updates.auto-install": {
     title: "Install updates automatically",
     place: `${APP} > Updates`,
-    about: "Install new OpenBot versions without a question.",
+    about: "Install new Pokebots versions without a question.",
     words: "auto update upgrade",
   },
   "agent.model": {

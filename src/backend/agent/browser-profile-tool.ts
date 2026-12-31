@@ -122,13 +122,13 @@ export const handleSetBrowserProfileTool = Effect.fn("SetBrowserProfileTool.hand
     if ((profile === "named") !== (name !== undefined))
       return openBotToolFailure("Pass name with profile named, and only then.");
     const profiles = options.profiles;
-    if (!profiles) return openBotToolFailure("This OpenBot has no browser profiles.");
+    if (!profiles) return openBotToolFailure("This Pokebots has no browser profiles.");
     // A routine, a channel task, an external chat, another agent or a web page must not move an agent
     // to the sign-ins of another profile.
     if (!options.requestedByPerson)
       return openBotToolFailure(
         options.requestersCanAdminister
-          ? "Only a person's message, in your OpenBot chat or a thread they opened, can change a browser profile. Tell the user that they can change it in the agent's settings, Advanced, Browser profile."
+          ? "Only a person's message, in your Pokebots chat or a thread they opened, can change a browser profile. Tell the user that they can change it in the agent's settings, Advanced, Browser profile."
           : "A server member who is not an owner or admin sent this request. Only an owner or admin can change a browser profile or its proxy, and a member does not see the Browser profile setting. Tell the user to ask an owner or admin of the server to change it.",
       );
     const agents = options.listAgents();

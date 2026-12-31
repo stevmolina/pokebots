@@ -365,7 +365,7 @@ export class LiveVoice {
               {
                 type: "namespace",
                 name: ASK_NAMESPACE,
-                description: "OpenBot, which runs the agent.",
+                description: "Pokebots, which runs the agent.",
                 tools: [
                   {
                     type: "function",

@@ -312,7 +312,7 @@ export const startAcpAuthentication = Effect.fnUntraced(function* (options: {
             // The server offers its delegated sign-in only to a client that says it shows the page.
             ...(options.onSignInUrl ? { _meta: { [options.methodId]: true } } : {}),
           },
-          clientInfo: { name: "openbot", title: "OpenBot", version: "0.1.0" },
+          clientInfo: { name: "openbot", title: "Pokebots", version: "0.1.0" },
         },
       });
       return Effect.sync(() => {

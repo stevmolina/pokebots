@@ -72,7 +72,7 @@ export const messages = {
   "mobile.auth.email.error.verifyFailed": "Pokebots kan de code niet controleren. Probeer opnieuw.",
   "mobile.auth.error.sessionEnded": "Je sessie is beëindigd. Log opnieuw in.",
   "mobile.auth.error.connectionInProgress": "Er loopt al een andere verbinding. Wacht tot die klaar is.",
-  "mobile.auth.error.invalidCode": "Dit is geen geldige OpenBot Mobile Connect-code.",
+  "mobile.auth.error.invalidCode": "Dit is geen geldige Pokebots Mobile Connect-code.",
   "mobile.auth.error.codeOutdated": "Maak een nieuwe Mobile Connect-code in een bijgewerkte desktop-app.",
   "mobile.auth.error.alreadySignedIn": "Je bent al ingelogd. Log uit voordat je een ander account verbindt.",
   "mobile.auth.error.desktopUnreachable":

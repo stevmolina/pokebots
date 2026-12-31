@@ -71,7 +71,7 @@ export const messages = {
   "mobile.auth.email.error.verifyFailed": "تعذّر على Pokebots التحقق من الرمز. أعد المحاولة.",
   "mobile.auth.error.sessionEnded": "انتهت جلستك. سجّل الدخول مرة أخرى.",
   "mobile.auth.error.connectionInProgress": "يوجد اتصال آخر قيد التقدم. انتظر حتى يكتمل.",
-  "mobile.auth.error.invalidCode": "هذا ليس رمز OpenBot Mobile Connect صالحًا.",
+  "mobile.auth.error.invalidCode": "هذا ليس رمز Pokebots Mobile Connect صالحًا.",
   "mobile.auth.error.codeOutdated": "أنشئ رمز Mobile Connect جديدًا في تطبيق مكتبي محدَّث.",
   "mobile.auth.error.alreadySignedIn": "سجّلت الدخول بالفعل. سجّل الخروج قبل ربط حساب آخر.",
   "mobile.auth.error.desktopUnreachable":

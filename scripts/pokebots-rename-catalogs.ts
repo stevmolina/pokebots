@@ -15,8 +15,7 @@
 // - Only string values change. A string followed by `:` is a key and stays; so do comments.
 // - The match is case-sensitive "OpenBot". Lowercase `openbot.run`, `openbot://`, identifiers and
 //   environment names stay.
-// - `KEPT_PHRASES` stay: "OpenBot GitHub App", "OpenBot Mobile" and "OpenBot Shared" name things
-//   that keep their names. "Shared with OpenBot" becomes "Shared with Pokebots".
+// - `KEPT_PHRASES` stay: "OpenBot Shared" is the released `~/OpenBot/Shared` folder. "Shared with OpenBot" becomes "Shared with Pokebots".
 import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, relative, resolve } from "node:path";
@@ -155,7 +154,7 @@ function formatFiles(root: string, files: readonly string[]): { count: number; e
   return { count: targets.length, error: null };
 }
 
-const KEPT_PHRASE_NAMES = ["OpenBot GitHub App", "OpenBot Mobile", "OpenBot Shared"] as const;
+const KEPT_PHRASE_NAMES = ["OpenBot Shared"] as const;
 
 export function run(options: Options): CatalogsReport {
   const { root } = options;

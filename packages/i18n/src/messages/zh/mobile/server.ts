@@ -632,11 +632,11 @@ export const messages = {
   // {login} is the GitHub account name, such as octocat.
   "mobile.server.connectors.github.connectedAs": "已连接为 @{login}",
   "mobile.server.connectors.github.chooseRepositories": "选择仓库",
-  "mobile.server.connectors.github.repositoriesFooter": "助手只能使用已安装 OpenBot GitHub App 的仓库。",
+  "mobile.server.connectors.github.repositoriesFooter": "助手只能使用已安装 Pokebots GitHub App 的仓库。",
   "mobile.server.connectors.github.repositoriesTitle": "仓库",
   "mobile.server.connectors.github.repositoriesLoading": "正在从 GitHub 读取仓库",
   "mobile.server.connectors.github.repositoriesFailed": "Pokebots 无法从 GitHub 读取仓库。",
-  "mobile.server.connectors.github.noRepositories": "尚未在任何仓库上安装 OpenBot GitHub App。",
+  "mobile.server.connectors.github.noRepositories": "尚未在任何仓库上安装 Pokebots GitHub App。",
   "mobile.server.connectors.github.moreRepositories": { other: "还有 {count} 个仓库" },
   "mobile.server.connectors.github.private": "私有",
   "mobile.server.connectors.github.filterLabel": "筛选仓库",

@@ -61,7 +61,7 @@ export function preventPanelActivation(window: BrowserWindow): void {
     }
     objc.sendBool(nsWindow, setPreventsActivation, true);
   } catch (error) {
-    logger.warn("Unable to stop the panel from activating OpenBot:", toLogValue(error));
+    logger.warn("Unable to stop the panel from activating Pokebots:", toLogValue(error));
   }
 }
 
@@ -109,6 +109,6 @@ export function keepPanelThroughAppHide(window: BrowserWindow): void {
     }
     objc.sendBool(nsWindow, setCanHide, false);
   } catch (error) {
-    logger.warn("Unable to keep the panel on screen when OpenBot hides:", toLogValue(error));
+    logger.warn("Unable to keep the panel on screen when Pokebots hides:", toLogValue(error));
   }
 }

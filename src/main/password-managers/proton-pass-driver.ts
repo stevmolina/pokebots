@@ -49,7 +49,7 @@ const SHARED_VAULT_NAMES: readonly string[] = [PROTON_PASS_SHARED_VAULT, ...LEGA
 const PROTON_PASS_SIGN_IN_HOSTS = ["account.proton.me"] as const;
 const TOKEN_VARIABLE = "PROTON_PASS_PERSONAL_ACCESS_TOKEN";
 /** The CLI tells Proton this reason for each login that it reads. */
-const READ_REASON = "OpenBot fills this login in its browser.";
+const READ_REASON = "Pokebots fills this login in its browser.";
 const AGENT_EXPIRATION = "1y";
 const AGENT_LIFETIME_MS = 365 * 24 * 60 * 60 * 1000;
 const COMMAND_MS = 60_000;

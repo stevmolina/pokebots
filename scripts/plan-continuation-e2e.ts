@@ -48,7 +48,7 @@ const userData = join(root, "user-data");
 const home = join(root, "home");
 const fakeCodex = join(root, "codex");
 const fakeLog = join(root, "codex.jsonl");
-const NOTE_MARKER = "OpenBot note, not a message from the user";
+const NOTE_MARKER = "Pokebots note, not a message from the user";
 
 // Before the service modules load: the Codex process and the stores read the home folder.
 process.env.HOME = home;
