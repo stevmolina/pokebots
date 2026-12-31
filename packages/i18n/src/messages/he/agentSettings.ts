@@ -235,6 +235,11 @@ export const messages = {
   "agentSettings.browserProfile.manage": "ניהול",
   "agentSettings.runtime.workspaceEnforcedProcess":
     "כל התהליך של {provider} פועל בארגז חול, ולכן כתיבה בחוץ נכשלת. זמין רק ב-macOS.",
+  "agentSettings.summary.runsOn": "רץ על",
+  "agentSettings.summary.files": "הקבצים שלו נמצאים ב",
+  "agentSettings.summary.access": "יכול להשתמש ב",
+  "agentSettings.summary.allFiles": "כל הקבצים",
+  "agentSettings.summary.browser": "דפדפן",
   "agentSettings.tabs.label": "פרטי הסוכן",
   "agentSettings.tabs.library": "ספרייה",
   "agentSettings.groups.tools": "כלים",

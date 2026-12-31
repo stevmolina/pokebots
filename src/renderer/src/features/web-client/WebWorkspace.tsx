@@ -5740,6 +5740,7 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
                   onManageProviders={providerSettings() ? openProviderSettings : undefined}
                   onManageBrowserProfiles={browserProfiles() ? openBrowserProfileSettings : undefined}
                   onOpenNotificationSettings={(serverId) => openNotificationSettings(serverId)}
+                  onOpenServerSettings={(serverId, trigger) => void openServerSettings(serverId, trigger)}
                   onOpenMcpSignIn={openMcpSignInFromChat()}
                   onOpenComputerLiveView={computerLiveViewOpener(server(), cloudComputers.liveView, openInBrowserTab)}
                   mcpSignedIn={mcpSignedIn}

@@ -229,6 +229,11 @@ export const messages = {
   "agentSettings.browserProfile.manage": "Gerenciar",
   "agentSettings.runtime.workspaceEnforcedProcess":
     "Todo o processo do {provider} é executado em um ambiente isolado, por isso a gravação fora desses locais falha. Disponível somente no macOS.",
+  "agentSettings.summary.runsOn": "Roda em",
+  "agentSettings.summary.files": "Os arquivos dele estão em",
+  "agentSettings.summary.access": "Ele pode usar",
+  "agentSettings.summary.allFiles": "Todos os arquivos",
+  "agentSettings.summary.browser": "Navegador",
   "agentSettings.tabs.label": "Detalhes do agente",
   "agentSettings.tabs.library": "Biblioteca",
   "agentSettings.groups.tools": "Ferramentas",

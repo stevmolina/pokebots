@@ -266,6 +266,11 @@ export const messages = {
   "agentSettings.browserProfile.manage": "Zarządzaj",
   "agentSettings.runtime.workspaceEnforcedProcess":
     "Cały proces {provider} działa w piaskownicy, więc zapis poza tymi folderami się nie powiedzie. Dostępne tylko w macOS.",
+  "agentSettings.summary.runsOn": "Działa na",
+  "agentSettings.summary.files": "Jego pliki są w",
+  "agentSettings.summary.access": "Może używać",
+  "agentSettings.summary.allFiles": "Wszystkie pliki",
+  "agentSettings.summary.browser": "Przeglądarka",
   "agentSettings.tabs.label": "Szczegóły agenta",
   "agentSettings.tabs.library": "Biblioteka",
   "agentSettings.groups.tools": "Narzędzia",

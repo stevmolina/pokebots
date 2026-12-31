@@ -551,6 +551,13 @@ export function ConversationPanels(panelProps: { onOpenUsage?: ((trigger: HTMLBu
         }),
     };
   });
+  const runsOn = () => {
+    const server = props.server;
+    const open = props.onOpenServerSettings;
+    return server && open
+      ? { name: server.name, onOpen: (trigger: HTMLElement) => open(server.id, trigger) }
+      : undefined;
+  };
   const openNotificationSettings = (trigger: HTMLElement) => {
     const serverId = props.server?.id;
     if (serverId) props.onOpenNotificationSettings?.(serverId, trigger);
@@ -1049,6 +1056,7 @@ export function ConversationPanels(panelProps: { onOpenUsage?: ((trigger: HTMLBu
         {(agent) => (
           <Loading>
             <AgentSettingsPanel
+              runsOn={runsOn()}
               sessions={props.threads ? { ...props.threads.header, onMoveToSide: moveThreadToPanel } : undefined}
               lineage={lineage()}
               modelPicker={agentModelPicker()}

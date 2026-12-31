@@ -229,6 +229,11 @@ export const messages = {
   "agentSettings.browserProfile.manage": "管理",
   "agentSettings.runtime.workspaceEnforcedProcess":
     "{provider} のプロセス全体がサンドボックス内で実行されるため、外部への書き込みは失敗します。macOS でのみ利用できます。",
+  "agentSettings.summary.runsOn": "実行場所",
+  "agentSettings.summary.files": "ファイルの場所",
+  "agentSettings.summary.access": "使えるもの",
+  "agentSettings.summary.allFiles": "すべてのファイル",
+  "agentSettings.summary.browser": "ブラウザ",
   "agentSettings.tabs.label": "エージェント詳細",
   "agentSettings.tabs.library": "ライブラリ",
   "agentSettings.groups.tools": "ツール",

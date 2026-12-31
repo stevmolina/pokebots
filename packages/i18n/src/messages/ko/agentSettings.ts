@@ -220,6 +220,11 @@ export const messages = {
   "agentSettings.browserProfile.manage": "관리",
   "agentSettings.runtime.workspaceEnforcedProcess":
     "{provider} 프로세스 전체가 샌드박스에서 실행되므로 밖에 쓰면 실패해요. macOS에서만 사용할 수 있어요.",
+  "agentSettings.summary.runsOn": "실행 위치",
+  "agentSettings.summary.files": "파일 위치",
+  "agentSettings.summary.access": "사용할 수 있는 것",
+  "agentSettings.summary.allFiles": "모든 파일",
+  "agentSettings.summary.browser": "브라우저",
   "agentSettings.tabs.label": "에이전트 정보",
   "agentSettings.tabs.library": "라이브러리",
   "agentSettings.groups.tools": "도구",

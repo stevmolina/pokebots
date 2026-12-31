@@ -233,6 +233,11 @@ export const messages = {
   "agentSettings.browserProfile.manage": "Gestisci",
   "agentSettings.runtime.workspaceEnforcedProcess":
     "L'intero processo di {provider} gira in una sandbox, quindi una scrittura all'esterno non riesce. Disponibile solo su macOS.",
+  "agentSettings.summary.runsOn": "Gira su",
+  "agentSettings.summary.files": "I suoi file sono in",
+  "agentSettings.summary.access": "Può usare",
+  "agentSettings.summary.allFiles": "Tutti i file",
+  "agentSettings.summary.browser": "Browser",
   "agentSettings.tabs.label": "Dettagli agente",
   "agentSettings.tabs.library": "Libreria",
   "agentSettings.groups.tools": "Strumenti",
