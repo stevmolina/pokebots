@@ -340,7 +340,7 @@
   height: 100%;
 }
 
-/* A bot of an offline machine stays in the list, in grey. */
+/* A bot of an offline machine stays in the list, without its colours. */
 .sidebar-chat [data-offline] .sidebar-chat-avatar {
   filter: grayscale(1);
   opacity: 0.5;
