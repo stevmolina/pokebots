@@ -374,6 +374,7 @@ export const messages = {
   "settings.sections.group.account": "계정",
   "settings.sections.group.thisComputer": "이 컴퓨터",
   "settings.sections.label": "설정 섹션",
+  "settings.search.yourIdKeywords": "사용자 ID, Rooms ID, 내 ID, 계정 ID, user ID",
   "settings.panel.resize": "오른쪽 패널 크기 조절",
   "settings.preferences.loadFailed": "설정을 불러올 수 없어요.",
   "settings.preferences.saveFailed": "이 설정을 저장할 수 없어요. 다시 시도해 주세요.",

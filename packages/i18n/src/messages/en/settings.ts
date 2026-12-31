@@ -382,6 +382,7 @@ export const messages = defineMessages("settings", {
   "settings.sections.group.account": "Account",
   "settings.sections.group.thisComputer": "This computer",
   "settings.sections.label": "Settings sections",
+  "settings.search.yourIdKeywords": "user ID, Rooms ID, my ID, account ID",
   "settings.panel.resize": "Resize right panel",
   // A failed read or save of the app preferences on the General, Notifications, Dynamic Island and Updates tabs.
   "settings.preferences.loadFailed": "Could not load your settings.",

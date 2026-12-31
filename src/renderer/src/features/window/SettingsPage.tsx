@@ -31,6 +31,7 @@ type PersonalRow = {
   tab: SettingsTab;
   titleKey: AppTextKey;
   descriptionKey?: AppTextKey;
+  keywordsKey?: AppTextKey;
   anchor?: AppTextKey;
   macOS?: boolean;
 };
@@ -99,7 +100,8 @@ function rankRows(query: string, rows: ReadonlyArray<SearchRow>, text: (key: App
     const title = text(row.titleKey).toLocaleLowerCase();
     if (title.startsWith(needle)) return 0;
     if (title.includes(needle)) return 1;
-    return row.descriptionKey && text(row.descriptionKey).toLocaleLowerCase().includes(needle) ? 2 : 3;
+    const other = [row.descriptionKey, "keywordsKey" in row ? row.keywordsKey : undefined];
+    return other.some((key) => key && text(key).toLocaleLowerCase().includes(needle)) ? 2 : 3;
   };
   return rows
     .map((row) => ({ row, rank: score(row) }))

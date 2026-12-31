@@ -377,6 +377,7 @@ export const messages = {
   "settings.sections.group.account": "Hesap",
   "settings.sections.group.thisComputer": "Bu bilgisayar",
   "settings.sections.label": "Ayar bölümleri",
+  "settings.search.yourIdKeywords": "kullanıcı kimliği, Rooms kimliği, kimliğim, hesap kimliği, user ID",
   "settings.panel.resize": "Sağ paneli yeniden boyutlandır",
   "settings.preferences.loadFailed": "Ayarlarınız yüklenemedi.",
   "settings.preferences.saveFailed": "Bu ayar kaydedilemedi. Tekrar deneyin.",

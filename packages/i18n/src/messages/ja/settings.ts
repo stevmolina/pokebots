@@ -378,6 +378,7 @@ export const messages = {
   "settings.sections.group.account": "アカウント",
   "settings.sections.group.thisComputer": "このコンピューター",
   "settings.sections.label": "設定のセクション",
+  "settings.search.yourIdKeywords": "ユーザーID, Rooms ID, 自分のID, アカウントID, user ID",
   "settings.panel.resize": "右パネルのサイズを変更",
   "settings.preferences.loadFailed": "設定を読み込めませんでした。",
   "settings.preferences.saveFailed": "この設定を保存できませんでした。もう一度お試しください。",

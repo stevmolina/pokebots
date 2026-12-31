@@ -382,6 +382,7 @@ export const messages = {
   "settings.sections.group.account": "Account",
   "settings.sections.group.thisComputer": "Deze computer",
   "settings.sections.label": "Onderdelen van instellingen",
+  "settings.search.yourIdKeywords": "gebruikers-ID, Rooms-ID, mijn ID, account-ID, user ID",
   "settings.panel.resize": "Grootte rechterpaneel wijzigen",
   "settings.preferences.loadFailed": "Kan je instellingen niet laden.",
   "settings.preferences.saveFailed": "Kan deze instelling niet opslaan. Probeer het opnieuw.",
