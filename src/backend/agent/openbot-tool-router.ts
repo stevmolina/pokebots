@@ -1101,6 +1101,7 @@ export class OpenBotToolRouter {
               });
               return;
             }
+            this.#attention.forgetTakeoverResult(callTabId);
             // While the user controls the tab, the call waits for the release and does not run.
             const userControl = (tabId: string) =>
               this.#browser.awaitUserControlRelease(tabId).pipe(Effect.as(browserUserControlResult()));
@@ -1686,7 +1687,7 @@ export class OpenBotToolRouter {
     this.#attention.surfaceUiBlock(
       client,
       request,
-      { blockId: randomUUID(), spec },
+      { blockId: randomUUID(), spec, holdsWork: true },
       defaults.planStartAfterMs === null
         ? undefined
         : { actionId: ACKNOWLEDGE_REQUEST_ACTIONS.start, afterMs: defaults.planStartAfterMs },

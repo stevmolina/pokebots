@@ -1205,6 +1205,21 @@ checked unless a tool result or a reply shows it. When nothing works, the agent 
 and the one action that unblocks it; for a service with a plugin, that action is to install or
 enable the plugin. It can offer to create a specialist teammate, but it creates one only after the user agrees.
 
+A call that asks a person waits at most 5 minutes (`PERSON_WAIT_MS` in `attention-registry.ts`), or less
+when the provider stops it earlier. Then the call returns that nobody answered yet, the card stays open,
+and the agent goes on with the rest. A late answer arrives one time as a message.
+
+| Request | After 5 minutes without an answer |
+| --- | --- |
+| Question | The agent uses its best option when it can be undone, and says so. Otherwise it holds that step. |
+| Confirm card (`ask_ui`) | Not approved. The agent holds only that step. |
+| API key or Vault form, `request_takeover` | The agent does other work. |
+| Plan card, tool approval, other secret question, `submit_secret` | No change: it waits. |
+| Any question or takeover in a routine run | No change: it waits, so the run does not look finished. |
+
+Time never approves an action. A skip or a "no" rejects that step, not the task. Stop still ends all work.
+A development build reads `OPENBOT_DEV_PERSON_WAIT_MS` to make the wait short.
+
 An agent that delegates work can follow and stop it. `openbot.list_agents` reports each agent's
 description to 300 characters (`read_agent` returns all of it), its
 `status` (a starting delivery and a context compaction count as `working`), `queuedMessages`

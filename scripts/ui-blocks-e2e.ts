@@ -416,7 +416,9 @@ try {
   await step("an empty answer skips the block", async () => {
     const { id, message } = ask(repliesSpec, "turn-6");
     await answer(id, {}, MEMBER);
-    assert.deepEqual(client.answers.get(id)?.value, { status: "skipped", blockId: `block-${id}` });
+    const { next, ...skipped } = client.answers.get(id)?.value ?? {};
+    assert.deepEqual(skipped, { status: "skipped", blockId: `block-${id}` });
+    assert.match(next ?? "", /Go on with the task by another approach/);
     assert.equal(message.uiBlock?.state.status, "closed");
     // The person pressed Skip, so the card gives no reason of its own: it says "Closed without an answer".
     assert.equal(message.uiBlock?.state.outcome, undefined);

@@ -409,6 +409,7 @@
     "test:claude-steer-wait": "bun scripts/claude-steer-wait-e2e.ts",
     "test:steer-wait-ui": "bun scripts/steer-wait-ui-e2e.ts",
     "test:claude-process-crash": "bun scripts/claude-process-crash-e2e.ts",
+    "test:person-wait": "bun scripts/person-wait-e2e.ts",
     "test:question-steer-order": "bun scripts/question-steer-order-e2e.ts",
     "test:provider-session-reuse": "bun scripts/provider-session-reuse-e2e.ts",
     "test:claude-cache": "bun scripts/claude-cache-e2e.ts",

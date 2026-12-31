@@ -2919,6 +2919,8 @@ export async function createApplicationServices({
     shrinkFrame: scaleDeviceFrame,
   });
   teardown.push(TEARDOWN_ORDER.shiply, "the Shiply links", () => Effect.runPromise(shiply.stop()));
+  // A development build can shorten the wait for a person, so a check does not take 5 minutes.
+  const devPersonWaitMs = appVariant === "dev" ? developmentDurationMs(process.env.OPENBOT_DEV_PERSON_WAIT_MS) : null;
   const service: AgentService = new AgentService({
     store,
     mailbox,
@@ -3171,6 +3173,8 @@ export async function createApplicationServices({
     webhookRoutines: () => agentWebhookRoutineWriter(events),
     approvalAutomation,
     busyMessageMode: () => busyMessageMode.get().mode,
+    takeoverDoneText: () => language.translate("prompt.browser.done"),
+    ...(devPersonWaitMs === null ? {} : { personWaitMs: devPersonWaitMs }),
     agentMemoryLimit: () => agentMemoryLimit.get().limit,
     memoryReviewInterval: () => memoryReview.get().interval,
     skillLearning: () => skillLearning.get().mode,
