@@ -4,7 +4,7 @@ import { fireEvent, render, screen } from "@solidjs/testing-library";
 import { createSignal, Show } from "solid-js";
 import { describe, expect, it, vi } from "vitest";
 import { type ConnectCardChat, createConnectCard, threadAccountId } from "./connect-card";
-import { resendClientMessageId, resendSubject, signInFailure } from "./connect-card-model";
+import { legacySignInFailure, resendClientMessageId, resendSubject } from "./connect-card-model";
 
 const HOME = sourceText("error.provider.signInExpired", { provider: "ChatGPT" });
 const RUNNER = sourceText("error.agent.runnerSignInExpired", { machine: "Ada's MacBook", provider: "ChatGPT" });
@@ -63,9 +63,9 @@ function show(initial: ConnectCardChat) {
 
 describe("sign-in failure text", () => {
   it("reads the two sentences of the host, and nothing else", () => {
-    expect(signInFailure(HOME, "codex", same)).toEqual({ kind: "home" });
-    expect(signInFailure(RUNNER, "codex", same)).toEqual({ kind: "runner", machine: "Ada's MacBook" });
-    expect(signInFailure("Your refresh token was revoked. Please sign in again.", "codex", same)).toBeNull();
+    expect(legacySignInFailure(HOME, "codex", same)).toEqual({ kind: "home" });
+    expect(legacySignInFailure(RUNNER, "codex", same)).toEqual({ kind: "runner", machine: "Ada's MacBook" });
+    expect(legacySignInFailure("Your refresh token was revoked. Please sign in again.", "codex", same)).toBeNull();
   });
 
   it("does not run again a message that the agent answered, or one with a newer message", () => {
@@ -77,7 +77,40 @@ describe("sign-in failure text", () => {
   });
 });
 
+/** The stored note of a failed turn, as the chat row gets it. */
+function note(text: string, scope: "home" | "runner"): AgentMessage {
+  return {
+    id: "n1",
+    author: "agent",
+    body: "",
+    time: "",
+    actionMarker: {
+      kind: "sign-in-failure",
+      provider: "codex",
+      failure: {
+        kind: "sign-in-expired",
+        provider: "codex",
+        scope,
+        ...(scope === "runner" ? { machineId: "runner-1" } : {}),
+      },
+      text,
+      timestamp: "",
+    },
+  };
+}
+
 describe("sign-in card", () => {
+  it("shows Connect for the note's value, whatever the note says", () => {
+    show(chat({ messages: [question, note("Words that no client knows.", "home")] }));
+    expect(screen.getByRole("button", CONNECT)).toBeTruthy();
+  });
+
+  it("names the computer of a runner's note, and never signs in the home server for it", () => {
+    show(chat({ messages: [question, note(RUNNER, "runner")] }));
+    expect(screen.queryByRole("button", CONNECT)).toBeNull();
+    expect(screen.getByRole("status").textContent).toContain("Ada's MacBook");
+  });
+
   it("gives no Connect button for the raw text of an older host", () => {
     show(chat({ status: status("available"), error: "Your refresh token was revoked." }));
     expect(screen.queryByRole("button", CONNECT)).toBeNull();

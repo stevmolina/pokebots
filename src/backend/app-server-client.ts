@@ -4,7 +4,7 @@ import { EventEmitter } from "node:events";
 import { access } from "node:fs/promises";
 import { homedir } from "node:os";
 import { join } from "node:path";
-import { agentProviderName } from "@pokebots/contracts/ipc";
+import { agentProviderName, SIGN_IN_EXPIRED_PARAM } from "@pokebots/contracts/ipc";
 import { type DynamicRecord, isNumber, isString } from "@pokebots/contracts/runtime-values";
 import { sourceText } from "@pokebots/i18n/source";
 import { createOpenBotLogger } from "@pokebots/logging";
@@ -784,7 +784,20 @@ export class CodexAppServerClient extends EventEmitter<ClientEvents> {
           this.#interruptedTurns.delete(JSON.stringify([message.params.threadId, message.params.turn.id]));
         }
         this.#observeTurnContext(message.method, message.params);
-        this.emit("notification", { method: message.method, params: message.params });
+        // Codex gives `unauthorized` on a turn error only when it cannot refresh the ChatGPT sign-in; a
+        // 401 of a request, as with an API key or a custom endpoint, is a connection error there.
+        const signedOut =
+          message.method === "error" &&
+          isRecord(message.params) &&
+          isRecord(message.params.error) &&
+          message.params.error.codexErrorInfo === "unauthorized";
+        this.emit("notification", {
+          method: message.method,
+          params:
+            signedOut && isRecord(message.params)
+              ? { ...message.params, [SIGN_IN_EXPIRED_PARAM]: true }
+              : message.params,
+        });
         this.#warnSandboxFailure(message.method, message.params);
       }
       return;

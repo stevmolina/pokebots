@@ -1,4 +1,4 @@
-import { type AgentProviderId, agentProviderName } from "@pokebots/contracts/ipc";
+import { type AgentProviderId, agentProviderName, type ProviderSignInFailure } from "@pokebots/contracts/ipc";
 import { sourceText } from "@pokebots/i18n/source";
 import type { AgentMessage } from "@pokebots/ui/data";
 
@@ -14,10 +14,30 @@ export function signInName(provider: AgentProviderId): string {
 const MACHINE_SLOT = "\u0007machine\u0007";
 
 /**
- * Reads the failure text of a turn or a send. Only the two sign-in sentences of the host match, as
- * source text or in the reader's language. Other text, also the raw text of an older host, gives null.
+ * The failure that the host's note states. The machine's name is only shown: it comes from the chat's
+ * list of machines, or, while that list loads, from the note's own sentence.
  */
-export function signInFailure(
+export function statedSignInFailure(
+  failure: ProviderSignInFailure,
+  note: string,
+  machines: readonly { id: string; name: string }[],
+  localize: (text: string) => string,
+): SignInFailure {
+  if (failure.scope === "home") return { kind: "home" };
+  const listed = machines.find((machine) => machine.id === failure.machineId)?.name;
+  const written = legacySignInFailure(note, failure.provider, localize);
+  return {
+    kind: "runner",
+    machine: listed ?? (written?.kind === "runner" ? written.machine : (failure.machineId ?? "")),
+  };
+}
+
+/**
+ * The legacy fallback: reads the sentence of a failure that comes with no value, such as the error of a
+ * send or of a host before the sign-in note. Only the sign-in sentences of the host match, as source
+ * text or in the reader's language. Do not add cases: the host states a new failure in its note.
+ */
+export function legacySignInFailure(
   error: string | null | undefined,
   provider: AgentProviderId,
   localize: (text: string) => string,
@@ -53,7 +73,7 @@ export function cardStatesFailure(
   noAccountSignIn = false,
 ): boolean {
   if (!provider || provider === "opencode") return false;
-  const failure = signInFailure(error, provider, localize);
+  const failure = legacySignInFailure(error, provider, localize);
   return failure !== null && (failure.kind === "runner" || (!onRunner && !noAccountSignIn));
 }
 

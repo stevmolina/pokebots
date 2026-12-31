@@ -23,8 +23,9 @@ import {
   isAgentContextCategories,
   latestTurnAnswer,
   PLAN_CONTINUATION_ITEM_TYPE,
+  type ProviderSignInFailure,
   type QueueDelivery,
-  SIGN_IN_FAILURE_ITEM_TYPE_PREFIX,
+  signInFailureNote,
 } from "@pokebots/contracts/ipc";
 import { type DynamicRecord, isString } from "@pokebots/contracts/runtime-values";
 import { sourceText } from "@pokebots/i18n/source";
@@ -495,6 +496,8 @@ export class TurnLifecycle {
    * reason once the banner that showed it is gone.
    */
   readonly #turnErrors = new Map<string, string>();
+  /** The running turns that a dead account sign-in ends, for their note in the chat. */
+  readonly #signInFailures = new Map<string, ProviderSignInFailure>();
   /** How many times the provider retried a request of each running turn. */
   readonly #turnRetries = new Map<string, number>();
   /** The running turns that showed the model-at-capacity notice. A turn shows it one time. */
@@ -711,6 +714,10 @@ export class TurnLifecycle {
       itemTurns: new Map([...this.#itemTurns].filter(([, turnId]) => turnIds.has(turnId))),
       traces: this.#traces.snapshot(turnIds),
       turnErrors: ofTurns(this.#turnErrors),
+      // Only when one waits, so an app that does not know the field still reads the other turns.
+      ...([...turnIds].some((turnId) => this.#signInFailures.has(turnId))
+        ? { signInFailures: ofTurns(this.#signInFailures) }
+        : {}),
       turnRetries: ofTurns(this.#turnRetries),
       limitedTurns: ofTurns(this.#limitedTurns),
       failoverTurns: ofTurns(this.#failoverTurns),
@@ -783,6 +790,7 @@ export class TurnLifecycle {
     fill(this.#itemTurns, state.itemTurns);
     this.#traces.restore(state.traces);
     fill(this.#turnErrors, state.turnErrors);
+    fill(this.#signInFailures, state.signInFailures ?? new Map());
     fill(this.#turnRetries, state.turnRetries);
     fill(this.#limitedTurns, state.limitedTurns);
     fill(this.#failoverTurns, state.failoverTurns);
@@ -1078,6 +1086,7 @@ export class TurnLifecycle {
     this.#failedTurns.clear();
     this.#turnAssociations.clear();
     this.#turnErrors.clear();
+    this.#signInFailures.clear();
     this.#turnRetries.clear();
     this.#capacityNotices.clear();
     this.#limitedTurns.clear();
@@ -2137,8 +2146,13 @@ export class TurnLifecycle {
         const errorTurnId = getString(params, "turnId");
         // A dead account sign-in gets one text for every chat, side session and stored delivery.
         const turnStartedAt = errorTurnId ? this.#runningTurns.get(errorTurnId)?.startedAt : undefined;
-        if (notification.method === "error" && turnStartedAt !== undefined)
-          message = this.#providers.turnSignInFailure(source, message, turnStartedAt) ?? message;
+        if (notification.method === "error" && errorTurnId && turnStartedAt !== undefined) {
+          const signedOut = this.#providers.turnSignInFailure(source, params, message, turnStartedAt);
+          if (signedOut) {
+            message = signedOut.message;
+            this.#signInFailures.set(errorTurnId, signedOut.failure);
+          } else this.#signInFailures.delete(errorTurnId);
+        }
         // The no-update tool tells the model to end its turn, and a model that then sends only its
         // reasoning makes Grok fail the prompt with no answer. The run had nothing to report, so it
         // ends quiet and shows no error (#6247). A quiet channel routine turn too (#7166).
@@ -2695,6 +2709,8 @@ export class TurnLifecycle {
       }
       const reportedError = this.#turnErrors.get(turnId);
       this.#turnErrors.delete(turnId);
+      const signInFailure = this.#signInFailures.get(turnId);
+      this.#signInFailures.delete(turnId);
       this.#turnRetries.delete(turnId);
       this.#capacityNotices.delete(turnId);
       // The error is kept only while the turn runs, so a refused turn always has its entry.
@@ -3330,26 +3346,17 @@ export class TurnLifecycle {
         });
       }
       // The error banner goes at the next typed letter, and the empty answer does not show, so the chat
-      // showed the message with no reply and no reason (#11815). The note keeps an expired sign-in there.
-      const provider = running?.client.provider;
+      // showed the message with no reply and no reason (#11815). The note keeps an expired sign-in there,
+      // and the clients take the Connect card from it, also after a restart. A side thread gets it too.
       if (
-        ownLane &&
+        signInFailure &&
+        failure !== undefined &&
         outcome === "failed" &&
         // An external conversation is not shown in the app, and it tells its sender itself (#11303).
-        !this.#hooks.inMessagingLane(agentId, publicThreadId) &&
-        provider !== undefined &&
-        failure === sourceText("error.provider.signInExpired", { provider: agentProviderName(provider) })
+        ((ownLane && !this.#hooks.inMessagingLane(agentId, publicThreadId)) || taskTurn)
       )
         // No `turnId`, as for the continuation line: alone, the note shows after this turn.
-        snapshot.messages.push({
-          id: `${turnId}:sign-in-failure`,
-          author: "system",
-          source: "system",
-          status: "completed",
-          createdAt: new Date().toISOString(),
-          itemType: `${SIGN_IN_FAILURE_ITEM_TYPE_PREFIX}${provider}`,
-          text: failure,
-        });
+        snapshot.messages.push(signInFailureNote(turnId, signInFailure, failure, new Date().toISOString()));
       this.#conversation.emitConversation(snapshot, "turn.completed", { turnId, status: outcome });
       if (deliveries.length > 0) {
         try {

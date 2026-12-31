@@ -3,8 +3,8 @@ import { describe, expect, it } from "vitest";
 import {
   accountSignInMethod,
   createSignInAttempts,
-  isHomeSignInExpired,
-  isRunnerSignInExpired,
+  failedSignInScope,
+  isFailedRunner,
   signInAccess,
   signInAccountId,
   signInResendId,
@@ -15,19 +15,30 @@ const spanish = (text: string) => localizeSourceText(text, "es");
 const home = sourceText("error.provider.signInExpired", { provider: "ChatGPT" });
 const runner = sourceText("error.agent.runnerSignInExpired", { machine: "Studio", provider: "ChatGPT" });
 
-describe("sign-in failure text", () => {
-  it("matches the home text as sent and localized, for the agent's provider only", () => {
-    expect(isHomeSignInExpired(home, "codex", spanish)).toBe(true);
-    expect(isHomeSignInExpired(spanish(home), "codex", spanish)).toBe(true);
-    expect(isHomeSignInExpired(home, "claude", spanish)).toBe(false);
-    // An older host sends the provider's own words: no card.
-    expect(isHomeSignInExpired("Your access token could not be refreshed.", "codex", spanish)).toBe(false);
+describe("a failed message", () => {
+  const studio = { id: "runner-1", name: "Studio" };
+
+  it("takes the sign-in and the computer from the host's value, whatever the text says", () => {
+    const stated = { kind: "sign-in-expired", provider: "claude", scope: "home" } as const;
+    expect(failedSignInScope(stated, "Words that no client knows.", "claude", spanish)).toBe("home");
+    const remote = { ...stated, scope: "runner", machineId: "runner-1" } as const;
+    expect(failedSignInScope(remote, "Words that no client knows.", "claude", spanish)).toBe("runner");
+    expect(isFailedRunner(remote, "Words", "claude", studio, spanish)).toBe(true);
+    expect(isFailedRunner(remote, "Words", "claude", { id: "runner-2", name: "Studio" }, spanish)).toBe(false);
+    // A value for another provider says nothing about this one.
+    expect(failedSignInScope(stated, "Words", "codex", spanish)).toBeNull();
   });
 
-  it("never takes another computer's expired sign-in for the server's", () => {
-    expect(isHomeSignInExpired(runner, "codex", spanish)).toBe(false);
-    expect(isRunnerSignInExpired(runner, "codex", "Studio", spanish)).toBe(true);
-    expect(isRunnerSignInExpired(runner, "codex", "Laptop", spanish)).toBe(false);
+  it("reads the sentences of a host that sends no value", () => {
+    expect(failedSignInScope(undefined, home, "codex", spanish)).toBe("home");
+    expect(failedSignInScope(undefined, spanish(home), "codex", spanish)).toBe("home");
+    expect(failedSignInScope(undefined, home, "claude", spanish)).toBeNull();
+    // An older host sends the provider's own words: no card.
+    expect(failedSignInScope(undefined, "Your access token could not be refreshed.", "codex", spanish)).toBeNull();
+    // Another computer's expired sign-in is never the server's.
+    expect(failedSignInScope(undefined, runner, "codex", spanish)).toBe("runner");
+    expect(isFailedRunner(undefined, runner, "codex", studio, spanish)).toBe(true);
+    expect(isFailedRunner(undefined, runner, "codex", { id: "runner-2", name: "Laptop" }, spanish)).toBe(false);
   });
 });
 

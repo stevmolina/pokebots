@@ -26,7 +26,12 @@ import {
 import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
 import { LATEST_OPUS } from "@pokebots/contracts/agent-providers";
 import { INPUT_LIMITS } from "@pokebots/contracts/input-limits";
-import { type AgentContextCategoryUsage, agentProviderName, defaultProviderModel } from "@pokebots/contracts/ipc";
+import {
+  type AgentContextCategoryUsage,
+  agentProviderName,
+  defaultProviderModel,
+  SIGN_IN_EXPIRED_PARAM,
+} from "@pokebots/contracts/ipc";
 import { type DynamicRecord, isDynamicRecord, isNumber, isOneOf, isString } from "@pokebots/contracts/runtime-values";
 import { sourceText } from "@pokebots/i18n/source";
 import { createOpenBotLogger, redactText } from "@pokebots/logging";
@@ -1871,6 +1876,13 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
     );
   }
 
+  /** Whether the CLI signs in with a bearer token from the environment, which a new sign-in does not replace. */
+  #usesAuthToken(): boolean {
+    return Boolean(
+      { ...claudeEnvironment(this.#cli, this.#inherited()), ...this.#environment(false) }.ANTHROPIC_AUTH_TOKEN,
+    );
+  }
+
   /**
    * Whether the CLI's last sign-in status of this folder is a Claude account sign-in, not a Console
    * sign-in or a key. Read from the cache: each status read can spend the sign-in's refresh token (#4831).
@@ -3572,7 +3584,14 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
       const signInFailed = !blocked && (turn.authenticationFailed || CLAUDE_NOT_LOGGED_IN.test(String(error)));
       const billing = turn.billingFailed || (turn.balanceSpent && isBalanceDiagnostic(String(error)));
       const apiKey = this.#usesApiKey();
-      const message = claudeTurnError(error, apiKey, !apiKey && runtime.firstPartyApi && this.#onClaudeAccount());
+      // Only an account sign-in of Claude itself can expire and come back with a new sign-in. With an
+      // API key, a token or another endpoint, the same code means that the credential is wrong. Of the
+      // SDK's codes, only this one: an organization that refuses OAuth, a held account, a missing
+      // verification, billing and cloud credentials stay after a new sign-in.
+      const signInExpired = signInFailed && !apiKey && runtime.firstPartyApi && !this.#usesAuthToken();
+      const message = signInExpired
+        ? sourceText("error.provider.signInExpired", { provider: agentProviderName("claude") })
+        : claudeTurnError(error, apiKey, !apiKey && runtime.firstPartyApi && this.#onClaudeAccount());
       // A crash of the CLI that no rule names, as Claude Code 2.1.327 with a Bun panic on Windows
       // (#12175). The message keeps the CLI text for the classifiers of the turn's end, such as a
       // refused session, and that end continues the turn once, as after a provider exit.
@@ -3586,6 +3605,7 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
           threadId: runtime.id,
           turnId: turn.id,
           message,
+          ...(signInExpired ? { [SIGN_IN_EXPIRED_PARAM]: true } : {}),
           ...(blocked
             ? { causeCode: "provider_unavailable" }
             : signInFailed
@@ -4122,9 +4142,6 @@ function claudeTurnError(error: unknown, apiKey: boolean, claudeAccount: boolean
   if (apiKey && CLAUDE_API_CREDIT_EMPTY.test(text)) return sourceText("error.provider.claudeApiKeyNoCredit");
   if (claudeAccount && CLAUDE_API_CREDIT_EMPTY.test(text)) return sourceText("error.provider.claudeAccountNoCredit");
   if (CLAUDE_CLOUDFLARE_BLOCK.test(text)) return sourceText("error.provider.claudeServiceBlocked");
-  // With an API key there is no sign-in to renew, so the key turn keeps the CLI text.
-  if (!apiKey && CLAUDE_NOT_LOGGED_IN.test(text))
-    return sourceText("error.provider.signInExpired", { provider: agentProviderName("claude") });
   return CLAUDE_SANDBOX_UNAVAILABLE.test(text) ? sourceText("error.agent.claudeNoSandbox") : text;
 }
 

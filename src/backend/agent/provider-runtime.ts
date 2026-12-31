@@ -18,6 +18,7 @@ import type {
   ProviderAccountPool,
   ProviderAccountStatus,
   ProviderCodeLoginStart,
+  ProviderSignInFailure,
   ProviderUsageResetOutcome,
   ProviderUsageResets,
 } from "@pokebots/contracts/ipc";
@@ -33,9 +34,11 @@ import {
   GITHUB_CONNECTOR_MCP_SERVER_ID,
   isAgentProvider,
   isCustomProviderHarness,
+  SIGN_IN_EXPIRED_PARAM,
   usageQuotaForModel,
   workspaceAccessEnforced,
 } from "@pokebots/contracts/ipc";
+import { isDynamicRecord } from "@pokebots/contracts/runtime-values";
 import { matchingSourceKeys, sourceText } from "@pokebots/i18n/source";
 import { createOpenBotLogger, redactText } from "@pokebots/logging";
 import { classifyFailure } from "@pokebots/telemetry";
@@ -89,7 +92,7 @@ import {
   getRecord,
   getString,
 } from "./../protocol";
-import { ProviderSignInError } from "../provider-client-effects";
+import { ProviderSignInError, SignInExpiredError } from "../provider-client-effects";
 import {
   antigravityTemp,
   BUILT_IN_PROVIDER_DRIVERS,
@@ -221,7 +224,17 @@ function signInFileVersion(paths: readonly string[]): string {
 const CODEX_TOKEN_REFRESH_FAILED = /^Your access token could not be refreshed\b/u;
 
 /** See `ProviderRuntime.turnSignInFailure` for the rule. */
-function isAccountSignInFailure(provider: AgentProvider, message: string): boolean {
+function isAccountSignInFailure(provider: AgentProvider, params: unknown, message: string): boolean {
+  return (
+    (isDynamicRecord(params) && params[SIGN_IN_EXPIRED_PARAM] === true) || isLegacySignInFailureText(provider, message)
+  );
+}
+
+/**
+ * Text matching for a client that does not send `signInExpired`: a session runner with an older app.
+ * Do not add cases. A provider client states the failure with the param.
+ */
+function isLegacySignInFailureText(provider: AgentProvider, message: string): boolean {
   return (
     message === sourceText("error.provider.signInExpired", { provider: agentProviderName(provider) }) ||
     (provider === "codex" && CODEX_TOKEN_REFRESH_FAILED.test(message))
@@ -1286,7 +1299,10 @@ export class ProviderRuntime implements ProviderPort {
       throw new Error(sourceText("error.provider.registryRemoveBusy"));
     // The home reads this text and names this computer in it.
     if (this.signInRequired(provider))
-      throw new Error(sourceText("error.provider.signInExpired", { provider: agentProviderName(provider) }));
+      throw new SignInExpiredError({
+        message: sourceText("error.provider.signInExpired", { provider: agentProviderName(provider) }),
+        provider,
+      });
     const cli = this.#cli.get(provider);
     if (!cli || !this.sessionRunnerProviders().includes(provider))
       throw new Error(sourceText("error.provider.cliNotReady", { provider: providerLabel(provider) }));
@@ -5125,7 +5141,7 @@ export class ProviderRuntime implements ProviderPort {
   #reportTurnSignedOut(client: AgentClient, params: unknown): void {
     if (getRecord({ params }, "params")?.willRetry === true) return;
     const message = getString(params, "message") ?? getString(getRecord(params, "error"), "message") ?? "";
-    if (!isAccountSignInFailure(client.provider, message)) return;
+    if (!isAccountSignInFailure(client.provider, params, message)) return;
     const confined = [...this.#confined.values()].find((candidate) => candidate.client === client);
     if (!confined?.accountId) return;
     const account = this.#providerAccounts?.account(client.provider, confined.accountId);
@@ -5133,24 +5149,32 @@ export class ProviderRuntime implements ProviderPort {
   }
 
   /**
-   * The text for a turn error that says that the provider account's own sign-in is dead, or null for
-   * every other error. The rule reads the source, not the status code: only a turn error counts, and
-   * only two texts. One is the client's own `signInExpired` sentence (Claude sends it only for an
-   * account, never with an API key). The other is Codex's token refresh failure, which only its ChatGPT
-   * sign-in writes: an MCP server, a tool, a custom endpoint, an API key or a usage read that answers
-   * 401 has neither. A session on a runner signed in there, so it names that machine and leaves this
-   * server's sign-in alone. For the home's own sign-in, it also records the dead sign-in, unless the
-   * sign-in is newer than the turn; `applyExpiredSignIns` then marks the provider.
+   * The value and the text for a turn error that says that the provider account's own sign-in is dead,
+   * or null for every other error. The provider client decides it (`signInExpired`): Claude from the
+   * SDK's `authentication_failed` on an account sign-in, never with an API key or another endpoint, and
+   * Codex from the `unauthorized` code that only its token refresh reports. An error that only says 401,
+   * as an MCP server, a tool, a custom endpoint, an API key or a usage read does, is not one. A session on
+   * a runner signed in there, so it names that machine and leaves this server's sign-in alone. For the
+   * home's own sign-in, it also records the dead sign-in, unless the sign-in is newer than the turn;
+   * `applyExpiredSignIns` then marks the provider.
    */
-  turnSignInFailure(client: AgentClient, message: string, turnStartedAt: number): string | null {
+  turnSignInFailure(
+    client: AgentClient,
+    params: unknown,
+    message: string,
+    turnStartedAt: number,
+  ): { message: string; failure: ProviderSignInFailure } | null {
     const { provider } = client;
-    if (!isAccountSignInFailure(provider, message)) return null;
+    if (!isAccountSignInFailure(provider, params, message)) return null;
     const name = agentProviderName(provider);
     if (client instanceof RemoteSessionClient)
-      return sourceText("error.agent.runnerSignInExpired", {
-        machine: this.#sessionRunners?.machineName?.(client.runnerId) ?? client.runnerId,
-        provider: name,
-      });
+      return {
+        message: sourceText("error.agent.runnerSignInExpired", {
+          machine: this.#sessionRunners?.machineName?.(client.runnerId) ?? client.runnerId,
+          provider: name,
+        }),
+        failure: { kind: "sign-in-expired", provider, scope: "runner", machineId: client.runnerId },
+      };
     const confined = [...this.#confined.values()].find((candidate) => candidate.client === client);
     const activatedAt = this.#activatedAt.get(provider) ?? 0;
     const current = confined
@@ -5166,7 +5190,10 @@ export class ProviderRuntime implements ProviderPort {
       !paths.some((path) => signInFileChangedSince(path, turnStartedAt))
     )
       this.#expiredSignIns.set(provider, paths.length > 0 ? signInFileVersion(paths) : null);
-    return sourceText("error.provider.signInExpired", { provider: name });
+    return {
+      message: sourceText("error.provider.signInExpired", { provider: name }),
+      failure: { kind: "sign-in-expired", provider, scope: "home" },
+    };
   }
 
   /**
