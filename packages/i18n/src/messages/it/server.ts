@@ -22,6 +22,8 @@ export const messages = {
   "server.connection.loading": "Caricamento di {name}",
   "server.connection.connecting": "Connessione a {name}",
   "server.connection.reconnecting": "Riconnessione a {name}",
+  "server.connection.offline": "{name} è offline",
+  "server.connection.offlineHint": "I suoi agenti risponderanno di nuovo quando torna.",
   "server.connection.blocked": "{name} richiede la tua attenzione",
   "server.connection.nextRetry": "Prossimo tentativo tra {seconds} secondi.",
   "server.connection.wakeHint": "Usa questo workspace o seleziona «Riprova» per avviare il server.",

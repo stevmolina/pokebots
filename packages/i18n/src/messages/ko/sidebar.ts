@@ -79,6 +79,7 @@ export const messages = {
   "sidebar.updates.runner.failure.noAnswer": "응답이 없습니다.",
   "sidebar.chat.newMenu": "새 에이전트 또는 채널",
   "sidebar.chat.unread": "읽지 않음",
+  "sidebar.agent.machineOffline": "{name}이(가) 오프라인입니다",
   "sidebar.usage.label": "AI 제공자",
   "sidebar.pill.chats": "채팅",
   "sidebar.pill.pinPage": "{name}을(를) 사이드바에 고정",

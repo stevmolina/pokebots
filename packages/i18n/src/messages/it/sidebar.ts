@@ -82,6 +82,7 @@ export const messages = {
   "sidebar.updates.runner.failure.noAnswer": "Non ha risposto.",
   "sidebar.chat.newMenu": "Nuovo agente o canale",
   "sidebar.chat.unread": "Non letto",
+  "sidebar.agent.machineOffline": "{name} è offline",
   "sidebar.usage.label": "Provider IA",
   "sidebar.pill.chats": "Chat",
   "sidebar.pill.pinPage": "Fissa {name} nella barra laterale",

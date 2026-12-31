@@ -79,6 +79,7 @@ export const messages = {
   "sidebar.updates.runner.failure.noAnswer": "Yanıt vermedi.",
   "sidebar.chat.newMenu": "Yeni ajan veya kanal",
   "sidebar.chat.unread": "Okunmadı",
+  "sidebar.agent.machineOffline": "{name} çevrimdışı",
   "sidebar.usage.label": "Yapay zekâ sağlayıcıları",
   "sidebar.pill.chats": "Sohbetler",
   "sidebar.pill.pinPage": "{name} öğesini kenar çubuğuna sabitle",

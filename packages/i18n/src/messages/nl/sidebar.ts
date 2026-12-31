@@ -79,6 +79,7 @@ export const messages = {
   "sidebar.updates.runner.failure.noAnswer": "Geen antwoord.",
   "sidebar.chat.newMenu": "Nieuwe agent of kanaal",
   "sidebar.chat.unread": "Ongelezen",
+  "sidebar.agent.machineOffline": "{name} is offline",
   "sidebar.usage.label": "AI-aanbieders",
   "sidebar.pill.chats": "Chats",
   "sidebar.pill.pinPage": "{name} vastzetten in de zijbalk",

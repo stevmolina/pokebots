@@ -340,6 +340,16 @@
   height: 100%;
 }
 
+/* A bot of an offline machine stays in the list, in grey. */
+.sidebar-chat [data-offline] .sidebar-chat-avatar {
+  filter: grayscale(1);
+  opacity: 0.5;
+}
+
+.sidebar-chat [data-offline] :is(.sidebar-chat-name, .sidebar-chat-preview, .sidebar-chat-time) {
+  color: var(--pokebots-text-muted);
+}
+
 /* A channel with no members shows a bare icon: centered in the slot on a quiet disc, at the size of a face. */
 .sidebar-chat-avatar > .channel-avatar {
   justify-content: center;

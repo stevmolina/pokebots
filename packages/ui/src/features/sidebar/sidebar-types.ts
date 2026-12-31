@@ -100,6 +100,8 @@ export interface SidebarMachineAgentRef {
   agentId: string;
   /** The row still shows the last state received from the server. */
   reconnecting?: boolean | undefined;
+  /** The server is offline: the row shows grey and says so. */
+  offline?: boolean | undefined;
 }
 
 /** What a machine of the "All machines" view holds for the user: a chat that waits, or one that is unread. */

@@ -94,6 +94,7 @@ export const messages = {
   "sidebar.updates.runner.failure.noAnswer": "Нет ответа.",
   "sidebar.chat.newMenu": "Новый агент или канал",
   "sidebar.chat.unread": "Не прочитано",
+  "sidebar.agent.machineOffline": "{name} не в сети",
   "sidebar.usage.label": "Поставщики ИИ",
   "sidebar.pill.chats": "Чаты",
   "sidebar.pill.pinPage": "Закрепить {name} на боковой панели",

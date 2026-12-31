@@ -91,6 +91,7 @@ export const messages = {
   "sidebar.updates.runner.failure.noAnswer": "לא התקבלה תשובה.",
   "sidebar.chat.newMenu": "סוכן או ערוץ חדש",
   "sidebar.chat.unread": "לא נקראו",
+  "sidebar.agent.machineOffline": "{name} לא מקוון",
   "sidebar.usage.label": "ספקי AI",
   "sidebar.pill.chats": "צ'אטים",
   "sidebar.pill.pinPage": "הצמדת {name} לסרגל הצד",

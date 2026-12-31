@@ -11,6 +11,7 @@ export type ServerWorkspacePhase =
   | "connecting"
   | "loading"
   | "reconnecting"
+  | "offline"
   | "waiting"
   | "sleeping"
   | "waking"
@@ -22,6 +23,8 @@ export interface ServerWorkspaceState {
   /** The sleep phase of a hosted server, which wins over all other states. */
   hostedSleep?: HostedServerSleep | null | undefined;
   updating: boolean;
+  /** The computer of the server is off or not connected. */
+  offline?: boolean | undefined;
   blocked: boolean;
   /** The connection failed and waits before it tries again. */
   waiting?: boolean;
@@ -36,6 +39,7 @@ export function serverWorkspacePhase(state: ServerWorkspaceState): ServerWorkspa
   if (state.hostedSleep) return state.hostedSleep;
   if (state.updating) return "updating";
   if (state.blocked) return "blocked";
+  if (state.offline) return "offline";
   if (state.waiting) return "waiting";
   if (state.loading) return "loading";
   return state.hasContent ? "reconnecting" : "connecting";
@@ -104,9 +108,11 @@ export function ServerConnectionNotice(props: ServerConnectionNoticeProps) {
    * notice urgent again, with its code, Details and Retry.
    */
   const starting = () => props.phase === "waking" && !props.issue;
+  /** An offline computer is not a failure of the app: its notice has no error text and no code. */
+  const offline = () => props.phase === "offline" && !props.issue;
   const urgent = () =>
     Boolean(props.issue) || (props.phase !== "loading" && props.phase !== "connecting" && !starting());
-  const reference = () => (starting() ? null : props.reference);
+  const reference = () => (starting() || offline() ? null : props.reference);
   createEffect(round, () => {
     const timer = setTimeout(() => setWaitedLong(true), FIRST_LOAD_NOTICE_DELAY_MS);
     return () => clearTimeout(timer);
@@ -142,6 +148,8 @@ export function ServerConnectionNotice(props: ServerConnectionNoticeProps) {
         return t("server.connection.connecting", { name: props.name });
       case "blocked":
         return t("server.connection.blocked", { name: props.name });
+      case "offline":
+        return t("server.connection.offline", { name: props.name });
       default:
         return t("server.connection.reconnecting", { name: props.name });
     }
@@ -167,6 +175,7 @@ export function ServerConnectionNotice(props: ServerConnectionNoticeProps) {
     return t("server.connection.startProgress", { step, time: formatElapsed(seconds) });
   };
   const detail = () =>
+    (offline() ? t("server.connection.offlineHint") : undefined) ??
     startProgress() ??
     props.detail ??
     (props.remainingSeconds
@@ -199,7 +208,7 @@ export function ServerConnectionNotice(props: ServerConnectionNoticeProps) {
         {t("server.connection.retry")}
       </Button>
       {manageButton("default")}
-      {detailsButton("default")}
+      <Show when={!offline()}>{detailsButton("default")}</Show>
     </>
   );
   const statusDialog = () => (

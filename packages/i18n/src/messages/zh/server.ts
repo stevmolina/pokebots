@@ -22,6 +22,8 @@ export const messages = {
   "server.connection.loading": "正在加载 {name}",
   "server.connection.connecting": "正在连接 {name}",
   "server.connection.reconnecting": "正在重新连接 {name}",
+  "server.connection.offline": "{name} 已离线",
+  "server.connection.offlineHint": "它恢复连接后，其中的智能体会继续回复。",
   "server.connection.blocked": "{name} 需要你的处理",
   "server.connection.nextRetry": "{seconds} 秒后重试。",
   "server.connection.wakeHint": "使用该工作区，或选择“重试”来启动服务器。",

@@ -25,7 +25,8 @@ import { ServerMark, type ServerMarkServer } from "../servers/ServerRail";
 import { SidebarAgentContextMenu } from "./SidebarAgentContextMenu";
 import { SidebarAgentIndicator } from "./SidebarAgentIndicator";
 import { SidebarChannelContextMenu } from "./SidebarChannelContextMenu";
-import { useSidebarMachineMarks } from "./SidebarMachineFilter";
+import { useSidebarAgentMachine, useSidebarMachineMarks } from "./SidebarMachineFilter";
+import { SidebarNameTooltip } from "./SidebarNameTooltip";
 import { SIDEBAR_WAIT_ACTION, SIDEBAR_WAIT_TITLE, sidebarAgentStateLabel } from "./sidebar-filtering";
 import { sidebarAgentWait } from "./sidebar-recent-chats";
 import { useSidebarScope } from "./sidebar-scope";
@@ -72,6 +73,10 @@ interface ChatView {
   prefetch?: (() => void) | undefined;
   /** The server of the chat, as a small mark at the end of the row. Undefined: no mark. */
   server: (ServerMarkServer & { name: string }) | undefined;
+  /** The machine of a bot, shown on hover and focus only. Undefined: one machine, or not a bot. */
+  machine?: (ServerMarkServer & { name: string }) | undefined;
+  /** The machine of the bot is offline: the row is grey and says so. */
+  offline?: boolean;
 }
 
 /** A chat shows as open only while the page of the chats is on screen, not under another page. */
@@ -117,7 +122,8 @@ function useAgentView(agent: () => AgentProfile, pinned: () => boolean): ChatVie
   const { t, format } = useText();
   const waitText = useWaitText();
   const chatsOnScreen = useChatsOnScreen();
-  const marks = useSidebarMachineMarks();
+  const agentMachine = useSidebarAgentMachine();
+  const offline = () => agentMachine(agent().id)?.offline === true;
   /**
    * In the "All machines" view, an agent of a server that is not open. Its menu needs its server open,
    * so it has none, and a click opens it on its server.
@@ -147,12 +153,14 @@ function useAgentView(agent: () => AgentProfile, pinned: () => boolean): ChatVie
       return agent().name;
     },
     get preview() {
+      const own = agentMachine(agent().id);
+      if (own?.offline) return t("sidebar.agent.machineOffline", { name: own.machine.name });
       const current = wait();
       if (current) return waitText(current.state);
       return agent().preview;
     },
     get waiting() {
-      return wait() !== undefined;
+      return !offline() && wait() !== undefined;
     },
     get unread() {
       const id = agent().id;
@@ -169,7 +177,7 @@ function useAgentView(agent: () => AgentProfile, pinned: () => boolean): ChatVie
       return chatsOnScreen() && !elsewhere() && props.activeAgentId === agent().id;
     },
     get extraLabel() {
-      return wait() ? "" : stateLabel();
+      return wait() || offline() ? "" : stateLabel();
     },
     get time() {
       return sidebarChatTime(agent().updatedAt, format);
@@ -177,8 +185,12 @@ function useAgentView(agent: () => AgentProfile, pinned: () => boolean): ChatVie
     get present() {
       return state()?.kind === "working";
     },
-    get server() {
-      return marks.agent(agent().id);
+    server: undefined,
+    get machine() {
+      return agentMachine(agent().id)?.machine;
+    },
+    get offline() {
+      return offline();
     },
     avatar: () => <AgentAvatar agent={agent()} motion="idle" mood={mood()} />,
     mark: () => <SidebarAgentIndicator state={markState} />,
@@ -325,6 +337,8 @@ function SidebarChatView(viewProps: { view: ChatView; look: SidebarChatLook; cha
       view.preview.replace(/[.!?…]\s*$/u, ""),
       view.extraLabel || (view.unread ? t("sidebar.chat.unread") : ""),
       view.server ? t("sidebar.chat.server", { name: view.server.name }) : "",
+      // The offline line in the preview names the machine already.
+      view.machine && !view.offline ? t("sidebar.chat.server", { name: view.machine.name }) : "",
     ]
       .filter(Boolean)
       .join(". ");
@@ -347,6 +361,7 @@ function SidebarChatView(viewProps: { view: ChatView; look: SidebarChatLook; cha
         data-cuelume-navigate=""
         data-sidebar-chat={view.id}
         data-unread={view.unread ? "" : undefined}
+        data-offline={view.offline ? "" : undefined}
         onPointerDown={(event: PointerEvent) => {
           if (event.button === 0) view.prefetch?.();
         }}
@@ -389,11 +404,21 @@ function SidebarChatView(viewProps: { view: ChatView; look: SidebarChatLook; cha
       {view.menu()}
     </ContextMenu.Root>
   );
+  /** A row of a bot with several machines says its machine on hover and on keyboard focus. */
+  const row = () => (
+    <Show when={view.machine} fallback={trigger()}>
+      {(machine) => (
+        <SidebarNameTooltip name={view.name} machine={machine()} menuOpen={menuOpen()}>
+          {trigger()}
+        </SidebarNameTooltip>
+      )}
+    </Show>
+  );
   return (
     <Show
       when={viewProps.look === "face"}
       fallback={
-        <Show when={!viewProps.pinned} fallback={trigger()}>
+        <Show when={!viewProps.pinned} fallback={row()}>
           {/* biome-ignore lint/a11y/noStaticElementInteractions: Native drag belongs to the wrapper around the accessible button. */}
           <div
             class={[
@@ -415,7 +440,7 @@ function SidebarChatView(viewProps: { view: ChatView; look: SidebarChatLook; cha
             }}
             onDragEnd={endChatDragging}
           >
-            {trigger()}
+            {row()}
           </div>
         </Show>
       }

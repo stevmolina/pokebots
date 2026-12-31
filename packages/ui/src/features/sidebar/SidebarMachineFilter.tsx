@@ -28,8 +28,8 @@ function shownMachines(view: SidebarAllMachines): readonly Machine[] {
 }
 
 /**
- * The machine of an agent row and of a folder, for the small mark at its end. The mark tells machines
- * apart, so it shows only while the list shows more than one machine.
+ * The machine of a shared room row and of a folder, for the small mark at its end. The mark tells
+ * machines apart, so it shows only while the list shows more than one machine.
  */
 export function useSidebarMachineMarks() {
   const { props } = useSidebarScope();
@@ -55,10 +55,23 @@ export function useSidebarMachineMarks() {
     return machine && sharedNames().has(machine.name) ? machine : undefined;
   };
   return {
-    /** A bot row marks its machine only when another machine in view has the same name. */
-    agent: (agentId: string) => mark(props.allMachines?.agentServers.get(agentId)?.serverId),
-    /** A shared room row marks its machine by the same rule. */
+    /** A shared room row marks its machine only when another machine in view has the same name. */
     channel: (channelId: string) => mark(props.allMachines?.channelServers?.get(channelId)?.serverId),
+  };
+}
+
+/**
+ * The machine of a bot row, while the user has more than one machine. The row does not show it: the
+ * tooltip of the row does, on hover and on keyboard focus. An offline machine greys its rows.
+ */
+export function useSidebarAgentMachine() {
+  const { props } = useSidebarScope();
+  return (agentId: string): { machine: Machine; offline: boolean } | undefined => {
+    const view = props.allMachines;
+    if (!view || view.machines.length < 2) return undefined;
+    const ref = view.agentServers.get(agentId);
+    const machine = ref && view.machines.find((candidate) => candidate.id === ref.serverId);
+    return machine && { machine, offline: ref.offline === true };
   };
 }
 
@@ -196,7 +209,12 @@ function machineNotice(
   // Between two attempts: the retry starts the next attempt now.
   if (machine.state === "reconnecting") return t("server.allMachines.reconnecting", { name });
   if (machine.state === "sleeping") return t("server.allMachines.sleeping", { name });
-  if (machine.state !== "online") return t("server.allMachines.offline", { name });
+  if (machine.state !== "online") {
+    // Its agents stay in the list, so the line does not say that they show later.
+    return hasRows && machine.state === "offline"
+      ? t("sidebar.agent.machineOffline", { name })
+      : t("server.allMachines.offline", { name });
+  }
   if (machine.agents.status === "failed") return t("server.allMachines.loadFailed", { name });
   // "All" shows the other machines while one loads or has no agents, so only one machine says so.
   if (!single) return null;

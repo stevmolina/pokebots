@@ -23,6 +23,8 @@ export const messages = {
   "server.connection.loading": "جارٍ تحميل {name}",
   "server.connection.connecting": "جارٍ الاتصال بـ {name}",
   "server.connection.reconnecting": "جارٍ إعادة الاتصال بـ {name}",
+  "server.connection.offline": "{name} غير متصل",
+  "server.connection.offlineHint": "ستعود وكلاؤه للرد عند عودته.",
   "server.connection.blocked": "يحتاج {name} إلى انتباهك",
   "server.connection.nextRetry": "المحاولة التالية خلال {seconds} ثانية.",
   "server.connection.wakeHint": "استخدم مساحة العمل هذه أو اختر «إعادة المحاولة» لبدء الخادم.",

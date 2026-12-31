@@ -100,6 +100,7 @@ export const messages = {
   "sidebar.updates.runner.failure.noAnswer": "لم يستجب.",
   "sidebar.chat.newMenu": "وكيل أو قناة جديدة",
   "sidebar.chat.unread": "غير مقروءة",
+  "sidebar.agent.machineOffline": "{name} غير متصل",
   "sidebar.usage.label": "مزودو الذكاء الاصطناعي",
   "sidebar.pill.chats": "المحادثات",
   "sidebar.pill.pinPage": "تثبيت {name} في الشريط الجانبي",

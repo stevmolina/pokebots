@@ -79,6 +79,7 @@ export const messages = {
   "sidebar.updates.runner.failure.noAnswer": "没有响应。",
   "sidebar.chat.newMenu": "新建智能体或频道",
   "sidebar.chat.unread": "未读",
+  "sidebar.agent.machineOffline": "{name} 已离线",
   "sidebar.usage.label": "AI 提供商",
   "sidebar.pill.chats": "聊天",
   "sidebar.pill.pinPage": "将{name}固定到侧边栏",

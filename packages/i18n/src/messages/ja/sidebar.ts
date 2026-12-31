@@ -80,6 +80,7 @@ export const messages = {
   "sidebar.updates.runner.failure.noAnswer": "応答がありませんでした。",
   "sidebar.chat.newMenu": "新しいエージェントまたはチャンネル",
   "sidebar.chat.unread": "未読",
+  "sidebar.agent.machineOffline": "{name}はオフラインです",
   "sidebar.usage.label": "AI プロバイダー",
   "sidebar.pill.chats": "チャット",
   "sidebar.pill.pinPage": "{name} をサイドバーに固定",

@@ -345,15 +345,23 @@ const AllMachines = createSimpleContext({
       return sources;
     });
 
-    /** The source of every server in the order of the server menu, with `own` for the open server. */
+    /**
+     * The source of every server in the order of the server menu, with `own` for the open server. An
+     * offline server keeps its agents, from its last read or its saved frame.
+     */
     function sources(own: AllMachinesSource, ready: boolean): AllMachinesSource[] {
       const others = otherSources();
       return orderedServers().flatMap((server) => {
-        const source = others.get(server.id);
-        if (server.id === own.serverId) {
-          return [ready || !source ? own : { ...source, reconnecting: own.reconnecting }];
-        }
-        return source ? [source] : [];
+        const offline = machineState(server) === "offline";
+        const read = others.get(server.id);
+        const source =
+          server.id === own.serverId
+            ? ready || !read
+              ? own
+              : { ...read, reconnecting: own.reconnecting }
+            : (read ?? (offline ? lastKnownSources().get(server.id) : undefined));
+        if (!source) return [];
+        return [offline ? { ...source, offline: true } : source];
       });
     }
 

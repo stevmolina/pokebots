@@ -50,6 +50,7 @@ import {
   sendShortcutHintKey,
 } from "../../send-shortcut-preference";
 import { readableAgentError } from "../agents/agent-error-text";
+import { machineState } from "../servers/machines-store";
 import { onShortcutCommand } from "../shortcuts/shortcut-commands";
 import { useAgentModelPicker } from "./agent-model-picker";
 import { backgroundWorkerItems } from "./background-worker-items";
@@ -225,10 +226,15 @@ export function ConversationComposer() {
     const server = props.server;
     return props.sendsWaitForHost && canSend() && server && server.state !== "online" ? server : undefined;
   };
+  /** What the message waits for: an offline computer, or a connection that comes back by itself. */
+  const waitText = (server: NonNullable<ReturnType<typeof waitedServer>>) =>
+    machineState(server) === "offline"
+      ? t("server.connection.offline", { name: server.name })
+      : t("server.connection.reconnecting", { name: server.name });
   /** Why the agent is not ready. The empty message box shows it, and Send while it is off. */
   const notReadyText = () => {
     const waited = waitedServer();
-    if (waited) return t("server.connection.reconnecting", { name: waited.name });
+    if (waited) return waitText(waited);
     if (props.agentsConnecting) return t("common.connecting");
     // The host answers and only its status is late, so a message goes out at once.
     if (canSend()) return messageLabel();
@@ -699,7 +705,7 @@ export function ConversationComposer() {
           <ComposerStackCard when={reconnectNotice()}>
             {(server) => (
               <ComposerNotice
-                title={t("server.connection.reconnecting", { name: server().name })}
+                title={waitText(server())}
                 body={[
                   server().issue ? localizeSourceText(server().issue?.message ?? "") : "",
                   t("composer.reconnect.body"),
