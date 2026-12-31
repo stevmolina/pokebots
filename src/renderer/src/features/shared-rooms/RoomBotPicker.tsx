@@ -1,5 +1,8 @@
 import type { SharedRoomGuests } from "@pokebots/contracts/shared-rooms";
 import {
+  Alert,
+  AlertDescription,
+  Button,
   Checkbox,
   Input,
   Search,
@@ -130,8 +133,20 @@ export function BotPermissionSelect(props: {
   );
 }
 
+/** Where the read of another server's bots stands. */
+export interface RoomBotsStatus {
+  status: "loading" | "failed" | "read";
+  onRetry: () => void;
+}
+
 /** "Your bots": which of my bots come to the room. It may stay empty. */
-export function RoomBotPicker(props: { bots: RoomBot[]; chosen: string[]; onChange: (chosen: string[]) => void }) {
+export function RoomBotPicker(props: {
+  bots: RoomBot[];
+  chosen: string[];
+  onChange: (chosen: string[]) => void;
+  /** Absent when the bots are of the open server. */
+  read?: RoomBotsStatus | undefined;
+}) {
   const { t } = useText();
   const prefix = createUniqueId();
   const [search, setSearch] = createSignal("");
@@ -153,6 +168,19 @@ export function RoomBotPicker(props: { bots: RoomBot[]; chosen: string[]; onChan
     );
   return (
     <>
+      <Show when={props.read?.status === "loading"}>
+        <Text class="shared-block" variant="body-sm" role="status">
+          {t("sharedRooms.loadingBots")}
+        </Text>
+      </Show>
+      <Show when={props.read?.status === "failed"}>
+        <Alert class="shared-block shared-bots-failed" tone="danger" role="alert">
+          <AlertDescription>{t("sharedRooms.botsFailed")}</AlertDescription>
+          <Button size="xs" variant="secondary" onClick={() => props.read?.onRetry()}>
+            {t("common.retry")}
+          </Button>
+        </Alert>
+      </Show>
       <Show when={props.bots.length}>
         <fieldset class="channel-picker">
           <legend>{t("sharedRooms.yourBots")}</legend>

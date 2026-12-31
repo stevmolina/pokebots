@@ -225,5 +225,6 @@ export const messages = {
   "error.team.sharedRoomGuestToolsOff":
     "لم يعد بإمكان الآخرين استخدام بوتاتك مع أدواتها في هذه الغرفة. اسمح بذلك قبل متابعة هذه المهمة.",
   "error.team.sharedRoomAliasTaken": "هذا الاسم المستعار مستخدم.",
+  "error.team.sharedRoomBotsFull": "لا تتسع الغرفة لأكثر من 24 من بوتاتك.",
   "error.team.sharedRoomFeatureMissing": "لا يمكن لـ Rooms فعل ذلك بعد.",
 } as const satisfies PartialTranslation<typeof source>;

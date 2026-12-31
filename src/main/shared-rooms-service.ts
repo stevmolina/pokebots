@@ -12,6 +12,7 @@ import {
   applySharedRoomSettings,
   SHARED_ROOM_AGENT_LIMIT,
   SHARED_ROOM_DEFAULT_SETTINGS,
+  type SharedRoomAgent,
   type SharedRoomConnection,
   type SharedRoomContact,
   type SharedRoomFeature,
@@ -25,7 +26,6 @@ import {
   type SharedRoomsResult,
   sharedRoomBotGuestPermission,
   sharedRoomLook,
-  type SharedRoomAgent,
 } from "@pokebots/contracts/shared-rooms";
 import {
   SHARED_ROOM_GUEST_PREFIX,
@@ -74,6 +74,7 @@ type ErrorKey =
   | "error.team.bridgeNotLinked"
   | "error.team.bridgeRoomLinked"
   | "error.team.sharedRoomAliasTaken"
+  | "error.team.sharedRoomBotsFull"
   | "error.team.sharedRoomFeatureMissing"
   | "error.backend.channelMemberUnavailable"
   | "error.backend.channelArchiveRunning";
@@ -406,6 +407,10 @@ export class SharedRoomsService {
       const members = channel.members.map((member) => member.agentId);
       const added = [...new Set(agentIds)].filter((id) => !members.includes(id));
       if (!added.length) return false;
+      // The list holds the bots of all my machines. A bot past the limit would not get in, with no word.
+      const listed = room.people.find((person) => person.you)?.agents ?? [];
+      const total = new Set([...listed.flatMap((bot) => bot.id ?? []), ...members, ...added]).size;
+      if (total > SHARED_ROOM_AGENT_LIMIT) return yield* refused("error.team.sharedRoomBotsFull");
       // The default of the room stays. A person who asks for "only me" gets that for the new bots.
       if (guests === "off" && room.settings.guests !== "off")
         yield* this.sync.patch(channelId, (bridge, record) => ({

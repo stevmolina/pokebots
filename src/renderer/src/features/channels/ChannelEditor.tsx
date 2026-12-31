@@ -26,10 +26,12 @@ import {
   SwitchField,
   Text,
   Tooltip,
+  UserRound,
 } from "@pokebots/ui";
 import { createScrollFades } from "@pokebots/ui/components/createScrollFades";
 import { ResizableTextarea } from "@pokebots/ui/components/ResizableTextarea";
 import { SettingsField, SettingsLinkGroup, SettingsLinkRow } from "@pokebots/ui/components/SettingsPanel";
+import type { AgentProfile } from "@pokebots/ui/data";
 import { AgentAvatar } from "@pokebots/ui/features/agents/AgentAvatar";
 import { InstructionsLimit, instructionsTooLong } from "@pokebots/ui/features/agents/InstructionsLimit";
 import { channelFaces } from "@pokebots/ui/features/channels/ChannelAvatar";
@@ -39,11 +41,28 @@ import { ChannelPictureEditor } from "@pokebots/ui/features/channels/ChannelPict
 import { ContentExitMotion } from "@pokebots/ui/menu-motion";
 import { useText } from "@pokebots/ui/text";
 import { createEffect, createMemo, createSignal, createStore, For, onSettled, Show } from "solid-js";
+import { createRoomMachineBots, roomBotReason } from "../shared-rooms/createRoomMachineBots";
+import { createElsewhereBots, ElsewhereBotRows } from "../shared-rooms/ElsewhereBots";
 import { BotPermissionSelect, GuestsSelect } from "../shared-rooms/RoomBotPicker";
 import { createRoomRequest, RoomBotSettings, RoomError, RoomLeave, RoomPeople } from "../shared-rooms/RoomSettings";
+import { roomBotRows } from "../shared-rooms/room-machine-bots";
 import { ChannelBridgeSection } from "./ChannelBridgeSection";
 import { useChannels } from "./channels-context";
 import { matchesAgentSearch, toggleChannelMember } from "./channels-draft";
+
+/** One row of the Add member or Add bot list. */
+interface PickerItem {
+  key: string;
+  id: string;
+  /** The machine of the bot. Empty for the open one. */
+  serverId: string;
+  name: string;
+  description: string;
+  profile: AgentProfile | undefined;
+  /** The machine, or why the row cannot be picked. */
+  note: string;
+  disabled: boolean;
+}
 
 interface ChannelEditorProps {
   memoryCount: number;
@@ -70,6 +89,7 @@ export function ChannelEditor(props: ChannelEditorProps) {
   const { t } = useText();
   const agentList = channels.agents;
   const channel = () => channels.state.page?.channel;
+  const room = () => channel()?.room;
   /** "Delete history" for the settings, or nothing when the host cannot delete it. */
   function deleteHistoryAction(channelId: string): (() => Promise<void>) | undefined {
     if (!channels.historyDeletionSupported()) return undefined;
@@ -129,6 +149,63 @@ export function ChannelEditor(props: ChannelEditorProps) {
   const available = () =>
     agentList().filter((agent) => !channel()?.members.some((member) => member.agentId === agent.id));
 
+  /** My bots as the room lists them, from all my machines. */
+  const listed = () => room()?.people.find((person) => person.you)?.agents ?? [];
+  const machines = createRoomMachineBots({
+    active: () => channels.sharedRooms.supported() && room() !== undefined,
+    me: () => room()?.people.find((person) => person.you)?.id,
+  });
+  const elsewhere = createElsewhereBots({
+    channelId: () => channel()?.id,
+    room,
+    listed,
+    localBots: agentList,
+    lists: machines.lists,
+  });
+
+  /** A room lists every bot of mine and marks what cannot be picked. A channel lists who can join. */
+  const pickerItems = (): PickerItem[] => {
+    const shared = room();
+    if (!shared)
+      return available().map((agent) => ({
+        key: agent.id,
+        id: agent.id,
+        serverId: "",
+        name: agent.name,
+        description: agent.description,
+        profile: agent,
+        note: "",
+        disabled: false,
+      }));
+    return roomBotRows({
+      openMachine: machines.openMachine(),
+      localBots: agentList().map((agent) => ({ id: agent.id, name: agent.name, profile: agent })),
+      members: (channel()?.members ?? []).map((member) => member.agentId),
+      listed: [...listed().flatMap((bot) => bot.id ?? []), ...elsewhere.added()],
+      others: machines.lists(),
+    }).map((row) => ({
+      key: row.key,
+      id: row.id,
+      serverId: row.serverId,
+      name: row.name,
+      description: row.profile?.description ?? "",
+      profile: row.profile,
+      note: row.joined
+        ? t("sharedRooms.botInRoom")
+        : row.problem
+          ? roomBotReason(t, row.problem, row.blocker)
+          : row.machine,
+      disabled: row.joined || row.problem !== null,
+    }));
+  };
+  /** A machine with a problem and no row to show it on, and one whose bots did not load. */
+  const machineNotes = () =>
+    machines.lists().flatMap((list) => {
+      const { problem } = list;
+      if (!problem || (problem !== "failed" && list.bots.length)) return [];
+      return [{ problem, blocker: list.blocker }];
+    });
+
   /**
    * The Add member picker. A team can hold more agents than the window has rows, so the picker
    * filters by the search field the way the New channel dialog does, and its list scrolls.
@@ -138,7 +215,7 @@ export function ChannelEditor(props: ChannelEditorProps) {
     search: "",
     placement: "bottom-start",
   });
-  const matching = () => available().filter((agent) => matchesAgentSearch(agent, picker.search));
+  const matching = () => pickerItems().filter((item) => matchesAgentSearch(item, picker.search));
   let pickerPanel: HTMLElement | undefined;
   const pickerFades = createScrollFades();
   onSettled(() => pickerFades.stop);
@@ -169,16 +246,17 @@ export function ChannelEditor(props: ChannelEditorProps) {
    * Kobalte go back to the option it last focused, which a search may have taken off the list.
    */
   function focusFirstOption(): boolean {
-    const option = pickerPanel?.querySelector<HTMLElement>(".channel-member-option");
+    const option = pickerPanel?.querySelector<HTMLElement>(".channel-member-option:not([data-disabled])");
     option?.focus();
     return option !== null && option !== undefined;
   }
-  function addMember(agentId: string) {
+  function addBot(item: PickerItem) {
     setPickerOpen(false);
     // Kobalte gives focus back only when it closes the popover itself. The focus waits a frame: the
     // Enter that picked would otherwise press the trigger too and open the popover again.
     requestAnimationFrame(() => pickerTrigger?.focus());
-    void commit((draft) => toggleChannelMember(draft, agentId, true));
+    if (item.serverId) void elsewhere.add(item);
+    else void commit((draft) => toggleChannelMember(draft, item.id, true));
   }
   function setPickerOpen(open: boolean) {
     // The side is chosen once, where the window has more room. The menu stops at the room it has,
@@ -191,6 +269,10 @@ export function ChannelEditor(props: ChannelEditorProps) {
       if (open && trigger)
         state.placement = window.innerHeight - trigger.bottom >= trigger.top ? "bottom-start" : "top-start";
     });
+    if (open && room()) {
+      machines.connect();
+      void machines.load();
+    }
     // A popover that is not modal does not move focus, so the search field takes it once it is on
     // the page.
     if (open) requestAnimationFrame(() => pickerSearch?.focus({ preventScroll: true }));
@@ -332,7 +414,6 @@ export function ChannelEditor(props: ChannelEditorProps) {
     });
   }
 
-  const room = () => channel()?.room;
   const roomPermissions = createRoomRequest();
   createEffect(
     () => channel()?.id,
@@ -658,6 +739,9 @@ export function ChannelEditor(props: ChannelEditorProps) {
               />
             )}
           </For>
+          <Show when={channels.sharedRooms.supported() && room()}>
+            <ElsewhereBotRows bots={elsewhere} />
+          </Show>
           <Popover.Root
             open={picker.open}
             onOpenChange={setPickerOpen}
@@ -668,7 +752,8 @@ export function ChannelEditor(props: ChannelEditorProps) {
             <Popover.Trigger
               ref={pickerTrigger}
               class={buttonVariants({ variant: "ghost", class: "channel-member-add" })}
-              disabled={!available().length}
+              // A room lists the bots that cannot be picked too, with the reason.
+              disabled={!pickerItems().length && !machineNotes().length && !machines.loading()}
             >
               <Plus aria-hidden="true" />
               {t(addLabel())}
@@ -713,25 +798,49 @@ export function ChannelEditor(props: ChannelEditorProps) {
                     onScroll={pickerFades.measure}
                     aria-label={t(addLabel())}
                     options={matching()}
-                    optionValue="id"
+                    optionValue="key"
                     optionTextValue="name"
+                    optionDisabled="disabled"
                     selectionMode="single"
                     shouldFocusWrap
                     // A pick on pointerdown would close the popover under the pointer, and the click
                     // would land on whatever was below it, such as a member's Remove button.
                     shouldSelectOnPressUp
                     onChange={(keys) => {
-                      const agentId = keys.values().next().value;
-                      if (agentId) addMember(agentId);
+                      const key = keys.values().next().value;
+                      const picked = pickerItems().find((item) => item.key === key);
+                      if (picked && !picked.disabled) addBot(picked);
                     }}
                     renderItem={(item) => (
                       <Listbox.Item item={item} class="channel-member-option">
-                        <AgentAvatar agent={item.rawValue} />
-                        {item.rawValue.name}
+                        <Show when={item.rawValue.profile} fallback={<UserRound aria-hidden="true" />}>
+                          {(profile) => <AgentAvatar agent={profile()} />}
+                        </Show>
+                        <span class="channel-member-option-name">{item.rawValue.name}</span>
+                        <Show when={item.rawValue.note}>
+                          <span class="channel-member-option-note">{item.rawValue.note}</span>
+                        </Show>
                       </Listbox.Item>
                     )}
                   />
                 </Show>
+                <Show when={room() && machines.loading()}>
+                  <p class="channel-member-menu-note" role="status">
+                    {t("sharedRooms.loadingMachines")}
+                  </p>
+                </Show>
+                <For each={machineNotes()}>
+                  {(note) => (
+                    <div class="channel-member-menu-note" role="status">
+                      <span>{roomBotReason(t, note.problem, note.blocker)}</span>
+                      <Show when={note.problem === "failed"}>
+                        <Button size="xs" variant="ghost" onClick={() => void machines.load()}>
+                          {t("common.retry")}
+                        </Button>
+                      </Show>
+                    </div>
+                  )}
+                </For>
               </Popover.Content>
             </Popover.Portal>
           </Popover.Root>

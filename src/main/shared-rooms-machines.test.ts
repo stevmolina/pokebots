@@ -168,13 +168,21 @@ async function openHost(person: string, bots: [string, string][]) {
 }
 type Host = Awaited<ReturnType<typeof openHost>>;
 
-async function api(person: string, path: string, body?: object) {
+interface RoomReply {
+  members: { id: string; bots?: { id?: string; name: string; open: boolean }[] }[];
+}
+
+async function api(
+  person: string,
+  path: string,
+  body?: { bots: { id: string; name: string; open: boolean }[] },
+): Promise<RoomReply> {
   const reply = await fetcher(`${origin}/api/v1${path}`, {
     method: body ? "POST" : "GET",
     headers: { Authorization: `Bearer token-${person}`, "Content-Type": "application/json" },
     ...(body ? { body: JSON.stringify(body) } : {}),
   });
-  return (await reply.json()) as { members: { id: string; bots?: { id?: string; name: string; open: boolean }[] }[] };
+  return await reply.json();
 }
 
 /** The bots that the Rooms service lists for a person, as a member of the room sees them. */
@@ -190,16 +198,27 @@ const listedSoon = (roomId: string, person: string, ids: string[]) =>
     interval: 100,
   });
 
+function required<T>(value: T | null | undefined): T {
+  if (value === null || value === undefined) throw new Error("The host gave no value.");
+  return value;
+}
+
 let rooms = 0;
 /** A new room with an invite link. The real service limits the rooms of one person in an hour. */
 async function newRoom() {
   const host = await openHost(rooms++ % 2 ? "bea" : "ana", [["owner-bot", "Host"]]);
-  const made = await host.run({ kind: "create", name: "Launch", people: [], agentIds: ["owner-bot"], guests: "answer" });
-  const { link } = await host.run({ kind: "link", channelId: made.channelId as string });
-  return { roomId: made.room?.roomId as string, link: link as string };
+  const made = await host.run({
+    kind: "create",
+    name: "Launch",
+    people: [],
+    agentIds: ["owner-bot"],
+    guests: "answer",
+  });
+  const { link } = await host.run({ kind: "link", channelId: required(made.channelId) });
+  return { roomId: required(made.room?.roomId), link: required(link) };
 }
 const join_ = async (host: Host, link: string, agentIds: string[], guests: SharedRoomGuests = "answer") =>
-  (await host.run({ kind: "join", link, agentIds, guests })).channelId as string;
+  required((await host.run({ kind: "join", link, agentIds, guests })).channelId);
 
 const BOTS: [string, string][] = [
   ["pc-designer", "Designer"],
@@ -329,5 +348,27 @@ describe("two machines of one account", () => {
     await vi.waitFor(() => expect(mac.received(onMac, "plan the week")).toBe(1), { timeout: 8_000 });
     expect(pc.started(onPc)).toEqual(["pc-chief"]);
     expect(mac.started(onMac)).toEqual([]);
+  });
+
+  it("says so when the room has no place for another bot, and does not drop it in silence", async () => {
+    const { roomId, link } = await newRoom();
+    const many = Array.from({ length: 24 }, (_, index): [string, string] => [`pc-${index}`, `Worker ${index}`]);
+    const pc = await openHost("p12", many);
+    const mac = await openHost("p12", MAC);
+    await join_(
+      pc,
+      link,
+      many.map(([id]) => id),
+    );
+    await listedSoon(
+      roomId,
+      "p12",
+      many.map(([id]) => id),
+    );
+    const onMac = await join_(mac, link, []);
+    await expect(mac.run({ kind: "open", roomId, agentIds: ["mac-designer"], guests: "answer" })).rejects.toThrow(
+      "at most 24",
+    );
+    expect(mac.members(onMac)).toEqual([]);
   });
 });

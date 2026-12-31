@@ -318,6 +318,7 @@ import {
 import { runnerIdFromSessionId } from "@pokebots/contracts/team-protocol/session-runner-v2";
 import { SETTING_LINK_MARKERS_CAPABILITY } from "@pokebots/contracts/team-protocol/setting-link-markers-v1";
 import { SHARED_ROOM_BOT_PERMISSIONS_CAPABILITY } from "@pokebots/contracts/team-protocol/shared-room-bot-permissions-v1";
+import { SHARED_ROOM_MACHINES_CAPABILITY } from "@pokebots/contracts/team-protocol/shared-room-machines-v1";
 import { SHARED_ROOMS_CAPABILITY } from "@pokebots/contracts/team-protocol/shared-rooms-v1";
 import { SHIPLY_CAPABILITY, type ShiplyChangedEvent } from "@pokebots/contracts/team-protocol/shiply-v1";
 import { teamSideRouteCodec } from "@pokebots/contracts/team-protocol/side-routes";
@@ -3667,6 +3668,7 @@ export class TeamApiServer {
         if (
           capability === SHARED_ROOMS_CAPABILITY ||
           capability === SHARED_ROOM_BOT_PERMISSIONS_CAPABILITY ||
+          capability === SHARED_ROOM_MACHINES_CAPABILITY ||
           capability === ROOM_THREADS_CAPABILITY
         )
           return this.#options.channels !== undefined && this.#options.sharedRooms !== undefined;
