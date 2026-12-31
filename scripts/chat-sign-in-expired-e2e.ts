@@ -52,8 +52,7 @@ delete process.env.OPENBOT_AGENT_SCREEN_BIN;
 process.env.CODEX_HOME = codexHome;
 process.env.OPENBOT_CODEX_PATH = executable;
 // The Claude cases use a Claude account sign-in on Anthropic's own API, whatever runs this check.
-for (const name of Object.keys(process.env))
-  if (/^(ANTHROPIC_|CLAUDE_CODE_)/u.test(name)) delete process.env[name];
+for (const name of Object.keys(process.env)) if (/^(ANTHROPIC_|CLAUDE_CODE_)/u.test(name)) delete process.env[name];
 process.env.CLAUDE_CONFIG_DIR = join(root, "claude-config");
 await installStandIn();
 const { CodexAppServerClient } = await import("../src/backend/app-server-client");
@@ -358,7 +357,8 @@ try {
 
   // A home on Claude only, on the same profile, so no other provider takes a failed message over.
   await h.close();
-  const claudeHome = () => createHome({ serviceOptions: { clientFactory: (_provider, cli) => new ClaudeStandIn(cli) } });
+  const claudeHome = () =>
+    createHome({ serviceOptions: { clientFactory: (_provider, cli) => new ClaudeStandIn(cli) } });
   h = await claudeHome();
   const reader = (await createClaudeAgent(h, "Reader")).id;
   const homeClaude = { kind: "sign-in-expired", provider: "claude", scope: "home" } as const;
