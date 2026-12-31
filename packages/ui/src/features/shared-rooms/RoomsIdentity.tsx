@@ -1,6 +1,6 @@
 import type { SharedRoomMe } from "@pokebots/contracts/shared-rooms";
 import type { JSX } from "@solidjs/web";
-import { createSignal, Show } from "solid-js";
+import { createSignal, onCleanup, Show } from "solid-js";
 import { Button, CopyButton } from "../../button";
 import { DropdownMenu } from "../../complex";
 import { Input } from "../../form";
@@ -41,26 +41,41 @@ export function RoomsCode(props: { code: string | null | undefined }): JSX.Eleme
 /** Copy is a menu item so the native menu keys reach it. Its parent keys it by the code. */
 export function RoomsCodeMenuItem(props: { code: string }): JSX.Element {
   const { t } = useText();
-  const [copied, setCopied] = createSignal(false);
+  const [status, setStatus] = createSignal<"copied" | "failed" | null>(null);
+  let reset: number | undefined;
+  let copyRequest = 0;
+  onCleanup(() => {
+    copyRequest++;
+    window.clearTimeout(reset);
+  });
+
+  async function copy() {
+    const request = ++copyRequest;
+    window.clearTimeout(reset);
+    setStatus(null);
+    try {
+      await navigator.clipboard.writeText(props.code);
+      if (request !== copyRequest) return;
+      setStatus("copied");
+      reset = window.setTimeout(() => setStatus(null), 2_000);
+    } catch {
+      if (request === copyRequest) setStatus("failed");
+    }
+  }
+
   return (
     <DropdownMenu.Item
+      class="sidebar-footer-rooms-id"
       closeOnSelect={false}
       aria-label={`${t("sharedRooms.copyId")} ${props.code}`}
-      onSelect={() => {
-        void navigator.clipboard?.writeText(props.code).then(
-          () => setCopied(true),
-          () => setCopied(false),
-        );
-      }}
+      onSelect={() => void copy()}
     >
       <RoomsIdText code={props.code} />
-      <span class="ui-menu-trailing">
-        <Show when={copied()} fallback={<Copy class="size-4" aria-hidden="true" />}>
-          <Check class="size-4" aria-hidden="true" />
-        </Show>
-      </span>
+      <Show when={status() === "copied"} fallback={<Copy class="size-4" aria-hidden="true" />}>
+        <Check class="sidebar-footer-rooms-copied size-4" aria-hidden="true" />
+      </Show>
       <span class="sr-only" aria-live="polite">
-        {copied() ? t("common.copied") : ""}
+        {status() === "copied" ? t("common.copied") : status() === "failed" ? t("app.clipboard.copyFailed") : ""}
       </span>
     </DropdownMenu.Item>
   );

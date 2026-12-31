@@ -1339,116 +1339,172 @@
   color: var(--pokebots-text-muted);
 }
 
-.sidebar-footer-menu {
-  min-width: 248px;
+.ui-action-menu.sidebar-footer-menu {
+  width: 288px;
+  min-width: 0;
+  max-height: calc(100dvh - var(--pokebots-space-4));
+  background: var(--pokebots-bg-grouped);
+  overflow-y: auto;
+  padding: var(--pokebots-space-2);
+}
+.sidebar-footer-account {
+  display: flex;
+  align-items: center;
+  gap: var(--pokebots-space-3);
+  padding: var(--pokebots-space-2) var(--ui-menu-inset);
+  margin-block-end: var(--pokebots-space-2);
+}
+.sidebar-footer-account > .sidebar-footer-avatar {
+  width: 44px;
+  height: 44px;
+  background: var(--pokebots-accent-soft);
+  color: var(--pokebots-accent-text);
+  font-size: var(--pokebots-text-xl);
+  font-weight: var(--pokebots-weight-semibold);
+}
+.sidebar-footer-account-details {
+  min-width: 0;
 }
 .sidebar-footer-account-name {
   display: block;
-  padding: var(--pokebots-space-2) var(--pokebots-space-3);
   overflow-wrap: anywhere;
+  font-size: var(--pokebots-text-xl);
   font-weight: var(--pokebots-weight-semibold);
 }
-.sidebar-footer-menu:has(.machine-dock) {
-  width: 288px;
-  min-width: 0;
+.ui-action-menu.sidebar-footer-menu .sidebar-footer-rooms-id[role="menuitem"] {
+  width: fit-content;
+  max-width: 100%;
+  height: auto;
+  min-height: 24px;
+  padding: 0;
+  white-space: normal;
+  color: var(--pokebots-text-muted);
+}
+.sidebar-footer-rooms-id .rooms-identity-value {
+  font-size: var(--pokebots-text-sm);
+}
+.sidebar-footer-rooms-id bdi {
+  font-family: var(--pokebots-font-mono);
+}
+.sidebar-footer-rooms-id .sidebar-footer-rooms-copied {
+  color: var(--pokebots-success);
+}
+.ui-action-menu.sidebar-footer-menu .sidebar-footer-usage[role="menuitem"] {
+  align-items: stretch;
+  flex-direction: column;
+  justify-content: center;
+  gap: var(--pokebots-space-1-5);
+  height: auto;
+  padding-block: var(--pokebots-space-1-5);
+  color: var(--pokebots-text-muted);
+}
+.sidebar-footer-usage-text {
+  display: flex;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0 var(--pokebots-space-2);
+  white-space: normal;
+}
+.sidebar-footer-usage-track {
+  display: block;
+  height: 3px;
+  overflow: hidden;
+  border-radius: var(--pokebots-radius-pill);
+  background: var(--pokebots-border);
+}
+.sidebar-footer-usage-track > span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--pokebots-accent-text);
 }
 .ui-action-menu:is(.sidebar-footer-menu, .sidebar-goto-menu, .help-menu) {
   box-shadow: var(--pokebots-shadow-float);
 }
-.ui-action-menu:is(.sidebar-footer-menu, .sidebar-goto-menu, .help-menu) :is(hr, [role="separator"]) {
+.ui-action-menu:is(.sidebar-goto-menu, .help-menu) :is(hr, [role="separator"]) {
   background: transparent;
 }
-/* Only the row under the pointer or with the keyboard focus has the hover fill. The row of an open
- * submenu, a row that keeps the highlight after the pointer left it, and the first row that gets the
- * focus when More opens by a click, have none. */
+.ui-action-menu.sidebar-footer-menu .sidebar-footer-account-divider {
+  margin-inline: var(--ui-menu-inset);
+  background: var(--pokebots-border);
+}
+/* Keep a submenu's parent row quiet after the pointer has moved into the submenu. */
 .ui-action-menu:is(.sidebar-footer-menu, .sidebar-goto-menu, .help-menu)
-[role="menuitem"]:is([aria-expanded="true"], [data-highlighted], :focus):not(:hover, :focus-visible) {
+[role="menuitem"][aria-expanded="true"]:not(:hover, :focus-visible) {
   background: transparent;
 }
 .machine-dock {
-  padding: var(--pokebots-space-1) 0;
+  padding-block: var(--pokebots-space-2) var(--pokebots-space-3);
 }
 .machine-shortcuts,
-.machine-strip-pills,
 .machine-directory {
   display: flex;
   align-items: center;
   gap: var(--pokebots-space-1);
 }
-/* A machine pill: the name as text, a light fill when it is the filter. A pill alone in the strip uses
- * all the width of the strip before it cuts the name. */
+.machine-shortcuts {
+  gap: var(--pokebots-space-0-5);
+}
 .ui-action-menu .machine-dock .machine-pill[role="menuitem"] {
-  flex: none;
+  flex: 1 1 0;
   width: auto;
   min-width: 0;
-  max-width: 152px;
-  height: var(--pokebots-control-md);
-  min-height: 0;
-  padding: 0 var(--pokebots-space-3);
-  border-radius: var(--pokebots-radius-pill);
-  color: var(--pokebots-text-secondary);
+  max-width: 64px;
+  height: 46px;
+  flex-direction: column;
+  justify-content: center;
+  gap: var(--pokebots-space-0-5);
+  padding: var(--pokebots-space-1) 0;
+  border-radius: var(--pokebots-radius-lg);
+  color: var(--pokebots-text-muted);
   font-size: var(--pokebots-text-sm);
   white-space: nowrap;
 }
 .ui-action-menu .machine-dock .machine-pill[role="menuitem"][data-offline] {
-  color: var(--pokebots-text-muted);
+  opacity: 0.75;
 }
 .ui-action-menu .machine-dock .machine-pill[role="menuitem"]:is(:hover, :focus-visible, [data-highlighted]) {
   color: var(--pokebots-text-primary);
 }
-.ui-action-menu .machine-dock .machine-pill[role="menuitem"][data-current] {
-  background: var(--ui-menu-item-hover);
-  color: var(--pokebots-text-primary);
-  font-weight: var(--pokebots-weight-medium);
+.ui-action-menu .machine-dock .machine-pill[role="menuitem"][aria-current="true"] {
+  background: var(--pokebots-accent-soft);
+  color: var(--pokebots-accent-text);
+  font-weight: var(--pokebots-weight-semibold);
+  opacity: 1;
 }
 .machine-pill-name {
   min-width: 0;
+  max-width: 100%;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+.machine-pill > .server-rail-logo {
+  width: 18px;
+  height: 18px;
+  flex: none;
+  object-fit: cover;
+}
+.machine-pill > .ui-machine-icon {
+  overflow: visible;
+  background: transparent;
+  color: inherit;
+}
+.machine-shortcuts .machine-pill > .ui-machine-icon > svg {
+  width: 100%;
+  height: 100%;
+}
+.machine-pill > .ui-server-plush-logo {
+  --server-plush-logo-size: 18px;
 }
 .ui-action-menu .machine-dock .machine-more[role="menuitem"] {
   flex: none;
   justify-content: center;
-  width: var(--pokebots-control-md);
+  width: var(--pokebots-control-sm);
   height: var(--pokebots-control-md);
   min-height: 0;
+  margin-inline-start: auto;
   padding: 0;
-  border-radius: var(--pokebots-radius-pill);
   color: var(--pokebots-text-muted);
-}
-.machine-strip {
-  flex: 1;
-  min-width: 0;
-  overflow-x: auto;
-  overscroll-behavior-inline: contain;
-  scrollbar-width: none;
-  scroll-padding-inline: var(--pokebots-space-6);
-  --machine-fade-direction: to right;
-  mask-image: linear-gradient(
-    var(--machine-fade-direction),
-    transparent,
-    var(--pokebots-text-primary) var(--machine-fade-start, 0px),
-    var(--pokebots-text-primary) calc(100% - var(--machine-fade-end, 0px)),
-    transparent
-  );
-}
-.machine-strip:dir(rtl) {
-  --machine-fade-direction: to left;
-}
-.machine-strip[data-fade-start] {
-  --machine-fade-start: var(--pokebots-space-6);
-}
-.machine-strip[data-fade-end] {
-  --machine-fade-end: var(--pokebots-space-6);
-}
-.machine-strip-pills {
-  width: max-content;
-}
-.machine-strip-pills:has(> .machine-pill:only-child) {
-  width: auto;
-}
-.ui-action-menu .machine-dock .machine-strip-pills > .machine-pill[role="menuitem"]:only-child {
-  max-width: 100%;
 }
 .machine-dock .machine-directory [role="menuitem"]:first-child {
   min-width: 0;

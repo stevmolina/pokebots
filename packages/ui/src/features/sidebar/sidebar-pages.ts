@@ -112,11 +112,11 @@ export interface SidebarPages {
   onOpenAccountMenu?: (() => void) | undefined;
   /** Opens the plans. Absent where the plan cannot change here. */
   onUpgrade?: (() => void) | undefined;
-  /** Shows how to get the mobile app. It sits in the Help submenu of the profile menu. */
+  /** Shows how to get the mobile app. It sits in the Settings submenu of the profile menu. */
   onMobileApp?: (() => void) | undefined;
   /** Opens the OpenBot account on X. It sits in the Help submenu of the profile menu. */
   onFollowX?: (() => void) | undefined;
-  /** Opens the Independent servers sheet. It sits in the profile menu. */
+  /** Opens the Independent servers sheet. It sits in the Settings submenu. */
   onIndependent?: (() => void) | undefined;
   /** Signs in with another account. */
   accountSwitcher?:

@@ -1,13 +1,6 @@
-/**
- * The bottom of the open chat sidebar: two quiet buttons on one borderless row.
- *
- * 1. Profile: the account photo with the status dot of the active machine. Its menu stays short and has
- *    plain text rows: the weekly usage, the plan, the machine pills, a "Go to" submenu with the daily
- *    pages and More, a Help submenu with community links, Settings and the account
- *    actions.
- * 2. Connect apps: a grid button that opens the Marketplace modal.
- */
+/** The profile and app controls at the bottom of the chat sidebar. */
 
+import { planLimitWindowKind } from "@pokebots/team-client/plan-limits";
 import {
   ArrowLeft,
   Button,
@@ -33,23 +26,33 @@ import { accountMenuPages, type SidebarPages } from "./sidebar-pages";
 import { useSidebarScope } from "./sidebar-scope";
 
 function AccountMenu(props: {
-  actions: NonNullable<SidebarPages["accountSwitcher"]>;
+  actions: SidebarPages["accountSwitcher"];
+  onAddAccount: SidebarPages["onAddAccount"];
+  onSignOut: SidebarPages["onSignOut"];
   current: SidebarPages["account"];
 }) {
   const { t } = useText();
-  const [rows, setRows] = createSignal<Awaited<ReturnType<typeof props.actions.listSavedAccounts>>>([]);
+  const [rows, setRows] = createSignal<
+    Awaited<ReturnType<NonNullable<SidebarPages["accountSwitcher"]>["listSavedAccounts"]>>
+  >([]);
+  const [loading, setLoading] = createSignal(false);
   const [busy, setBusy] = createSignal(false);
   const [failed, setFailed] = createSignal(false);
   let generation = 0;
   async function load() {
+    const actions = props.actions;
+    if (!actions) return;
     const request = ++generation;
+    setLoading(true);
     setFailed(false);
     setRows([]);
     try {
-      const accounts = await props.actions.listSavedAccounts();
+      const accounts = await actions.listSavedAccounts();
       if (request === generation) setRows(accounts);
     } catch {
       if (request === generation) setFailed(true);
+    } finally {
+      if (request === generation) setLoading(false);
     }
   }
   async function select(id: string) {
@@ -57,7 +60,7 @@ function AccountMenu(props: {
     setBusy(true);
     setFailed(false);
     try {
-      await props.actions.switchAccount(id);
+      await props.actions?.switchAccount(id);
     } catch {
       setFailed(true);
     } finally {
@@ -112,32 +115,48 @@ function AccountMenu(props: {
               );
             }}
           </For>
-          <Show when={failed() || busy() || !rows().length}>
+          <Show when={failed() || busy() || loading()}>
             <span class="account-choice-status" role="status">
               {failed() ? t("sidebar.footer.switchFailed") : t("common.loading")}
             </span>
           </Show>
-          <DropdownMenu.Separator />
-          <DropdownMenu.Item disabled={busy()} onSelectAfterClose={() => props.actions.addAccount()}>
-            <Plus class="size-4" aria-hidden="true" />
-            <span>{t("sidebar.footer.addAccount")}</span>
-          </DropdownMenu.Item>
+          <Show when={props.actions?.addAccount ?? props.onAddAccount}>
+            {(add) => (
+              <>
+                <Show when={rows().length > 0}>
+                  <DropdownMenu.Separator />
+                </Show>
+                <DropdownMenu.Item disabled={busy()} onSelectAfterClose={() => add()()}>
+                  <Plus class="size-4" aria-hidden="true" />
+                  <span>{t("sidebar.footer.addAccount")}</span>
+                </DropdownMenu.Item>
+              </>
+            )}
+          </Show>
+          <Show when={props.onSignOut}>
+            {(signOut) => (
+              <DropdownMenu.Item disabled={busy()} onSelectAfterClose={() => signOut()()}>
+                <span>{t("account.menu.signOut")}</span>
+              </DropdownMenu.Item>
+            )}
+          </Show>
         </DropdownMenu.SubContent>
       </DropdownMenu.Portal>
     </DropdownMenu.Sub>
   );
 }
 
-/** The share of the busiest provider window, for the Weekly usage row. */
-function usedPercent(pages: SidebarPages): number | null {
-  let least: number | null = null;
+/** Weekly usage is the busiest reported weekly window across the connected accounts. */
+function usedPercent(pages: SidebarPages): number | undefined {
+  let least: number | undefined;
   for (const row of pages.usageRows) {
-    const values = [row.remainingPercent, ...row.windows.map((window) => window.remainingPercent)].filter(
-      (value): value is number => value !== null,
-    );
-    for (const value of values) least = least === null ? value : Math.min(least, value);
+    for (const window of row.windows) {
+      if (planLimitWindowKind(window.durationMins).kind !== "weekly") continue;
+      const remaining = window.remainingPercent;
+      if (Number.isFinite(remaining)) least = Math.min(least ?? remaining, remaining);
+    }
   }
-  return least === null ? null : Math.max(0, Math.min(100, Math.round(100 - least)));
+  return least === undefined ? undefined : Math.max(0, Math.min(100, Math.round(100 - least)));
 }
 
 /**
@@ -173,6 +192,18 @@ export function SidebarProfileMenu(props: {
   const openFromTrigger = (open: (button: HTMLElement) => void) => () => {
     if (trigger) open(trigger);
   };
+  const settingsHint = () => (
+    <Show
+      when={props.pages.settingsNotice}
+      fallback={
+        <Show when={props.pages.settingsShortcut ? props.pages.shortcutPlatform : undefined}>
+          {(platform) => <span class="ui-menu-trailing">{shortcutText("settings", platform())}</span>}
+        </Show>
+      }
+    >
+      {(notice) => <span class="ui-menu-trailing sidebar-more-notice">{notice()}</span>}
+    </Show>
+  );
   return (
     <DropdownMenu.Root
       placement={props.placement ?? "top-start"}
@@ -225,18 +256,33 @@ export function SidebarProfileMenu(props: {
           aria-label={t("sidebar.footer.menu")}
         >
           <Show when={account()}>
-            <span class="sidebar-footer-account-name" dir="auto">
-              {name()}
-            </span>
-            <Show when={props.pages.accountRoomsCode} keyed>
-              {(code) => <RoomsCodeMenuItem code={code} />}
-            </Show>
-            <DropdownMenu.Separator />
+            {(user) => (
+              <div class="sidebar-footer-account">
+                <span class="sidebar-footer-avatar">
+                  <UserAvatar user={user()} decorative />
+                </span>
+                <div class="sidebar-footer-account-details">
+                  <span class="sidebar-footer-account-name" dir="auto">
+                    {name()}
+                  </span>
+                  <Show when={props.pages.accountRoomsCode} keyed>
+                    {(code) => <RoomsCodeMenuItem code={code} />}
+                  </Show>
+                </div>
+              </div>
+            )}
           </Show>
-          <DropdownMenu.Item onSelectAfterClose={openFromTrigger(props.pages.onUsage)}>
-            <span>{t("sidebar.footer.weeklyUsage")}</span>
-            <Show when={used()}>
-              {(value) => <span class="ui-menu-trailing">{t("sidebar.footer.used", { percent: value() })}</span>}
+          <DropdownMenu.Item class="sidebar-footer-usage" onSelectAfterClose={openFromTrigger(props.pages.onUsage)}>
+            <span class="sidebar-footer-usage-text">
+              <span>{t("sidebar.footer.weeklyUsage")}</span>
+              <Show when={used() !== undefined}>
+                <span>{t("sidebar.footer.used", { percent: used() ?? 0 })}</span>
+              </Show>
+            </span>
+            <Show when={used() !== undefined}>
+              <span class="sidebar-footer-usage-track" aria-hidden="true">
+                <span style={{ "inline-size": `${used()}%` }} />
+              </span>
             </Show>
           </DropdownMenu.Item>
           <Show when={props.pages.onUpgrade}>
@@ -248,13 +294,9 @@ export function SidebarProfileMenu(props: {
           </Show>
           <Show when={sidebar.serverMenu}>
             {(menu) => (
-              <>
-                <DropdownMenu.Separator />
-                <MachineDock menu={menu()} allSelected={allSelected()} chips={sidebar.machineChips} filter={filter()} />
-              </>
+              <MachineDock menu={menu()} allSelected={allSelected()} chips={sidebar.machineChips} filter={filter()} />
             )}
           </Show>
-          <DropdownMenu.Separator />
           {/* Go to keeps the daily pages. More lists the other pages in the same submenu. */}
           <DropdownMenu.Sub
             overlap
@@ -313,6 +355,49 @@ export function SidebarProfileMenu(props: {
               </DropdownMenu.SubContent>
             </DropdownMenu.Portal>
           </DropdownMenu.Sub>
+          <Show
+            when={props.pages.onMobileApp || props.pages.onIndependent}
+            fallback={
+              <DropdownMenu.Item onSelectAfterClose={openFromTrigger(props.pages.onSettings)}>
+                <span>{t("app.rail.settings")}</span>
+                {settingsHint()}
+              </DropdownMenu.Item>
+            }
+          >
+            <DropdownMenu.Sub overlap>
+              <DropdownMenu.SubTrigger>
+                <span>{t("app.rail.settings")}</span>
+                {settingsHint()}
+                <Show
+                  when={!props.pages.settingsNotice && !(props.pages.settingsShortcut && props.pages.shortcutPlatform)}
+                >
+                  <ChevronRight class="agent-context-submenu-chevron size-4" aria-hidden="true" />
+                </Show>
+              </DropdownMenu.SubTrigger>
+              <DropdownMenu.Portal>
+                <DropdownMenu.SubContent class="ui-action-menu agent-context-menu" aria-label={t("app.rail.settings")}>
+                  <DropdownMenu.Item onSelectAfterClose={openFromTrigger(props.pages.onSettings)}>
+                    <span>{t("app.rail.settings")}</span>
+                    {settingsHint()}
+                  </DropdownMenu.Item>
+                  <Show when={props.pages.onMobileApp}>
+                    {(connect) => (
+                      <DropdownMenu.Item onSelectAfterClose={() => connect()()}>
+                        <span>{t("sidebar.mobileApp.title")}</span>
+                      </DropdownMenu.Item>
+                    )}
+                  </Show>
+                  <Show when={props.pages.onIndependent}>
+                    {(open) => (
+                      <DropdownMenu.Item onSelectAfterClose={() => open()()}>
+                        <span>{t("composer.runOn.independentTitle")}</span>
+                      </DropdownMenu.Item>
+                    )}
+                  </Show>
+                </DropdownMenu.SubContent>
+              </DropdownMenu.Portal>
+            </DropdownMenu.Sub>
+          </Show>
           {/* Help also holds community links. The Discord link is the Help one. */}
           <DropdownMenu.Sub
             overlap
@@ -344,52 +429,14 @@ export function SidebarProfileMenu(props: {
               </DropdownMenu.SubContent>
             </DropdownMenu.Portal>
           </DropdownMenu.Sub>
-          <Show when={props.pages.onMobileApp}>
-            {(connect) => (
-              <DropdownMenu.Item onSelectAfterClose={() => connect()()}>
-                <span>{t("sidebar.mobileApp.title")}</span>
-              </DropdownMenu.Item>
-            )}
-          </Show>
-          <DropdownMenu.Item onSelectAfterClose={openFromTrigger(props.pages.onSettings)}>
-            <span>{t("app.rail.settings")}</span>
-            <Show
-              when={props.pages.settingsNotice}
-              fallback={
-                <Show when={props.pages.settingsShortcut ? props.pages.shortcutPlatform : undefined}>
-                  {(platform) => <span class="ui-menu-trailing">{shortcutText("settings", platform())}</span>}
-                </Show>
-              }
-            >
-              {(notice) => <span class="ui-menu-trailing sidebar-more-notice">{notice()}</span>}
-            </Show>
-          </DropdownMenu.Item>
-          <Show when={props.pages.onIndependent}>
-            {(open) => (
-              <DropdownMenu.Item onSelectAfterClose={() => open()()}>
-                <span>{t("composer.runOn.independentTitle")}</span>
-              </DropdownMenu.Item>
-            )}
-          </Show>
           <Show when={props.pages.accountSwitcher || props.pages.onAddAccount || props.pages.onSignOut}>
-            <DropdownMenu.Separator />
-            <Show when={props.pages.accountSwitcher}>
-              {(actions) => <AccountMenu actions={actions()} current={account()} />}
-            </Show>
-            <Show when={props.pages.onAddAccount}>
-              {(add) => (
-                <DropdownMenu.Item onSelectAfterClose={() => add()()}>
-                  <span>{t("sidebar.footer.addAccount")}</span>
-                </DropdownMenu.Item>
-              )}
-            </Show>
-            <Show when={props.pages.onSignOut}>
-              {(signOut) => (
-                <DropdownMenu.Item onSelectAfterClose={() => signOut()()}>
-                  <span>{t("account.menu.signOut")}</span>
-                </DropdownMenu.Item>
-              )}
-            </Show>
+            <DropdownMenu.Separator class="sidebar-footer-account-divider" />
+            <AccountMenu
+              actions={props.pages.accountSwitcher}
+              current={account()}
+              onAddAccount={props.pages.onAddAccount}
+              onSignOut={props.pages.onSignOut}
+            />
           </Show>
         </DropdownMenu.Content>
       </DropdownMenu.Portal>
