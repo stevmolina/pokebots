@@ -293,6 +293,11 @@ export class LiveVoice {
     return yield* this.#hooks.send(agentId, taskId, text, sender, memberId).pipe(toLiveVoiceFailed);
   });
 
+  /** Whether a call runs, from this computer or from a member's device. */
+  get active(): boolean {
+    return this.#sessions.size > 0;
+  }
+
   geminiReply(agentId: string, deliveryId: string): string | null {
     const reply = this.#hooks.reply(agentId, deliveryId);
     return reply ? this.#hooks.redact(reply.text).slice(0, 3000) : null;

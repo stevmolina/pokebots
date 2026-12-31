@@ -139,6 +139,8 @@ import { vaultIpcHandlers } from "./ipc/vault-handlers";
 import { voiceIpcHandlers } from "./ipc/voice-handlers";
 import { workflowIpcHandlers } from "./ipc/workflow-handlers";
 import { KeepAwake } from "./keep-awake";
+import { IdleRelease, watchPower } from "./idle-release";
+import { readWindowHolds } from "./window-holds";
 import { updateKeepsAgents } from "./keeper-mode";
 import { stopAppImageCrashpadHandlerAtExit } from "./linux-appimage-crashpad";
 import { relaunchApp } from "./linux-appimage-relaunch";
@@ -2410,6 +2412,36 @@ if (!hasSingleInstanceLock) {
       powerMonitor.on("suspend", () => routineWake.suspend());
       powerMonitor.on("resume", () => routineWake.resume());
       teardown.push(0, "routine wake", () => routineWake.dispose());
+      // Open WebRTC connections keep a Mac awake, so a Mac on battery closes them while its user is away.
+      if (process.platform === "darwin" && !built.serverMode && !hostedServer) {
+        const idleRelease = new IdleRelease({
+          onBattery: () => powerMonitor.isOnBatteryPower(),
+          idleState: (seconds) => powerMonitor.getSystemIdleState(seconds),
+          keepsAwake: () => appBehavior.keepAwake && appBehavior.keepAwakeOnBattery,
+          work: async () => {
+            const work = built.describeAwayWork();
+            const held = await readWindowHolds([...windows.getFullWindows(), ...windows.getChatWindows()]);
+            return { ...work, live: [...work.live, ...held] };
+          },
+          release: async () => {
+            await Effect.runPromise(remoteServers.suspend());
+            await runCauseEffect(host.releaseDevices());
+          },
+          restore: async () => {
+            await runCauseEffect(host.restoreDevices());
+            await Effect.runPromise(remoteServers.wakeIfSuspended());
+          },
+          startBlocker: () => powerSaveBlocker.start("prevent-app-suspension"),
+          stopBlocker: (id) => powerSaveBlocker.stop(id),
+          log: (message) => logger.info(message),
+        });
+        const stopIdleRelease = watchPower(idleRelease, powerMonitor);
+        const unsubscribeIdleRelease = appBehavior.subscribe(() => void idleRelease.check());
+        teardown.push(0, "idle release", () => {
+          unsubscribeIdleRelease();
+          return stopIdleRelease();
+        });
+      }
       const keepAwake = new KeepAwake({
         enabled: () => appBehavior.keepAwake,
         onBatteryToo: () => appBehavior.keepAwakeOnBattery,
