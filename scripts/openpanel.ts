@@ -3,7 +3,7 @@ import { Schema } from "effect";
 // Calls the OpenPanel Cloud MCP server for the openpanel skill. The token is the environment variable
 // POKEBOTS_OPENPANEL_MCP_TOKEN: base64(<client id>:<client secret>) of a read client of the Pokebots
 // project. The script does not load the encrypted env files: their OPENPANEL_MCP_TOKEN is inherited from
-// OpenBot and must not go to this server.
+// the upstream project and must not go to this server.
 //
 //   bun scripts/openpanel.ts tools [name]
 //   bun scripts/openpanel.ts call <tool> ['<json arguments>']

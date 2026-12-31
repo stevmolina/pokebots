@@ -9,7 +9,7 @@ import { Schema } from "effect";
 import { loadSharedDevelopmentEnvironment } from "./development-environment";
 import { readScriptArguments } from "./script-arguments";
 
-// UPSTREAM ONLY: this reads the data of OpenBot, not of Pokebots. Pokebots uses OpenPanel Cloud, which
+// UPSTREAM ONLY: this reads the data of the upstream project, not of Pokebots. Pokebots uses OpenPanel Cloud, which
 // gives no ClickHouse access. Use scripts/openpanel.ts or the dashboard (.agents/skills/openpanel).
 //
 // Read-only SQL on the OpenPanel ClickHouse. The user openbot_readonly can only
@@ -19,7 +19,7 @@ import { readScriptArguments } from "./script-arguments";
 // The credentials are OPENPANEL_CLICKHOUSE_USER and OPENPANEL_CLICKHOUSE_PASSWORD in
 // apps/auth-api/.env.dev and .env.production. They are decrypted for each run and never written out.
 
-const USAGE = `UPSTREAM ONLY: reads OpenBot data. It does not work for Pokebots, which uses OpenPanel Cloud.
+const USAGE = `UPSTREAM ONLY: reads upstream data, not Pokebots data. It does not work for Pokebots, which uses OpenPanel Cloud.
 
 Usage:
   bun scripts/openpanel-sql.ts query '<sql>' [options]   SELECT from \`events\` (no FORMAT clause)

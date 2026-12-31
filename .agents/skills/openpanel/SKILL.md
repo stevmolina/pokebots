@@ -30,7 +30,7 @@ bun scripts/openpanel.ts call <tool> '<json args>'   # call a tool; the result i
 To make a token: in the dashboard, open the Pokebots project, then Settings, API Clients. Make a
 client with `read` access. The token is `base64(<client id>:<client secret>)`
 ([OpenPanel MCP docs](https://openpanel.dev/docs/mcp)). Do not use `OPENPANEL_MCP_TOKEN` from the
-encrypted env files: it is inherited from OpenBot.
+encrypted env files: it is inherited from the upstream project.
 
 ## Query with no token
 
@@ -47,7 +47,7 @@ the developer). If no session is signed in, ask the developer. Do not say that t
 
 ## Upstream only
 
-These read the OpenBot analytics server over SSH and ClickHouse. OpenPanel Cloud gives no direct
+These read the upstream analytics server over SSH and ClickHouse. OpenPanel Cloud gives no direct
 ClickHouse access, so they **do not work for Pokebots** and their data is not Pokebots data:
 
 - `scripts/openpanel-sql.ts` (SQL and percentiles).
