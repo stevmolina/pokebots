@@ -20,6 +20,7 @@ export interface AgentsPort {
     | "getAgentPlanCard"
     | "updateAgentPlanCard"
     | "getAgentFastMode"
+    | "getStatus"
     | "updateAgentFastMode"
     | "listAgents"
     | "listConversationReads"
@@ -32,6 +33,8 @@ export interface AgentsPort {
     | "updateAgent"
     | "updateAgentAdminSettings"
   >;
+  /** How busy a computer is, to choose the one of a new agent. */
+  storage: Pick<OpenBotDesktopApi["storage"], "getMachineMetrics">;
   /** The accounts of a joined server's providers, which its released agent routes do not carry. */
   providerAdmin: Pick<OpenBotDesktopApi["providerAdmin"], "accounts" | "accountUsage">;
 }

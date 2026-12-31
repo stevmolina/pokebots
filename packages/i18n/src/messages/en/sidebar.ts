@@ -87,6 +87,7 @@ export const messages = defineMessages("sidebar", {
   "sidebar.updates.runner.failure.start": "The new version did not start. The previous version runs again.",
   "sidebar.updates.runner.failure.noAnswer": "It did not answer.",
   "sidebar.chat.newMenu": "New agent or channel",
+  "sidebar.chat.newMenuRooms": "New agent or shared room",
   "sidebar.chat.unread": "Unread",
   "sidebar.chat.server": "On {name}",
   "sidebar.agent.machineOffline": "{name} is offline",

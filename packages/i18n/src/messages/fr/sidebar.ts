@@ -82,6 +82,7 @@ export const messages = {
   "sidebar.updates.runner.failure.start": "La nouvelle version n’a pas démarré. La précédente fonctionne à nouveau.",
   "sidebar.updates.runner.failure.noAnswer": "Il n’a pas répondu.",
   "sidebar.chat.newMenu": "Nouvel agent ou canal",
+  "sidebar.chat.newMenuRooms": "Nouvel agent ou salon partagé",
   "sidebar.chat.unread": "Non lu",
   "sidebar.agent.machineOffline": "{name} est hors ligne",
   "sidebar.usage.label": "Fournisseurs d’IA",

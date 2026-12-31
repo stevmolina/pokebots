@@ -78,6 +78,7 @@ export const messages = {
   "sidebar.updates.runner.failure.start": "De nieuwe versie startte niet. De vorige draait weer.",
   "sidebar.updates.runner.failure.noAnswer": "Geen antwoord.",
   "sidebar.chat.newMenu": "Nieuwe agent of kanaal",
+  "sidebar.chat.newMenuRooms": "Nieuwe agent of gedeelde ruimte",
   "sidebar.chat.unread": "Ongelezen",
   "sidebar.agent.machineOffline": "{name} is offline",
   "sidebar.usage.label": "AI-aanbieders",

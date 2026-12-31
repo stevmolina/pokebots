@@ -93,6 +93,7 @@ export const messages = {
   "sidebar.updates.runner.failure.start": "Новая версия не запустилась. Снова работает предыдущая.",
   "sidebar.updates.runner.failure.noAnswer": "Нет ответа.",
   "sidebar.chat.newMenu": "Новый агент или канал",
+  "sidebar.chat.newMenuRooms": "Новый агент или общая комната",
   "sidebar.chat.unread": "Не прочитано",
   "sidebar.agent.machineOffline": "{name} не в сети",
   "sidebar.usage.label": "Поставщики ИИ",

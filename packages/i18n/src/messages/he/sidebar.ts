@@ -90,6 +90,7 @@ export const messages = {
   "sidebar.updates.runner.failure.start": "הגרסה החדשה לא הופעלה. הגרסה הקודמת פועלת שוב.",
   "sidebar.updates.runner.failure.noAnswer": "לא התקבלה תשובה.",
   "sidebar.chat.newMenu": "סוכן או ערוץ חדש",
+  "sidebar.chat.newMenuRooms": "סוכן חדש או חדר משותף",
   "sidebar.chat.unread": "לא נקראו",
   "sidebar.agent.machineOffline": "{name} לא מקוון",
   "sidebar.usage.label": "ספקי AI",

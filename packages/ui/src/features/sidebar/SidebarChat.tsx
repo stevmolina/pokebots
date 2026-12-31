@@ -105,7 +105,7 @@ function NewOnServerButton() {
           </div>
           <For each={online()} keyed={(machine) => machine.id}>
             {(machine) => (
-              <DropdownMenu.Item onSelectAfterClose={() => props.allMachines?.onCreateAgent(machine().id)}>
+              <DropdownMenu.Item onSelectAfterClose={() => props.allMachines?.onCreateAgent?.(machine().id)}>
                 <span class="server-menu-mark" aria-hidden="true">
                   <ServerMark server={machine()} />
                 </span>
@@ -130,14 +130,19 @@ function NewOnServerButton() {
   );
 }
 
-/** New: a new agent, or a menu with a new agent and a new channel when the server has channels. */
+/**
+ * New: a new agent, or a menu when there is something else to make: a channel of the open server, or a
+ * shared room in the "All machines" view, where a channel has no one server to go to.
+ */
 function NewButton(newProps: { platform: ShortcutPlatform | undefined }) {
   const { props } = useSidebarScope();
   const { t } = useText();
+  const createChannel = () => (props.allMachines ? undefined : props.onCreateChannel);
+  const menuLabel = () => t(props.allMachines ? "sidebar.chat.newMenuRooms" : "sidebar.chat.newMenu");
   return (
-    <Show when={!props.allMachines} fallback={<NewOnServerButton />}>
+    <Show when={!props.allMachines?.onCreateAgent} fallback={<NewOnServerButton />}>
       <Show
-        when={props.onCreateChannel}
+        when={createChannel() || (props.allMachines && props.sharedRooms)}
         fallback={
           <Show when={props.createSupported !== false}>
             <RoundButton
@@ -152,52 +157,51 @@ function NewButton(newProps: { platform: ShortcutPlatform | undefined }) {
           </Show>
         }
       >
-        {(createChannel) => (
-          <DropdownMenu.Root placement="bottom-end" gutter={6}>
-            <MotionTooltip content={buttonTip(t("sidebar.chat.newMenu"), "newChat", newProps.platform)}>
-              <DropdownMenu.Trigger
-                class="sidebar-chat-round sidebar-chat-new no-drag"
-                aria-label={t("sidebar.chat.newMenu")}
-              >
-                <Plus aria-hidden="true" />
-              </DropdownMenu.Trigger>
-            </MotionTooltip>
-            <DropdownMenu.Portal>
-              <DropdownMenu.Content>
-                <Show when={props.createSupported !== false}>
-                  <DropdownMenu.Item onSelectAfterClose={props.onCreateAgent}>
-                    <Bot aria-hidden="true" />
-                    {t("sidebar.new.agent")}
-                    <Show when={newProps.platform}>
-                      {(platform) => <span class="ui-menu-trailing">{shortcutText("newChat", platform())}</span>}
-                    </Show>
-                  </DropdownMenu.Item>
-                </Show>
-                <DropdownMenu.Item onSelectAfterClose={() => createChannel()()}>
-                  <Hash aria-hidden="true" />
-                  {t("sidebar.new.channel")}
+        <DropdownMenu.Root placement="bottom-end" gutter={6}>
+          <MotionTooltip content={buttonTip(menuLabel(), "newChat", newProps.platform)}>
+            <DropdownMenu.Trigger class="sidebar-chat-round sidebar-chat-new no-drag" aria-label={menuLabel()}>
+              <Plus aria-hidden="true" />
+            </DropdownMenu.Trigger>
+          </MotionTooltip>
+          <DropdownMenu.Portal>
+            <DropdownMenu.Content>
+              <Show when={props.createSupported !== false}>
+                <DropdownMenu.Item onSelectAfterClose={props.onCreateAgent}>
+                  <Bot aria-hidden="true" />
+                  {t("sidebar.new.agent")}
+                  <Show when={newProps.platform}>
+                    {(platform) => <span class="ui-menu-trailing">{shortcutText("newChat", platform())}</span>}
+                  </Show>
                 </DropdownMenu.Item>
-                <Show when={props.sharedRooms}>
-                  {(rooms) => (
-                    <DropdownMenu.Item onSelectAfterClose={() => rooms().onCreate()}>
-                      <Users aria-hidden="true" />
-                      {t("sharedRooms.new")}
-                    </DropdownMenu.Item>
-                  )}
-                </Show>
-                {/* "Join with a link" moves into New shared room on a host that has it. */}
-                <Show when={!props.sharedRooms && props.onJoinSharedChannel}>
-                  {(join) => (
-                    <DropdownMenu.Item onSelectAfterClose={() => join()()}>
-                      <Globe2 aria-hidden="true" />
-                      {t("channel.bridge.joinAction")}
-                    </DropdownMenu.Item>
-                  )}
-                </Show>
-              </DropdownMenu.Content>
-            </DropdownMenu.Portal>
-          </DropdownMenu.Root>
-        )}
+              </Show>
+              <Show when={createChannel()}>
+                {(create) => (
+                  <DropdownMenu.Item onSelectAfterClose={() => create()()}>
+                    <Hash aria-hidden="true" />
+                    {t("sidebar.new.channel")}
+                  </DropdownMenu.Item>
+                )}
+              </Show>
+              <Show when={props.sharedRooms}>
+                {(rooms) => (
+                  <DropdownMenu.Item onSelectAfterClose={() => rooms().onCreate()}>
+                    <Users aria-hidden="true" />
+                    {t("sharedRooms.new")}
+                  </DropdownMenu.Item>
+                )}
+              </Show>
+              {/* "Join with a link" moves into New shared room on a host that has it. */}
+              <Show when={!props.sharedRooms && !props.allMachines && props.onJoinSharedChannel}>
+                {(join) => (
+                  <DropdownMenu.Item onSelectAfterClose={() => join()()}>
+                    <Globe2 aria-hidden="true" />
+                    {t("channel.bridge.joinAction")}
+                  </DropdownMenu.Item>
+                )}
+              </Show>
+            </DropdownMenu.Content>
+          </DropdownMenu.Portal>
+        </DropdownMenu.Root>
       </Show>
     </Show>
   );

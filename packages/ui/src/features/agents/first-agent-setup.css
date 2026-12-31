@@ -509,3 +509,62 @@
   height: 36px;
   border-radius: var(--mascot-tile-radius);
 }
+
+/* The computer of a new agent. */
+.new-agent-machine {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: var(--pokebots-space-2);
+  margin: 0;
+  color: var(--pokebots-text-secondary);
+  font-size: var(--pokebots-text-sm);
+}
+
+.new-agent-machine-icon {
+  width: var(--pokebots-icon-md);
+  height: var(--pokebots-icon-md);
+  flex: none;
+}
+
+.new-agent-machine strong {
+  color: var(--pokebots-text-primary);
+  font-weight: var(--pokebots-weight-semibold);
+}
+
+.new-agent-machine-change {
+  flex: none;
+  margin-inline-start: auto;
+  padding: var(--pokebots-space-1) var(--pokebots-space-2);
+  border: 0;
+  border-radius: var(--pokebots-radius-sm);
+  background: none;
+  color: var(--pokebots-text-primary);
+  font: inherit;
+  cursor: pointer;
+}
+
+.new-agent-machine-change:hover {
+  background: var(--pokebots-bg-control-hover);
+}
+
+.new-agent-machine-none {
+  color: var(--pokebots-text-secondary);
+  font-size: var(--pokebots-text-sm);
+}
+
+.new-agent-machine-none p {
+  margin: 0 0 var(--pokebots-space-1);
+  color: var(--pokebots-text-primary);
+}
+
+.new-agent-machine-none ul {
+  margin: 0;
+  padding-inline-start: var(--pokebots-space-4);
+}
+
+/* The menu opens from a dialog, so it goes above it. */
+.new-agent-machine-menu {
+  z-index: calc(var(--pokebots-layer-dialog) + 3);
+  min-width: 220px;
+}

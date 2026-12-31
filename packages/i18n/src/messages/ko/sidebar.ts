@@ -78,6 +78,7 @@ export const messages = {
   "sidebar.updates.runner.failure.start": "새 버전이 시작되지 않았습니다. 이전 버전이 다시 실행 중입니다.",
   "sidebar.updates.runner.failure.noAnswer": "응답이 없습니다.",
   "sidebar.chat.newMenu": "새 에이전트 또는 채널",
+  "sidebar.chat.newMenuRooms": "새 에이전트 또는 공유 방",
   "sidebar.chat.unread": "읽지 않음",
   "sidebar.agent.machineOffline": "{name}이(가) 오프라인입니다",
   "sidebar.usage.label": "AI 제공자",

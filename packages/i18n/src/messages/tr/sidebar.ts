@@ -78,6 +78,7 @@ export const messages = {
   "sidebar.updates.runner.failure.start": "Yeni sürüm başlamadı. Önceki sürüm yeniden çalışıyor.",
   "sidebar.updates.runner.failure.noAnswer": "Yanıt vermedi.",
   "sidebar.chat.newMenu": "Yeni ajan veya kanal",
+  "sidebar.chat.newMenuRooms": "Yeni ajan veya paylaşılan oda",
   "sidebar.chat.unread": "Okunmadı",
   "sidebar.agent.machineOffline": "{name} çevrimdışı",
   "sidebar.usage.label": "Yapay zekâ sağlayıcıları",

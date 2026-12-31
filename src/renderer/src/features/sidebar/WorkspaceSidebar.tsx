@@ -405,31 +405,6 @@ export function WorkspaceSidebar(props: {
   );
 
   /**
-   * New in the "All machines" view names a server. The form of another server opens after the switch
-   * to it, in the sidebar of that server, which reads the request here.
-   */
-  async function createAgentOn(serverId: string): Promise<void> {
-    if (serverId === activeServerId()) {
-      createAgentHere();
-      return;
-    }
-    allMachines.setPendingCreateServerId(serverId);
-    // A second click can start a newer switch to the same server; this one then fails, and the
-    // request stays for the newer switch.
-    if (!(await machineAgents.switchTo(serverId)) && allMachines.pendingCreateServerId() === serverId) {
-      allMachines.setPendingCreateServerId(null);
-    }
-  }
-  createEffect(
-    () => allMachines.pendingCreateServerId() !== null && allMachines.pendingCreateServerId() === activeServerId(),
-    (landed) => {
-      if (!landed) return;
-      allMachines.setPendingCreateServerId(null);
-      createAgentHere();
-    },
-  );
-
-  /**
    * The "All machines" view: the chats and folders of the chosen machines as one list. The open
    * server gives its live agents, states and folders; the context gives the other servers. Shared rooms
    * of my own servers show (`all-machines-room-rows.ts`). Private channels, pins and people belong to one
@@ -567,7 +542,6 @@ export function WorkspaceSidebar(props: {
           foldersSupportedServerIds: allMachinesFoldersServerIds(),
           onOpenAgent: (serverId, agentId) => void machineAgents.openAgent(serverId, agentId),
           onRetry: allMachines.retry,
-          onCreateAgent: (serverId) => void createAgentOn(serverId),
         }
       : undefined;
   });

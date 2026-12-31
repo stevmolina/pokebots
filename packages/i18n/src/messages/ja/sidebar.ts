@@ -79,6 +79,7 @@ export const messages = {
   "sidebar.updates.runner.failure.start": "新しいバージョンが起動しませんでした。以前のバージョンで動作しています。",
   "sidebar.updates.runner.failure.noAnswer": "応答がありませんでした。",
   "sidebar.chat.newMenu": "新しいエージェントまたはチャンネル",
+  "sidebar.chat.newMenuRooms": "新しいエージェントまたは共有ルーム",
   "sidebar.chat.unread": "未読",
   "sidebar.agent.machineOffline": "{name}はオフラインです",
   "sidebar.usage.label": "AI プロバイダー",

@@ -79,6 +79,7 @@ export const messages = {
   "sidebar.updates.runner.failure.start": "Die neue Version ist nicht gestartet. Die vorherige läuft wieder.",
   "sidebar.updates.runner.failure.noAnswer": "Keine Antwort.",
   "sidebar.chat.newMenu": "Neuer Agent oder Kanal",
+  "sidebar.chat.newMenuRooms": "Neuer Agent oder geteilter Raum",
   "sidebar.chat.unread": "Ungelesen",
   "sidebar.agent.machineOffline": "{name} ist offline",
   "sidebar.usage.label": "KI-Anbieter",

@@ -81,6 +81,7 @@ export const messages = {
   "sidebar.updates.runner.failure.start": "La versión nueva no arrancó. Vuelve a funcionar la anterior.",
   "sidebar.updates.runner.failure.noAnswer": "No respondió.",
   "sidebar.chat.newMenu": "Nuevo agente o canal",
+  "sidebar.chat.newMenuRooms": "Nuevo agente o sala compartida",
   "sidebar.chat.unread": "No leído",
   "sidebar.chat.server": "En {name}",
   "sidebar.agent.machineOffline": "{name} está sin conexión",
