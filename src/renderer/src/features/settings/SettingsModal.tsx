@@ -33,7 +33,7 @@ import { LicenseSection } from "@pokebots/ui/features/billing/LicenseSection";
 import { createLicenseStore } from "@pokebots/ui/features/billing/license-store";
 import type { GeneralSettingsValue } from "@pokebots/ui/features/settings/app-settings";
 import { SettingsDialogShell, type SettingsPagePlacement } from "@pokebots/ui/features/settings/SettingsDialogShell";
-import { SettingsMachinesTab } from "@pokebots/ui/features/settings/SettingsMachinesTab";
+import { SettingsMachinesTab, type SettingsMachinesTabProps } from "@pokebots/ui/features/settings/SettingsMachinesTab";
 import { SettingsMobileConnectTab } from "@pokebots/ui/features/settings/SettingsMobileConnectTab";
 import type { SettingsProfileSharedRooms } from "@pokebots/ui/features/settings/SettingsProfileTab";
 import { SettingsProfileTab } from "@pokebots/ui/features/settings/SettingsProfileTab";
@@ -49,6 +49,7 @@ import { useI18n } from "../../i18n-context";
 import { ComputerUseSetup } from "../computer-use/ComputerUseSetup";
 import { RemoteComputerSettings } from "../computer-use/RemoteComputerSettings";
 import { SessionRunnerSettings } from "../computer-use/SessionRunnerSettings";
+import { createMachineSetupStore, type MachineSetupCalls } from "../servers/machine-setup-store";
 import { createShiplyTarget } from "../shiply/shiply-target";
 import type { CodexLiveAccess } from "../speech/codex-live-access";
 import { licenseContactUs, trackLicenseEvent } from "./license-analytics";
@@ -93,6 +94,10 @@ export interface SettingsModalProps {
   servers?: readonly ServerSummary[];
   /** Opens the settings of one machine in this modal. Without it, the Machines section does not show. */
   onOpenMachine?: ((serverId: string) => void) | undefined;
+  /** Reads the accounts and tools of each machine for the Machines section. Without it, rows show the state only. */
+  machineSetupCalls?: MachineSetupCalls | undefined;
+  /** Opens where the user fixes a problem of a machine. Undefined for one that this account cannot fix. */
+  fixMachine?: SettingsMachinesTabProps["fix"];
   /** Writes the notification level of a server. Resolves after `servers` shows it. */
   onSetServerNotificationLevel?: ((serverId: string, level: ServerNotificationLevel) => Promise<void>) | undefined;
   /** Mutes a server on this computer. No duration mutes until the user unmutes. */
@@ -200,6 +205,11 @@ export function SettingsModal(props: SettingsModalProps) {
     visible: () => props.open && activeTab() === "notifications",
     servers: () => props.servers ?? [],
   });
+  const machineSetup = createMachineSetupStore(
+    () => props.machineSetupCalls,
+    () => props.servers ?? [],
+    () => props.open && activeTab() === "machines",
+  );
   let handledHostedServerDeleteNonce = 0;
   createEffect(
     () => (props.open ? props.hostedServerDeleteRequest : null),
@@ -527,7 +537,12 @@ export function SettingsModal(props: SettingsModalProps) {
         <Show when={props.onOpenMachine}>
           {(openMachine) => (
             <TabPanel tab="machines">
-              <SettingsMachinesTab machines={props.servers ?? []} onOpenMachine={openMachine()} />
+              <SettingsMachinesTab
+                machines={props.servers ?? []}
+                onOpenMachine={openMachine()}
+                setup={props.machineSetupCalls ? machineSetup : undefined}
+                fix={props.fixMachine}
+              />
             </TabPanel>
           )}
         </Show>

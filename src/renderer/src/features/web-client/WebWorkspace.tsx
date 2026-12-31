@@ -238,6 +238,7 @@ import {
 } from "@pokebots/ui/features/servers/ServerConnectionNotice";
 import { ServerRail } from "@pokebots/ui/features/servers/ServerRail";
 import { McpSignInRelayDialog } from "@pokebots/ui/features/settings/McpSignInPage";
+import type { MachineProblem } from "@pokebots/ui/features/settings/machine-setup";
 import type { SettingsPagePlacement } from "@pokebots/ui/features/settings/SettingsDialogShell";
 import { createSettingsHostedServersStore } from "@pokebots/ui/features/settings/stores/hosted-servers-store";
 import type { ShortcutId } from "@pokebots/ui/features/shortcuts/shortcut-registry";
@@ -492,6 +493,7 @@ import { webGitHubConnectorPort } from "./web-github-connector";
 import { createWebHostedServers } from "./web-hosted-server-state";
 import { createWebInstanceTransferCalls } from "./web-instance-transfer";
 import { webMachineCalls } from "./web-machine-calls";
+import { webMachineSetupCalls } from "./web-machine-setup";
 import { webMainTurns } from "./web-main-turns";
 import { createWebAgentTemplateCalls, createWebMarketplaceCalls } from "./web-marketplace";
 import { createWebMcpChatSignIn } from "./web-mcp-chat-sign-in";
@@ -2261,6 +2263,24 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
     opened(serverId) || serverId === undefined
       ? workspace.state.capabilities
       : (workspace.runtime.hosts?.capabilities(serverId) ?? []);
+  const machineSetupCalls = webMachineSetupCalls({ request: updateRequest, capabilities: updateCapabilities });
+  /**
+   * Opens where the user fixes a problem of a machine: its Providers page, or the connector in the
+   * Marketplace of the opened server. Another server's connector needs that server open first.
+   */
+  function fixMachine(machine: ServerSummary, problem: MachineProblem): (() => void) | undefined {
+    if (problem.kind === "tool") {
+      const tool = problem.tool;
+      if (tool === "cloudComputers" || !opened(machine.id)) return undefined;
+      return () => {
+        setAccountSettingsOpen(false);
+        openMarketplace();
+        setSuggestedApp({ appId: tool, connect: false });
+      };
+    }
+    if (!serverRoleCanAdminister(machine) || !updateCapabilities(machine.id).includes("providers-v1")) return undefined;
+    return () => void openServerSettings(machine.id, null, "providers");
+  }
   const memberUpdateAccess = (serverId: string | undefined) =>
     !serverRoleCanAdminister(untrack(servers).find((item) => (opened(serverId) ? item.active : item.id === serverId)));
   const hostUpdateCalls: HostUpdateCalls & Pick<HostAdminDesktopApi, "getUpdateProgress"> = {
@@ -5199,6 +5219,8 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
                         onOpenBilling={() => setBillingOpen(true)}
                         machines={servers()}
                         onOpenMachine={(serverId) => void openServerSettings(serverId, null)}
+                        machineSetupCalls={machineSetupCalls}
+                        fixMachine={fixMachine}
                         machinesRequest={machinesRequest()}
                         onSignOut={signOut}
                         notifications={notificationSettings}
