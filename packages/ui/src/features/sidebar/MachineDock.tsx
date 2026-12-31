@@ -59,9 +59,18 @@ export function MachineDock(props: {
     else props.menu.onSelect(id);
   }
   let moreButton: HTMLElement | undefined;
+  let searchField: HTMLInputElement | undefined;
+  function focusAfterRowsChange(element: HTMLElement | undefined) {
+    // The menu restores its highlighted row when the collection changes.
+    requestAnimationFrame(() => element?.focus({ preventScroll: true }));
+  }
+  function changeQuery(value: string) {
+    setQuery(value);
+    if (document.activeElement === searchField) focusAfterRowsChange(searchField);
+  }
   function closeDirectory() {
     setBrowse(false);
-    requestAnimationFrame(() => moreButton?.focus());
+    requestAnimationFrame(() => focusAfterRowsChange(moreButton));
   }
   const hasAll = () => servers().length > 0 && Boolean(props.menu.allMachines || props.chips);
   return (
@@ -140,18 +149,23 @@ export function MachineDock(props: {
           <Search aria-hidden="true" />
           <Input
             ref={(field) => {
+              searchField = field;
               search.bindField(field);
-              requestAnimationFrame(() => field.focus());
+              focusAfterRowsChange(field);
             }}
             class="ui-search-select-input"
             aria-label={t("common.search")}
             placeholder={t("common.search")}
             value={query()}
-            onValueChange={setQuery}
+            onValueChange={changeQuery}
             onKeyDown={search.onFieldKey}
           />
         </div>
-        <div class="machine-results" ref={search.bindList}>
+        <div
+          class="machine-results"
+          ref={search.bindList}
+          style={{ "--machine-result-count": Math.max(1, servers().length) }}
+        >
           <For
             each={results()}
             keyed={(s) => s.id}

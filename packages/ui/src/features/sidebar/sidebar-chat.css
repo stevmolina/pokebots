@@ -1516,8 +1516,9 @@
   padding: var(--pokebots-space-1);
 }
 .machine-results {
+  /* Keep the popup anchored while search removes results. */
+  block-size: min(calc(var(--pokebots-control-md) * var(--machine-result-count)), 35vh, 252px);
   overflow-y: auto;
-  max-height: min(35vh, 252px);
 }
 .machine-status {
   flex: none;
