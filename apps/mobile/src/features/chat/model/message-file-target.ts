@@ -20,12 +20,14 @@ export function webLink(href: string): string | null {
   }
 }
 
-/** The shared folder under the current and earlier names. */
-const SHARED_FOLDER = /(?:^|\/)(?:Pokebots|OpenBot)\/Shared\//u;
-
 /** A path in the host's shared folder, as desktop `sharedFileTarget` reads it. */
 function isSharedPath(path: string): boolean {
-  return SHARED_FOLDER.test(path.replaceAll("\\", "/"));
+  const normalized = path.replaceAll("\\", "/");
+  return (
+    normalized.startsWith("~/OpenBot/Shared/") ||
+    normalized.startsWith("OpenBot/Shared/") ||
+    normalized.includes("/OpenBot/Shared/")
+  );
 }
 
 /**

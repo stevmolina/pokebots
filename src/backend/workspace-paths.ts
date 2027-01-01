@@ -35,19 +35,10 @@ function withoutSlashBeforeDrive(path: string): string {
   return process.platform === "win32" && /^[/\\][A-Za-z]:[/\\]/u.test(path) ? path.slice(1) : path;
 }
 
-/** How a model or a message writes a path in the shared folder, under the current and earlier names. */
-export const SHARED_PATH_PREFIXES = [
-  "~/Pokebots/Shared/",
-  "Pokebots/Shared/",
-  "~/OpenBot/Shared/",
-  "OpenBot/Shared/",
-  "Shared/",
-];
-
 export function sharedPathFromInput(sharedRoot: string, written: string): string {
   const inputPath = withoutSlashBeforeDrive(written);
   const normalized = inputPath.replaceAll("\\", "/");
-  for (const prefix of SHARED_PATH_PREFIXES) {
+  for (const prefix of ["~/OpenBot/Shared/", "OpenBot/Shared/", "Shared/"]) {
     if (normalized.startsWith(prefix)) return join(sharedRoot, normalized.slice(prefix.length));
   }
   return isAbsolute(inputPath) ? inputPath : join(sharedRoot, normalized);
@@ -66,8 +57,6 @@ export function workspacePathFromInput(workspaceRoot: string, agentId: string, i
   const normalized = decoded.replaceAll("\\", "/");
   const legacyId = legacyAgentId(agentId);
   for (const prefix of [
-    `~/Pokebots/Agents/${agentId}/`,
-    `Pokebots/Agents/${agentId}/`,
     `~/OpenBot/Agents/${agentId}/`,
     `OpenBot/Agents/${agentId}/`,
     `~/OpenBot/Bots/${legacyId}/`,

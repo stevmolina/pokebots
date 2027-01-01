@@ -635,12 +635,6 @@ import { spawnVoiceTranscriptionHost } from "./voice-transcription-host-process"
 import { VoiceTranscriptionService } from "./voice-transcription-service";
 import { WebhookRelay } from "./webhook-relay";
 import { WindowsTopmostKeeper } from "./windows-topmost-keeper";
-import {
-  claudeConfigFolders,
-  describeWorkspaceFolder,
-  PREVIOUS_WORKSPACE_FOLDER_NAME,
-  workspaceFolderAtStart,
-} from "./workspace-folder";
 
 const logger = createPokebotsLogger("application-services");
 
@@ -1642,28 +1636,12 @@ export async function createApplicationServices({
     join(app.getPath("userData"), AGENT_DEFAULTS_PREFERENCE_FILE),
   );
   await runCauseEffect(agentDefaults.load());
-  // Before anything reads the agent folders. A local server gets its folder from the app that starts it,
-  // and a development build never moves the folder of the installed app.
-  const workspaceFolder =
-    localServerChild || !app.isPackaged
-      ? { root: join(homedir(), PREVIOUS_WORKSPACE_FOLDER_NAME) }
-      : workspaceFolderAtStart(
-          {
-            home: homedir(),
-            userData: app.getPath("userData"),
-            otherDataFolders: [join(app.getPath("appData"), PREVIOUS_WORKSPACE_FOLDER_NAME)],
-            claudeConfigFolders: claudeConfigFolders(homedir(), app.getPath("userData"), process.env),
-            executablePath: process.execPath,
-          },
-          process.env.POKEBOTS_WORKSPACE_ROLLBACK === "1",
-        );
-  if ("status" in workspaceFolder) logger.info(describeWorkspaceFolder(workspaceFolder));
   const store = new AgentStore(
     app.getPath("userData"),
     homedir(),
     new PokebotsDatabase(app.getPath("userData"), checkDatabaseIntegrityInHost),
     () => agentDefaults.get(),
-    localServerChild?.agentRoot ?? workspaceFolder.root,
+    localServerChild?.agentRoot,
   );
   const downloadsServerDefaultClis = hostedServer !== null || serverModeEnvironment !== null;
   const antigravityPreinstallMarker = join(app.getPath("userData"), "antigravity-preinstall-pending");
@@ -5533,7 +5511,7 @@ export async function createApplicationServices({
       : new LocalServers({
           registryPath: join(app.getPath("userData"), LOCAL_SERVERS_FILE),
           userDataRoot: join(app.getPath("userData"), "local-servers"),
-          agentRoot: join(workspaceFolder.root, "Servers"),
+          agentRoot: join(homedir(), "OpenBot", "Servers"),
           runtimeRoot: providerRuntimesRoot,
           cipher: safeStorageCipher("error.app.macSecureStorageUnavailable"),
           remoteServers,

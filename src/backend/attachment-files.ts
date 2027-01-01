@@ -1,5 +1,5 @@
 import { createHash, randomUUID } from "node:crypto";
-import { constants, realpathSync } from "node:fs";
+import { constants } from "node:fs";
 import {
   copyFile,
   type FileHandle,
@@ -920,35 +920,15 @@ function normalizeBytes(value: Uint8Array): Uint8Array {
   throw new Error("Attachment data is invalid.");
 }
 
-/**
- * `path` relative to `root`. A message keeps the path of its file as it was written, which after the
- * move of the agent folder goes through the link from the old name, so the real paths decide then.
- */
-function withinTransfers(root: string, path: string): string {
-  const written = relative(root, path);
-  if (!written.startsWith("..") && !isAbsolute(written)) return written;
-  return relative(realPathOfExisting(root), realPathOfExisting(path));
-}
-
-/** The real path, also for a file that is already gone. */
-function realPathOfExisting(path: string): string {
-  try {
-    return realpathSync(path);
-  } catch {
-    const parent = dirname(path);
-    return parent === path ? path : join(realPathOfExisting(parent), basename(path));
-  }
-}
-
 function transferRootForPath(root: string, path: string): string | null {
-  const candidate = withinTransfers(root, path);
+  const candidate = relative(root, path);
   if (!candidate || candidate.startsWith("..") || isAbsolute(candidate)) return null;
   const segment = candidate.split(/[\\/]/u)[0];
   return segment && !segment.startsWith(".") ? join(root, segment) : null;
 }
 
 function generatedRootForPath(root: string, path: string): string | null {
-  const candidate = withinTransfers(root, path);
+  const candidate = relative(root, path);
   if (!candidate || candidate.startsWith("..") || isAbsolute(candidate)) return null;
   const segments = candidate.split(/[\\/]/u);
   if (segments[0] !== "generated" || !segments[1] || segments[1].startsWith(".")) return null;

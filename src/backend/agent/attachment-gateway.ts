@@ -20,13 +20,7 @@ import {
   attachmentSync,
 } from "../attachment-effects";
 import type { GeneratedAttachmentSource, MailboxStore } from "../mailbox-store";
-import {
-  isWithin,
-  rebaseLegacyWorkspacePath,
-  SHARED_PATH_PREFIXES,
-  sharedPathFromInput,
-  workspacePathFromInput,
-} from "../workspace-paths";
+import { isWithin, rebaseLegacyWorkspacePath, sharedPathFromInput, workspacePathFromInput } from "../workspace-paths";
 import type { ConversationRuntime } from "./conversation-runtime";
 import { type AgentLibraryFolders, placeInLibraryFolder } from "./library-folder-tools";
 import { type PokebotsToolResponse, pokebotsToolResult } from "./routine-tools";
@@ -435,7 +429,9 @@ export class AttachmentGateway {
         })
       : [];
     const normalized = value.replaceAll("\\", "/");
-    const sharedReference = SHARED_PATH_PREFIXES.some((prefix) => normalized.startsWith(prefix));
+    const sharedReference = ["~/OpenBot/Shared/", "OpenBot/Shared/", "Shared/"].some((prefix) =>
+      normalized.startsWith(prefix),
+    );
     // An absolute path may be one the provider's own transcript still names under this agent's pre-rename
     // workspace root. The rebased twin is just another candidate, so it goes through the same containment
     // and symlink checks below as the original.
