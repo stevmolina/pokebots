@@ -335,6 +335,7 @@ export class TeamWebRtcClientTransport extends EventEmitter<TeamWebRtcClientTran
       timer: ReturnType<typeof setTimeout>;
       profile: RemoteRequestProfile | null;
       timing: WebRtcCallTiming;
+      startedAt: number;
     }
   >();
   /** When each host last answered a request, as `performance.now()`. A request deadline counts from it. */
@@ -1120,6 +1121,7 @@ export class TeamWebRtcClientTransport extends EventEmitter<TeamWebRtcClientTran
         reject,
         profile,
         timing,
+        startedAt: Date.now(),
         timer: startRemoteRequestDeadline(
           timeoutMs,
           () => this.#lastAnswerAt.get(hostId) ?? 0,
@@ -1316,6 +1318,12 @@ export class TeamWebRtcClientTransport extends EventEmitter<TeamWebRtcClientTran
   /** Whether a transfer is moving right now, either direction. */
   hasActiveTransfers(): boolean {
     return this.#files.hasActiveTransfers();
+  }
+
+  /** Whether a request that started in the last `maxAgeMs` still waits for its answer. */
+  hasPendingRequests(maxAgeMs: number): boolean {
+    const since = Date.now() - maxAgeMs;
+    return [...this.#pending.values()].some((pending) => pending.startedAt >= since);
   }
 
   readonly #ensureConnected = Effect.fn("TeamWebRtcClient.ensureConnected")(function* (

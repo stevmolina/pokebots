@@ -3,7 +3,7 @@ import { ticketNamesSignalHome } from "@pokebots/contracts/signal-protocol/ticke
 import { sourceText } from "@pokebots/i18n/source";
 import { createPokebotsLogger } from "@pokebots/logging";
 import { DirectLeaseTable, readDirectHostSwitch } from "@pokebots/team-client/direct-phone-resume";
-import { Context, Deferred, Effect, Exit, Fiber, Layer, ManagedRuntime, Scope } from "effect";
+import { Context, Deferred, Effect, Exit, Fiber, Layer, ManagedRuntime, Scope, Semaphore } from "effect";
 import { type DirectPhoneListener, startDirectPhoneListener } from "./direct-phone-listener";
 import { RemoteWorkflowError } from "./remote-service-effects";
 import type { TeamWebRtcBridge } from "./team-webrtc-bridge";
@@ -40,6 +40,8 @@ const SIGNAL_MOVE_LIMIT_MS = 10 * 60_000;
 // app show it (#3749). The host stays `online`: a restart would drop the devices that are connected
 // now. It is longer than the reconnect backoff, so a Signal restart does not cause it.
 const SIGNAL_LOST_REPORT_AFTER_MS = 3 * 60_000;
+// A rejoin after `release` can run before the network is back. Each failure doubles the wait.
+const REJOIN_RETRY_MS = 5_000;
 
 class HostSignal extends Context.Service<
   HostSignal,
@@ -148,6 +150,12 @@ export class TeamWebRtcHostGateway {
   #disposal: Deferred.Deferred<void, RemoteWorkflowError> | null = null;
   readonly #directLeases: DirectLeaseTable | null;
   #directListener: DirectPhoneListener | null = null;
+  // The host left Signal on purpose, until `restore`, so no device can connect.
+  #released = false;
+  #rejoinTimer: ReturnType<typeof setTimeout> | null = null;
+  #rejoinFailures = 0;
+  // `release` and `restore` run one at a time: a late disconnect must not close the new connection.
+  readonly #releaseWrites = Semaphore.makeUnsafe(1);
 
   constructor(options: TeamWebRtcHostGatewayOptions) {
     const directSwitch = readDirectHostSwitch(process.env);
@@ -204,6 +212,8 @@ export class TeamWebRtcHostGateway {
       });
     }
     this.#hostId = input.hostId;
+    this.#released = false;
+    this.#cancelRejoin();
     this.#signalLostReported = false;
     this.#lastSignalEnd = null;
     this.#signalUrl = input.signalUrl;
@@ -242,6 +252,8 @@ export class TeamWebRtcHostGateway {
     return yield* Effect.gen({ self: this }, function* () {
       const hostId = this.#hostId;
       this.#hostId = null;
+      this.#released = false;
+      this.#cancelRejoin();
       this.#signalLostReported = false;
       this.#localApiPort = null;
       this.#signalUrl = null;
@@ -266,6 +278,46 @@ export class TeamWebRtcHostGateway {
       ),
     );
   }, Effect.uninterruptible).bind(this);
+
+  /**
+   * Closes every device connection and leaves Signal, so that this computer can sleep. A device that
+   * connects again, of any version, then sees the host as offline. The host stays started: `restore`
+   * joins Signal again. False when a start or a recovery runs; the caller tries again later.
+   */
+  readonly release = Effect.fn("HostGateway.release")(
+    function* (this: TeamWebRtcHostGateway) {
+      const hostId = this.#hostId;
+      if (!hostId || this.#stopping) return false;
+      // A retry of an earlier `restore` must not join again.
+      if (this.#released) return true;
+      // Without a new ticket the host could not come back.
+      if (!this.#options.renewSignal || this.#signalRenewalRefused || this.#connecting || this.#signalRecovery)
+        return false;
+      this.#released = true;
+      this.#cancelRejoin();
+      this.#cancelSignalMove();
+      this.#cancelSignalLostReport();
+      this.#directListener?.refuse();
+      this.#directLeases?.invalidateAll();
+      yield* this.#clearPeers();
+      yield* this.#bridge.disconnect(hostId);
+      return true;
+    },
+    (operation) => this.#releaseWrites.withPermit(operation),
+  ).bind(this);
+
+  /** Joins Signal again after `release`. It returns at once: a failed join is tried again. */
+  readonly restore = Effect.fn("HostGateway.restore")(() =>
+    this.#releaseWrites.withPermit(
+      Effect.sync(() => {
+        if (!this.#released) return;
+        this.#released = false;
+        this.#rejoinFailures = 0;
+        if (!(this.#options.privateNetwork?.() ?? false)) this.#directListener?.allow();
+        this.#rejoin();
+      }),
+    ),
+  );
 
   /** Applies a changed network route to the connected host. A later connection reads it itself. */
   readonly applyNetworkRoute = Effect.fn("HostGateway.applyNetworkRoute")(function* (this: TeamWebRtcHostGateway) {
@@ -328,6 +380,7 @@ export class TeamWebRtcHostGateway {
 
   readonly #onIncoming = (peerId: string, connection: IncomingConnection): void => {
     if (connection.hostId !== this.#hostId || this.#localApiPort === null || peerId === this.#hostId) return;
+    if (this.#released) return;
     let peer = this.#peers.get(peerId);
     if (!peer) {
       peer = new TeamWebRtcHostPeer(this.#options, {
@@ -384,6 +437,7 @@ export class TeamWebRtcHostGateway {
 
   readonly #onSignalReady = (peerId: string): void => {
     if (peerId !== this.#hostId) return;
+    this.#cancelRejoin();
     this.#signalMoves = 0;
     this.#cancelSignalMove();
     this.#cancelSignalLostReport();
@@ -515,6 +569,44 @@ export class TeamWebRtcHostGateway {
               cause instanceof Error ? cause : new Error(sourceText("error.remote.signalRecoveryFailed")),
               `recovery failed after ${this.#lastSignalEnd ?? "a Signal error"}`,
             );
+          }),
+        ),
+      ),
+    );
+    this.#signalRecovery = fiber;
+    fiber.addObserver(() => {
+      if (this.#signalRecovery === fiber) this.#signalRecovery = null;
+    });
+  };
+
+  #cancelRejoin(): void {
+    if (this.#rejoinTimer !== null) clearTimeout(this.#rejoinTimer);
+    this.#rejoinTimer = null;
+  }
+
+  // A new ticket and a new Signal connection, as for a recovery.
+  readonly #rejoin = (): void => {
+    this.#rejoinTimer = null;
+    const hostId = this.#hostId;
+    if (!hostId || this.#released || this.#signalRecovery) return;
+    const fiber = this.#runtime.runFork(
+      this.#recoverSignal(hostId).pipe(
+        Effect.catch(({ cause }) =>
+          Effect.sync(() => {
+            if (this.#hostId !== hostId || this.#released) return;
+            if (this.#noteRenewalRefused(cause)) {
+              this.#options.onSignalRecoveryFailure?.(
+                cause instanceof Error ? cause : new Error(sourceText("error.remote.signalRecoveryFailed")),
+                "rejoin refused",
+              );
+              return;
+            }
+            const delay = Math.min(REJOIN_RETRY_MS * 2 ** this.#rejoinFailures, SIGNAL_MOVE_LIMIT_MS);
+            this.#rejoinFailures += 1;
+            logger.warn(`Host Signal rejoin failed; the host tries again in ${Math.round(delay / 1000)} s.`);
+            this.#scheduleSignalLostReport();
+            this.#cancelRejoin();
+            this.#rejoinTimer = setTimeout(this.#rejoin, delay);
           }),
         ),
       ),

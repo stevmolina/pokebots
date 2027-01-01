@@ -867,6 +867,16 @@ export class HostService extends EventEmitter<HostEvents> {
     (operation) => this.#provide(operation),
   ).bind(this);
 
+  /** Takes this host offline for its devices while this computer sleeps. The publish setting stays. */
+  readonly releaseDevices = Effect.fn("HostService.releaseDevices")(function* (this: HostService) {
+    if (this.#webrtcGateway) yield* this.#webrtcGateway.release();
+  }).bind(this);
+
+  /** Undoes `releaseDevices`. */
+  readonly restoreDevices = Effect.fn("HostService.restoreDevices")(function* (this: HostService) {
+    if (this.#webrtcGateway) yield* this.#webrtcGateway.restore();
+  }).bind(this);
+
   /**
    * Why the Team host half of this instance must not restart right now. A session still
    * connecting never blocks: only a connected stream, a live browser view, or a moving file
