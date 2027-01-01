@@ -34,6 +34,7 @@ import {
   keptIdSet,
   latestReadBoundaryMessage,
   projectChatMessages,
+  type RoutineMarker,
   withFailureReasons,
   withQuestionContext,
   withSignInFailures,
@@ -44,7 +45,7 @@ import { useAgentMentionReferences } from "../model/use-agent-mention-references
 import { useAgentMentionSkills } from "../model/use-agent-mention-skills";
 import { useProgressUpdates } from "../model/use-progress-updates";
 import { noteChatFresh, noteChatOpened, noteChatOpenFailed } from "../model/visible-timing";
-import { ChatSessionsTray } from "./chat-sessions-tray";
+import { ChatInlineStatusRow } from "./chat-inline-status-row";
 import { MAIN_THREAD_ID, useChatThreadMenu } from "./chat-thread-menu";
 import { ChatView } from "./chat-view";
 import { useAgentBackdrops } from "./use-agent-backdrops";
@@ -222,6 +223,13 @@ export function MobileChatView({
     () => withSignInFailures(withFailureReasons(projected, queue.deliveries), conversation?.messages ?? []),
     [projected, queue.deliveries, conversation?.messages],
   );
+  const latestRoutineMarker = useMemo((): RoutineMarker | null => {
+    for (let i = messages.length - 1; i >= 0; i--) {
+      const msg = messages[i];
+      if (msg && msg.kind === "routine") return msg as RoutineMarker;
+    }
+    return null;
+  }, [messages]);
   const [historyLoadFailed, setHistoryLoadFailed] = useState(false);
   const [catchingUp, setCatchingUp] = useState(false);
   useLayoutEffect(
@@ -525,7 +533,12 @@ export function MobileChatView({
         {workChannel && workActivity ? (
           <ChatChannelWorkRow channel={workChannel} activity={workActivity} serverId={agent.serverId} />
         ) : null}
-        <ChatSessionsTray agent={agent} />
+        <ChatInlineStatusRow
+          routineMarker={latestRoutineMarker}
+          tasks={tasks}
+          serverId={agent.serverId}
+          agentId={agent.id}
+        />
         <QueueWaitLine serverId={agent.serverId} agentId={agent.id} working={working} />
         <SteerWaitLine serverId={agent.serverId} agentId={agent.id} />
       </>

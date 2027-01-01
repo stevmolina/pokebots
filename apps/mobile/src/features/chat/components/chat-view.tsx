@@ -1606,8 +1606,7 @@ export function ChatView({
                 <View style={{ paddingLeft: insets.left, paddingRight: insets.right }}>
                   {savedCopy === "updating" ||
                   savedCopy === "waiting" ||
-                  savedCopy === "failed" ||
-                  savedCopy === "saved" ? (
+                  savedCopy === "failed" ? (
                     <Typography.Paragraph
                       type="body-xs"
                       numberOfLines={2}
@@ -1619,9 +1618,7 @@ export function ChatView({
                           ? "mobile.chat.history.savedUpdating"
                           : savedCopy === "waiting"
                             ? "mobile.chat.history.savedWaiting"
-                            : savedCopy === "failed"
-                              ? "mobile.chat.history.savedFailed"
-                              : "mobile.chat.history.saved",
+                            : "mobile.chat.history.savedFailed",
                       )}
                     </Typography.Paragraph>
                   ) : null}
