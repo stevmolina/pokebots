@@ -1,3 +1,4 @@
+import { APP_LINK_SCHEME } from "@pokebots/contracts/link-schemes";
 import { isString } from "@pokebots/contracts/runtime-values";
 import { createFileRoute } from "@tanstack/solid-router";
 import { Effect } from "effect";
@@ -24,6 +25,7 @@ export const Route = createFileRoute("/v2/discord/authorize")({
               hostNonce: body.hostNonce,
               hostPublicKey: body.hostPublicKey,
               redirectUri: discord.redirectUri(request.url),
+              ...(body.appScheme === APP_LINK_SCHEME ? { appScheme: APP_LINK_SCHEME } : {}),
             });
             return json({ authorizeUrl });
           }),

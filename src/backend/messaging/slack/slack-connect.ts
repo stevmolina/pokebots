@@ -13,6 +13,8 @@ export interface SlackAppPort {
     hostNonce: string;
     hostPublicKey: string;
     appId?: string;
+    /** This computer opens the page, so the install returns to this app. */
+    opensPage: boolean;
   }): Effect.Effect<string, SlackConnectFailed>;
   /** Unlinks a workspace from this host in the account service, so Signal stops routing it here. */
   unlink(workspaceId: string, appId?: string): Effect.Effect<void, SlackConnectFailed>;
@@ -42,6 +44,7 @@ export class SlackConnect {
       hostNonce: nonce,
       hostPublicKey: publicKey,
       ...(appId ? { appId } : {}),
+      opensPage,
     });
     if (opensPage) yield* connectIo(() => this.#port.openExternal(url));
     return { url, nonce };

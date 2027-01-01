@@ -9,7 +9,7 @@
  * The Windows shell (the explorer.exe that runs the desktop) starts OpenBot again outside the package.
  * A new explorer.exe gives a path or a link to the running shell and exits, as the start of a
  * non-elevated process from an elevated one does. The shell takes no arguments for a program, so only a
- * plain start or a start for one `openbot:` link starts again. Other starts continue as before.
+ * plain start or a start for one app link starts again. Other starts continue as before.
  */
 import { spawn } from "node:child_process";
 import { join } from "node:path";
@@ -34,7 +34,8 @@ export const restartOutsideWindowsPackage = Effect.fn("restartOutsideWindowsPack
   if (process.platform !== "win32" || !process.windowsStore || restarted) return false;
   const [link, ...rest] = argv.slice(1);
   // The shell opens a web link in the browser, not in OpenBot, and explorer.exe splits its argument at a comma.
-  const shellOpensInOpenBot = (value: string) => /^openbot:/i.test(value) && !value.includes(",") && isLink(value);
+  const shellOpensInOpenBot = (value: string) =>
+    /^(?:pokebots|openbot):/i.test(value) && !value.includes(",") && isLink(value);
   if (rest.length > 0 || (link !== undefined && !shellOpensInOpenBot(link))) return false;
   const target = link ?? process.execPath;
   const explorer = join(environment.SystemRoot ?? environment.windir ?? "C:\\Windows", "explorer.exe");

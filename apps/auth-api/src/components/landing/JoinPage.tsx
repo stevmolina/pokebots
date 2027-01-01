@@ -1,5 +1,5 @@
 import { AppLogo } from "@pokebots/brand";
-import { createWebAppInvitePath, OPENBOT_INVITE_ORIGIN, toOpenBotInviteUrl } from "@pokebots/contracts/invite-links";
+import { createWebAppInvitePath, OPENBOT_INVITE_ORIGIN, toPokebotsInviteUrl } from "@pokebots/contracts/invite-links";
 import { createSignal, For, onSettled, Show } from "solid-js";
 import { landingAnalytics } from "../../lib/analytics";
 import { detectDownloadPlatform } from "../../lib/download-platforms";
@@ -27,7 +27,7 @@ export function JoinPage(props: { lang: string; text: JoinPageText }) {
     try {
       const pageUrl = new URL(window.location.href);
       const canonicalUrl = new URL(`${pageUrl.pathname}${pageUrl.search}`, OPENBOT_INVITE_ORIGIN);
-      setOpenUrl(toOpenBotInviteUrl(canonicalUrl.toString()));
+      setOpenUrl(toPokebotsInviteUrl(canonicalUrl.toString()));
       setBrowserUrl(createWebAppInvitePath(canonicalUrl.toString()));
     } catch {
       validInvite = false;

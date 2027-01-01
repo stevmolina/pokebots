@@ -5,8 +5,8 @@
  * ```
  * https://openbot.run/marketplace/agents/<id>     the link a person shares and the app copies
  * https://openbot.run/marketplace/skills/<slug>
- * openbot://marketplace/agents/<id>               the link the page button opens
- * openbot://marketplace/skills/<slug>
+ * pokebots://marketplace/agents/<id>              the link the page button opens
+ * pokebots://marketplace/skills/<slug>
  * /app?marketplaceAgent=<id>                      the page's link to the browser client
  * /app?marketplaceSkill=<slug>
  * ```
@@ -19,6 +19,8 @@
  * unique slug, made from its name. Both forms are built from that value and never read from catalog
  * data, so a listing cannot put a foreign address behind the button that copies its own link.
  */
+
+import { APP_LINK_SCHEME, isAppLinkProtocol } from "./link-schemes";
 
 export const OPENBOT_MARKETPLACE_ORIGIN = "https://openbot.run";
 export const OPENBOT_MARKETPLACE_PATH = "/marketplace";
@@ -99,9 +101,9 @@ function isMarketplaceShareOrigin(origin: string): boolean {
 }
 
 /** The link the page's button opens, which raises the app on this listing. */
-export function createOpenBotMarketplaceUrl(link: MarketplaceListingLink): string {
+export function createPokebotsMarketplaceUrl(link: MarketplaceListingLink): string {
   assertListing(link);
-  return `openbot://${OPENBOT_MARKETPLACE_HOST}/${LISTING_SEGMENTS[link.kind]}/${link.id}`;
+  return `${APP_LINK_SCHEME}://${OPENBOT_MARKETPLACE_HOST}/${LISTING_SEGMENTS[link.kind]}/${link.id}`;
 }
 
 /**
@@ -140,8 +142,7 @@ export function parseMarketplaceUrl(value: string): MarketplaceListingLink {
   const prefix = `${OPENBOT_MARKETPLACE_PATH}/`;
   const canonical =
     url.protocol === "https:" && url.origin === OPENBOT_MARKETPLACE_ORIGIN && url.pathname.startsWith(prefix);
-  const customScheme =
-    (url.protocol === "openbot:" || url.protocol === "pokebots:") && url.hostname === OPENBOT_MARKETPLACE_HOST;
+  const customScheme = isAppLinkProtocol(url.protocol) && url.hostname === OPENBOT_MARKETPLACE_HOST;
   if (
     (!canonical && !customScheme) ||
     url.username !== "" ||

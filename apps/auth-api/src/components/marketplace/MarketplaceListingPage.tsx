@@ -1,7 +1,7 @@
 import type { MarketplaceAgentSkill, MarketplaceSkillSummary } from "@pokebots/contracts/ipc";
 import type { SkillCategory } from "@pokebots/contracts/ipc-skills";
 import {
-  createOpenBotMarketplaceUrl,
+  createPokebotsMarketplaceUrl,
   createWebAppMarketplacePath,
   type MarketplaceListingLink,
 } from "@pokebots/contracts/marketplace-links";
@@ -176,7 +176,7 @@ function ListingActions(props: { link: MarketplaceListingLink; name: string }) {
   return (
     <div class="marketplace-site-actions">
       <PluginOpenButtons
-        href={createOpenBotMarketplaceUrl(props.link)}
+        href={createPokebotsMarketplaceUrl(props.link)}
         browserHref={createWebAppMarketplacePath(props.link)}
         label={t("sitePage.marketplace.addToOpenBot")}
         downloadCopy={t("sitePage.marketplace.addFromApp", { name: props.name })}

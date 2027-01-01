@@ -1,3 +1,4 @@
+import { APP_LINK_SCHEME } from "@pokebots/contracts/link-schemes";
 import type { RemoteFailure } from "./remote-control-plane";
 // The OpenBot Discord app's OAuth install. One bot serves every Discord server (guild): a member who
 // can manage the server adds it once, and the server is linked to one OpenBot host, which answers all
@@ -46,6 +47,8 @@ const StatePayload = Schema.Struct({
   n: Schema.String,
   k: Schema.String,
   e: Schema.Number,
+  /** The scheme of the link that returns the install to the app. Without it, the released one. */
+  s: Schema.optional(Schema.Literal(APP_LINK_SCHEME)),
 });
 type StatePayload = typeof StatePayload.Type;
 // The token response of the `bot` scope names the guild that added the bot.
@@ -100,7 +103,13 @@ export class DiscordAppService {
   readonly authorizeUrl = Effect.fn("DiscordAppService.authorizeUrl")(function* (
     this: DiscordAppService,
     user: AuthUser,
-    input: { hostId: string; hostNonce: string; hostPublicKey: string; redirectUri: string },
+    input: {
+      hostId: string;
+      hostNonce: string;
+      hostPublicKey: string;
+      redirectUri: string;
+      appScheme?: typeof APP_LINK_SCHEME;
+    },
   ): Effect.fn.Return<string, DiscordAppError | DiscordOperationError> {
     if (!NONCE_PATTERN.test(input.hostNonce) || !isRawP256PublicKey(input.hostPublicKey)) {
       return yield* new DiscordAppError(400, "invalid_discord_request", "The Discord sign-in request is invalid.");
@@ -120,6 +129,7 @@ export class DiscordAppService {
       n: input.hostNonce,
       k: input.hostPublicKey,
       e: this.#now() + STATE_TTL_MS,
+      ...(input.appScheme ? { s: input.appScheme } : {}),
     });
     const url = new URL("https://discord.com/oauth2/authorize");
     url.searchParams.set("client_id", this.#clientId);
@@ -144,7 +154,10 @@ export class DiscordAppService {
   readonly complete = Effect.fn("DiscordAppService.complete")(function* (
     this: DiscordAppService,
     input: { code: string; state: string; redirectUri: string },
-  ): Effect.fn.Return<{ nonce: string; grant: string }, DiscordAppError | DiscordOperationError> {
+  ): Effect.fn.Return<
+    { nonce: string; grant: string; appScheme?: typeof APP_LINK_SCHEME },
+    DiscordAppError | DiscordOperationError
+  > {
     const state = yield* this.#verifyState(input.state);
     const response = yield* discordCall(() =>
       this.#fetch(`${DISCORD_API}/oauth2/token`, {
@@ -201,6 +214,7 @@ export class DiscordAppService {
       );
     }
     return {
+      ...(state.s ? { appScheme: state.s } : {}),
       nonce: state.n,
       grant: yield* discordCall(() =>
         sealDiscordGuildGrant(state.k, state.n, { guildId: guild.id, guildName: guild.name, appId: this.#clientId }),

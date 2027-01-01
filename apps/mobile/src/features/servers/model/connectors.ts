@@ -1,4 +1,5 @@
 import type { ConnectorMessagingPlatform, MessagingConnection } from "@pokebots/contracts/ipc";
+import { isAppLinkTo } from "@pokebots/contracts/link-schemes";
 import type { AppMobileMessages, MobileTextKey } from "@pokebots/i18n/mobile";
 
 /**
@@ -188,8 +189,9 @@ export function platformPage(platform: keyof typeof PAGE_HOSTS, address: string 
 }
 
 /**
- * The `openbot://` link where a Slack or Discord install returns, from the page at `/slack/connect` or
- * `/discord/connect`. The phone takes it in the browser session that opened the install.
+ * The link where a Slack or Discord install returns, from the page at `/slack/connect` or
+ * `/discord/connect`. The phone takes it in the browser session that opened the install, which waits
+ * for this scheme: a host asks for the other only when it opens the page itself.
  */
 export const MESSAGING_INSTALL_RETURN = {
   slack: "openbot://slack-workspace",
@@ -198,9 +200,7 @@ export const MESSAGING_INSTALL_RETURN = {
 
 /** True for the return link of a Slack or Discord install, which only its browser session takes. */
 export function isMessagingInstallReturn(path: string): boolean {
-  return Object.values(MESSAGING_INSTALL_RETURN).some(
-    (prefix) => path === prefix || path.startsWith(`${prefix}?`) || path.startsWith(`${prefix}/`),
-  );
+  return Object.values(MESSAGING_INSTALL_RETURN).some((link) => isAppLinkTo(path, appLinkAddress(link)));
 }
 
 /** The sealed grant of a return link, when it has the nonce of the install that the phone opened. */
@@ -209,13 +209,17 @@ export function messagingInstallGrant(
   url: string,
   nonce: string,
 ): { nonce: string; grant: string } | null {
-  const prefix = MESSAGING_INSTALL_RETURN[platform];
-  if (!url.startsWith(prefix)) return null;
+  if (!isAppLinkTo(url, appLinkAddress(MESSAGING_INSTALL_RETURN[platform]))) return null;
   const query = url.indexOf("?");
   if (query < 0) return null;
   const params = new URLSearchParams(url.slice(query + 1).split("#")[0]);
   const grant = params.get("grant");
   return params.get("nonce") === nonce && grant ? { nonce, grant } : null;
+}
+
+/** A link without its scheme, to compare it in either scheme. */
+function appLinkAddress(link: string): string {
+  return link.slice(link.indexOf("://") + 3);
 }
 
 /** The text of one messaging platform. Slack and Discord share a page; Telegram has its own. */

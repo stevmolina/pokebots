@@ -1,4 +1,4 @@
-import { createOpenBotPluginUrl, createWebAppPluginPath, pluginLinkText } from "@pokebots/contracts/plugin-links";
+import { createPokebotsPluginUrl, createWebAppPluginPath, pluginLinkText } from "@pokebots/contracts/plugin-links";
 import type { JSX } from "@solidjs/web";
 import { Link } from "@tanstack/solid-router";
 import { For, onSettled, Show } from "solid-js";
@@ -214,7 +214,7 @@ export function PluginPage(props: PluginPageProps) {
                 </div>
               </div>
               <PluginOpenButtons
-                href={createOpenBotPluginUrl(props.plugin.slug)}
+                href={createPokebotsPluginUrl(props.plugin.slug)}
                 browserHref={createWebAppPluginPath(props.plugin.slug)}
                 label="Open in OpenBot"
                 downloadCopy={`${props.plugin.name} installs from inside OpenBot. Get the app, then open this plugin from its Apps tab.`}
