@@ -82,13 +82,13 @@ export const PLUGIN_CATALOG_INDEX: PluginCatalogIndex = {
       slug: "honcho",
       version: "1.0.0",
       featured: false,
-      detailSha256: "644f128f33b1196b2937804d5a44a1174667447881515b235f03a767f03c5ae3",
+      detailSha256: "e5241929eecf2759498a446a3ce6e3372800917ef15b27d4351e5c30e6e35f88",
     },
     {
       slug: "hindsight",
       version: "1.0.0",
       featured: false,
-      detailSha256: "8ecc544dca109f960949c8ae554a61fc49246c4fa61d419b139ecbdae1f95b37",
+      detailSha256: "d39843a53deb78e490bb4f7919b0d6bc937a96bbdd289d5d5c3e3a948c3c2815",
     },
     {
       slug: "second-brain",
@@ -112,7 +112,7 @@ export const PLUGIN_CATALOG_INDEX: PluginCatalogIndex = {
       slug: "paper",
       version: "1.0.1",
       featured: false,
-      detailSha256: "d15a140eec6ab0a0a6e79e354ccaba88d035435112bdb7a044528b2a4c7a1548",
+      detailSha256: "a6e2f0fa6da91d8e50ff4a5b10dbda7d56881cf5f013fc63cd0d3b9a07ae2b66",
     },
     {
       slug: "higgsfield",
@@ -136,7 +136,7 @@ export const PLUGIN_CATALOG_INDEX: PluginCatalogIndex = {
       slug: "apple-apps",
       version: "1.1.1",
       featured: false,
-      detailSha256: "f65b7f2d31d489f42dd45f2b888959bd9d90ff6cf1abd9568ecc5fb58cf81b7b",
+      detailSha256: "f087fe0128496880a31d7e3dbb19a78058cd16f502b123cb617a65837fcbfbcc",
     },
     {
       slug: "sentry",
