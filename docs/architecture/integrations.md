@@ -1,10 +1,10 @@
 # Integrations and sign-in
 
-This guide tells you how a sign-in reaches OpenBot, how a joined server signs in through the
+This guide tells you how a sign-in reaches Pokebots, how a joined server signs in through the
 computer of its user, and how to add a provider, an application or a connector. Each section has a
 working example with real file paths.
 
-- [How a sign-in reaches OpenBot](#how-a-sign-in-reaches-openbot)
+- [How a sign-in reaches Pokebots](#how-a-sign-in-reaches-openbot)
 - [Remote sign-in: the callback relay](#remote-sign-in-the-callback-relay)
 - [Add a provider](#add-a-provider)
 - [Add an application](#add-an-application)
@@ -13,19 +13,19 @@ working example with real file paths.
 - [Test a sign-in through a joined server](#test-a-sign-in-through-a-joined-server)
 - [What cannot be relayed](#what-cannot-be-relayed)
 
-## How a sign-in reaches OpenBot
+## How a sign-in reaches Pokebots
 
-The computer that runs OpenBot keeps every grant. On a joined server, this is the host, not the
+The computer that runs Pokebots keeps every grant. On a joined server, this is the host, not the
 computer of the user who signs in. A sign-in uses one of these kinds:
 
 | Kind | Example | On this computer | On a joined server |
 | --- | --- | --- | --- |
 | Loopback callback | URL MCP servers (`McpOAuth`), Codex browser sign-in, a page that an agent's CLI prints | The page sends the browser to `http://127.0.0.1:<port>/...`. The MCP listener uses port 28417 and path `/mcp-auth` ([`mcp-oauth-redirect-server.ts`](../../src/main/mcp-oauth-redirect-server.ts)). | The [callback relay](#remote-sign-in-the-callback-relay) (`sign-in-relay-v1`). MCP on an older host: the host's live view (`mcp-sign-in-v1`). |
-| Device code | Codex (`codex-device`), Grok, Cline, Kimi, Muse, the GitHub connector | The user types a short code on the provider's page. Nothing comes back to OpenBot. | The host starts it and the client shows the code (`providers-v1` to `providers-v5`; Kimi `providers-v8` only). Muse: the relay opens its device page with no callback. GitHub: `connectors-v1`. |
-| Pasted code | Claude on Linux (`cli` / `paste`), Cursor (`cli` / `link`) | The page shows a code, and the user pastes it into OpenBot. | The host starts it and the client takes the code (`providers-v3` to `providers-v5`). |
+| Device code | Codex (`codex-device`), Grok, Cline, Kimi, Muse, the GitHub connector | The user types a short code on the provider's page. Nothing comes back to Pokebots. | The host starts it and the client shows the code (`providers-v1` to `providers-v5`; Kimi `providers-v8` only). Muse: the relay opens its device page with no callback. GitHub: `connectors-v1`. |
+| Pasted code | Claude on Linux (`cli` / `paste`), Cursor (`cli` / `link`) | The page shows a code, and the user pastes it into Pokebots. | The host starts it and the client takes the code (`providers-v3` to `providers-v5`). |
 | CLI-owned browser login | Claude (`auth login`), Codex, Gemini (`acp-authenticate`) | The provider's CLI opens the browser and takes its own callback. | The relay (`provider/start`): the host captures the page, and the client sends the callback query to the CLI's listener on the host. Grok, Cursor and Cline: a code kind. Mistral: the host takes the page from Vibe (`acp-delegated`) and the client shows it as a link (`providers-v8` with `mistral-code-sign-in-v1`). |
 | Deep link | Slack, Discord (`openbot://slack-workspace`, `openbot://discord-guild`), MCP fallback (`openbot://mcp-auth`) | A hosted page ends in an `openbot://` link, which reaches only the computer that opened it. | Slack and Discord: `connectors-v1`. The client sends the sealed grant on to the host that started the install. The browser client gets the grant from a return page of its own origin (`web-messaging-install.ts`). |
-| Terminal | Pi | OpenBot opens the CLI in a terminal on the host ([`provider-terminal-login.ts`](../../src/backend/provider-terminal-login.ts)). | Sign in on the host. |
+| Terminal | Pi | Pokebots opens the CLI in a terminal on the host ([`provider-terminal-login.ts`](../../src/backend/provider-terminal-login.ts)). | Sign in on the host. |
 | Key or local session | API keys, 1Password, Bitwarden, Proton Pass | The user types a key or gives a CLI session. Proton Pass also signs in on Proton's web page. | Keys go to the host over the encrypted channel. Vault approval stays on the host. A Bitwarden session key works only on the computer that made it; a joined server gets an API key and the master password. Proton Pass: `password-managers-v1`; the client opens the host's sign-in page. |
 
 The sign-in kinds of providers are in `ProviderSignIn` and `ProviderCodeSignIn` in
@@ -50,7 +50,7 @@ A dropped token is not handed to an agent: `accessToken` answers `null`. The IPC
 `McpSignInState.needsSignIn` tells the panel to show the sign-in badge and the Sign in button with
 no test. The frozen `mcp-sign-in-v1` wire keeps only `mcpServerId` and `signedIn`.
 
-Sign-out and removal delete the local tokens first. Then OpenBot sends one best-effort RFC 7009
+Sign-out and removal delete the local tokens first. Then Pokebots sends one best-effort RFC 7009
 request per token, refresh token first, to the `revocation_endpoint` of the authorization server.
 The request goes through `secureOAuthFetch`, with the client authentication of the registration and
 a 5-second limit. A failure is logged with the origin and the status only, and is not shown.
@@ -169,7 +169,7 @@ MCP server.
 The user is connected to a joined server, for example a cloud server. The host starts the sign-in,
 but the sign-in page opens in the browser of the user's own computer. The user's browser keeps their
 passwords, passkeys and sessions. After the user signs in, the page sends the browser back to a
-loopback address. The user's OpenBot takes that callback and sends it to the host. The host finishes
+loopback address. The user's Pokebots takes that callback and sends it to the host. The host finishes
 the sign-in and keeps the grant.
 
 The optional Team API capability `sign-in-relay-v1` carries the relay. The frozen contract is
@@ -183,7 +183,7 @@ three start routes, and `provider-account-relay-v1` and `-v2` add one more each.
 | `link/start` | A sign-in page that an agent of the host printed in its conversation | It replays the query to the loopback address of that page. |
 | `provider-account/start` | An account after the first of Codex or Claude (`PROVIDER_ACCOUNT_RELAY_PROVIDERS`), new or signed out. The separate capability `provider-account-relay-v1` adds this route ([`provider-account-relay-v1.ts`](../../packages/contracts/src/team-protocol/provider-account-relay-v1.ts)) | It replays the query to the loopback listener of the account's CLI on the host, as for `provider/start`. |
 | `provider-account/v2/start` | An account after the first of Codex, Claude or Gemini (`PROVIDER_ACCOUNT_RELAY_V2_PROVIDERS`), new or signed out. The separate capability `provider-account-relay-v2` adds this route ([`provider-account-relay-v2.ts`](../../packages/contracts/src/team-protocol/provider-account-relay-v2.ts)). A host advertises it with v1, and a client uses the newest one that the host advertises | As for `provider-account/start`. |
-| `mcp/start-deep-link` | As `mcp/start`. The separate capability `sign-in-relay-deep-link-v1` adds this route ([`sign-in-relay-deep-link-v1.ts`](../../packages/contracts/src/team-protocol/sign-in-relay-deep-link-v1.ts)). A desktop client sends it only while its operating system opens `openbot://` in OpenBot. After two sign-ins of the same address got no grant back on `127.0.0.1` and on `localhost`, the host registers `openbot://mcp-auth`: TradingView's firewall blocks a page that returns to a loopback name (#9209) | The client takes the callback from `openbot://mcp-auth` by `state` and sends it with `complete`; the host gives the code to `McpOAuth`. |
+| `mcp/start-deep-link` | As `mcp/start`. The separate capability `sign-in-relay-deep-link-v1` adds this route ([`sign-in-relay-deep-link-v1.ts`](../../packages/contracts/src/team-protocol/sign-in-relay-deep-link-v1.ts)). A desktop client sends it only while its operating system opens `openbot://` in Pokebots. After two sign-ins of the same address got no grant back on `127.0.0.1` and on `localhost`, the host registers `openbot://mcp-auth`: TradingView's firewall blocks a page that returns to a loopback name (#9209) | The client takes the callback from `openbot://mcp-auth` by `state` and sends it with `complete`; the host gives the code to `McpOAuth`. |
 
 ### Sequence
 
@@ -319,7 +319,7 @@ other places.
 3. **Backend.** `resolve<X>Cli` in `src/backend/cli.ts`, the state paths in
    `src/backend/process-confinement.ts`, `providerLabel` in `src/backend/agent/thread-items.ts` and
    `src/backend/agent/provider-diagnostics.ts`.
-4. **Managed runtime** (when OpenBot installs the CLI): `native-runtime.lock.json`,
+4. **Managed runtime** (when Pokebots installs the CLI): `native-runtime.lock.json`,
    `scripts/agent-runtime-lock.ts`, and `src/main/provider-runtime-descriptors.ts`,
    `provider-runtime-releases.ts` and `provider-runtime-manager.ts`.
 5. **Contracts and preload.** The `AgentAuthState` arm in `ipc-agent-status.ts`, then
@@ -338,7 +338,7 @@ other places.
    Download from `MANAGED_RUNTIME_PROVIDERS` and `INSTALLER_PROVIDERS`, and the key from
    `KEY_ONLY_PROVIDERS`. A peer below v8 does not see the provider
    ([`provider-visibility.ts`](../../src/main/team-api/provider-visibility.ts)), and a client that
-   does not know it shows it disabled with "Update OpenBot to use {name}". Do not edit the frozen
+   does not know it shows it disabled with "Update Pokebots to use {name}". Do not edit the frozen
    lists of a released capability. A `paste` or `link` code sign-in, or the sign-in relay, on a
    joined server needs a new capability.
 9. **Text and docs.** Error keys in `error/provider.ts` and onboarding text in all languages
@@ -377,7 +377,7 @@ is one folder per plugin in [`marketplace/plugin-catalog/`](../../marketplace/pl
    URLs. The types are in [`scripts/build-plugin-catalog.ts`](../../scripts/build-plugin-catalog.ts).
 2. Each app has a `server`: `http` with a `url`, or `stdio` with a `command` and `args`. Its `auth`
    names how the user connects:
-   - `link`: a browser sign-in. OpenBot is the OAuth client (`McpOAuth` in
+   - `link`: a browser sign-in. Pokebots is the OAuth client (`McpOAuth` in
      [`mcp-oauth-provider.ts`](../../src/backend/mcp-oauth-provider.ts)): discovery, dynamic
      registration or a client metadata document, PKCE and refresh. The tokens stay in encrypted
      storage. No bridge program.
@@ -426,13 +426,13 @@ credentials retain their original client identity. The documents list the loopba
 `http://127.0.0.1:28417/mcp-auth`. A server that offers registration still gets a registration
 attempt before the document fallback.
 
-A server that registers only the clients it approved, and that approved OpenBot's own app, gets a
+A server that registers only the clients it approved, and that approved Pokebots's own app, gets a
 **built-in client** (`BUILT_IN_MCP_CLIENTS` in
 [`mcp-oauth-provider.ts`](../../src/backend/mcp-oauth-provider.ts)), chosen by the MCP server
 address and the issuer that discovery finds. Both must match: any server can name an issuer in its
 metadata, and the token goes to the server that asked for it. Meta Ads (`https://www.facebook.com/ads`) is one: its registration endpoint answers
 "Dynamic registration is not available for this client", and it refuses every `http` redirect,
-loopback too. Its client is the OpenBot Meta app 1479376854168579, with no secret. Its redirect is
+loopback too. Its client is the Pokebots Meta app 1479376854168579, with no secret. Its redirect is
 `https://openbot.run/oauth/mcp-callback`
 ([`mcp-callback.ts`](../../apps/auth-api/src/routes/oauth/mcp-callback.ts)), which answers 302 to
 `http://127.0.0.1:28417/mcp-auth` with the query unchanged. So the grant still arrives at the MCP
@@ -444,7 +444,7 @@ in "Valid OAuth Redirect URIs", and a user who has no role on the app can sign i
 App Review puts the app in Live mode. `bun run test:mcp-sign-in-https-relay` checks the Meta page,
 the relay, and that another server that names Meta's issuer does not get the app.
 
-A server that does not register OpenBot by itself needs a **sign-in app**: an OAuth app that the
+A server that does not register Pokebots by itself needs a **sign-in app**: an OAuth app that the
 admin registers with the provider. The user enters its client ID in the "Sign-in app" section of the
 MCP server ([`McpSignInAppSection.tsx`](../../src/renderer/src/features/servers/McpSignInAppSection.tsx)).
 The callback URL is `http://127.0.0.1:28417/mcp-auth`. On a joined server, the host keeps the app
@@ -475,7 +475,7 @@ page opens in this computer's browser through the relay.
 
 ## Add a connector
 
-A connector links OpenBot to an outside account for all agents. Each one has a main-process
+A connector links Pokebots to an outside account for all agents. Each one has a main-process
 service, an IPC contract, a renderer controller and a panel. Marketplace › Apps, the chat
 suggestion card and the browser client read one list, so a connector shows the same
 state on each of them.
@@ -546,7 +546,7 @@ is frozen once it ships.
 The optional capability `discord-access-v1`
 ([`discord-access-v1.ts`](../../packages/contracts/src/team-protocol/discord-access-v1.ts), host route
 [`route-discord-access.ts`](../../src/main/team-api/route-discord-access.ts)) reads and sets which
-Discord roles can use OpenBot in each Discord server of the host, and lists the server's roles through
+Discord roles can use Pokebots in each Discord server of the host, and lists the server's roles through
 Signal (`listRoles`). The host keeps the list in `projection_messaging_allowed_roles`. An empty list
 lets everyone. With a list, `MessagingService` ignores a mention from a member who has none of the
 roles, before it reacts or posts. Signal passes the author's role IDs with each mention; a mention
@@ -566,13 +566,13 @@ carries a stored key; the QR code text holds the one-use secret of its link.
 The optional capability `whatsapp-working-message-v1`
 ([`whatsapp-working-message-v1.ts`](../../packages/contracts/src/team-protocol/whatsapp-working-message-v1.ts),
 host route [`route-whatsapp-working-message.ts`](../../src/main/team-api/route-whatsapp-working-message.ts))
-reads and sets, for each WhatsApp number, whether OpenBot posts “Working on it…” while the agent
+reads and sets, for each WhatsApp number, whether Pokebots posts “Working on it…” while the agent
 works. The setting is on by default and is kept with the number's connection values, so it needs no
 migration. With the setting off, `MessagingService` posts no “Waiting” and no “Working on it…” line
-and edits no progress into one: the reaction shows that OpenBot read the message, and the answer is
+and edits no progress into one: the reaction shows that Pokebots read the message, and the answer is
 the only post. A request that is given to a teammate or stopped, or that ends without an answer,
 posts no line and leaves only its reaction. An error still posts its line (“Too many requests are
-waiting”, “OpenBot could not finish this request”), so the person knows that it did not succeed.
+waiting”, “Pokebots could not finish this request”), so the person knows that it did not succeed.
 A reply of `stop` still stops the request; in a group, the person replies to their own request,
 because there is no status post to reply to. The released `whatsapp-connector-v1` overview cannot
 carry the value, so a client reads this list and merges it (`withWhatsAppWorkingMessages`). A client
@@ -581,13 +581,13 @@ hides the switch while the host does not have the capability. Only protocol 9 pe
 The optional capability `whatsapp-status-reactions-v1`
 ([`whatsapp-status-reactions-v1.ts`](../../packages/contracts/src/team-protocol/whatsapp-status-reactions-v1.ts),
 host route [`route-whatsapp-status-reactions.ts`](../../src/main/team-api/route-whatsapp-status-reactions.ts))
-reads and sets, for each WhatsApp number, whether OpenBot puts status reactions on a message: 👀 when
+reads and sets, for each WhatsApp number, whether Pokebots puts status reactions on a message: 👀 when
 it arrives, then ✅, ❌ or 🫡 when the request ends. The setting is on by default and is kept with the
 number's connection values, so it needs no migration. `MessagingService` reads it at each reaction,
 so with the setting off a WhatsApp message gets no reaction, and the posts do not change. A removal
 still goes out, so a request that started before the setting went off loses its 👀 at its end. In a
 quiet chat of a personal number, a failed or stopped request then shows nothing to the other person. With both this setting and “Working on it…”
-off, only the answer shows that OpenBot read the message. A client reads this list and merges it into
+off, only the answer shows that Pokebots read the message. A client reads this list and merges it into
 the released overview (`withWhatsAppStatusReactions`), and hides the switch while the host does not
 have the capability. Only protocol 9 peers get it.
 

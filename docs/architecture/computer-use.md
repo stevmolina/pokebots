@@ -2,15 +2,15 @@
 
 ## Computer Use
 
-Computer Use is `cua-driver`, a third-party MIT binary, and OpenBot owns how it runs.
+Computer Use is `cua-driver`, a third-party MIT binary, and Pokebots owns how it runs.
 `cua-driver-runtime.ts` in the main process starts one long-lived `serve` daemon and holds it; each
 provider CLI spawns its own short-lived `cua-driver mcp --socket` proxy against that daemon. All
 screen capture, accessibility reads, and input posting happen inside the daemon, so the proxy's own
 identity does not matter.
 
 The daemon is spawned directly, and never through `open(1)` or `NSWorkspace`. macOS finds the
-responsible process by walking up the launch chain, so a direct spawn puts OpenBot at the top of it
-and the user grants Screen Recording and Accessibility to OpenBot rather than to somebody else's
+responsible process by walking up the launch chain, so a direct spawn puts Pokebots at the top of it
+and the user grants Screen Recording and Accessibility to Pokebots rather than to somebody else's
 helper. `CUA_DRIVER_EMBEDDED=1` tells the driver to stay on that path instead of relaunching itself
 as its own application. Anything that launches the daemon another way breaks the attribution, which
 is the reason the earlier Codex helper was replaced.
@@ -43,7 +43,7 @@ with no error. Codex staleness needs no separate signal, because
 session. `onMcpServerChanged` is what refreshes the agent runtimes, which deactivates every
 stored provider session: the next turn starts a new one, which keeps the public thread and loses
 what the provider held privately. So it reports two moments only — the entry appearing on a start a
-user asked for, and the daemon dying under OpenBot. It is quiet for a grant given while the daemon
+user asked for, and the daemon dying under Pokebots. It is quiet for a grant given while the daemon
 serves, which changes the state and not the tool set; for the startup warm-up, which settles the
 entry the stored sessions already had; and for the stop at teardown, which happens at order 55,
 before the agent service at 110, and would otherwise deactivate on every quit the sessions the next
@@ -58,7 +58,7 @@ the other native runtimes rather than managed like a provider CLI. The pinned fi
 allowlist: `scripts/install-cua-driver.ts` copies only the named paths and checks each digest, so an
 upstream layout change fails the build instead of shipping a surprise file. Each installer carries
 only its own target. On macOS `mac.signIgnore` keeps the vendor's Developer ID signature, because
-re-signing under OpenBot's inherited entitlements would drop the Automation entitlement the driver
+re-signing under Pokebots's inherited entitlements would drop the Automation entitlement the driver
 needs. A packaged build reads the copy under `resources/cua-driver` and nothing else, because the release
 is pinned and signed against that build and an environment variable must not decide which program
 drives the user's desktop; a release without the binary reports no driver. In a checkout
@@ -70,7 +70,7 @@ drives the user's desktop; a release without the binary reports no driver. In a 
 Every agent with Computer Use on, and every thread of it (its own chat, each task and each routine
 thread), can use the desktop. They share one screen, one keyboard and one pointer, and the daemon
 takes no turns: two conversations that type at the same time can send keys into each other's
-window. So OpenBot takes the turns, in the tap, before a request reaches the daemon. The design is
+window. So Pokebots takes the turns, in the tap, before a request reaches the daemon. The design is
 borrowed from agent-desktop: each actor has a stable id and its own cursor, and actions take turns
 on one interaction lease.
 
@@ -129,18 +129,18 @@ releases.
 
 ### The agent cursor
 
-OpenBot draws the agent cursor in its own per-display overlays for every display layout. The
+Pokebots draws the agent cursor in its own per-display overlays for every display layout. The
 runtime starts `serve` with `--no-overlay`. The driver's overlay covers only the main display and
-cannot follow a display connected after startup. Keeping cursor ownership in OpenBot lets the
+cannot follow a display connected after startup. Keeping cursor ownership in Pokebots lets the
 highlight controller add, resize, and remove display overlays without restarting the daemon or
 changing provider sessions. The tap removes the driver's own cursor tools (`set_agent_cursor_*`
 and `get_agent_cursor_state`) from the tool list: with `--no-overlay` they change nothing on the
-screen, and on macOS they refuse. `move_cursor` stays, because OpenBot draws its cursor at the
+screen, and on macOS they refuse. `move_cursor` stays, because Pokebots draws its cursor at the
 point of that call. A `click` or a `scroll` aimed at a window names a pixel of that window's last
 `get_window_state` screenshot, not a desktop point. The tap keeps the `screenshot_width` of each
 window from that answer and saves it with the point when the click passes. The cursor goes to the
 window's top-left corner plus the point times the window width divided by that screenshot width,
-as the driver computes it. A click that OpenBot cannot place (no `window_id`, a point in a `zoom`
+as the driver computes it. A click that Pokebots cannot place (no `window_id`, a point in a `zoom`
 image, or no screenshot width yet) removes the cursor. A window that is not in `list_windows` gets
 no cursor.
 The driver tells agents to act through `run_steps`, which runs its steps inside the daemon, so the
@@ -159,7 +159,7 @@ shows a black root as if no video came. `xsetroot` gives it an arrow pointer, be
 
 `scripts/hosting/openbot-desktop` starts Openbox on the agent display, with the configuration and
 the flat light theme in `scripts/hosting/desktop/`. Before Openbox starts, `hsetroot` draws the
-background: the dark color of the app (`#1a1a1a`) with the OpenBot logo (`desktop/openbot-logo.png`,
+background: the dark color of the app (`#1a1a1a`) with the Pokebots logo (`desktop/openbot-logo.png`,
 the lilac logo with a light name from `@pokebots/brand`) in the center, at each display size. Without
 `hsetroot`, the white root stays, because a dark screen with no logo looks like no video.
 
@@ -179,35 +179,35 @@ Openbox and the menu programs get the OOM value (500) and the nice value (10) of
 a build in that terminal does not take memory or CPU from main. The menu labels are in the Openbox
 configuration and are not translated.
 
-A boat hosted server names its desktop `:0`, and OpenBot
+A boat hosted server names its desktop `:0`, and Pokebots
 runs on an Xvfb display. Electron keeps its own `DISPLAY`: the built-in browser draws its tabs in
-the OpenBot window, and under Xvfb a hidden view gives no capture and no clicks, so OpenBot cannot
+the Pokebots window, and under Xvfb a hidden view gives no capture and no clicks, so Pokebots cannot
 only hide its window. On Linux, `agent-display.ts` sets `DISPLAY` to the agent display for the
 driver daemon, for Sunshine, and in `agentEnvironment` for every agent process. The driver and
 Sunshine open the display that `DISPLAY` names, so a screenshot, an input event and the remote
 desktop stream all use the agent display, and a program that an agent starts opens there. The
-per-display overlays are OpenBot windows, so with an agent display they are not started: nothing
+per-display overlays are Pokebots windows, so with an agent display they are not started: nothing
 draws the agent cursor or the rim there. `capture_screen` and `list_capture_sources` use Electron's
-`desktopCapturer`, which sees only the OpenBot display, so with an agent display they are not
+`desktopCapturer`, which sees only the Pokebots display, so with an agent display they are not
 available, and agents take screenshots with the driver.
 
 `openbot.service` holds the Xvfb displays too, and a stop signals each process of the unit at the
-same time. An Xvfb that stops first ends OpenBot before it closes its database. So the unit's
-`ExecStop` runs `openbot-hosted-server --stop`: it sends `SIGTERM` to OpenBot only, whose PID the
+same time. An Xvfb that stops first ends Pokebots before it closes its database. So the unit's
+`ExecStop` runs `openbot-hosted-server --stop`: it sends `SIGTERM` to Pokebots only, whose PID the
 script writes to `$XDG_RUNTIME_DIR/openbot.pid`, and waits for it. Then it waits at most 10 s for
 the main process of the unit, so that `xvfb-run` completes its `xauth remove`. An `xauth` that the
 stop signal ended left the `~/.Xauthority-c` lock, and each later start failed after 20 to 40 s.
 The start also removes these lock files when no `xauth` of the user runs. The container does not
-need this: tini signals only OpenBot.
+need this: tini signals only Pokebots.
 
 Because the driver draws no cursor, its motion styles do not apply. The renderer plays the driver's
 `adaptive` style itself (`agent-cursor-motion.ts`, a port of the driver's `trajectory.rs`): a Fitts
 min-jerk glide, or a wide swoop for a move over 900 points. The tap does not delay a request, so the
 cursor shows where an action went, from 180 ms to about 1.1 s after the driver acts.
 
-Every copy OpenBot starts gets `CUA_DRIVER_RS_TELEMETRY_ENABLED=0` and
-`CUA_DRIVER_RS_UPDATE_CHECK=0`. OpenBot ships the driver, so its vendor analytics are not something
-a user chose, and OpenBot pins the version, so a release check could only offer an update OpenBot
+Every copy Pokebots starts gets `CUA_DRIVER_RS_TELEMETRY_ENABLED=0` and
+`CUA_DRIVER_RS_UPDATE_CHECK=0`. Pokebots ships the driver, so its vendor analytics are not something
+a user chose, and Pokebots pins the version, so a release check could only offer an update Pokebots
 would refuse.
 
 ### A member's own computer, for agents on a server
@@ -229,7 +229,7 @@ flowchart LR
   calls take turns with the local agents as one actor named "another agent (a joined server)". While the switch is on, the server is connected, the host
   advertises the capability and the local driver is `ready`, it posts `state` with `available: true`
   and the computer name, and repeats it every 30 seconds. Each `remote-computer-call` runs on one MCP
-  connection of its own to the driver (a `cua-driver mcp` child through the tap), so OpenBot draws its
+  connection of its own to the driver (a `cua-driver mcp` child through the tap), so Pokebots draws its
   agent cursor and rim for it as for a local turn. A call from a server whose switch is off is
   refused here as well. Tools that change the driver itself (settings, updates, extensions,
   recordings) are not offered. A screenshot gets `max_image_dimension` 1568 unless the agent names a
@@ -278,7 +278,7 @@ Use grants: without them the app offers the computer for the terminal tools alon
 - **`openbot_run_command`** (answered by `RemoteComputerTerminal`, not the driver). Runs `$SHELL -l -c`
   as the user, in the home folder unless `cwd` is set, with a time limit (60 s, at most 170 s) and its
   own process group. The process gets a small environment (`HOME`, `USER`, `PATH`, `LANG` and a few
-  more, `TERM=dumb`), never the app's environment, which can hold OpenBot's keys. The answer has the
+  more, `TERM=dumb`), never the app's environment, which can hold Pokebots's keys. The answer has the
   exit code, `stdout` and `stderr`; each stream keeps its first 20,000 and last 30,000 characters
   after control characters are removed, so the reply fits the host's 1 MiB body. At most four commands
   run at once.
@@ -501,7 +501,7 @@ only its loopback address, and cannot call the app. The app calls the page with 
   so the page gets no other way to reach the app. Moonlight's WebRTC values named "…Ms" are running
   totals in seconds, so the sheet shows the time per frame from the change between two samples. Copy
   in the sheet's header copies the shown values and Moonlight's raw values.
-  OpenBot's patch hides Moonlight's sidebar, so the app adds a key bar above the phone keyboard.
+  Pokebots's patch hides Moonlight's sidebar, so the app adds a key bar above the phone keyboard.
 - Typing sends `keydown` and `keyup` of a US keyboard to the document, as the paste script does.
   Sunshine on macOS does not type text ("Unicode input not yet implemented for MacOS"), so only a
   character with no key goes through Moonlight's `sendText`, which Windows and Linux hosts type.
@@ -526,16 +526,16 @@ only its loopback address, and cannot call the app. The app calls the page with 
 
 Codex saves an “Always allow” tool decision only when the MCP server is in a file-backed
 configuration layer. A thread configuration alone does not satisfy this check. Before starting or
-resuming a thread with Computer Use, OpenBot registers `computer_use` in the Codex user
+resuming a thread with Computer Use, Pokebots registers `computer_use` in the Codex user
 configuration through `config/batchWrite`. The new entry contains only a placeholder command
 (`openbot-mcp`) and `enabled = false`. The write uses the user layer's version, and an existing entry is left unchanged.
-OpenBot does not save the driver socket, environment, or credentials in that entry.
+Pokebots does not save the driver socket, environment, or credentials in that entry.
 
 The thread configuration enables the running driver and supplies its current command, arguments,
 and environment. It also carries the saved per-tool settings, including `set_value.approval_mode`.
 Saved tool settings are also in the session fingerprint. When an approval changes, the next turn
 replaces a loaded provider session that holds the old policy.
-An agent with Full access does not ask: OpenBot accepts each Computer Use tool consent once and
+An agent with Full access does not ask: Pokebots accepts each Computer Use tool consent once and
 saves nothing, as it does for other MCP tools. A Workspace only or Ask first agent shows the card,
 and Codex keeps "Always allow" per tool and per provider account.
 When Computer Use is off for the agent or the driver is unavailable, the thread keeps the saved
@@ -593,7 +593,7 @@ list to every agent. Download paths must remain inside the workspace. Linked dir
 and linked targets are refused. Downloads create a new file and do not overwrite a file.
 Destroy uses an explicit approval even for Full access. Other permission rules stay intact.
 
-`src/main/agent-computer-service.ts` owns one encrypted key per OpenBot host. A semaphore
+`src/main/agent-computer-service.ts` owns one encrypted key per Pokebots host. A semaphore
 serializes load, connect, test and disconnect, including validation requests and file writes.
 An unsuccessful connect keeps the last saved key. Machines list never wakes a machine.
 The API registers keys and human bearer links for redaction. Tools omit live-view and billing

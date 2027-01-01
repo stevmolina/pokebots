@@ -20,7 +20,7 @@ import { ArticleImage } from "./ArticleMedia";
 // The string the mount's colours are drawn from. A real article passes its own
 // title, so a mounted picture matches the artwork on the card the reader arrived
 // from; here it is a control, so the colour families can be compared.
-const ARTICLE_TITLE = "How to Use OpenBot: Set Up Your First AI Agent";
+const ARTICLE_TITLE = "How to Use Pokebots: Set Up Your First AI Agent";
 const GUIDE = GUIDES_COLLECTION.articles.find((article) => article.slug === "openbot-101");
 if (!GUIDE) throw new Error("The openbot-101 guide must be in the guides registry.");
 
@@ -34,9 +34,9 @@ type Story = StoryObj<typeof meta>;
 function StoryHeader() {
   return (
     <header class="landing-header">
-      <a class="landing-brand" href="/" aria-label="OpenBot home">
+      <a class="landing-brand" href="/" aria-label="Pokebots home">
         <AppLogo variant="production" class="landing-brand-logo" />
-        <span>OpenBot</span>
+        <span>Pokebots</span>
       </a>
       <div class="site-header-actions">
         <Button
@@ -143,7 +143,7 @@ export const InTheArticle: Story = {
             <h2>Install it, then connect a provider</h2>
             <p>
               Take the installer from GitHub Releases. Then give it a provider. In onboarding, in Settings or in the
-              model picker, select a provider and press Download: OpenBot installs and pins its own managed copy of that
+              model picker, select a provider and press Download: Pokebots installs and pins its own managed copy of that
               command-line tool.
             </p>
             <ArticleImage
@@ -238,8 +238,8 @@ export const ColourFamilies: Story = {
   render: () => (
     <ProseColumn>
       {[
-        "How to Use OpenBot: Set Up Your First AI Agent",
-        "What Is OpenBot? Models, Providers and Agents Explained",
+        "How to Use Pokebots: Set Up Your First AI Agent",
+        "What Is Pokebots? Models, Providers and Agents Explained",
         "One agent, many providers",
         "Run the team server yourself",
       ].map((title) => (

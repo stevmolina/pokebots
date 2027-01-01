@@ -1,6 +1,6 @@
-# Contributing to OpenBot
+# Contributing to Pokebots
 
-Thanks for helping improve OpenBot. Pull requests with clear verification are the easiest to
+Thanks for helping improve Pokebots. Pull requests with clear verification are the easiest to
 review.
 
 ## What you can send
@@ -26,7 +26,7 @@ These need an issue with the `approved` label before you write code:
   security boundaries, or CI.
 
 To propose one, open a [feature request](https://github.com/nightly-labs/openbot/issues/new?template=feature_request.yml)
-and wait. A maintainer adds `approved` when the change fits OpenBot. Then link the issue in your
+and wait. A maintainer adds `approved` when the change fits Pokebots. Then link the issue in your
 pull request with `Closes #<number>`.
 
 The `Contribution policy` workflow applies these labels:
@@ -48,7 +48,7 @@ A maintainer who reopens a closed pull request starts a new 7-day period.
 - Use Discussions for questions and for ideas that are not yet a specific request.
 - Use the security process in `SECURITY.md` for vulnerabilities.
 - Remove credentials, private file paths, conversation contents, and personal data from diagnostics.
-- For a bug, give the platform, the OpenBot version, the operating system, the provider and its CLI
+- For a bug, give the platform, the Pokebots version, the operating system, the provider and its CLI
   version, the exact steps, and the expected and actual results. The bug form asks for each one.
 
 ## Development setup
@@ -99,7 +99,7 @@ Public guides live in `apps/auth-api/src/content/guides/`. To add one:
 3. Run `bun run api:images` and commit the generated files in `apps/auth-api/content-art`.
 4. Open the guide in a local preview and check the guide index, article page, feed and social card.
 
-Write for someone who has OpenBot open and is trying to complete a task. Use short paragraphs, plain English and the
+Write for someone who has Pokebots open and is trying to complete a task. Use short paragraphs, plain English and the
 exact names of buttons, settings and files. Keep product claims tied to the current app. Use `ArticleImage` only
 when the picture adds information that the text does not.
 

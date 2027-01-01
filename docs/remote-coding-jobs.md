@@ -1,7 +1,7 @@
 # Remote coding jobs (custom app)
 
 `openbot.run_coding_task` accepts `repository` (`owner/repo`), `title`, and `task`.
-It starts an existing OpenBot task lane with a persisted Agent Computer brief.
+It starts an existing Pokebots task lane with a persisted Agent Computer brief.
 The task uses connected computer tools and Codex. No local credentials are sent.
 The task's existing tab shows progress, questions, and its result. Send a message
 in that same task to continue after sign-in or a machine pause.

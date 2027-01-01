@@ -54,7 +54,7 @@ export interface PageSocialImage {
 /** The card of the terms, the privacy policy and the DPA. */
 export const OPENBOT_LEGAL_SOCIAL_IMAGE: PageSocialImage = {
   path: "/social/legal.jpg",
-  alt: "Plain terms. No surprises. OpenBot agents beside a paper map",
+  alt: "Plain terms. No surprises. Pokebots agents beside a paper map",
 };
 
 /**
@@ -227,7 +227,7 @@ export function openBotRootHead(interLatinFont: string) {
 /** The home page's own social card. Other pages without a card of their own keep the site's card. */
 const OPENBOT_HOME_SOCIAL_IMAGE: PageSocialImage = {
   path: "/social/home.jpg",
-  alt: "Models come and go. Your team stays. OpenBot agents on a paper planet",
+  alt: "Models come and go. Your team stays. Pokebots agents on a paper planet",
 };
 
 /** The text and the address of the home page in one language. */

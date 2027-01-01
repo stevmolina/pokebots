@@ -12,23 +12,23 @@ export const GUIDES_COLLECTION: ContentCollection<"guides"> = {
   indexRoute: "/guides",
   articleRoute: "/guides/$slug",
   name: "Guides",
-  indexTitle: "OpenBot Guides: How to Run a Team of AI Agents",
+  indexTitle: "Pokebots Guides: How to Run a Team of AI Agents",
   indexDescription:
-    "How OpenBot works and how to run a team of AI agents. Start with how to set up your first agent, then explore practical guides to models, agents, and the Marketplace.",
+    "How Pokebots works and how to run a team of AI agents. Start with how to set up your first agent, then explore practical guides to models, agents, and the Marketplace.",
   indexSocialImage: {
     path: "/social/guides.jpg",
-    alt: "From idea to done. OpenBot agents on a folded paper path",
+    alt: "From idea to done. Pokebots agents on a folded paper path",
   },
-  feedTitle: "OpenBot guides",
+  feedTitle: "Pokebots guides",
   backLabel: "All guides",
   moreTitle: "More guides",
-  imageEyebrow: "OPENBOT · GUIDES",
+  imageEyebrow: "POKEBOTS · GUIDES",
   articles: publishedFirst([
     {
       slug: "ai-agent-workflow",
       title: "AI Agent Workflow: From Task to Finished Result",
       description:
-        "Follow a practical AI agent workflow in OpenBot. Write a clear brief, check official sources, save a result and review it before you share it.",
+        "Follow a practical AI agent workflow in Pokebots. Write a clear brief, check official sources, save a result and review it before you share it.",
       publishedAt: "2026-11-12",
       author: NEWS_AUTHOR,
     },
@@ -36,7 +36,7 @@ export const GUIDES_COLLECTION: ContentCollection<"guides"> = {
       slug: "ai-teammates-vs-ai-chatbots",
       title: "AI Teammates vs AI Chatbots: When You Need More Than One Conversation",
       description:
-        "See when a quick AI chat is enough and how to divide research, writing and review between OpenBot agents that can pass files to each other.",
+        "See when a quick AI chat is enough and how to divide research, writing and review between Pokebots agents that can pass files to each other.",
       publishedAt: "2026-11-10",
       author: NEWS_AUTHOR,
     },
@@ -44,31 +44,31 @@ export const GUIDES_COLLECTION: ContentCollection<"guides"> = {
       slug: "ai-workspace-vs-chat",
       title: "AI Agent Workspace vs Chat History: What Changes in Practice?",
       description:
-        "Compare an AI agent workspace with chat history in OpenBot. See how saved files, shared work and model changes affect an ongoing research task.",
+        "Compare an AI agent workspace with chat history in Pokebots. See how saved files, shared work and model changes affect an ongoing research task.",
       publishedAt: "2026-11-03",
       author: NEWS_AUTHOR,
     },
     {
       slug: "install-openbot-vps",
-      title: "How to Install OpenBot on a VPS: Ubuntu and Docker Guide",
+      title: "How to Install Pokebots on a VPS: Ubuntu and Docker Guide",
       description:
-        "Install OpenBot on a VPS with Ubuntu or Docker. Connect the server to your account, set up an AI provider, and manage updates, logs and backups.",
+        "Install Pokebots on a VPS with Ubuntu or Docker. Connect the server to your account, set up an AI provider, and manage updates, logs and backups.",
       publishedAt: "2026-10-30",
       author: NEWS_AUTHOR,
     },
     {
       slug: "import-hermes-agents",
-      title: "How to Import Hermes Agents into OpenBot",
+      title: "How to Import Hermes Agents into Pokebots",
       description:
-        "Import your Hermes Agent profiles into OpenBot. Choose what to bring over, review instructions, memories and skills, and check your agents after import.",
+        "Import your Hermes Agent profiles into Pokebots. Choose what to bring over, review instructions, memories and skills, and check your agents after import.",
       publishedAt: "2026-10-27",
       author: NEWS_AUTHOR,
     },
     {
       slug: "import-grok-bot-agents",
-      title: "How to Import Grok Bot Agents into OpenBot",
+      title: "How to Import Grok Bot Agents into Pokebots",
       description:
-        "Move your Grok Bot agents into OpenBot with one ZIP export. Follow the steps for instructions, skills, memories, routines and optional files.",
+        "Move your Grok Bot agents into Pokebots with one ZIP export. Follow the steps for instructions, skills, memories, routines and optional files.",
       publishedAt: "2026-10-23",
       author: NEWS_AUTHOR,
     },
@@ -76,7 +76,7 @@ export const GUIDES_COLLECTION: ContentCollection<"guides"> = {
       slug: "ai-agents-examples",
       title: "20 Real AI Agent Examples for Work and Business",
       description:
-        "Explore 20 practical AI agent examples for research, content, coding and daily operations. Each OpenBot task ends with a result you can review.",
+        "Explore 20 practical AI agent examples for research, content, coding and daily operations. Each Pokebots task ends with a result you can review.",
       publishedAt: "2026-10-20",
       author: NEWS_AUTHOR,
     },
@@ -84,7 +84,7 @@ export const GUIDES_COLLECTION: ContentCollection<"guides"> = {
       slug: "ai-agents-vs-agentic-ai",
       title: "AI Agents vs Agentic AI: What Is the Difference?",
       description:
-        "AI agents vs agentic AI, explained with a simple OpenBot example. See what an agent is, what makes its work agentic, and when one agent is enough.",
+        "AI agents vs agentic AI, explained with a simple Pokebots example. See what an agent is, what makes its work agentic, and when one agent is enough.",
       publishedAt: "2026-10-16",
       author: NEWS_AUTHOR,
     },
@@ -92,7 +92,7 @@ export const GUIDES_COLLECTION: ContentCollection<"guides"> = {
       slug: "agentic-ai-definition",
       title: "Agentic AI Definition: How It Differs From Chatbots",
       description:
-        "What is agentic AI? Compare OpenBot agents with a typical chatbot: ongoing tasks, saved files, source checking and handoffs between agents.",
+        "What is agentic AI? Compare Pokebots agents with a typical chatbot: ongoing tasks, saved files, source checking and handoffs between agents.",
       publishedAt: "2026-10-13",
       author: NEWS_AUTHOR,
     },
@@ -106,9 +106,9 @@ export const GUIDES_COLLECTION: ContentCollection<"guides"> = {
     },
     {
       slug: "openbot-marketplace",
-      title: "How to Use the OpenBot Marketplace: Agents, Skills, and Plugins",
+      title: "How to Use the Pokebots Marketplace: Agents, Skills, and Plugins",
       description:
-        "Browse the OpenBot Marketplace, install agents, plugins, and skills, and submit your own agent for review.",
+        "Browse the Pokebots Marketplace, install agents, plugins, and skills, and submit your own agent for review.",
       publishedAt: "2026-09-29",
       author: NEWS_AUTHOR,
     },
@@ -122,15 +122,15 @@ export const GUIDES_COLLECTION: ContentCollection<"guides"> = {
     },
     {
       slug: "openbot-101",
-      title: "How to Use OpenBot: Set Up Your First AI Agent",
+      title: "How to Use Pokebots: Set Up Your First AI Agent",
       description:
-        "What OpenBot is, what an agent keeps between runs, and how to get one doing real work on your computer. Start here if you have not opened the app yet.",
+        "What Pokebots is, what an agent keeps between runs, and how to get one doing real work on your computer. Start here if you have not opened the app yet.",
       publishedAt: "2026-09-12",
       author: NEWS_AUTHOR,
     },
     {
       slug: "wtf-is-openbot",
-      title: "What Is OpenBot? Models, Providers and Agents Explained",
+      title: "What Is Pokebots? Models, Providers and Agents Explained",
       description:
         "A practical explanation of models, providers, agents, and the local-first workspace that brings them together.",
       publishedAt: "2026-09-15",
