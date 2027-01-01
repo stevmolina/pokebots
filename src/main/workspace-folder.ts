@@ -19,6 +19,7 @@ import {
   readlinkSync,
   realpathSync,
   renameSync,
+  rmdirSync,
   rmSync,
   statfsSync,
   symlinkSync,
@@ -36,6 +37,8 @@ const WORKSPACE_MARKER_FILE = ".pokebots-folder.json";
 /** A rename needs no space, but the database and the marker need some to be written after it. */
 const MINIMUM_FREE_BYTES = 100 * 1024 * 1024;
 const SUBFOLDERS = ["Agents", "Bots", "Servers", "Shared"];
+/** Work for other servers (`session-runner-client.ts`). Releases before the move already put it in `~/Pokebots`. */
+const SESSIONS_FOLDER = "Sessions";
 
 type WorkspaceFolderStatus =
   /** A new install in `~/Pokebots`. */
@@ -79,7 +82,7 @@ export interface WorkspaceFolderOptions {
   usedByAnotherProcess?: ((folder: string) => boolean) | undefined;
   mounted?: (folder: string, home: string) => boolean;
   /** For tests of an interruption: a throw here stops the move as a crash does. */
-  onStep?: (step: "marked" | "renamed" | "linked") => void;
+  onStep?: (step: "marked" | "adopted" | "renamed" | "linked") => void;
 }
 
 type MarkerState = "moving" | "current" | "rolling-back" | "rolled-back";
@@ -228,8 +231,14 @@ function reasonToKeep(
   const foreign = foreignEntry(previous, records, options.userData);
   if (foreign) return { status: "shared", detail: `This install does not know ${foreign}.` };
   const targetEntry = entry(target);
-  if (targetEntry !== null && !(targetEntry.isSymbolicLink() && samePlace(previous, target)))
-    return { status: "target-exists" };
+  if (targetEntry !== null && !(targetEntry.isSymbolicLink() && samePlace(previous, target))) {
+    // An empty folder is what a crash leaves after the sessions moved over.
+    const interrupted = readMarker(previous)?.state === "moving" && isEmptyFolder(target);
+    if (!interrupted && !holdsOnlySessions(target)) return { status: "target-exists" };
+    if (entry(join(previous, SESSIONS_FOLDER)) !== null && !interrupted) return { status: "target-exists" };
+    if ((options.mounted ?? mounted)(target, options.home)) return { status: "mounted" };
+    if (busy(target, options)) return { status: "in-use" };
+  }
   if ((options.mounted ?? mounted)(previous, options.home)) return { status: "mounted" };
   const free = (options.freeBytes ?? freeBytes)(options.home);
   if (free < MINIMUM_FREE_BYTES) return { status: "low-disk" };
@@ -242,9 +251,28 @@ function move(previous: string, target: string, options: WorkspaceFolderOptions)
   if (entry(target)?.isSymbolicLink() && samePlace(previous, target)) unlinkSync(target);
   writeMarker(previous, { state: "moving", owner: options.userData, moved: true });
   options.onStep?.("marked");
+  const sessions = join(previous, SESSIONS_FOLDER);
+  let adopted = false;
+  try {
+    if (entry(target)?.isDirectory()) {
+      if (holdsOnlySessions(target)) {
+        renameSync(join(target, SESSIONS_FOLDER), sessions);
+        adopted = true;
+        options.onStep?.("adopted");
+      }
+      // Refuses a folder that is not empty.
+      rmdirSync(target);
+    }
+  } catch (error) {
+    if (!(error instanceof Error && "code" in error)) throw error;
+    if (adopted) returnSessions(sessions, target);
+    rmSync(join(previous, WORKSPACE_MARKER_FILE), { force: true });
+    return { root: previous, status: "failed", detail: errorCode(error) };
+  }
   try {
     renameSync(previous, target);
   } catch (error) {
+    if (adopted) returnSessions(sessions, target);
     rmSync(join(previous, WORKSPACE_MARKER_FILE), { force: true });
     return { root: previous, status: "failed", detail: errorCode(error) };
   }
@@ -254,6 +282,7 @@ function move(previous: string, target: string, options: WorkspaceFolderOptions)
   } catch (error) {
     // Without the link, stored paths do not open, so the move is undone.
     renameSync(target, previous);
+    if (adopted) returnSessions(sessions, target);
     rmSync(join(previous, WORKSPACE_MARKER_FILE), { force: true });
     return { root: previous, status: "failed", detail: errorCode(error) };
   }
@@ -430,12 +459,35 @@ function inside(folder: string, path: string): boolean {
   return path === folder || path.startsWith(`${folder}${sep}`);
 }
 
+/** Puts the sessions back where the session runner looks for them, after a move that did not finish. */
+function returnSessions(sessions: string, target: string): void {
+  mkdirSync(target, { recursive: true, mode: 0o700 });
+  renameSync(sessions, join(target, SESSIONS_FOLDER));
+}
+
+function isEmptyFolder(folder: string): boolean {
+  try {
+    return entry(folder)?.isDirectory() === true && readdirSync(folder).length === 0;
+  } catch {
+    return false;
+  }
+}
+
+/** True when the folder holds the sessions of this app and nothing else. */
+function holdsOnlySessions(folder: string): boolean {
+  return (
+    entry(folder)?.isDirectory() === true &&
+    names(folder).join() === SESSIONS_FOLDER &&
+    entry(join(folder, SESSIONS_FOLDER))?.isDirectory() === true
+  );
+}
+
 /** A new install takes a folder that is absent or empty, or that an install of this app made. */
 function usableAsNew(folder: string): boolean {
   const found = entry(folder);
   if (found === null) return true;
   if (!found.isDirectory()) return false;
-  return names(folder).length === 0 || readMarker(folder) !== null;
+  return names(folder).length === 0 || holdsOnlySessions(folder) || readMarker(folder) !== null;
 }
 
 /** The marker of a real folder. A link is not followed: its folder is read under its own name. */

@@ -195,6 +195,50 @@ describe("the agent folder move", () => {
     await expectEverythingOpens(pc, pc.previous);
   });
 
+  // Releases before the move kept the work for other servers in `~/Pokebots/Sessions`.
+  async function withSessions() {
+    const pc = await earlierInstall();
+    await mkdir(join(pc.target, "Sessions", "server", "agent"), { recursive: true });
+    await writeFile(join(pc.target, "Sessions", "server", "agent", "work.txt"), "work in progress");
+    return pc;
+  }
+  const work = (folder: string) => readFileSync(join(folder, "Sessions", "server", "agent", "work.txt"), "utf8");
+
+  it("keeps the sessions that are already in the new folder", async () => {
+    const pc = await withSessions();
+    expect(prepareWorkspaceFolder(pc.options)).toEqual({ root: pc.target, status: "moved" });
+    expect(work(pc.target)).toBe("work in progress");
+    await expectEverythingOpens(pc, pc.target);
+    expect(rollbackWorkspaceFolder(pc.options).status).toBe("rolled-back");
+    expect(work(pc.target)).toBe("work in progress");
+  });
+
+  it.each(["marked", "adopted", "renamed", "linked"] as const)(
+    "keeps those sessions after a crash right after it %s",
+    async (stop) => {
+      const pc = await withSessions();
+      expect(() =>
+        prepareWorkspaceFolder({
+          ...pc.options,
+          onStep: (step) => {
+            if (step === stop) throw new Error("crash");
+          },
+        }),
+      ).toThrow("crash");
+      expect(prepareWorkspaceFolder(pc.options).root).toBe(pc.target);
+      expect(readlinkSync(pc.previous)).toBe("Pokebots");
+      expect(work(pc.target)).toBe("work in progress");
+      await expectEverythingOpens(pc, pc.target);
+    },
+  );
+
+  it("waits while another process works in those sessions", async () => {
+    const pc = await withSessions();
+    const options = { ...pc.options, usedByAnotherProcess: (folder: string) => folder === pc.target };
+    expect(prepareWorkspaceFolder(options)).toEqual({ root: pc.previous, status: "in-use" });
+    expect(work(pc.target)).toBe("work in progress");
+  });
+
   it("finishes a rollback after a crash", async () => {
     const pc = await earlierInstall();
     prepareWorkspaceFolder(pc.options);
@@ -318,6 +362,12 @@ describe("a new install", () => {
     expect(lstatSync(pc.previous).isDirectory()).toBe(true);
     expect(existsSync(join(pc.previous, "Agents", "theirs"))).toBe(true);
     expect(existsSync(join(pc.previous, ".pokebots-folder.json"))).toBe(false);
+  });
+
+  it("takes a folder that holds only sessions", async () => {
+    const pc = await computer();
+    await mkdir(join(pc.target, "Sessions"), { recursive: true });
+    expect(prepareWorkspaceFolder(pc.options)).toEqual({ root: pc.target, status: "new" });
   });
 
   it("does not write into a folder named Pokebots that holds other files", async () => {
