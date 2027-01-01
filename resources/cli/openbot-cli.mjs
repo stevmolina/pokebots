@@ -40,9 +40,9 @@ class CliError extends Error {
   }
 }
 
-/** The automation folder: `OPENBOT_AUTOMATION_DIR`, or the folder of the installed app. */
+/** The automation folder: `POKEBOTS_AUTOMATION_DIR`, or the folder of the installed app. */
 function automationDir() {
-  const override = process.env.OPENBOT_AUTOMATION_DIR;
+  const override = process.env.POKEBOTS_AUTOMATION_DIR || process.env.OPENBOT_AUTOMATION_DIR;
   if (override) return override;
   if (process.platform === "darwin") return join(homedir(), "Library", "Application Support", "OpenBot", "automation");
   if (process.platform === "win32")

@@ -207,6 +207,8 @@ To use another size, give it at the install with `--display-size 1920x1080`, or 
 OPENBOT_DISPLAY_SIZE=1920x1080
 ```
 
+From the next release, each `OPENBOT_` setting can also have the prefix `POKEBOTS_`.
+
 The value is `WIDTHxHEIGHT` in digits, from 640x480 to 2576x2576. The install refuses a value that is
 not valid. At a start, a value that is not valid writes this warning in `openbot logs`, and the
 server starts with 1280x800:

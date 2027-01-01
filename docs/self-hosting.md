@@ -124,6 +124,8 @@ Keep the private JWK secret. With it, a person can open each host that uses your
 
 ## 4. Start the app
 
+From the next release, each `OPENBOT_` setting can also have the prefix `POKEBOTS_`.
+
 Do these steps on each computer that hosts or connects.
 
 1. If you signed in to `openbot.run` before, sign out in the app. Otherwise the app sends the old
