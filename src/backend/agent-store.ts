@@ -1,5 +1,5 @@
 import { createHash, randomUUID } from "node:crypto";
-import { createReadStream } from "node:fs";
+import { createReadStream, realpathSync } from "node:fs";
 import {
   copyFile,
   cp,
@@ -1185,6 +1185,7 @@ export class AgentStore {
       let relocated = false;
       for (const agent of this.#state.agents) {
         relocated = (yield* this.#reconcileWorkspaceDirectoryEffect(agent)) || relocated;
+        relocated = this.#followMovedFolder(agent) || relocated;
         relocated = (yield* this.#rebaseForeignWorkspaceEffect(agent)) || relocated;
         yield* this.#reconcileAvatarDirectoryEffect(agent);
       }
@@ -1281,6 +1282,28 @@ export class AgentStore {
       return yield* new StoredStateFailure({ cause });
     }
   }, Effect.uninterruptible);
+
+  /**
+   * A path that reaches this agent's folder through a link, such as `~/OpenBot` after the folder became
+   * `~/Pokebots`, is stored under the current name. The folder is the same one, so no file moves.
+   */
+  #followMovedFolder(agent: StoredAgent): boolean {
+    const stored = agent.workspacePath;
+    const root = dirname(this.#agentsRoot);
+    if (!isApplicationWorkspacePath(stored, agent.id) || isPathInside(root, stored)) return false;
+    const targetPath = join(this.#agentsRoot, agent.id);
+    try {
+      if (realpathSync(stored) !== realpathSync(targetPath)) return false;
+    } catch {
+      return false;
+    }
+    const previousRoot = dirname(dirname(stored));
+    const followed = (folder: string) => rebasedFolder(folder, previousRoot, root);
+    if (agent.excludedFolders) agent.excludedFolders = agent.excludedFolders.map(followed);
+    if (agent.additionalFolders) agent.additionalFolders = agent.additionalFolders.map(followed);
+    agent.workspacePath = targetPath;
+    return true;
+  }
 
   /**
    * Answers whether the agent's stored workspace path had to change. A database copied from another

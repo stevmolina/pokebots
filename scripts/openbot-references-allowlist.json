@@ -141,6 +141,14 @@
     {
       "pattern": "^\\s*const LEGACY_(?:TEAMMATE_HEADER|HANDOFF_START|SESSION_NAME_PREFIX) = \"[^\"]*OpenBot[^\"]*\";$",
       "reason": "Prompts, handoffs and session names saved before the rename. The app still reads them."
+    },
+    {
+      "pattern": "^\\s*export const PREVIOUS_WORKSPACE_FOLDER_NAME = \"OpenBot\";$",
+      "reason": "The agent folder of released installs, which the official OpenBot app also uses. The folder move reads it."
+    },
+    {
+      "pattern": "^.*\\(\\?:Pokebots\\|OpenBot\\)\\\\/Shared\\\\/.*$",
+      "reason": "Messages and stored paths name the shared folder under its old name too."
     }
   ]
 }
