@@ -166,7 +166,9 @@ export interface InstalledSkill {
 /** A skill that OpenBot puts on the agent. The user does not remove it. */
 export function isBuiltInSkill(skill: InstalledSkill): boolean {
   return (
-    skill.origin === "managed" || skill.slug === "openbot-site-hosting" || skill.skillId === "openbot-site-hosting"
+    skill.origin === "managed" ||
+    canonicalSkillSlug(skill.slug) === "pokebots-site-hosting" ||
+    canonicalSkillSlug(skill.skillId) === "pokebots-site-hosting"
   );
 }
 
@@ -331,6 +333,7 @@ function isMarketplaceSkillDetail(value: unknown): value is MarketplaceSkillDeta
   );
 }
 
+import { canonicalSkillSlug } from "./tool-names";
 import { isIdentifier } from "./ipc-bounded-values";
 import { decodeRecord, requiredNumber, requiredString } from "./ipc-decoding";
 import { isBoolean, isDynamicRecord, isNumber, isOneOf, isString } from "./runtime-values";
