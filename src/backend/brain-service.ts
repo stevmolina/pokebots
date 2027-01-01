@@ -47,7 +47,7 @@ const writes = new Set<BrainRequest["operation"]>(["addFile", "remember", "updat
  */
 export const BRAIN_START_CONTEXT_TIMEOUT_MS = 4_500;
 /** The same in the middle of a chat. It stays below `BRAIN_TOPIC_CONTEXT_WAIT_MS`, 2 s. */
-export const BRAIN_TOPIC_CONTEXT_TIMEOUT_MS = 1_900;
+const BRAIN_TOPIC_CONTEXT_TIMEOUT_MS = 1_900;
 const START_CONTEXT_LIMIT = 12_000;
 const startContextReply = z.object({ text: z.string().optional(), context: z.string().optional() });
 const startSearchReply = z.object({
