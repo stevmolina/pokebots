@@ -32,7 +32,7 @@ export function ComputerTimeUpCard(props: ComputerTimeUpCardProps) {
   const continues = () => props.state === "continues";
   return (
     <UiBlockCard
-      class="marketplace-suggestion setting-link-card"
+      class="marketplace-suggestion setting-link-card computer-time-up-card"
       status="pending"
       busy={props.busy}
       error={props.error}

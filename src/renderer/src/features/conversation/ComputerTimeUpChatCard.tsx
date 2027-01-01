@@ -56,9 +56,13 @@ export function ComputerTimeUpChatCard(props: ComputerTimeUpChatCardProps) {
     }
   };
 
+  // A joined server has a name to show. The computer in front of the person is "here".
+  const serverName = () => (view.server?.kind === "remote" ? view.server.name : undefined);
+
   const continueHere = async () => {
-    const text = view.server?.name
-      ? t("chat.computerTimeUp.continueOnMessage", { server: view.server.name })
+    const name = serverName();
+    const text = name
+      ? t("chat.computerTimeUp.continueOnMessage", { server: name })
       : t("chat.computerTimeUp.continueHereMessage");
     // The routine stays until the message is sent, so a failed send loses nothing.
     const sent = await view.onSendMessage(text, [], null);
@@ -71,7 +75,7 @@ export function ComputerTimeUpChatCard(props: ComputerTimeUpChatCardProps) {
       time={format.date(new Date(props.resetsAt), { hour: "numeric", minute: "2-digit" })}
       saved={props.saved}
       state={state()}
-      serverName={view.server?.name}
+      serverName={serverName()}
       busy={busy()}
       error={error()}
       onStop={() => void run(stop)}
