@@ -54,6 +54,7 @@ import {
 } from "./attachment-files";
 import { canCarryAttachments } from "./session-runner/runner-attachments";
 import { StoredStateFailure, storedIO, storedSync, toStoredStateFailure } from "./stored-state-effects";
+import { copiedSharedPath } from "./workspace-paths";
 
 export type { ExportedAttachmentFile, GeneratedAttachmentSource } from "./attachment-files";
 
@@ -438,6 +439,7 @@ export const MESSAGING_LANE = "\u0001messaging";
 export class MailboxStore {
   readonly #statePath: string;
   readonly #files: AttachmentFiles;
+  readonly #sharedRoot: string;
   readonly #database: PokebotsDatabase;
   readonly #queueUpdates = new Set<string>();
   /** Whether a message of this external conversation runs in the agent's messaging lane. */
@@ -489,6 +491,12 @@ export class MailboxStore {
       onStored: (attachment) => this.onAttachmentStored?.(attachment),
     });
     this.#database = database;
+    this.#sharedRoot = sharedRoot;
+  }
+
+  /** Points each file of a chat at its copy, after a split of the agent folder (`workspace-split.ts`). */
+  #followCopiedFiles(): void {
+    for (const file of this.#fileRecords()) file.path = copiedSharedPath(this.#sharedRoot, file.path);
   }
 
   initialize = Effect.fn("MailboxStore.initialize")(function* (
@@ -519,6 +527,7 @@ export class MailboxStore {
         yield* this.#database.backupLegacyFile(this.#statePath);
         this.#persist("mailbox.legacy-imported", "legacy-import:mailbox:v1", [], true);
       }
+      this.#followCopiedFiles();
       const startedAt = Date.now();
       for (const delivery of this.#state.deliveries)
         if (delivery.status === "queued" && delivery.editId)
@@ -3430,6 +3439,7 @@ export class MailboxStore {
     const persisted = toCurrentMailboxState(this.#database.readMailboxState());
     if (!persisted || !isStoredState(persisted)) throw new Error("Stored mailbox projection is invalid.");
     this.#state = normalizeStoredState(persisted);
+    this.#followCopiedFiles();
     this.#keptConversationIndex = undefined;
     // Inside a transaction this read sees rows that a later ROLLBACK can still undo, so the keys stay.
     if (!this.#database.connection.isTransaction) this.#clearChanges();

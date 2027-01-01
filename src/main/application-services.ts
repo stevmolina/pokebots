@@ -1643,15 +1643,23 @@ export async function createApplicationServices({
   );
   await runCauseEffect(agentDefaults.load());
   // Before anything reads the agent folders. A local server gets its folder from the app that starts it,
-  // and a development build never moves the folder of the installed app.
+  // and a development build never moves the folder of the installed app. A build with its own data folder
+  // that still uses the "OpenBot" data (`own-data-folder.ts`) also leaves the folders where they are.
+  const ownDataFolderName = app.isPackaged ? readOwnDataFolderName(app.getAppPath()) : null;
+  const appData = app.getPath("appData");
   const workspaceFolder =
-    localServerChild || !app.isPackaged
+    localServerChild ||
+    !app.isPackaged ||
+    (ownDataFolderName !== null && app.getPath("userData") === join(appData, PREVIOUS_WORKSPACE_FOLDER_NAME))
       ? { root: join(homedir(), PREVIOUS_WORKSPACE_FOLDER_NAME) }
       : workspaceFolderAtStart(
           {
             home: homedir(),
             userData: app.getPath("userData"),
-            otherDataFolders: [join(app.getPath("appData"), PREVIOUS_WORKSPACE_FOLDER_NAME)],
+            otherDataFolders: [PREVIOUS_WORKSPACE_FOLDER_NAME, "Pokebots", "Pokebots Desktop"].map((name) =>
+              join(appData, name),
+            ),
+            separate: ownDataFolderName !== null,
             claudeConfigFolders: claudeConfigFolders(homedir(), app.getPath("userData"), process.env),
             executablePath: process.execPath,
           },

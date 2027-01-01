@@ -1,5 +1,5 @@
 import { createHash, randomUUID } from "node:crypto";
-import { createReadStream, realpathSync } from "node:fs";
+import { createReadStream, existsSync, realpathSync, statSync } from "node:fs";
 import {
   copyFile,
   cp,
@@ -182,6 +182,8 @@ const LEGACY_AGENTS_IMPORT_COMMAND_ID = "legacy-import:bots:v1";
 // The `command_id` of the one-time reset of Claude fast mode. Its receipt stops the reset from running
 // again, so the id never changes.
 const CLAUDE_FAST_MODE_RESET_COMMAND_ID = "agent-fast-mode:claude-reset:v1";
+
+import { otherWorkspaceRoot } from "./workspace-paths";
 
 const logger = createPokebotsLogger("agent-store");
 
@@ -1184,8 +1186,9 @@ export class AgentStore {
     try {
       let relocated = false;
       for (const agent of this.#state.agents) {
-        relocated = (yield* this.#reconcileWorkspaceDirectoryEffect(agent)) || relocated;
+        // First: the next step changes only the workspace path, and the other folders must follow it.
         relocated = this.#followMovedFolder(agent) || relocated;
+        relocated = (yield* this.#reconcileWorkspaceDirectoryEffect(agent)) || relocated;
         relocated = (yield* this.#rebaseForeignWorkspaceEffect(agent)) || relocated;
         yield* this.#reconcileAvatarDirectoryEffect(agent);
       }
@@ -1284,21 +1287,26 @@ export class AgentStore {
   }, Effect.uninterruptible);
 
   /**
-   * A path that reaches this agent's folder through a link, such as `~/OpenBot` after the folder became
-   * `~/Pokebots`, is stored under the current name. The folder is the same one, so no file moves.
+   * A path that reaches this agent's folder through a link, such as `~/OpenBot/Agents/<id>` after the
+   * folder moved to `~/Pokebots`, is stored under the current name. So is the path of an agent that both
+   * apps record, whose folder was copied: this app works in its copy. No file moves.
    */
   #followMovedFolder(agent: StoredAgent): boolean {
     const stored = agent.workspacePath;
     const root = dirname(this.#agentsRoot);
     if (!isApplicationWorkspacePath(stored, agent.id) || isPathInside(root, stored)) return false;
     const targetPath = join(this.#agentsRoot, agent.id);
+    const previousRoot = dirname(dirname(stored));
     try {
-      if (realpathSync(stored) !== realpathSync(targetPath)) return false;
+      const copied = otherWorkspaceRoot(root) === previousRoot && statSync(targetPath).isDirectory();
+      if (!copied && realpathSync(stored) !== realpathSync(targetPath)) return false;
     } catch {
       return false;
     }
-    const previousRoot = dirname(dirname(stored));
-    const followed = (folder: string) => rebasedFolder(folder, previousRoot, root);
+    const followed = (folder: string) => {
+      const next = rebasedFolder(folder, previousRoot, root);
+      return existsSync(next) ? next : folder;
+    };
     if (agent.excludedFolders) agent.excludedFolders = agent.excludedFolders.map(followed);
     if (agent.additionalFolders) agent.additionalFolders = agent.additionalFolders.map(followed);
     agent.workspacePath = targetPath;

@@ -1,3 +1,4 @@
+import { existsSync } from "node:fs";
 import { readdir, realpath, stat } from "node:fs/promises";
 import { homedir } from "node:os";
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
@@ -50,7 +51,32 @@ export function sharedPathFromInput(sharedRoot: string, written: string): string
   for (const prefix of SHARED_PATH_PREFIXES) {
     if (normalized.startsWith(prefix)) return join(sharedRoot, normalized.slice(prefix.length));
   }
-  return isAbsolute(inputPath) ? inputPath : join(sharedRoot, normalized);
+  return isAbsolute(inputPath) ? copiedSharedPath(sharedRoot, inputPath) : join(sharedRoot, normalized);
+}
+
+/** The folder of the agents under its current and its earlier name, beside `root`. Null for another folder. */
+export function otherWorkspaceRoot(root: string): string | null {
+  const name = basename(root);
+  if (name === "Pokebots") return join(dirname(root), "OpenBot");
+  return name === "OpenBot" ? join(dirname(root), "Pokebots") : null;
+}
+
+/**
+ * A split copies the shared folder from `~/OpenBot` to `~/Pokebots`, and chats keep full paths into it.
+ * This is the same path below `sharedRoot` for a path in the shared folder of the other name, so that
+ * nothing is removed from the folder that the official app uses. Other paths do not change.
+ */
+export function sameSharedPath(sharedRoot: string, path: string): string {
+  const other = basename(sharedRoot) === "Shared" ? otherWorkspaceRoot(dirname(sharedRoot)) : null;
+  if (other === null) return path;
+  const otherShared = join(other, "Shared");
+  return isWithin(otherShared, path) ? join(sharedRoot, relative(otherShared, path)) : path;
+}
+
+/** {@link sameSharedPath}, only when the file is there. A file that has no copy opens at its old place. */
+export function copiedSharedPath(sharedRoot: string, path: string): string {
+  const copy = sameSharedPath(sharedRoot, path);
+  return copy !== path && existsSync(copy) ? copy : path;
 }
 
 /**

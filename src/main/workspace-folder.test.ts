@@ -16,13 +16,11 @@ import { runCauseEffect } from "../backend/effect-boundary";
 import { MailboxStore } from "../backend/mailbox-store";
 import { PokebotsDatabase } from "../backend/pokebots-database";
 import { sharedPathFromInput, workspacePathFromInput } from "../backend/workspace-paths";
+import { listedInside, mounted, usedByAnotherProcess } from "./workspace-files";
 import {
-  listedInside,
-  mounted,
   PREVIOUS_WORKSPACE_FOLDER_NAME as OLD,
   prepareWorkspaceFolder,
   rollbackWorkspaceFolder,
-  usedByAnotherProcess,
   type WorkspaceFolderOptions,
 } from "./workspace-folder";
 
@@ -234,7 +232,10 @@ describe("the agent folder move", () => {
 
   it("waits while another process works in those sessions", async () => {
     const pc = await withSessions();
-    const options = { ...pc.options, usedByAnotherProcess: (folder: string) => folder === pc.target };
+    const options = {
+      ...pc.options,
+      usedByAnotherProcess: (folders: readonly string[]) => folders.includes(pc.target),
+    };
     expect(prepareWorkspaceFolder(options)).toEqual({ root: pc.previous, status: "in-use" });
     expect(work(pc.target)).toBe("work in progress");
   });
@@ -315,13 +316,13 @@ describe("a folder that stays at ~/OpenBot", () => {
     const child = spawn("sleep", ["30"], { cwd: join(pc.previous, "Agents", "chief") });
     await once(child, "spawn");
     try {
-      expect(usedByAnotherProcess(pc.previous)).toBe(true);
+      expect(usedByAnotherProcess([pc.previous])).toBe(true);
       await expectKept(pc, "in-use", { usedByAnotherProcess: undefined });
     } finally {
       child.kill();
       await once(child, "exit");
     }
-    expect(usedByAnotherProcess(pc.previous)).toBe(false);
+    expect(usedByAnotherProcess([pc.previous])).toBe(false);
     expect(prepareWorkspaceFolder({ ...pc.options, usedByAnotherProcess: undefined }).status).toBe("moved");
   });
 

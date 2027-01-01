@@ -1,103 +1,51 @@
 // The folder of the agents and their shared files is `~/Pokebots`. Releases before this one used
 // `~/OpenBot`, and the official OpenBot app still does, on the same computer too.
 //
-// A new install uses `~/Pokebots`. An existing install moves its folder once, only when the folder is
-// provably its own. The move is one `rename` (no copy), then a link from the old path, so each path that
-// is stored in the database, a routine, a script or a git worktree still opens. When something is not
-// certain, the folder stays where it is and no file changes.
+// A new install uses `~/Pokebots`. An existing install changes over once, only as far as it can prove
+// which folders are its own:
 //
-// A small marker file inside the folder records the state, so a start after a crash finishes the move,
+// - A build with its own data folder runs next to the official app. It takes its own folders and leaves
+//   the rest (`workspace-split.ts`).
+// - Any other build, such as a server, moves the whole folder with one `rename` (no copy), then makes a
+//   link from the old path, so each path that is stored in the database, a routine, a script or a git
+//   worktree still opens.
+//
+// When something is not certain, the folder stays where it is and no file changes.
+//
+// A small marker file inside `~/Pokebots` records the state, so a start after a crash finishes the work,
 // and a rollback stays a rollback.
 
-import { spawnSync } from "node:child_process";
-import {
-  existsSync,
-  lstatSync,
-  mkdirSync,
-  readdirSync,
-  readFileSync,
-  readlinkSync,
-  realpathSync,
-  renameSync,
-  rmdirSync,
-  rmSync,
-  statfsSync,
-  symlinkSync,
-  unlinkSync,
-  writeFileSync,
-} from "node:fs";
-import { dirname, join, relative, resolve, sep } from "node:path";
-import { DatabaseSync } from "node:sqlite";
+import { existsSync, mkdirSync, readdirSync, renameSync, rmdirSync, rmSync, unlinkSync } from "node:fs";
+import { join, resolve } from "node:path";
 import { legacyAgentId } from "@pokebots/contracts/validation";
+import {
+  type AgentRecords,
+  aliasClaudeSessions,
+  busy,
+  entry,
+  errorCode,
+  freeBytes,
+  inside,
+  link,
+  MINIMUM_FREE_BYTES,
+  mounted,
+  names,
+  PREVIOUS_WORKSPACE_FOLDER_NAME,
+  readAgentRecords,
+  readMarker,
+  SESSIONS_FOLDER,
+  samePlace,
+  WORKSPACE_FOLDER_NAME,
+  WORKSPACE_MARKER_FILE,
+  type WorkspaceFolder,
+  type WorkspaceFolderOptions,
+  writeMarker,
+} from "./workspace-files";
+import { separateWorkspace, unsplitWorkspace } from "./workspace-split";
 
-const WORKSPACE_FOLDER_NAME = "Pokebots";
-export const PREVIOUS_WORKSPACE_FOLDER_NAME = "OpenBot";
-const WORKSPACE_MARKER_FILE = ".pokebots-folder.json";
+export { PREVIOUS_WORKSPACE_FOLDER_NAME, type WorkspaceFolder, type WorkspaceFolderOptions } from "./workspace-files";
 
-/** A rename needs no space, but the database and the marker need some to be written after it. */
-const MINIMUM_FREE_BYTES = 100 * 1024 * 1024;
 const SUBFOLDERS = ["Agents", "Bots", "Servers", "Shared"];
-/** Work for other servers (`session-runner-client.ts`). Releases before the move already put it in `~/Pokebots`. */
-const SESSIONS_FOLDER = "Sessions";
-
-type WorkspaceFolderStatus =
-  /** A new install in `~/Pokebots`. */
-  | "new"
-  /** Already in `~/Pokebots`. */
-  | "current"
-  /** This start moved the folder. */
-  | "moved"
-  /** The user moved it back. It stays. */
-  | "rolled-back"
-  // The rest keep `~/OpenBot` and change nothing.
-  | "shared"
-  | "unknown-owner"
-  | "target-exists"
-  | "linked"
-  | "mounted"
-  | "low-disk"
-  | "in-use"
-  | "missing"
-  | "failed";
-
-export interface WorkspaceFolder {
-  /** The folder to use for this start. */
-  root: string;
-  status: WorkspaceFolderStatus;
-  detail?: string;
-}
-
-export interface WorkspaceFolderOptions {
-  home: string;
-  /** The data folder of this install. It holds `openbot.db`. */
-  userData: string;
-  /** Data folders of other apps that use `~/OpenBot`, such as the official app's. */
-  otherDataFolders?: readonly string[];
-  /** Claude Code configuration folders, which name their session folders after the path. */
-  claudeConfigFolders?: readonly string[];
-  platform?: NodeJS.Platform;
-  /** The program that runs. A folder that holds it is not moved. */
-  executablePath?: string;
-  freeBytes?: (folder: string) => number;
-  usedByAnotherProcess?: ((folder: string) => boolean) | undefined;
-  mounted?: (folder: string, home: string) => boolean;
-  /** For tests of an interruption: a throw here stops the move as a crash does. */
-  onStep?: (step: "marked" | "adopted" | "renamed" | "linked") => void;
-}
-
-type MarkerState = "moving" | "current" | "rolling-back" | "rolled-back";
-interface Marker {
-  state: MarkerState;
-  /** The data folder of the install that wrote the marker. */
-  owner: string;
-  /** True when the folder came from `~/OpenBot`, so stored paths need the link. */
-  moved: boolean;
-}
-
-interface AgentRecords {
-  ids: string[];
-  workspaces: string[];
-}
 
 export function prepareWorkspaceFolder(options: WorkspaceFolderOptions): WorkspaceFolder {
   const previous = join(options.home, PREVIOUS_WORKSPACE_FOLDER_NAME);
@@ -106,10 +54,29 @@ export function prepareWorkspaceFolder(options: WorkspaceFolderOptions): Workspa
   const interrupted = finishRollback(previous, target, options);
   if (interrupted) return interrupted;
 
+  const separate = options.separate === true;
   const records = readAgentRecords(options.userData);
   const targetMarker = readMarker(target);
+  // Only the install that split the folder finishes or undoes it.
+  if (targetMarker?.split && targetMarker.owner === options.userData) {
+    const journal = targetMarker.split;
+    if (targetMarker.state === "unsplitting" || targetMarker.state === "unsplit")
+      return unsplitWorkspace(previous, target, options);
+    if (targetMarker.state !== "splitting") return { root: target, status: "current" };
+    if (records === null || records === "unreadable") {
+      return { root: previous, status: "unknown-owner", detail: "The agent list cannot be read." };
+    }
+    return separateWorkspace({ previous, target, records, options, journal, narrow: journal.narrow });
+  }
   if (targetMarker) {
     const previousEntry = entry(previous);
+    const wholeLink = previousEntry?.isSymbolicLink() === true && samePlace(previous, target);
+    // An official app that is installed later must not write into this folder through that link.
+    if (separate && wholeLink && targetMarker.moved && targetMarker.owner === options.userData) {
+      if (records === null || records === "unreadable") return { root: target, status: "current" };
+      const result = separateWorkspace({ previous, target, records, options, journal: null, narrow: true });
+      return result.status === "split" ? result : { ...result, detail: `Not separated yet (${result.status}).` };
+    }
     const ours =
       previousEntry === null ||
       samePlace(previous, target) ||
@@ -120,7 +87,7 @@ export function prepareWorkspaceFolder(options: WorkspaceFolderOptions): Workspa
       // Also after a crash between the rename and the link.
       if (previousEntry === null && targetMarker.moved) link(target, previous, options);
       if (targetMarker.state === "moving") writeMarker(target, { ...targetMarker, state: "current" });
-      if (samePlace(previous, target)) aliasClaudeSessions(options.claudeConfigFolders, previous, target);
+      if (samePlace(previous, target)) aliasMovedSessions(options, previous, target);
       return { root: target, status: "current" };
     }
   }
@@ -144,6 +111,10 @@ export function prepareWorkspaceFolder(options: WorkspaceFolderOptions): Workspa
     return { root: target, status: "new" };
   }
 
+  if (records === "unreadable")
+    return { root: previous, status: "unknown-owner", detail: "The agent list cannot be read." };
+  if (previousEntry.isSymbolicLink()) return { root: previous, status: "linked" };
+  if (separate) return separateWorkspace({ previous, target, records, options, journal: null, narrow: false });
   const kept = reasonToKeep(previous, target, records, options);
   if (kept) return { root: previous, ...kept };
   return move(previous, target, options);
@@ -178,8 +149,9 @@ export function workspaceFolderAtStart(options: WorkspaceFolderOptions, rollBack
 }
 
 /**
- * Moves the folder back to `~/OpenBot` and leaves a link at `~/Pokebots`, so paths written since the
- * move still open. Later starts keep `~/OpenBot`. Run it while the app is closed, or before it starts.
+ * Moves the folders back to `~/OpenBot` and leaves a link for each in `~/Pokebots`, so paths written
+ * since the move still open. Later starts keep `~/OpenBot`. Run it while the app is closed, or before
+ * it starts.
  */
 export function rollbackWorkspaceFolder(options: WorkspaceFolderOptions): WorkspaceFolder {
   const previous = join(options.home, PREVIOUS_WORKSPACE_FOLDER_NAME);
@@ -187,17 +159,18 @@ export function rollbackWorkspaceFolder(options: WorkspaceFolderOptions): Worksp
   const interrupted = finishRollback(previous, target, options);
   if (interrupted) return interrupted;
   const marker = readMarker(target);
+  if (marker?.split && marker.owner === options.userData) return unsplitWorkspace(previous, target, options);
   if (!marker?.moved)
     return { root: marker ? target : previous, status: "failed", detail: "There is no move to undo." };
   const previousEntry = entry(previous);
   if (previousEntry !== null && !(previousEntry.isSymbolicLink() && samePlace(previous, target)))
     return { root: target, status: "failed", detail: `${previous} exists and is not the link to ${target}.` };
-  if (busy(target, options)) return { root: target, status: "in-use" };
+  if (busy([target], options)) return { root: target, status: "in-use" };
   writeMarker(target, { ...marker, state: "rolling-back" });
   return finishRollback(previous, target, options) ?? { root: target, status: "failed" };
 }
 
-/** Finishes a rollback that started, at any step. Returns null when there is none. */
+/** Finishes a rollback of the whole folder that started, at any step. Returns null when there is none. */
 function finishRollback(previous: string, target: string, options: WorkspaceFolderOptions): WorkspaceFolder | null {
   if (readMarker(target)?.state === "rolling-back") {
     const previousEntry = entry(previous);
@@ -209,7 +182,7 @@ function finishRollback(previous: string, target: string, options: WorkspaceFold
   const marker = readMarker(previous);
   if (marker?.state !== "rolling-back" && marker?.state !== "rolled-back") return null;
   if (entry(target) === null) link(previous, target, options);
-  aliasClaudeSessions(options.claudeConfigFolders, target, previous);
+  aliasMovedSessions(options, target, previous);
   if (marker.state === "rolling-back") writeMarker(previous, { ...marker, state: "rolled-back" });
   return { root: previous, status: "rolled-back" };
 }
@@ -217,11 +190,9 @@ function finishRollback(previous: string, target: string, options: WorkspaceFold
 function reasonToKeep(
   previous: string,
   target: string,
-  records: AgentRecords | "unreadable",
+  records: AgentRecords,
   options: WorkspaceFolderOptions,
-): { status: WorkspaceFolderStatus; detail?: string } | null {
-  if (records === "unreadable") return { status: "unknown-owner", detail: "The agent list cannot be read." };
-  if (entry(previous)?.isSymbolicLink()) return { status: "linked" };
+): Pick<WorkspaceFolder, "status" | "detail"> | null {
   const other = options.otherDataFolders?.find(
     (folder) => resolve(folder) !== resolve(options.userData) && existsSync(join(folder, "openbot.db")),
   );
@@ -237,12 +208,12 @@ function reasonToKeep(
     if (!interrupted && !holdsOnlySessions(target)) return { status: "target-exists" };
     if (entry(join(previous, SESSIONS_FOLDER)) !== null && !interrupted) return { status: "target-exists" };
     if ((options.mounted ?? mounted)(target, options.home)) return { status: "mounted" };
-    if (busy(target, options)) return { status: "in-use" };
+    if (busy([target], options)) return { status: "in-use" };
   }
   if ((options.mounted ?? mounted)(previous, options.home)) return { status: "mounted" };
   const free = (options.freeBytes ?? freeBytes)(options.home);
   if (free < MINIMUM_FREE_BYTES) return { status: "low-disk" };
-  if (busy(previous, options)) return { status: "in-use" };
+  if (busy([previous], options)) return { status: "in-use" };
   return null;
 }
 
@@ -288,39 +259,16 @@ function move(previous: string, target: string, options: WorkspaceFolderOptions)
   }
   options.onStep?.("linked");
   writeMarker(target, { state: "current", owner: options.userData, moved: true });
-  aliasClaudeSessions(options.claudeConfigFolders, previous, target);
+  aliasMovedSessions(options, previous, target);
   return { root: target, status: "moved" };
 }
 
-/** Makes `path` open `folder`. Relative, so it also holds in a container that mounts the home elsewhere. */
-function link(folder: string, path: string, options: WorkspaceFolderOptions): void {
-  // A Windows junction needs an absolute target and no administrator rights.
-  if ((options.platform ?? process.platform) === "win32") symlinkSync(folder, path, "junction");
-  else symlinkSync(relative(dirname(path), folder), path, "dir");
-}
-
-/** The agents of this install. Null for a new install. */
-function readAgentRecords(userData: string): AgentRecords | "unreadable" | null {
-  const database = join(userData, "openbot.db");
-  if (!existsSync(database)) {
-    // Releases before the database kept the agents in these files.
-    return ["bots.json", "agents.json"].some((name) => existsSync(join(userData, name))) ? "unreadable" : null;
-  }
-  let connection: DatabaseSync | undefined;
-  try {
-    connection = new DatabaseSync(database, { readOnly: true });
-    const rows = connection
-      .prepare("SELECT agent_id AS id, json_extract(agent_json, '$.workspacePath') AS path FROM projection_agents")
-      .all();
-    return {
-      ids: rows.flatMap((row) => (typeof row.id === "string" ? [row.id] : [])),
-      workspaces: rows.flatMap((row) => (typeof row.path === "string" ? [row.path] : [])),
-    };
-  } catch {
-    return "unreadable";
-  } finally {
-    connection?.close();
-  }
+/** The sessions of the whole folder and of each folder below it. */
+function aliasMovedSessions(options: WorkspaceFolderOptions, from: string, to: string): void {
+  aliasClaudeSessions(options.claudeConfigFolders, [
+    { from, to, below: false },
+    ...SUBFOLDERS.map((child) => ({ from: join(from, child), to: join(to, child) })),
+  ]);
 }
 
 /** An agent folder or local server folder that this install did not make, or null. */
@@ -336,127 +284,6 @@ function foreignEntry(folder: string, records: AgentRecords, userData: string): 
     (name) => !name.startsWith(".") && !existsSync(join(userData, "local-servers", name)),
   );
   return server ? `Servers/${server}` : null;
-}
-
-/**
- * Claude Code keeps each session in `projects/<path with - for each other character>`. After the move the
- * process has the new path, so the new name must open the old session folder. Nothing is moved.
- */
-function aliasClaudeSessions(configFolders: readonly string[] = [], from: string, to: string): void {
-  const slug = (path: string) => path.replace(/[^a-zA-Z0-9]/g, "-");
-  for (const configFolder of configFolders) {
-    const projects = join(configFolder, "projects");
-    for (const name of names(projects)) {
-      const ofWorkspace =
-        name === slug(from) || SUBFOLDERS.some((child) => `${name}-`.startsWith(`${slug(join(from, child))}-`));
-      if (!ofWorkspace || !entry(join(projects, name))?.isDirectory()) continue;
-      const alias = join(projects, slug(to) + name.slice(slug(from).length));
-      if (entry(alias) !== null) continue;
-      try {
-        symlinkSync(name, alias, "junction");
-      } catch {
-        // The app then starts a new provider session. The chat stays.
-      }
-    }
-  }
-}
-
-function busy(folder: string, options: WorkspaceFolderOptions): boolean {
-  const executable = options.executablePath;
-  if (executable && inside(folder, executable)) return true;
-  return (options.usedByAnotherProcess ?? ((path) => usedByAnotherProcess(path, options.platform)))(folder);
-}
-
-/** True when another process works in the folder or has a file of it open. */
-export function usedByAnotherProcess(folder: string, platform: NodeJS.Platform = process.platform): boolean {
-  // Windows refuses to rename a folder that is in use, so the rename itself is the check.
-  if (platform === "win32") return false;
-  const real = realpathSync(folder);
-  const uses = (path: string) => path === real || path.startsWith(`${real}${sep}`);
-  if (platform === "linux") {
-    return names("/proc")
-      .filter((name) => /^\d+$/u.test(name) && Number(name) !== process.pid)
-      .some((pid) => {
-        const descriptors = names(`/proc/${pid}/fd`).map((fd) => `/proc/${pid}/fd/${fd}`);
-        return [`/proc/${pid}/cwd`, ...descriptors].some((path) => {
-          try {
-            return uses(readlinkSync(path));
-          } catch {
-            return false;
-          }
-        });
-      });
-  }
-  const listing = spawnSync("/usr/sbin/lsof", ["-w", "-Fpn", "-u", String(process.getuid?.() ?? 0)], {
-    encoding: "utf8",
-    maxBuffer: 256 * 1024 * 1024,
-    timeout: 30_000,
-  });
-  // `lsof` also ends with 1 after a warning, with a full list. Without a list the folder counts as in
-  // use, and a later start tries again.
-  if (listing.error || listing.signal || !listing.stdout) return true;
-  return listedInside(listing.stdout, uses);
-}
-
-/** Whether `lsof -Fpn` output names a path of another process that `uses` accepts. */
-export function listedInside(listing: string, uses: (path: string) => boolean): boolean {
-  let pid = 0;
-  return listing.split("\n").some((line) => {
-    if (line.startsWith("p")) pid = Number(line.slice(1));
-    return line.startsWith("n") && pid !== process.pid && uses(line.slice(1));
-  });
-}
-
-/** True for a mount point, and for a folder that has one inside. */
-export function mounted(folder: string, home: string): boolean {
-  if (lstatSync(folder).dev !== lstatSync(home).dev) return true;
-  if (process.platform !== "linux") return false;
-  const real = realpathSync(folder);
-  try {
-    return readFileSync("/proc/self/mountinfo", "utf8")
-      .split("\n")
-      .some((line) => {
-        const point = line
-          .split(" ")[4]
-          ?.replace(/\\(\d{3})/g, (_, code) => String.fromCharCode(Number.parseInt(code, 8)));
-        return point !== undefined && (point === real || point.startsWith(`${real}/`));
-      });
-  } catch {
-    return false;
-  }
-}
-
-function freeBytes(folder: string): number {
-  const stats = statfsSync(folder);
-  return stats.bavail * stats.bsize;
-}
-
-function entry(path: string) {
-  try {
-    return lstatSync(path);
-  } catch {
-    return null;
-  }
-}
-
-function names(folder: string): string[] {
-  try {
-    return readdirSync(folder);
-  } catch {
-    return [];
-  }
-}
-
-function samePlace(first: string, second: string): boolean {
-  try {
-    return realpathSync(first) === realpathSync(second);
-  } catch {
-    return false;
-  }
-}
-
-function inside(folder: string, path: string): boolean {
-  return path === folder || path.startsWith(`${folder}${sep}`);
 }
 
 /** Puts the sessions back where the session runner looks for them, after a move that did not finish. */
@@ -488,28 +315,4 @@ function usableAsNew(folder: string): boolean {
   if (found === null) return true;
   if (!found.isDirectory()) return false;
   return names(folder).length === 0 || holdsOnlySessions(folder) || readMarker(folder) !== null;
-}
-
-/** The marker of a real folder. A link is not followed: its folder is read under its own name. */
-function readMarker(folder: string): Marker | null {
-  if (!entry(folder)?.isDirectory()) return null;
-  try {
-    const value = JSON.parse(readFileSync(join(folder, WORKSPACE_MARKER_FILE), "utf8"));
-    const state = value?.state;
-    if (state !== "moving" && state !== "current" && state !== "rolling-back" && state !== "rolled-back") return null;
-    return { state, owner: typeof value.owner === "string" ? value.owner : "", moved: value.moved === true };
-  } catch {
-    return null;
-  }
-}
-
-/** Written beside and renamed over, so a crash leaves the old marker or the new one. */
-function writeMarker(folder: string, marker: Marker): void {
-  const path = join(folder, WORKSPACE_MARKER_FILE);
-  writeFileSync(`${path}.tmp`, `${JSON.stringify(marker)}\n`, { mode: 0o600 });
-  renameSync(`${path}.tmp`, path);
-}
-
-function errorCode(error: unknown): string {
-  return error instanceof Error && "code" in error ? String(error.code) : "unknown";
 }
