@@ -693,9 +693,11 @@ export function toolProgressText(item: ThreadItem, completed: boolean): string |
   }
   // Its name has `set`, and the page reads as a change of the window, not of a file.
   if (pokebots === "set_backdrop") return completed ? TOOL_RESULT_PROGRESS : sourceText("status.agent.backdropSetting");
-  if (pokebots === "read_local_skill") return completed ? TOOL_RESULT_PROGRESS : sourceText("status.agent.skillReading");
+  if (pokebots === "read_local_skill")
+    return completed ? TOOL_RESULT_PROGRESS : sourceText("status.agent.skillReading");
   // Its name has `send`, a word of the agent words below.
-  if (pokebots === "send_feedback") return completed ? TOOL_RESULT_PROGRESS : sourceText("status.agent.feedbackSending");
+  if (pokebots === "send_feedback")
+    return completed ? TOOL_RESULT_PROGRESS : sourceText("status.agent.feedbackSending");
   if (pokebots === "withdraw_feedback")
     return completed ? TOOL_RESULT_PROGRESS : sourceText("status.agent.feedbackWithdrawing");
   const skill = getString(item, "name") === "Skill" ? getString(item, "skill") : null;

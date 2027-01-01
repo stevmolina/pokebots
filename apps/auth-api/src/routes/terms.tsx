@@ -1,6 +1,6 @@
 import { createFileRoute } from "@tanstack/solid-router";
 import { TermsPage } from "../components/legal/TermsPage";
-import { POKEBOTS_LEGAL_SOCIAL_IMAGE, OPENBOT_X_HANDLE, pageSocialImageMeta } from "../lib/site-metadata";
+import { OPENBOT_X_HANDLE, POKEBOTS_LEGAL_SOCIAL_IMAGE, pageSocialImageMeta } from "../lib/site-metadata";
 import { TERMS_META, TERMS_ROUTE } from "../lib/terms";
 
 export const Route = createFileRoute("/terms")({

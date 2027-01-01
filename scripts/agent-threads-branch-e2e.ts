@@ -182,11 +182,14 @@ try {
     taskId: source.id,
     title: sourceTitle,
   });
-  await page.evaluate((input) => window.pokebots.agent.sendMessage({ ...input, clientMessageId: crypto.randomUUID() }), {
-    agentId,
-    taskId: source.id,
-    text: SECOND_PROMPT,
-  });
+  await page.evaluate(
+    (input) => window.pokebots.agent.sendMessage({ ...input, clientMessageId: crypto.randomUUID() }),
+    {
+      agentId,
+      taskId: source.id,
+      text: SECOND_PROMPT,
+    },
+  );
   await waitFor(
     page,
     "the second turn ends",
@@ -280,11 +283,14 @@ try {
 
   // 6. While a turn of the source runs, the button and the menu item are off, and the host refuses.
   await openThread(sourceTitle);
-  await page.evaluate((input) => window.pokebots.agent.sendMessage({ ...input, clientMessageId: crypto.randomUUID() }), {
-    agentId,
-    taskId: source.id,
-    text: LONG_PROMPT,
-  });
+  await page.evaluate(
+    (input) => window.pokebots.agent.sendMessage({ ...input, clientMessageId: crypto.randomUUID() }),
+    {
+      agentId,
+      taskId: source.id,
+      text: LONG_PROMPT,
+    },
+  );
   await waitForTask("the long turn runs", source.id, (current) => current?.state === "running");
   const lastButton = branchButtons(sourceTitle).last();
   const buttonDisabled = await lastButton.isDisabled();
@@ -313,10 +319,13 @@ try {
   assert.ok(refusal.includes(english("error.backend.branchSourceBusy")), "The host refuses a running source.");
 
   // 7. A branch of the agent's own chat takes the last user message as its title.
-  await page.evaluate((input) => window.pokebots.agent.sendMessage({ ...input, clientMessageId: crypto.randomUUID() }), {
-    agentId,
-    text: SHORT_PROMPT,
-  });
+  await page.evaluate(
+    (input) => window.pokebots.agent.sendMessage({ ...input, clientMessageId: crypto.randomUUID() }),
+    {
+      agentId,
+      text: SHORT_PROMPT,
+    },
+  );
   const ownChat = await waitFor(
     page,
     "the own chat's turn ends",

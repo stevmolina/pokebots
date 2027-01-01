@@ -21,11 +21,11 @@ import { ADAPTED_AUTHOR } from "./news";
 import { PLUGIN_PAGE_SOCIAL_IMAGE, pluginUrl } from "./plugin-pages";
 import type { SitePlugin } from "./plugins";
 import {
+  OPENBOT_X_HANDLE,
   POKEBOTS_LOGO_URL,
   POKEBOTS_SITE_TITLE,
   POKEBOTS_SITE_URL,
   POKEBOTS_SOCIAL_IMAGE_TAGS,
-  OPENBOT_X_HANDLE,
   pageSocialImageMeta,
 } from "./site-metadata";
 

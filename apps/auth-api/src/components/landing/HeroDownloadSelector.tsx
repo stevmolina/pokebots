@@ -8,7 +8,11 @@ import {
   type DownloadPlatform,
   detectDownloadPlatform,
 } from "../../lib/download-platforms";
-import { EXTERNAL_LINK_REL, POKEBOTS_ALTERNATE_DOWNLOAD_LINKS, POKEBOTS_ANDROID_APK_LINK } from "../../lib/landing-links";
+import {
+  EXTERNAL_LINK_REL,
+  POKEBOTS_ALTERNATE_DOWNLOAD_LINKS,
+  POKEBOTS_ANDROID_APK_LINK,
+} from "../../lib/landing-links";
 import type { LandingPageText } from "../../lib/landing-page-text";
 import { detectMobilePlatform, MOBILE_APP_ORDER, MOBILE_APPS, type MobilePlatform } from "../../lib/mobile-apps";
 import { LandingIcon } from "./LandingIcon";

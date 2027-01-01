@@ -3395,7 +3395,8 @@ export class PokebotsToolRouter {
     const taskId = this.#tasks.taskForThread(threadId);
     const creator = taskId === null ? undefined : this.#tasks.scopedCodingCreator(agent.id, taskId);
     const account = this.#computerAccount(agent.id, params.turnId, creator);
-    if (creator !== undefined && !account) return pokebotsToolFailure(sourceText("error.backend.codingJobResumeFailed"));
+    if (creator !== undefined && !account)
+      return pokebotsToolFailure(sourceText("error.backend.codingJobResumeFailed"));
     const result = yield* handleAgentComputerTool(account?.api ?? api, {
       ...(account
         ? {
@@ -3449,7 +3450,8 @@ export class PokebotsToolRouter {
   ) {
     const agentId = this.#conversation.agentForThread(params.threadId);
     const host = this.#agentDevices;
-    if (!agentId || !isDeviceTool(params.tool)) return pokebotsToolFailure(sourceText("error.agent.toolRequestInvalid"));
+    if (!agentId || !isDeviceTool(params.tool))
+      return pokebotsToolFailure(sourceText("error.agent.toolRequestInvalid"));
     if (!host) return pokebotsToolFailure(sourceText("error.shiply.unavailable"));
     const threadId = this.#conversation.publicThreadId(agentId, params.threadId);
     const [requester, another] = this.#turnRequesters(agentId, params.turnId);
@@ -3944,7 +3946,8 @@ export class PokebotsToolRouter {
     const display = capture.displayId
       ? sources.displays.find(({ id }) => id === capture.displayId)
       : sources.displays.find(({ primary }) => primary);
-    if (capture.displayId && !display) return pokebotsToolFailure(sourceText("error.agent.screenCaptureDisplayMissing"));
+    if (capture.displayId && !display)
+      return pokebotsToolFailure(sourceText("error.agent.screenCaptureDisplayMissing"));
     return display?.name
       ? sourceText("status.agent.screenCaptureDisplay", { name: display.name })
       : sourceText("status.agent.screenCaptureScreen");

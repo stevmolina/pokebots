@@ -1,9 +1,9 @@
 import {
   disconnectedPasswordManager,
-  type PokebotsDesktopApi,
   type PasswordManagerId,
   type PasswordManagerMethod,
   type PasswordManagerStatus,
+  type PokebotsDesktopApi,
 } from "@pokebots/contracts/ipc";
 
 type PasswordManagersApi = PokebotsDesktopApi["passwordManagers"];

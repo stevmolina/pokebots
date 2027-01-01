@@ -13,7 +13,7 @@ import {
   POKEBOTS_DOWNLOAD_PAGE_LINKS,
 } from "./landing-links";
 import { MOBILE_APP_ORDER, MOBILE_APPS, type MobilePlatform } from "./mobile-apps";
-import { POKEBOTS_SITE_URL, OPENBOT_X_HANDLE, type PageSocialImage, pageSocialImageMeta } from "./site-metadata";
+import { OPENBOT_X_HANDLE, type PageSocialImage, POKEBOTS_SITE_URL, pageSocialImageMeta } from "./site-metadata";
 import { POKEBOTS_SOFTWARE_APPLICATION } from "./software-application";
 
 /** The sitemap date of the pages. Change it when their text changes. */

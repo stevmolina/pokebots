@@ -8,7 +8,7 @@
 // graph would make the build depend on the UI it is only illustrating. Article
 // bodies live in src/content and are wired up separately.
 
-import { POKEBOTS_SITE_URL, type PageSocialImage } from "./site-metadata";
+import { type PageSocialImage, POKEBOTS_SITE_URL } from "./site-metadata";
 
 export type CollectionId = "news" | "guides" | "compare" | "providers";
 /** The collections whose articles are prose, drawn by the article page. */

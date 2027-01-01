@@ -307,7 +307,8 @@ export class AgentMemories {
     }
     if (params.tool === "set_memory_inclusion") {
       const parsed = setMemoryInclusionInput.safeParse(params.arguments);
-      if (!parsed.success) return pokebotsToolFailure("Provide 1 to 25 memory selections with their current revisions.");
+      if (!parsed.success)
+        return pokebotsToolFailure("Provide 1 to 25 memory selections with their current revisions.");
       const ids = new Set<string>();
       const planned = this.#plannedContext(senderAgentId, params.turnId, params.callId);
       const essentials = planned.essential;

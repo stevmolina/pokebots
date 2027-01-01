@@ -1,8 +1,8 @@
 import type {
-  PokebotsDesktopApi,
   PasswordManagerConnectInput,
   PasswordManagerId,
   PasswordManagerStatus,
+  PokebotsDesktopApi,
 } from "@pokebots/contracts/ipc";
 import { sourceText } from "@pokebots/i18n/source";
 

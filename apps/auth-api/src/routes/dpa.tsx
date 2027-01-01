@@ -1,7 +1,7 @@
 import { createFileRoute } from "@tanstack/solid-router";
 import { DpaPage } from "../components/legal/DpaPage";
 import { DPA_META, DPA_ROUTE } from "../lib/dpa";
-import { POKEBOTS_LEGAL_SOCIAL_IMAGE, OPENBOT_X_HANDLE, pageSocialImageMeta } from "../lib/site-metadata";
+import { OPENBOT_X_HANDLE, POKEBOTS_LEGAL_SOCIAL_IMAGE, pageSocialImageMeta } from "../lib/site-metadata";
 
 export const Route = createFileRoute("/dpa")({
   head: ({ match }) => {

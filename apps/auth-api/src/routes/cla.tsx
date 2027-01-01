@@ -1,7 +1,7 @@
 import { createFileRoute } from "@tanstack/solid-router";
 import { ClaPage } from "../components/legal/ClaPage";
 import { CLA_META, CLA_ROUTE } from "../lib/cla";
-import { POKEBOTS_SOCIAL_IMAGE_ALT, POKEBOTS_SOCIAL_IMAGE_URL, OPENBOT_X_HANDLE } from "../lib/site-metadata";
+import { OPENBOT_X_HANDLE, POKEBOTS_SOCIAL_IMAGE_ALT, POKEBOTS_SOCIAL_IMAGE_URL } from "../lib/site-metadata";
 
 export const Route = createFileRoute("/cla")({
   head: ({ match }) => {

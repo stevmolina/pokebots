@@ -1931,4 +1931,4 @@ const pokebotsApi: PokebotsDesktopApi = {
   }),
 };
 
-contextBridge.exposeInMainWorld("openbot", pokebotsApi);
+contextBridge.exposeInMainWorld("pokebots", pokebotsApi);

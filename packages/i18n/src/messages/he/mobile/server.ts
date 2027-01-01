@@ -1121,7 +1121,7 @@ export const messages = {
     "הסוכן החדש הזה עונה על כל מה שאנשים שולחים אל @{botName} ב-{workspace}.",
   "mobile.server.connectors.slack.installFailed": "Slack לא סיים את ההתקנה. אפשר לנסות שוב.",
   // Discord: a Discord server adds the one Pokebots bot. Always write "Discord server": "server" alone
-  // is an Pokebots server. {workspace} is the Discord server name.
+  // is a Pokebots server. {workspace} is the Discord server name.
   "mobile.server.connectors.discord.title": "Discord",
   "mobile.server.connectors.discord.description":
     "אנשים מזכירים את @{botName} בערוץ של שרת Discord. Discord Orchestrator פונה לסוכן המתאים ועונה.",

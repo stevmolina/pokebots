@@ -100,6 +100,8 @@ import { RUN_MARKER_FILE } from "../src/main/run-marker";
 declare global {
   interface Window {
     pokebots: PokebotsDesktopApi;
+    /** Releases from before the rename set this name instead. */
+    openbot?: Window["pokebots"];
   }
 }
 
@@ -702,6 +704,9 @@ async function launch(): Promise<RunningApp> {
     async () => {
       try {
         return await page.evaluate(async () => {
+          // Releases from before the rename set `window.openbot`. Each check after this one reads `pokebots`.
+          const { openbot } = window;
+          if (openbot) window.pokebots ??= openbot;
           if (typeof window.pokebots === "undefined") return null;
           // The first releases have no agent list; their window reads the app information first.
           if ("agent" in window.pokebots && "listAgents" in window.pokebots.agent)

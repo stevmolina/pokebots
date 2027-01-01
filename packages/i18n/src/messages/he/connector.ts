@@ -174,7 +174,7 @@ export const messages = {
 
   // Marketplace > Apps > Discord: a Discord server (a guild) adds the one Pokebots bot, and
   // the Discord Orchestrator agent receives each request, asks the team and answers. Always write
-  // "Discord server": "server" alone is an Pokebots server.
+  // "Discord server": "server" alone is a Pokebots server.
   "connector.discord.title": "Discord",
   "connector.discord.description":
     "אפשר לתייג את @{botName} בערוץ של שרת Discord. מתזמר Discord פונה לסוכן המתאים ועונה.",

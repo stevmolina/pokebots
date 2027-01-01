@@ -212,11 +212,14 @@ try {
   // 2. "Clear context" of the agent's own chat does not wait for a side thread.
   const runningId = sideA.taskId;
   assert.ok(runningId);
-  await page.evaluate((input) => window.pokebots.agent.sendMessage({ ...input, clientMessageId: crypto.randomUUID() }), {
-    agentId,
-    taskId: runningId,
-    text: LONG_PROMPT,
-  });
+  await page.evaluate(
+    (input) => window.pokebots.agent.sendMessage({ ...input, clientMessageId: crypto.randomUUID() }),
+    {
+      agentId,
+      taskId: runningId,
+      text: LONG_PROMPT,
+    },
+  );
   const running = await waitFor(page, "side A runs", bridge.tasks, (tasks) =>
     tasks.some((task) => task.id === runningId && task.state === "running"),
   );

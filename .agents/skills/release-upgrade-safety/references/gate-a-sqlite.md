@@ -9,6 +9,9 @@ Triggered by any change to that file or to `src/backend/database/`.
   git show "<tag>:src/backend/pokebots-database-schema.ts" | grep -E 'version: [0-9]+' | tail -1
   ```
 
+  A release tag from before the Pokebots rename has this file as
+  `src/backend/openbot-database-schema.ts`. Use that path in each `git show` of such a tag.
+
   A literal written into this file would go stale the first time a migration ships and would then
   reject the correct number. `validateMigrationRegistry` throws on a gap, so a skipped number is
   loud — but a *reused* one is a migration that never runs on any database that already applied it.

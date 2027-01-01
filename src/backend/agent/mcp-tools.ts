@@ -312,7 +312,8 @@ function asToolResult(
   servers: AgentMcpServers,
   effect: Effect.Effect<PokebotsToolResponse, ToolOperationFailed>,
 ): Effect.Effect<PokebotsToolResponse> {
-  const failed = (error: unknown) => Effect.succeed(pokebotsToolFailure(servers.redact(profileToolErrorMessage(error))));
+  const failed = (error: unknown) =>
+    Effect.succeed(pokebotsToolFailure(servers.redact(profileToolErrorMessage(error))));
   return effect.pipe(
     Effect.catch((failure) => failed(failure.cause)),
     Effect.catchDefect(failed),

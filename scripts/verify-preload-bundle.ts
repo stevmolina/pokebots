@@ -73,9 +73,9 @@ for (const [path, endpoint] of HAND_WRITTEN_METHODS) {
 }
 const exposed = new Map<string, BridgeMethod>();
 for (const world of main.worlds.keys()) {
-  if (world !== "openbot") failures.push(`index.cjs exposes window.${world}; only window.pokebots is allowed.`);
+  if (world !== "pokebots") failures.push(`index.cjs exposes window.${world}; only window.pokebots is allowed.`);
 }
-if (main.worlds.has("openbot")) collectMethods(main.worlds.get("openbot"), "", exposed);
+if (main.worlds.has("pokebots")) collectMethods(main.worlds.get("pokebots"), "", exposed);
 else failures.push("index.cjs does not expose window.pokebots.");
 for (const path of exposed.keys()) {
   if (!expected.has(path) && !HAND_WRITTEN_METHODS.has(path)) {
@@ -196,7 +196,7 @@ function collectMethods(value: unknown, path: string, into: Map<string, BridgeMe
     return;
   }
   if (!isPlainObject(value)) {
-    failures.push(`window.openbot${path ? `.${path}` : ""} is not a function or a method group.`);
+    failures.push(`window.pokebots${path ? `.${path}` : ""} is not a function or a method group.`);
     return;
   }
   for (const [key, child] of Object.entries(value)) collectMethods(child, path ? `${path}.${key}` : key, into);

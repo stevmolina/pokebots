@@ -52,7 +52,9 @@ export interface MessagingApi {
 }
 
 /** The connections of this computer, through main. Read on each call: tests and stories replace `window.pokebots`. */
-export function localMessagingApi(messaging: () => MessagingDesktopApi = () => window.pokebots.messaging): MessagingApi {
+export function localMessagingApi(
+  messaging: () => MessagingDesktopApi = () => window.pokebots.messaging,
+): MessagingApi {
   return {
     overview: (platform) =>
       platform === "slack"

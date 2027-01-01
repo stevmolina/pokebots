@@ -59,7 +59,7 @@ function desktop(search: string) {
     structuredClone,
     console,
   });
-  const api = worlds.get("openbot");
+  const api = worlds.get("pokebots");
   assert.ok(api);
   let selected: string | undefined;
   api.servers.onEvent((rows) => {

@@ -4,7 +4,11 @@ import { Link } from "@tanstack/solid-router";
 import { For, Show } from "solid-js";
 import { ANDROID_APK_AVAILABLE } from "../../lib/android-apk";
 import { DOWNLOAD_PLATFORM_ORDER, DOWNLOAD_PLATFORMS } from "../../lib/download-platforms";
-import { EXTERNAL_LINK_REL, POKEBOTS_ALTERNATE_DOWNLOAD_LINKS, POKEBOTS_ANDROID_APK_LINK } from "../../lib/landing-links";
+import {
+  EXTERNAL_LINK_REL,
+  POKEBOTS_ALTERNATE_DOWNLOAD_LINKS,
+  POKEBOTS_ANDROID_APK_LINK,
+} from "../../lib/landing-links";
 import { MOBILE_APP_ORDER, MOBILE_APPS } from "../../lib/mobile-apps";
 import { createLandingReveal } from "./createLandingReveal";
 import { LandingIcon } from "./LandingIcon";

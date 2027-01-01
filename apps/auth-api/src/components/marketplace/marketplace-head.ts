@@ -1,10 +1,10 @@
 import { isNotFound } from "@tanstack/solid-router";
 import {
+  OPENBOT_X_HANDLE,
+  type PageSocialImage,
   POKEBOTS_SOCIAL_IMAGE_ALT,
   POKEBOTS_SOCIAL_IMAGE_META,
   POKEBOTS_SOCIAL_IMAGE_URL,
-  OPENBOT_X_HANDLE,
-  type PageSocialImage,
   pageSocialImageMeta,
 } from "../../lib/site-metadata";
 import { isMarketplaceMissingData } from "./marketplace-missing-data";

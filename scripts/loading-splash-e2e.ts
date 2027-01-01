@@ -382,7 +382,9 @@ async function checkAccountWait(instance: DevInstanceRecord): Promise<RunReport>
     resume = pause("The account service", -accountServiceGroup(), accountWaitS);
     await page.evaluate("void window.pokebots.auth.retry().catch(() => undefined)");
     await poll("main loads the account", async () =>
-      (await page.evaluate("window.pokebots.auth.getState().then((state) => state.status)")) === "loading" ? true : null,
+      (await page.evaluate("window.pokebots.auth.getState().then((state) => state.status)")) === "loading"
+        ? true
+        : null,
     );
     await page.reload({ waitUntil: "commit" });
     await waitForWorkspace(page, "the workspace shows after the account loads");

@@ -10,7 +10,7 @@
 // under a heading, and inline `**bold**`, `code` and [links](url).
 
 import { isDynamicRecord } from "@pokebots/contracts/runtime-values";
-import { POKEBOTS_SITE_URL, OPENBOT_X_HANDLE, type PageSocialImage, pageSocialImageMeta } from "./site-metadata";
+import { OPENBOT_X_HANDLE, type PageSocialImage, POKEBOTS_SITE_URL, pageSocialImageMeta } from "./site-metadata";
 
 export const CHANGELOG_ROUTE = "/changelog";
 const CHANGELOG_TITLE = "Pokebots Changelog: Release Notes for Every Version";

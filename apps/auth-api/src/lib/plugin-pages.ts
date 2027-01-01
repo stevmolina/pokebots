@@ -1,4 +1,4 @@
-import { POKEBOTS_SITE_URL, type PageSocialImage } from "./site-metadata";
+import { type PageSocialImage, POKEBOTS_SITE_URL } from "./site-metadata";
 
 // The addresses and the social card of the plugin pages. They stay apart from the catalog in
 // plugins.ts, because the head of every route reads them, and the catalog is about 400 KB.

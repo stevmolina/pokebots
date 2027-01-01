@@ -776,7 +776,7 @@ export const messages = {
   "mobile.server.connectors.slack.agentPromptBody": "这个新助手会回答人们在 {workspace} 中发给 @{botName} 的所有消息。",
   "mobile.server.connectors.slack.installFailed": "Slack 未完成安装，请重试。",
   // Discord: a Discord server adds the one Pokebots bot. Always write "Discord server": "server" alone
-  // is an Pokebots server. {workspace} is the Discord server name.
+  // is a Pokebots server. {workspace} is the Discord server name.
   "mobile.server.connectors.discord.title": "Discord",
   "mobile.server.connectors.discord.description":
     "人们在 Discord 服务器的频道中提及 @{botName}。Discord 调度助手会找到合适的助手来回答。",

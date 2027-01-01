@@ -1,5 +1,5 @@
 import { PRIVACY_POLICY_META, PRIVACY_POLICY_ROUTE } from "./privacy-policy";
-import { POKEBOTS_LEGAL_SOCIAL_IMAGE, OPENBOT_X_HANDLE, pageSocialImageMeta } from "./site-metadata";
+import { OPENBOT_X_HANDLE, POKEBOTS_LEGAL_SOCIAL_IMAGE, pageSocialImageMeta } from "./site-metadata";
 
 /** The head of the privacy policy at /privacy-policy and /privacy. The canonical link is /privacy-policy on both. */
 export function privacyPolicyHead(siteUrl: string) {

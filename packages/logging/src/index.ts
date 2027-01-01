@@ -692,3 +692,6 @@ export function createPokebotsLogger(prefix: string, sink?: (line: string) => vo
     error: write("error", "ERROR", err),
   };
 }
+
+/** The name that released SQLite migrations import. They are frozen. New code uses `createPokebotsLogger`. */
+export const createOpenBotLogger = createPokebotsLogger;

@@ -31,7 +31,9 @@ export interface ChannelsPort {
     /** Only the desktop has it: the Team API does not carry a channel picture. */
     Partial<Pick<PokebotsDesktopApi["agent"], "setChannelImage">> &
     /** Only the desktop has them: the Team API has no route to clear, compact or delete a channel's history. */
-    Partial<Pick<PokebotsDesktopApi["agent"], "clearChannelContext" | "compactChannelContext" | "deleteChannelHistory">>;
+    Partial<
+      Pick<PokebotsDesktopApi["agent"], "clearChannelContext" | "compactChannelContext" | "deleteChannelHistory">
+    >;
   eventRoutines?: EventRoutinesApi | undefined;
   browser: Pick<PokebotsDesktopApi["browser"], "capturePreview">;
   openUrl: PokebotsDesktopApi["openUrl"];

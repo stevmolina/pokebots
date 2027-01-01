@@ -78,7 +78,11 @@ export function SettingsDynamicIslandTab(props: SettingsDynamicIslandTabProps) {
   const heightPercent = () => props.value.macBookNotchHeightPercent;
   const widestBuiltInWidth = () =>
     pokebotsIdleCompactWidth("notch", builtInNotchSize(), DYNAMIC_ISLAND_SIZE_LIMITS.widthPercent.max);
-  const widestExternalWidth = pokebotsIdleCompactWidth("island", undefined, DYNAMIC_ISLAND_SIZE_LIMITS.widthPercent.max);
+  const widestExternalWidth = pokebotsIdleCompactWidth(
+    "island",
+    undefined,
+    DYNAMIC_ISLAND_SIZE_LIMITS.widthPercent.max,
+  );
   const builtInNotchSize = (): DynamicIslandNotchSize | undefined =>
     props.builtInDisplayGeometry === null ? undefined : (props.builtInDisplayGeometry ?? PREVIEW_NOTCH_SIZE);
   const isDefaultSize = () =>

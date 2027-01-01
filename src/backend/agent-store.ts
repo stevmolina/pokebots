@@ -77,8 +77,8 @@ import { ProfileCreationRecovery } from "./agent/profile-creation-recovery";
 import { isEmptyStoredFile, parseStoredJson, writeFileAtomically } from "./atomic-json-file";
 import { automationRoot } from "./automation-command";
 import type { AgentModelChange } from "./database/agent-roster";
-import { type PokebotsDatabase, type ProviderSession, stableThreadId } from "./pokebots-database";
 import { isPathInside } from "./path-containment";
+import { type PokebotsDatabase, type ProviderSession, stableThreadId } from "./pokebots-database";
 import { isRecord } from "./protocol";
 import { StoredStateFailure, storedIO, storedSync } from "./stored-state-effects";
 
