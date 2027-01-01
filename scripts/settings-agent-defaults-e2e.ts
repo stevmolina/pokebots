@@ -1,7 +1,7 @@
 // Changes each default in Server Settings › Agents of this computer in a running dev app, as a person
 // does, and checks that the window stays responsive (#5708). For each setting page it turns the
 // Default switch off and on, and waits until main saved each value. On Local scripts it chooses another "Requests an hour"; on
-// Quick acknowledgement it chooses another "Start the work". On the list it turns "Credit OpenBot in
+// Quick acknowledgement it chooses another "Start the work". On the list it turns "Credit Pokebots in
 // commits" off and on. A Select reports its value again when
 // its options change. When the page saved that value as a new settings object, the settings and the
 // Select updated each other with no end, and the window froze in a release build. The dev build
@@ -14,9 +14,9 @@
 import assert from "node:assert/strict";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
-import type { AgentDefaults, OpenBotDesktopApi } from "@pokebots/contracts/ipc";
+import type { AgentDefaults, PokebotsDesktopApi } from "@pokebots/contracts/ipc";
 import { type AppTextKey, resolveLocale, translateFor } from "@pokebots/i18n";
-import { createOpenBotLogger } from "@pokebots/logging";
+import { createPokebotsLogger } from "@pokebots/logging";
 import type { Page } from "playwright-core";
 import { assertMutationAllowed, connectToDevApp } from "./dev-automation/cdp-client";
 import { readDevInstanceRecords } from "./dev-automation/instance-registry";
@@ -24,7 +24,7 @@ import { readDevInstanceRecords } from "./dev-automation/instance-registry";
 // The page functions below run in the app window, where the preload bridge sets this.
 declare global {
   interface Window {
-    openbot: OpenBotDesktopApi;
+    pokebots: PokebotsDesktopApi;
   }
 }
 
@@ -50,7 +50,7 @@ assertMutationAllowed({
   instanceNamed: true,
   target: instance.instanceId,
 });
-const logger = createOpenBotLogger("settings-agent-defaults-e2e");
+const logger = createPokebotsLogger("settings-agent-defaults-e2e");
 const session = await connectToDevApp(instance.remoteDebuggingPort, logger, {
   expectedRendererPort: instance.rendererPort,
   ownerPid: instance.pid,
@@ -125,12 +125,12 @@ function backToList() {
 }
 
 function savedDefaults(): Promise<AgentDefaults> {
-  return page.evaluate(() => window.openbot.getAgentDefaults());
+  return page.evaluate(() => window.pokebots.getAgentDefaults());
 }
 
 async function savedOn(key: (typeof SETTINGS)[number]["key"]): Promise<boolean> {
   if (key === "busyMessageMode")
-    return (await page.evaluate(() => window.openbot.getBusyMessageModePreference())).mode === "steer";
+    return (await page.evaluate(() => window.pokebots.getBusyMessageModePreference())).mode === "steer";
   return (await savedDefaults())[key];
 }
 
@@ -138,8 +138,8 @@ async function waitForSaved(key: (typeof SETTINGS)[number]["key"], expected: boo
   await page.waitForFunction(
     async ([name, value]) => {
       if (name === "busyMessageMode")
-        return ((await window.openbot.getBusyMessageModePreference()).mode === "steer") === value;
-      return (await window.openbot.getAgentDefaults())[name] === value;
+        return ((await window.pokebots.getBusyMessageModePreference()).mode === "steer") === value;
+      return (await window.pokebots.getAgentDefaults())[name] === value;
     },
     [key, expected] as const,
   );
@@ -157,7 +157,7 @@ async function chooseOtherOption(trigger: ReturnType<Page["getByRole"]>): Promis
 
 mkdirSync(OUT, { recursive: true });
 // The script reads and restores the defaults of this computer, so the settings it opens must be this computer's.
-const activeServer = (await page.evaluate(() => window.openbot.servers.list())).find((server) => server.active);
+const activeServer = (await page.evaluate(() => window.pokebots.servers.list())).find((server) => server.active);
 assert.equal(activeServer?.kind, "local", "Select this computer in the server list, then run the script again.");
 const originalDefaults = await savedDefaults();
 const originalSteer = await savedOn("busyMessageMode");
@@ -190,7 +190,7 @@ try {
       const before = (await savedDefaults()).automationRunsPerHour;
       const label = await chooseOtherOption(limit);
       await page.waitForFunction(
-        async (previous) => (await window.openbot.getAgentDefaults()).automationRunsPerHour !== previous,
+        async (previous) => (await window.pokebots.getAgentDefaults()).automationRunsPerHour !== previous,
         before,
       );
       steps.push({ setting: setting.key, action: `limit ${label}`, responseMs: await rendererAnswers() });
@@ -206,7 +206,7 @@ try {
       const before = (await savedDefaults()).planStartAfterMs;
       const label = await chooseOtherOption(planStart);
       await page.waitForFunction(
-        async (previous) => (await window.openbot.getAgentDefaults()).planStartAfterMs !== previous,
+        async (previous) => (await window.pokebots.getAgentDefaults()).planStartAfterMs !== previous,
         before,
       );
       steps.push({ setting: setting.key, action: `plan start ${label}`, responseMs: await rendererAnswers() });
@@ -219,7 +219,7 @@ try {
   for (const next of [!commitStart, commitStart]) {
     await commitSwitch.click({ force: true });
     await page.waitForFunction(
-      async (value) => (await window.openbot.getAgentDefaults()).commitCoAuthor === value,
+      async (value) => (await window.pokebots.getAgentDefaults()).commitCoAuthor === value,
       next,
     );
     assert.equal(await commitSwitch.isChecked(), next, "The commit co-author switch does not show the saved value.");
@@ -233,7 +233,7 @@ try {
 } finally {
   await page.evaluate(
     ([defaults, steer]) =>
-      window.openbot.agent.updateAgentDefaultsOverview(
+      window.pokebots.agent.updateAgentDefaultsOverview(
         { ...defaults, busyMessageMode: steer ? "steer" : "queue" },
         "local",
       ),

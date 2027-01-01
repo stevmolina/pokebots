@@ -20,7 +20,7 @@ import type {
   Routine,
 } from "@pokebots/contracts/ipc";
 import { channelRoutingConversationEventItemType } from "@pokebots/contracts/ipc";
-import { createOpenBotLogger, toLogValue } from "@pokebots/logging";
+import { createPokebotsLogger, toLogValue } from "@pokebots/logging";
 import { strToU8, zipSync } from "fflate";
 import { z } from "zod";
 import { agentNamesById, displayMessageReferences } from "../src/backend/agent/delivery-content";
@@ -34,7 +34,7 @@ import { resolveClaudeCli } from "../src/backend/cli";
 import { runCauseEffect } from "../src/backend/effect-boundary";
 import { isMissingFileError } from "../src/backend/file-errors";
 import { MailboxStore } from "../src/backend/mailbox-store";
-import { OpenBotDatabase } from "../src/backend/openbot-database";
+import { PokebotsDatabase } from "../src/backend/pokebots-database";
 import { TeamChatStore } from "../src/backend/team-chat-store";
 import { developmentUserDataName, readDevelopmentInstanceId } from "../src/main/development-profile";
 import { ProviderRuntimeManager, providerRuntimeRoot } from "../src/main/provider-runtime-manager";
@@ -46,7 +46,7 @@ import { NO_SCALE, parseSeedScale, type SeedScale, seedScale } from "./seed-dev-
 
 export const DEVELOPMENT_SEED_MANIFEST_FILE = "openbot-dev-seed-v1.json";
 
-const logger = createOpenBotLogger("seed-dev-state");
+const logger = createPokebotsLogger("seed-dev-state");
 
 const TEAM_FILE = "openbot-team-server-v2.json";
 /** Read only, exactly as the app reads it: the file a build without accounts owns. */
@@ -106,7 +106,7 @@ async function claudeSignedIn(appDataRoot: string): Promise<boolean> {
 
 /**
  * Where the app's own Claude Code is: the runtime store this computer shares, which is where a CLI
- * the user downloaded in OpenBot is the only copy there is.
+ * the user downloaded in Pokebots is the only copy there is.
  *
  * The store, not the status: the manager is read for the path it computes, and nothing here creates
  * a directory, downloads, or collects an old version.
@@ -120,7 +120,7 @@ function managedClaudeExecutable(appDataRoot: string): string | null {
 
 const GENERATED_DIRECTORY_PATTERN =
   /^generated\/[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/iu;
-const SHOWCASE_IMAGE_PATH = resolve(process.cwd(), "src", "renderer", "src", "assets", "openbot-logo-dev.png");
+const SHOWCASE_IMAGE_PATH = resolve(process.cwd(), "src", "renderer", "src", "assets", "pokebots-logo-dev.png");
 
 function previewPdf(): string {
   const stream = "BT /F1 18 Tf 24 150 Td (OpenBot file preview) Tj ET";
@@ -374,7 +374,7 @@ async function buildSeedProfile(
   agentModel: SeededAgentModel,
   scale: SeedScale,
 ): Promise<void> {
-  const agentStore = new AgentStore(profilePath, homeDirectory, new OpenBotDatabase(profilePath));
+  const agentStore = new AgentStore(profilePath, homeDirectory, new PokebotsDatabase(profilePath));
   await runCauseEffect(agentStore.initialize());
   const mailbox = new MailboxStore(profilePath, agentStore.sharedRoot, agentStore.database);
   await runCauseEffect(mailbox.initialize());

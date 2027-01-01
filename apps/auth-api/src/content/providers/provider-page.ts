@@ -1,11 +1,11 @@
 import type { LandingIconName } from "../../components/landing/LandingIcon";
-import type { ComparisonQuestion, ComparisonSource, OpenBotPlan } from "../compare/comparison";
+import type { ComparisonQuestion, ComparisonSource, PokebotsPlan } from "../compare/comparison";
 
-// One provider page, as data: what OpenBot does with one coding agent it runs. The
+// One provider page, as data: what Pokebots does with one coding agent it runs. The
 // page draws every part from it, and the FAQ structured data is built from the same
 // questions, so the two can not disagree.
 
-/** One thing that OpenBot adds to the provider's own agent. */
+/** One thing that Pokebots adds to the provider's own agent. */
 export interface ProviderAdd {
   icon: LandingIconName;
   title: string;
@@ -22,14 +22,14 @@ interface ProviderOfficialApp {
 
 export interface ProviderPage {
   /** The logo of the plan card to light, and of the hero. `custom` is a model server of your own. */
-  provider: OpenBotPlan["provider"];
+  provider: PokebotsPlan["provider"];
   /** The product's own spelling, as the page names it. */
   name: string;
   /** The one-sentence answer under the title. */
   answer: string;
-  /** How OpenBot connects to the provider: the second setup step. */
+  /** How Pokebots connects to the provider: the second setup step. */
   connect: string;
-  /** What OpenBot adds for this provider in particular, shown before `OPENBOT_ADDS`. */
+  /** What Pokebots adds for this provider in particular, shown before `POKEBOTS_ADDS`. */
   adds: readonly ProviderAdd[];
   /** The company that makes the provider, as in "{vendor}'s own apps". */
   vendor: string;
@@ -43,23 +43,23 @@ export interface ProviderPage {
 }
 
 /** The phone apps. */
-const OPENBOT_PHONE_ADD: ProviderAdd = {
+const POKEBOTS_PHONE_ADD: ProviderAdd = {
   icon: "phone",
   title: "Your agents on your phone",
-  text: "The OpenBot apps for iPhone and Android connect to the computer that runs your agents, over an encrypted connection, with no VPN. Remote access needs an OpenBot account.",
+  text: "The Pokebots apps for iPhone and Android connect to the computer that runs your agents, over an encrypted connection, with no VPN. Remote access needs a Pokebots account.",
 };
 
 /**
- * What OpenBot adds to every provider. The claims are the same as on the compare
+ * What Pokebots adds to every provider. The claims are the same as on the compare
  * pages (`content/compare/claude-cowork.ts`), and come from the repository.
  */
-export const OPENBOT_ADDS: readonly ProviderAdd[] = [
+export const POKEBOTS_ADDS: readonly ProviderAdd[] = [
   {
     icon: "users",
     title: "A team, not one chat",
     text: "Each agent has its own job and workspace. A lead agent gives parts of a task to other agents in a shared channel, and you step in when a decision needs you.",
   },
-  OPENBOT_PHONE_ADD,
+  POKEBOTS_PHONE_ADD,
   {
     icon: "blocks",
     title: "Change the provider, keep the work",
@@ -68,11 +68,11 @@ export const OPENBOT_ADDS: readonly ProviderAdd[] = [
   {
     icon: "lock",
     title: "Your data on your computer",
-    text: "Workspaces, chats and files stay on the computer that runs OpenBot. The provider you choose gets the requests you send.",
+    text: "Workspaces, chats and files stay on the computer that runs Pokebots. The provider you choose gets the requests you send.",
   },
   {
     icon: "tag",
     title: "Use your AI plans",
-    text: "OpenBot is free for noncommercial use. Your agents use the plans you already pay for.",
+    text: "Pokebots is free for noncommercial use. Your agents use the plans you already pay for.",
   },
 ];

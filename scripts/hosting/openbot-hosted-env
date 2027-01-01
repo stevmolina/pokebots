@@ -8,6 +8,11 @@
 set -euo pipefail
 umask 077
 
+# The account service or an operator can use either name. The file keeps the old names, which an
+# installed openbot-hosted-server reads.
+OPENBOT_HOSTED_HOST_ID=${POKEBOTS_HOSTED_HOST_ID:-${OPENBOT_HOSTED_HOST_ID:-}}
+OPENBOT_HOSTED_CLAIM=${POKEBOTS_HOSTED_CLAIM:-${OPENBOT_HOSTED_CLAIM:-}}
+
 [[ ${OPENBOT_HOSTED_HOST_ID:-} =~ ^[0-9a-fA-F-]{36}$ ]] || { echo "OPENBOT_HOSTED_HOST_ID is missing." >&2; exit 1; }
 [ -n "${OPENBOT_HOSTED_CLAIM:-}" ] || { echo "OPENBOT_HOSTED_CLAIM is missing." >&2; exit 1; }
 [[ $OPENBOT_HOSTED_CLAIM =~ ^[A-Za-z0-9_-]+$ ]] || { echo "OPENBOT_HOSTED_CLAIM is not valid." >&2; exit 1; }

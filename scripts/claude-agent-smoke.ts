@@ -1,4 +1,4 @@
-// Smoke test of a real OpenBot Claude agent session with the prompt settings that
+// Smoke test of a real Pokebots Claude agent session with the prompt settings that
 // `claude-client.ts` sends. Runs the real Claude CLI with the user's Claude login, on Claude Haiku,
 // through `ClaudeAgentClient`, in a temporary git workspace. One thread runs these turns:
 //   1. the core tools: TaskCreate, Bash, Write, Edit and Read,

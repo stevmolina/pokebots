@@ -54,7 +54,7 @@ const PRECEDING_WINDOW_MS = 15 * 60_000;
 const RECENT_WINDOWS_MS = [3_600_000, 86_400_000, 604_800_000];
 /** What the history tool says when the longest time has no messages. */
 const NO_RECENT_MESSAGES =
-  "This Discord channel has no messages from the last 7 days. OpenBot reads only the last 7 days of a Discord channel.";
+  "This Discord channel has no messages from the last 7 days. Only the last 7 days of a Discord channel are read.";
 /** The most `listMessages` calls of one history tool call. */
 const RECENT_CALLS = 6;
 const CLOCK_MARGIN_MS = 60_000;
@@ -103,7 +103,7 @@ class DiscordAdapter implements MessagingAdapter {
 
   /**
    * The guild that the account service linked to this host. Signal checks each call against the
-   * link, and tells this host when OpenBot leaves the guild, so this asks Discord nothing.
+   * link, and tells this host when Pokebots leaves the guild, so this asks Discord nothing.
    */
   identify(): Effect.Effect<ConnectionIdentity, MessagingAdapterError> {
     return Effect.succeed({
@@ -281,11 +281,11 @@ class DiscordAdapter implements MessagingAdapter {
   /**
    * The messages of the reply chain that `threadKey` starts, after `afterId` and before `beforeId`.
    * Discord has no thread of replies, so this reads the channel from the first message on and keeps
-   * the first message, the replies to it and the replies to OpenBot's posts, which all reply to it.
+   * the first message, the replies to it and the replies to Pokebots's posts, which all reply to it.
    * The first message of a conversation has no chain before it: its context is the channel's
    * messages of the last minutes before it, such as an image that a person posted without a mention.
    * Without the Message Content intent, Discord gives the text and files only of a message that
-   * mentions OpenBot, so a message without either is left out.
+   * mentions Pokebots, so a message without either is left out.
    */
   readonly history = Effect.fnUntraced(function* (
     this: DiscordAdapter,
@@ -307,7 +307,7 @@ class DiscordAdapter implements MessagingAdapter {
   });
 
   /**
-   * The newest messages of a reply chain or of the channel, OpenBot's posts included, for the agent's
+   * The newest messages of a reply chain or of the channel, Pokebots's posts included, for the agent's
    * history tool. Discord lists a channel only forward from an id, so the channel is read from a
    * time: the last hour first, and a longer time when that has too few messages. A message without
    * text or files is left out, as in `history`. When the result is short, the note says why, so that
@@ -360,7 +360,7 @@ class DiscordAdapter implements MessagingAdapter {
   /**
    * The messages of the reply chain that `threadKey` starts, before `before`, oldest first. Discord
    * has no thread of replies, so this reads the channel from the first message on and keeps the first
-   * message, the replies to it, OpenBot's posts that reply to it, and the replies to those posts.
+   * message, the replies to it, Pokebots's posts that reply to it, and the replies to those posts.
    */
   readonly #chain = Effect.fnUntraced(function* (
     this: DiscordAdapter,
@@ -548,7 +548,7 @@ class DiscordAdapter implements MessagingAdapter {
   }
 }
 
-/** Each guild installed the OpenBot app. Its events come through the ingress relay, and its calls go through Signal. */
+/** Each guild installed the Pokebots app. Its events come through the ingress relay, and its calls go through Signal. */
 export function discordDriver(options: { ingress?: MessagingIngress } = {}): MessagingDriver {
   return {
     platform: "discord",
@@ -603,14 +603,14 @@ function hasContent(message: DiscordHistoryMessage): boolean {
 
 /**
  * Why the read left out messages. Without the Message Content intent, Discord gives no text for a
- * message that does not mention OpenBot, and a system message, such as a member join, has none.
+ * message that does not mention the bot, and a system message, such as a member join, has none.
  */
 function leftOutNote(count: number): string {
   const messages =
     count === 1
-      ? "1 message of this channel has no text or files that OpenBot can read, so it is left out."
-      : `${count} messages of this channel have no text or files that OpenBot can read, so they are left out.`;
-  return `${messages} Possible causes: Discord gives OpenBot the text of a message only when the message mentions OpenBot, or the message is a system message, such as a member join. A person can mention OpenBot in a message so that OpenBot can read it.`;
+      ? "1 message of this channel has no text or files that the bot can read, so it is left out."
+      : `${count} messages of this channel have no text or files that the bot can read, so they are left out.`;
+  return `${messages} Possible causes: Discord gives the bot the text of a message only when the message mentions the bot, or the message is a system message, such as a member join. A person can mention the bot in a message so that it can read it.`;
 }
 
 function compareSnowflakes(left: string, right: string): number {
@@ -618,7 +618,7 @@ function compareSnowflakes(left: string, right: string): number {
   return difference < 0n ? -1 : difference > 0n ? 1 : 0;
 }
 
-/** The answer of a call that returns nothing OpenBot reads. */
+/** The answer of a call that returns nothing Pokebots reads. */
 function ignoreAnswer(): void {}
 
 function trustedCdnUrl(value: string): boolean {

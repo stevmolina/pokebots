@@ -22,7 +22,7 @@ import {
 } from "@pokebots/contracts/ipc";
 import { storedSharedRoom } from "@pokebots/contracts/shared-rooms-stored";
 import { sourceText } from "@pokebots/i18n/source";
-import { createOpenBotLogger } from "@pokebots/logging";
+import { createPokebotsLogger } from "@pokebots/logging";
 import { Effect, Exit, Fiber, Schema, Scope } from "effect";
 import type { ChannelService } from "../backend/channel-service";
 import { roomReceipt } from "../backend/shared-room-threads";
@@ -43,7 +43,7 @@ import type { RoomsCallInput, RoomsCallReply } from "./rooms-service";
  * check it). Unlinking stops both directions at once.
  */
 
-const logger = createOpenBotLogger("channel-bridge");
+const logger = createPokebotsLogger("channel-bridge");
 
 const WAIT_SECONDS = 20;
 const SCAN_DELAY_MS = 1_500;

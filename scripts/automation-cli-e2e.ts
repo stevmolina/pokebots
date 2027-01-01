@@ -89,7 +89,7 @@ function deliveryState(
   delivery.reads += 1;
   const base = { recipientAgentId: delivery.agentId, turnId: delivery.reads > 1 ? `turn-${delivery.id}` : null };
   if (delivery.reads === 1 || delivery.outcome === "behind") return { ...base, status: "queued", error: null };
-  // OpenBot restarts while the CLI waits: the next read comes through a new port and token.
+  // Pokebots restarts while the CLI waits: the next read comes through a new port and token.
   if (delivery.reads === 2 && delivery.outcome === "restart") restarted = restart();
   if (delivery.reads < 3 || delivery.outcome === "person" || delivery.outcome === "forever")
     return { ...base, status: "running", error: null };

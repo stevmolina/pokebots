@@ -50,7 +50,7 @@ Messages use `AgentService.sendMessage` and its persisted retry keys. The attent
 each pending object an opaque local handle. Responses match that handle and agent together; an
 expired handle cannot answer a later provider request. Pending details are not trimmed to the UI
 snapshot budget. The HTTP boundary redacts outgoing values. Browser takeovers and secret questions
-are notices only and direct the person to OpenBot. Messages and routine runs share the rate limit.
+are notices only and direct the person to Pokebots. Messages and routine runs share the rate limit.
 
 ## Local access
 
@@ -124,7 +124,7 @@ call. A file, an image or a question keeps the whole turn in the chat. So the re
 agent that the user does not see its written answer, and to ask the user with `ask_user`, whose
 question card keeps the turn shown (#11012). The tool still accepts a
 request: before the reply it answers that the agent must send the result first, but only when the
-missing reply is all that keeps the turn from a quiet end. When the agent sends no reply, OpenBot
+missing reply is all that keeps the turn from a quiet end. When the agent sends no reply, Pokebots
 sends the turn's answer to the teammate as its result when the turn ends (`#relayAgentResult`). The
 teammate then has the answer, so the turn ends quiet too (#8021). The turn completion makes this
 decision with the same check as the relay (`#sendsResult`), and reads the answer before the quiet end
@@ -247,10 +247,10 @@ adapters drop this event, so a remote client gets no notification for a turn in 
 `routineId`; only this computer's IPC list has it.
 
 A routine thread is a side thread. Like every side thread, it keeps Computer Use when the agent has
-it on, and OpenBot takes the turns between it, the chat and other agents (see
+it on, and Pokebots takes the turns between it, the chat and other agents (see
 [Computer Use turns](computer-use.md#turns-between-agents-and-threads)). Its runs also keep the tools
 of the chat that side threads do not have:
-`OpenBotToolRouter` does not count a routine thread as an execution thread, so a run can call
+`PokebotsToolRouter` does not count a routine thread as an execution thread, so a run can call
 `await_event` and `start_task`.
 
 A routine run (in its thread, or in the agent's own chat) does not resume a provider session.
@@ -350,7 +350,7 @@ changed, on this computer and on a joined host.
   the document, catalogs, run state and callbacks as props. Edits stay local for fast drags and
   undo, and the canvas gives the new document after each history step.
   `src/renderer/src/features/workflows/` holds `WorkflowsPage.tsx`, `workflows-port.ts` (the port
-  over `window.openbot.workflows`) and `workflows-controller.ts`. The controller is the same for the
+  over `window.pokebots.workflows`) and `workflows-controller.ts`. The controller is the same for the
   page and the stories. It saves the graph 400 ms after the last edit, one save at a time on its
   base revision. A failed save keeps the edit for the next save. A change from another device, a
   conflict or a restore loads the graph again, and undo on the canvas gets the edits back.
@@ -384,7 +384,7 @@ changed, on this computer and on a joined host.
   extra due source. An occurrence is skipped while the workflow has an open run, and missed
   occurrences become one run. A webhook trigger has a route of its own owner kind (`workflow`); see
   [Route lifecycle](events.md#route-lifecycle).
-- A GitHub trigger starts a run for each event of the OpenBot GitHub App that matches it
+- A GitHub trigger starts a run for each event of the Pokebots GitHub App that matches it
   (`github-matching.ts`); see [Workflow GitHub triggers](events.md#workflow-github-triggers). A
   GitHub run blocks only its own issue or pull request: a second event for the same item waits, and
   events for other items run at the same time. Schedule and webhook triggers keep one open run per
@@ -777,7 +777,7 @@ threads, and gives each match from another conversation its `taskId` (`searchAll
 continues only the current conversation. With `query` or with `history_read`, a `taskId` names one
 conversation; a `taskId` without `query` reads that conversation's newest messages. Models often skip the tool
 description, so the search of all conversations makes their first call work. Each conversation is
-readable only after its latest context reset. The router (`openbot-tool-router.ts`) allows a
+readable only after its latest context reset. The router (`pokebots-tool-router.ts`) allows a
 `taskId`, the list and the search of all conversations only from the own chat or a side thread of the
 same agent: a messaging chat, where other people write, searches only itself, and a channel gets no
 history.
@@ -938,7 +938,7 @@ Use when the agent has it on. `ThreadLifecycle` reads the MCP set with the agent
 thread, so each thread gets its own driver address, and the main process takes the turns between
 all threads and all agents (see [Computer Use turns](computer-use.md#turns-between-agents-and-threads)).
 Tasks share the
-workspace, and OpenBot does not lock files; the `start_task` guidance warns the agent about this.
+workspace, and Pokebots does not lock files; the `start_task` guidance warns the agent about this.
 
 A provider, account or custom-agent change that a user or an agent asks for while a turn, a task or
 a queued message waits is stored on the agent as `pendingRuntime`. The running work keeps its
@@ -988,7 +988,7 @@ the machine. The runner side is in [Computer Use](computer-use.md#bot-sessions-o
   `sessionPlacementOf` and gives the turn a `RemoteSessionClient`
   (`src/backend/session-runner/remote-session-client.ts`) in place of a local provider process. The client sends the
   provider protocol of the session to the runner and receives the replies and notifications back. The home still
-  runs the OpenBot tools (the dynamic tools), approvals and the conversation store. The home also sends the provider handshake (`initialize`, then `initialized`) once over a new runner
+  runs the Pokebots tools (the dynamic tools), approvals and the conversation store. The home also sends the provider handshake (`initialize`, then `initialized`) once over a new runner
   session, before its first request, as it does for a local process; the runner reports a session open when its process
   starts, and Codex refuses each request before the handshake. A handshake that fails closes the session and fails the turn. A routine run and a session
   with no thread, such as a channel or a messaging conversation, always run on the home.
@@ -1205,6 +1205,21 @@ checked unless a tool result or a reply shows it. When nothing works, the agent 
 and the one action that unblocks it; for a service with a plugin, that action is to install or
 enable the plugin. It can offer to create a specialist teammate, but it creates one only after the user agrees.
 
+A call that asks a person waits at most 5 minutes (`PERSON_WAIT_MS` in `attention-registry.ts`), or less
+when the provider stops it earlier. Then the call returns that nobody answered yet, the card stays open,
+and the agent goes on with the rest. A late answer arrives one time as a message.
+
+| Request | After 5 minutes without an answer |
+| --- | --- |
+| Question | The agent uses its best option when it can be undone, and says so. Otherwise it holds that step. |
+| Confirm card (`ask_ui`) | Not approved. The agent holds only that step. |
+| API key or Vault form, `request_takeover` | The agent does other work. |
+| Plan card, tool approval, other secret question, `submit_secret` | No change: it waits. |
+| Any question or takeover in a routine run | No change: it waits, so the run does not look finished. |
+
+Time never approves an action. A skip or a "no" rejects that step, not the task. Stop still ends all work.
+A development build reads `OPENBOT_DEV_PERSON_WAIT_MS` to make the wait short.
+
 An agent that delegates work can follow and stop it. `openbot.list_agents` reports each agent's
 description to 300 characters (`read_agent` returns all of it), its
 `status` (a starting delivery and a context compaction count as `working`), `queuedMessages`
@@ -1214,7 +1229,7 @@ a person's approval, answer or browser takeover stays open, so its agent stays `
 turn of the agent, such as a channel turn, can still work. A detached question holds no turn, so it
 does not count. `turnStartedAt` and `lastActivityAt` come from the provider
 notifications that `TurnLifecycle` sees; they are in memory only, so after a restart
-`lastActivityAt` falls back to the newest message for the agent. OpenBot does not record which
+`lastActivityAt` falls back to the newest message for the agent. Pokebots does not record which
 files a turn changed. `openbot.interrupt_agent` (`src/backend/agent/agent-interrupt-tool.ts`)
 refuses the caller itself, a channel turn, and a turn that any delivery other than the caller's
 started, so an agent cannot stop work from the user, a routine, or another agent. It cancels the
@@ -1331,7 +1346,7 @@ its result separate from the answer to the person: the request text tells the re
 result with `send_message`. The turn's answer is for the person or another request, so the turn end
 never relays it for a steered request, and sends no "no reply" note: Claude can still answer a late
 steer in a turn of its own (`moveSteerToTurn`). When the turn ends as interrupted before a reply (a
-stop, or an exit of the provider process), the sender gets an OpenBot note (`MailboxStore.answerFailedRequest`), and does not wait for a result that
+stop, or an exit of the provider process), the sender gets a Pokebots note (`MailboxStore.answerFailedRequest`), and does not wait for a result that
 never comes. Routine runs, channel work and messages from Slack, Telegram or
 WhatsApp do not steer automatically: each starts a turn of its own. A question back (a reply that
 expects a reply) asks for no `send_message` reply, so it stays queued and its own turn's answer goes
@@ -1382,7 +1397,7 @@ conversation. `openbot.create_agent` creates a persistent teammate with instruct
 task; `openbot.update_profile` changes an existing agent's name, title, instructions, generated
 or custom avatar, provider, model, reasoning effort, account, backup models, access, Computer Use, or notifications. `avatarPath` accepts a local PNG, JPEG, or WebP file up to 512 KB, with relative
 paths resolved from the calling agent’s workspace. The agent uses its available tools to resize or
-compress a copy when needed. OpenBot validates the prepared file before profile changes and copies
+compress a copy when needed. Pokebots validates the prepared file before profile changes and copies
 it into managed avatar storage. Generated avatar settings remove the custom image. Both run through
 the existing agent service and validate arguments before changing state.
 `openbot.create_agent` also accepts an optional `provider`, `model` and `reasoningEffort`. The
@@ -1397,13 +1412,13 @@ that can hold more than one account also lists its accounts, with the provider's
 (`default`) first: the id, the name the user gave it (or null), and the state. It never lists the
 account email, credentials or account folders. `update_profile` takes the
 agent's `providerAccountId` and its `backupModels` (`automatic` and an `order` of provider, model
-and account), the same choices that the settings page offers. OpenBot checks each backup model and
+and account), the same choices that the settings page offers. Pokebots checks each backup model and
 account against the lists before it writes, and the agent service checks the primary account; an
 account change, like a provider change, waits until the agent is idle. These changes apply at once,
 as the other profile fields do. `read_agent` and the `update_profile` result return the account,
 the backup models and `usageLimitReturn`, the model that the agent left for a usage limit or a provider error (`cause: "provider-error"`). A spent credit balance
 that names no reset sets no `usageLimitReturn`, so the agent does not go back to it by itself. An unknown
-model or an unsupported effort is an error that names the valid values; OpenBot checks them before
+model or an unsupported effort is an error that names the valid values; Pokebots checks them before
 it creates the agent. Without a provider and a model, the new agent starts on the calling agent's
 provider, model and reasoning effort, so a team that one agent creates runs where that agent runs.
 When the caller's provider no longer lists its model, the new agent starts on the user's default.
@@ -1435,7 +1450,7 @@ the sidebar or Library cleanup fails after an agent is deleted, the tool logs it
 agent as deleted; the next start removes the places of agents that are gone. `scripts/agent-delete-tool-e2e.ts`
 checks these rules.
 `openbot.set_commit_co_author` turns off, or on again, the `commitCoAuthor` agent default: the
-OpenBot co-author trailer that the developer instructions tell each agent to add to its git commits.
+Pokebots co-author trailer that the developer instructions tell each agent to add to its git commits.
 It writes through the same `AgentDefaultsSettings.update` as Server settings › Agent defaults and the
 `agent-defaults-v1` host route, so every agent gets the change. The setting applies to every agent,
 so the tool asks the owner on one owner-only card, also when the agent has Full access. Only a
@@ -1450,7 +1465,7 @@ the access and Computer Use limits of the agent that creates it, so a Workspace-
 get around its sandbox through a teammate. There is no creation step for skills or routines in
 the UI.
 The other providers receive the dynamic tool definitions; Claude exposes the same operations through
-its SDK MCP bridge. `src/backend/openbot-tools.ts` owns the tool names, descriptions, and Zod
+its SDK MCP bridge. `src/backend/pokebots-tools.ts` owns the tool names, descriptions, and Zod
 argument shapes used by both declarations. It reuses the profile, section, and routine schemas.
 Claude uses the SDK’s `AskUserQuestion` flow instead of the `ask_user` MCP tool.
 There is no separate prompt-generation button or review dialog.
@@ -1542,7 +1557,7 @@ Unchanged fingerprints resume the existing session. Pending history handoffs are
 the replacement is bound, reloaded after restart, and removed after a turn accepts the handoff.
 
 The same handoff carries a chat to another provider after a provider switch. It holds the user and
-assistant messages after the last context-reset marker, with attachment names only. OpenBot stores
+assistant messages after the last context-reset marker, with attachment names only. Pokebots stores
 no tool steps, so the work log comes from the providers. At the switch, before the old sessions are
 retired, `ThreadLifecycle.readWorkSteps` reads each active session with the provider history read
 through the client that holds it, with a 10-second limit. The switch then checks again that no turn started.
@@ -1644,7 +1659,7 @@ memory step fails is deleted. Step 1 offers two ways to add the export agent: it
 
 ## Instance transfer
 
-Server settings > Transfer moves a server's agents and server settings to another OpenBot server with
+Server settings > Transfer moves a server's agents and server settings to another Pokebots server with
 one `.zip` file. It is a separate format from the Grok Bot agent import. The first screen offers "Export
 from this server" and "Import into this server". The section shows for this computer's server, and for a
 joined server with `instance-transfer-v1` when the user is an owner or admin (see
@@ -1665,7 +1680,7 @@ colour is in the optional `avatarColor` field, and an older app draws the neares
 and reasoning effort, notifications and busy-message mode, its routines (schedule, limit and missed
 policies; one-time routines are in the optional `oneTimeRoutines` field, so an older app skips them and
 keeps the agent), its memories (with the essential or searchable choice the user made) and the skill folders
-in `.agents/skills` and `.claude/skills` that OpenBot does not manage. Workspace files are optional
+in `.agents/skills` and `.claude/skills` that Pokebots does not manage. Workspace files are optional
 and leave out `.openbot/`, the skill folders, links, and every path `isUnsafeArchivePath` refuses
 (`.git`, `node_modules`, `.env*`, private keys, nested archives). Server settings are optional: MCP servers,
 custom model providers, custom ACP agents (as a warning, see below), sidebar sections and routine flows

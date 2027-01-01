@@ -10,21 +10,21 @@
 // both:
 //
 //   OPENBOT_DEV_SLACK_SIGNING_SECRET='…'   (the development app, api.slack.com/apps > Basic Information)
-//   OPENBOT_DEV_SLACK_APP_ID='A…'          (optional: your own Slack app; default `OpenBot (dev)`)
+//   OPENBOT_DEV_SLACK_APP_ID='A…'          (optional: your own Slack app; default: upstream's development app)
 
 import { type ChildProcess, spawn } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import { createServer } from "node:net";
 import { join } from "node:path";
-import { createOpenBotLogger } from "@pokebots/logging";
+import { createPokebotsLogger } from "@pokebots/logging";
 
 import { developmentChildEnvironment } from "./development-environment";
 
-const logger = createOpenBotLogger("dev-slack");
+const logger = createPokebotsLogger("dev-slack");
 
 const SLACK_FILE = ".env.slack-dev";
 const SLACK_KEYS = ["OPENBOT_DEV_SLACK_SIGNING_SECRET", "OPENBOT_DEV_SLACK_APP_ID"] as const;
-/** `OpenBot (dev)`, the app that `apps/slack-app/development` describes. */
+/** Upstream's development app, which `apps/slack-app/development` links. */
 const DEVELOPMENT_SLACK_APP_ID = "A0C5G5XGS83";
 const TUNNEL_URL = /https:\/\/[a-z0-9-]+\.trycloudflare\.com/u;
 const TUNNEL_TIMEOUT_MS = 45_000;

@@ -14,7 +14,7 @@ const build = spawnSync(
   process.execPath,
   [
     "build",
-    "scripts/openbot-runner-main.ts",
+    "scripts/pokebots-headless-runner-main.ts",
     "--target=bun",
     "--outfile",
     outfile,

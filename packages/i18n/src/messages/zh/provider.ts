@@ -75,7 +75,7 @@ export const messages = {
   "provider.aria.codeFallback": "用验证码登录 {name}",
   "provider.aria.moreActions": "{name} 的更多操作",
 
-  // The switch that turns a provider on or off in OpenBot. While an agent uses the provider, the
+  // The switch that turns a provider on or off in Pokebots. While an agent uses the provider, the
   // switch stays on and a toast names the agent, or counts the agents when there are more.
   "provider.aria.use": "在 Pokebots 中使用 {name}",
   "provider.use.inUseOne": "{agent} 正在使用 {name}。请先更改该助手的模型，再关闭 {name}。",
@@ -111,7 +111,7 @@ export const messages = {
   "provider.codeLogin.chatgptDeviceSetting":
     "在电脑上的 ChatGPT 中打开安全设置，为 Codex 开启设备代码登录。工作账号由工作区管理员开启。",
 
-  // A provider that only the OpenBot app can sign in, from a browser tab.
+  // A provider that only the Pokebots app can sign in, from a browser tab.
   "provider.useApp.title": "在 Pokebots 应用中连接 {name}",
   "provider.useApp.description":
     "{name} 的登录结果会返回发起登录的电脑，浏览器标签页无法接收。请在 Pokebots 应用中连接 {name}，应用会自动完成登录。",

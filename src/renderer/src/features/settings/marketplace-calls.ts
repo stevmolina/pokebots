@@ -77,7 +77,7 @@ export interface MarketplaceSignInRelay {
   hostTab?: ((url: string, serverId: string) => Promise<string | null>) | undefined;
 }
 
-/** Read on each call, as `skillsPort` is: tests and stories replace `window.openbot` per case. */
+/** Read on each call, as `skillsPort` is: tests and stories replace `window.pokebots` per case. */
 export function desktopMarketplaceCalls(): MarketplaceCalls {
   const port = skillsPort();
   return {

@@ -736,7 +736,7 @@ export class BillingSales {
       : synced?.product === "license"
         ? synced
         : yield* this.#storedLicense(payment.subscriptionId);
-    // A payment of a subscription that is not an OpenBot plan or license is not an OpenBot sale.
+    // A payment of a subscription that is not a Pokebots plan or license is not a Pokebots sale.
     if (!stored && !license) return;
     const syncedPlan = synced?.product === "license" ? null : synced;
     const amount = withoutTax(reversal.amount, payment.total, payment.totalExcludingTax);

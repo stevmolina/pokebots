@@ -5,7 +5,7 @@ import { delimiter, join } from "node:path";
 import { createInterface } from "node:readline";
 import { type DynamicRecord, isDynamicRecord } from "@pokebots/contracts/runtime-values";
 import { sourceText } from "@pokebots/i18n/source";
-import { createOpenBotLogger, registerSecretValue } from "@pokebots/logging";
+import { createPokebotsLogger, registerSecretValue } from "@pokebots/logging";
 import { Effect, Fiber } from "effect";
 import { cliSpawnTarget } from "./cli";
 import {
@@ -17,7 +17,7 @@ import {
 import { type ProviderTempOptions, spawnWithProviderTemp } from "./provider-temp";
 import { stopProcessTree } from "./windows-process-tree";
 
-const logger = createOpenBotLogger("acp-sign-in");
+const logger = createPokebotsLogger("acp-sign-in");
 
 /** The messages this client sends: its requests, and a refusal for each request the server makes. */
 type AcpMessage =
@@ -57,15 +57,15 @@ function acpArgv(argv: AcpArgv, env: Readonly<Record<string, string | undefined>
 }
 
 /**
- * Whether OpenBot, not the Gemini server, opens the Google sign-in page (`openGoogleSignIn`).
+ * Whether Pokebots, not the Gemini server, opens the Google sign-in page (`openGoogleSignIn`).
  *
- * The server opens the page with the `open` or `xdg-open` command that it finds on `PATH`, and OpenBot
+ * The server opens the page with the `open` or `xdg-open` command that it finds on `PATH`, and Pokebots
  * puts its own command first. On Windows, the server starts `rundll32` with the page as an argument,
  * by its absolute path, so a sign-in at this computer lets the server open the page itself.
  * `onHost`: the user is at another device, and the page must not open here. On Windows that
  * sign-in is refused (`startAcpAuthentication`).
  */
-export function googleSignInByOpenBot(onHost: boolean): boolean {
+export function googleSignInByPokebots(onHost: boolean): boolean {
   return onHost || process.platform !== "win32";
 }
 
@@ -105,10 +105,10 @@ export const startAcpAuthentication = Effect.fnUntraced(function* (options: {
    */
   signOutMethod?: AcpExtensionMethod | undefined;
   /**
-   * Gemini gives its Google page to OpenBot's `open` command instead of a browser, and OpenBot opens
+   * Gemini gives its Google page to Pokebots's `open` command instead of a browser, and Pokebots opens
    * it, so a launch that fails shows an error. When the server opened it itself, a failure showed
-   * nothing (#3520). Without it, the server opens the page itself (`googleSignInByOpenBot`). On
-   * Windows the call fails at once: the server opens the page here, and OpenBot cannot catch it.
+   * nothing (#3520). Without it, the server opens the page itself (`googleSignInByPokebots`). On
+   * Windows the call fails at once: the server opens the page here, and Pokebots cannot catch it.
    */
   openGoogleSignIn?: (url: string) => Promise<void>;
   /** A temporary folder of its own for the process (`provider-temp.ts`). */
@@ -338,7 +338,7 @@ function delegatedResult(result: unknown, methodId: string): DynamicRecord | und
 /** How often the page file is read while the server has not opened its page. */
 const OPENER_POLL_MS = 250;
 
-/** The file that OpenBot's `open` command writes the page to. */
+/** The file that Pokebots's `open` command writes the page to. */
 const OPENER_PAGE = "page";
 
 /** The Google sign-in pages that Antigravity opens: 1.5 uses the first, 1.4 the second. */

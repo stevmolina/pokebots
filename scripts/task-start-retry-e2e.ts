@@ -13,7 +13,7 @@ import assert from "node:assert/strict";
 import { resolve } from "node:path";
 import type { AgentTask, AgentTasksSnapshot } from "@pokebots/contracts/ipc";
 import { AGENT_TASKS_CAPABILITY } from "@pokebots/contracts/team-protocol/agent-tasks-v1";
-import { createOpenBotLogger } from "@pokebots/logging";
+import { createPokebotsLogger } from "@pokebots/logging";
 import { argument, connectChannelE2e, SHORT_PROMPT, waitFor, writeReport } from "./channel-e2e-support";
 import { assertMutationAllowed, connectToDevApp } from "./dev-automation/cdp-client";
 import { readDevInstanceRecords } from "./dev-automation/instance-registry";
@@ -50,7 +50,7 @@ assertMutationAllowed({
   instanceNamed: true,
   target: clientRecord.instanceId,
 });
-const client = await connectToDevApp(clientRecord.remoteDebuggingPort, createOpenBotLogger("task-start-retry-e2e"), {
+const client = await connectToDevApp(clientRecord.remoteDebuggingPort, createPokebotsLogger("task-start-retry-e2e"), {
   expectedRendererPort: clientRecord.rendererPort,
   ownerPid: clientRecord.pid,
 });
@@ -59,7 +59,7 @@ for (const page of [host.page, client.page])
 const started = new Set<string>();
 
 function hostTasks(): Promise<AgentTasksSnapshot> {
-  return host.page.evaluate((id) => window.openbot.agent.listTasks(id), agentId);
+  return host.page.evaluate((id) => window.pokebots.agent.listTasks(id), agentId);
 }
 
 /** Starts one task three times with one client id: two starts at the same time, then one more. */
@@ -85,7 +85,7 @@ try {
   // 1. The host's own app.
   report.host = await startThreeTimes((clientMessageId) =>
     host.page.evaluate(
-      ({ id, text, clientMessageId }) => window.openbot.agent.startTask({ agentId: id, text, clientMessageId }),
+      ({ id, text, clientMessageId }) => window.pokebots.agent.startTask({ agentId: id, text, clientMessageId }),
       { id: agentId, text: SHORT_PROMPT, clientMessageId },
     ),
   );
@@ -93,7 +93,7 @@ try {
   assert.equal(report.host.newTasks, 1, "The host made more than one task for one client id.");
 
   // 2. The test client, through the Team API.
-  const servers = await client.page.evaluate(() => window.openbot.servers.list());
+  const servers = await client.page.evaluate(() => window.pokebots.servers.list());
   const server = servers.find(
     (item) => item.kind === "remote" && item.compatibility?.capabilities.includes(AGENT_TASKS_CAPABILITY) === true,
   );
@@ -103,7 +103,7 @@ try {
   report.teamApi = await startThreeTimes((clientMessageId) =>
     client.page.evaluate(
       ({ id, text, clientMessageId, server }) =>
-        window.openbot.agent.startTask({ agentId: id, text, clientMessageId }, server),
+        window.pokebots.agent.startTask({ agentId: id, text, clientMessageId }, server),
       { id: agentId, text: SHORT_PROMPT, clientMessageId, server: serverId },
     ),
   );
@@ -114,7 +114,7 @@ try {
 } finally {
   for (const taskId of started)
     await host.page
-      .evaluate((input) => window.openbot.agent.deleteTask(input), { agentId, taskId })
+      .evaluate((input) => window.pokebots.agent.deleteTask(input), { agentId, taskId })
       .catch((error: unknown) => process.stderr.write(`Could not delete task ${taskId}: ${String(error)}\n`));
   writeReport("task-start-retry-e2e", report);
   await client.close();

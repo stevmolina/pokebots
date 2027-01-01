@@ -5,10 +5,10 @@ import { join } from "node:path";
 import { Effect, Option, Schema } from "effect";
 
 /**
- * macOS (#9776). After "Restart to update", OpenBot quits and Squirrel.Mac's ShipIt checks the new app
+ * macOS (#9776). After "Restart to update", Pokebots quits and Squirrel.Mac's ShipIt checks the new app
  * for up to a minute before it replaces the old one. Nothing is on screen in that time. Just before the
- * swap, ShipIt cancels the install when OpenBot runs ("App Still Running"), and the old version stays.
- * Users opened OpenBot again in that minute and so cancelled their own update. Such a launch now exits
+ * swap, ShipIt cancels the install when Pokebots runs ("App Still Running"), and the old version stays.
+ * Users opened Pokebots again in that minute and so cancelled their own update. Such a launch now exits
  * at once: ShipIt opens the new version when it is done.
  *
  * Each doubt starts the app as before: no record, an old record, a newer version (the install worked),
@@ -44,7 +44,7 @@ export const writeUpdateHandover = Effect.fn("writeUpdateHandover")(function* (
 });
 
 /**
- * In user data, macOS (#11768). ShipIt replaces the app after OpenBot quits, so a failed replace (for
+ * In user data, macOS (#11768). ShipIt replaces the app after Pokebots quits, so a failed replace (for
  * example "Too many attempts to install") never reaches the app: the next start found the same update
  * and showed "Update ready" again with no error. The next start reads this record. When it still runs
  * `fromVersion`, the restart did not install `targetVersion`. Unlike the handover, it has no age limit.

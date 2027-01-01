@@ -1,7 +1,7 @@
 // Frozen optional workflows-channels-v1 wire contract. Keep IPC types and limits out of this file.
 //
 // What it grants, recorded here because freezing it makes it permanent: it lets an owner or admin of a
-// joined server add and change workflow outputs into the host's OpenBot channels through
+// joined server add and change workflow outputs into the host's Pokebots channels through
 // `workflows-v1`, whose routes and grants stay as they are. It adds no route. A host that advertises
 // it runs an output node with `target: "chat-channel"`; its `channelId` crosses in the open node
 // fields of `workflows-v1` and is the `id` of a channel that the `channels-v1` list of that host gives.

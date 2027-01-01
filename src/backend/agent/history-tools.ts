@@ -13,7 +13,7 @@ import type { AgentStore } from "../agent-store";
 import type { AgentThreadRecord, ThreadListPosition } from "../agent-threads/agent-thread-store";
 import { HistoryReferenceUnavailable } from "../database/agent-history-queries";
 import type { ProviderSession } from "../database/provider-sessions";
-import { openBotToolResult } from "./routine-tools";
+import { pokebotsToolResult } from "./routine-tools";
 import { type ToolOperationFailed, toolStep } from "./tool-operation";
 
 /** The `taskId` that names the agent's own chat, from a side thread. Task and thread ids have a prefix. */
@@ -411,7 +411,7 @@ export class HistoryTools {
     let more = listed.more;
     const answer = () => {
       const last = page.at(-1)?.record;
-      return openBotToolResult({
+      return pokebotsToolResult({
         now: new Date(now).toISOString(),
         timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC",
         threads: [...(main ? [main] : []), ...page.map((item) => item.entry).filter(shown)].sort((left, right) =>
@@ -438,7 +438,7 @@ export class HistoryTools {
 
   /** One search or read of one conversation, as a tool answer. */
   readonly call = (agentId: string, threadId: string, tool: string, args: unknown) =>
-    this.#page(agentId, threadId, tool, args).pipe(Effect.map(openBotToolResult));
+    this.#page(agentId, threadId, tool, args).pipe(Effect.map(pokebotsToolResult));
 
   /**
    * Searches all conversations of the agent for `query`: the current one first, then the main chat
@@ -499,7 +499,7 @@ export class HistoryTools {
         );
       }
       let cut = false;
-      while (JSON.stringify(openBotToolResult(result)).length > SEARCH_ALL_CHARACTERS && result.messages.length > 1) {
+      while (JSON.stringify(pokebotsToolResult(result)).length > SEARCH_ALL_CHARACTERS && result.messages.length > 1) {
         result.messages.pop();
         cut = true;
       }
@@ -510,7 +510,7 @@ export class HistoryTools {
     }
     // With `more`, a chat is not scanned to its end, and its older messages can still match.
     if (result.messages.length === 0 && !result.more) result.next = `${NO_MATCH_HINT} ${result.next}`;
-    return openBotToolResult(result);
+    return pokebotsToolResult(result);
   }).bind(this);
 
   /** The main chat and the side threads with activity at or after `after`, in one synchronous read. */
@@ -684,7 +684,7 @@ export class HistoryTools {
       }
       result.messages.push(entry);
       result.nextCursor = nextCursor(message.id);
-      if (JSON.stringify(openBotToolResult(result)).length > maximum) {
+      if (JSON.stringify(pokebotsToolResult(result)).length > maximum) {
         if (result.messages.length > 1) {
           result.messages.pop();
           result.nextCursor = nextCursor(result.messages.at(-1)?.messageId ?? message.id);
@@ -701,7 +701,7 @@ export class HistoryTools {
           const mid = Math.ceil((low + high) / 2);
           entry.text = original.slice(0, mid);
           entry.nextOffset = offset + mid;
-          if (JSON.stringify(openBotToolResult(result)).length <= maximum) low = mid;
+          if (JSON.stringify(pokebotsToolResult(result)).length <= maximum) low = mid;
           else high = mid - 1;
         }
         entry.text = original.slice(0, low);
@@ -723,7 +723,7 @@ export class HistoryTools {
       )
         throw new Error(sourceText("error.agent.historyUnavailable"));
     }
-    if (JSON.stringify(openBotToolResult(result)).length > maximum)
+    if (JSON.stringify(pokebotsToolResult(result)).length > maximum)
       throw new Error(sourceText("error.agent.historyUnavailable"));
     return result;
   }).bind(this);

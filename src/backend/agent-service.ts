@@ -194,7 +194,7 @@ import { ContextResetBusyError } from "@pokebots/contracts/team-protocol/context
 import type { QueueEditRequest } from "@pokebots/contracts/team-protocol/queue-edit-v1";
 import type { ShiplySession } from "@pokebots/contracts/team-protocol/shiply-v1";
 import { sourceText } from "@pokebots/i18n/source";
-import { createOpenBotLogger, redactText, toLogValue } from "@pokebots/logging";
+import { createPokebotsLogger, redactText, toLogValue } from "@pokebots/logging";
 import { type CauseCode, classifyFailure, isCauseCode } from "@pokebots/telemetry";
 import { Cause, Deferred, Effect, Exit, Fiber, Result, Schema, Scope, Semaphore } from "effect";
 import { AgentMemories } from "./agent/agent-memories";
@@ -264,13 +264,13 @@ import {
   workflowProvider,
 } from "./agent/model-choice";
 import { defaultBackupModels } from "./agent/model-tools";
+import { PlanContinuation } from "./agent/plan-continuation";
 import {
   type AgentFeedback,
   type AgentMessageSteer,
   type AgentServerClaims,
-  OpenBotToolRouter,
-} from "./agent/openbot-tool-router";
-import { PlanContinuation } from "./agent/plan-continuation";
+  PokebotsToolRouter,
+} from "./agent/pokebots-tool-router";
 import { ProfileClients } from "./agent/profile-clients";
 import {
   GenerationUsageLimitError,
@@ -464,13 +464,13 @@ import {
   resolveWorkspaceFile,
 } from "./workspace-paths";
 
-const logger = createOpenBotLogger("agent-service");
-const slowCallLogger = createOpenBotLogger("slow-call");
+const logger = createPokebotsLogger("agent-service");
+const slowCallLogger = createPokebotsLogger("slow-call");
 
 /** Its lines also go to `main.log`, so a support report can show why channel routing failed (#3041). */
-const routingLogger = createOpenBotLogger("channel-routing");
+const routingLogger = createPokebotsLogger("channel-routing");
 /** Its lines also go to `providers.log`: the screen can show a general sentence in place of the cause (#5222). */
-const errorLogger = createOpenBotLogger("agent-error");
+const errorLogger = createPokebotsLogger("agent-error");
 
 /**
  * Only the application knows which managed CLIs it downloaded, so a caller that says nothing gets
@@ -511,10 +511,14 @@ export interface AgentServiceOptions {
   /** When the host checks open waits. Tests make it short. */
   waitCheckTimes?: Partial<WaitCheckTimes>;
   /**
-   * How long a provider takes to start a context compaction before OpenBot stops it. A started
+   * How long a provider takes to start a context compaction before Pokebots stops it. A started
    * compaction runs ten times as long. Tests make it short.
    */
   contextCompactionTimeoutMs?: number;
+  /** How long a call of an agent waits for a person (`PERSON_WAIT_MS`). Tests make it short. */
+  personWaitMs?: number;
+  /** The words of the button that ends a browser takeover, in the language of this computer. */
+  takeoverDoneText?: () => string;
   /** The pause with no turn before a conversation's memory review runs early. Tests make it short. */
   memoryReviewIdleMs?: number;
   preferredProvider?: AgentProvider;
@@ -523,7 +527,7 @@ export interface AgentServiceOptions {
   clientFactory?: AgentClientFactory | null;
   bundledExecutables?: BundledProviderExecutables;
   /**
-   * Writes what OpenBot keeps in an agent's workspace, such as the bundled skills. It runs when an agent is
+   * Writes what Pokebots keeps in an agent's workspace, such as the bundled skills. It runs when an agent is
    * made and before each provider start, so it returns at once for a workspace that is current.
    */
   prepareAgentWorkspace?: (agent: AgentSummary) => Effect.Effect<void>;
@@ -583,7 +587,7 @@ export interface AgentServiceOptions {
   /** The provider accounts after the first. Omitted, each provider holds its own sign-in only. */
   providerAccounts?: ProviderAccountStore;
   saveProviderUse?: (provider: AgentProvider, on: boolean) => Effect.Effect<void, AgentLifecycleFailed>;
-  /** The managed CLIs that run in the user's own install also when OpenBot's copy is newer. */
+  /** The managed CLIs that run in the user's own install also when Pokebots's copy is newer. */
   installedCliProviders?: readonly AgentProvider[];
   saveInstalledCliChoice?: (provider: AgentProvider, installed: boolean) => Effect.Effect<void, AgentLifecycleFailed>;
   localSkillTools?: (() => LocalSkillTools) | undefined;
@@ -687,12 +691,12 @@ export interface AgentServiceOptions {
   observeTurn?: (event: Extract<AgentEvent, { type: "turn-started" | "turn-completed" }>) => void;
   /**
    * The built-in GitHub connection of this computer, or `null`. Read at each spawn and each hand-off,
-   * for the same reason as `computerUseMcpServer`: the user connects and disconnects while OpenBot runs.
+   * for the same reason as `computerUseMcpServer`: the user connects and disconnects while Pokebots runs.
    */
   githubConnector?: GitHubConnectorSource | null;
   /** Second Brain and Rooms on the Pokebots account, given to every agent while a token can be had. */
   nativeIntegrations?: NativeIntegrationSource | null;
-  /** The 1Password vault the user shared with OpenBot, or `null`. The browser fills logins from it. */
+  /** The 1Password vault the user shared with Pokebots, or `null`. The browser fills logins from it. */
   passwordVault?: PasswordVault | null;
   /** The cards and contact info of the Vault, or `null`. The browser fills cards from it. */
   vaultItems?: VaultItems | null;
@@ -734,7 +738,7 @@ export interface AgentServiceOptions {
    * The agent instructions name the limit.
    */
   hostedStorageGb?: () => number | null;
-  /** OpenBot draws the Computer Use agent cursor, because the agents share the display of its windows. */
+  /** Pokebots draws the Computer Use agent cursor, because the agents share the display of its windows. */
   agentCursorDrawn?: boolean;
   /** The Computer Use driver drives a native Wayland desktop, where video can have no route (#9127). */
   computerUseOnWayland?: boolean;
@@ -893,7 +897,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
   readonly #compaction: ContextCompaction;
   readonly #duplication: DuplicationGate;
   readonly #removal: AgentRemoval;
-  readonly #tools: OpenBotToolRouter;
+  readonly #tools: PokebotsToolRouter;
   readonly #sidebarLayout: AgentSidebar | null;
   readonly #libraryFolders: AgentLibraryFolders | null;
   readonly #localSkillTools: (() => LocalSkillTools) | undefined;
@@ -1643,6 +1647,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       rotatesSession: (agentId, threadId) => this.#threads.rotatesSession(agentId, threadId),
       isStopping: () => this.#stopping,
       compacted: (threadId) => {
+        this.#memories.recall.forget(threadId);
         this.channels.contextCompacted(threadId);
         this.messaging.contextCompacted(threadId);
         this.#coding.contextCompacted(threadId);
@@ -1691,6 +1696,9 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         ),
       storedMessage: (agentId, threadId, messageId) =>
         store.database.readConversationMessages(agentId, threadId, [messageId])[0],
+      ...(options.personWaitMs === undefined ? {} : { personWaitMs: options.personWaitMs }),
+      ...(options.takeoverDoneText === undefined ? {} : { takeoverDoneText: options.takeoverDoneText }),
+      routineTurn: (turnId) => this.#mailbox.findDeliveryByTurn(turnId)?.delivery.sender.kind === "routine",
       hostQuestionSkipped: (agentId, target) => this.#coding.questionSkipped(agentId, target.taskId ?? null),
     });
     this.#coding = new CodingChats({
@@ -2305,6 +2313,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       duplication: this.#duplication,
       profileSave: this.#profileSave,
       compaction: this.#compaction,
+      memoryRecall: this.#memories.recall,
       routines: this.#routines,
       threads: this.#threads,
       memory: this.#memoryHold,
@@ -2572,7 +2581,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       compaction: this.#compaction,
       apiKeys: options.agentApiKeys ?? null,
       deleteWithRevokedApproval: options.deleteWithRevokedApproval ?? ((_agentId, remove) => remove()),
-      logger: createOpenBotLogger("agent-removal"),
+      logger: createPokebotsLogger("agent-removal"),
       hooks: {
         emit: (event) => this.#emit(event),
         listAgents: () => this.listAgents(),
@@ -2649,7 +2658,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         );
       },
     });
-    this.#tools = new OpenBotToolRouter({
+    this.#tools = new PokebotsToolRouter({
       answerAgain: (request) => this.#handoff.answerAgain(request),
       capturedSteps: (session) => this.#threads.capturedWorkSteps(session).pipe(toToolOperationFailed),
       store,
@@ -2684,7 +2693,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       ...(options.fitImage === undefined ? {} : { fitImage: options.fitImage }),
       // The saved rows that the agent gets, and the GitHub connection, whose bearer the gateway gets
       // from the main process (#12035). A remote computer entry belongs to one agent.
-      // OpenBot gives local Computer Use tools another way.
+      // Pokebots gives local Computer Use tools another way.
       // `mcpFallbackRunsServer` leaves out a stdio server of a Workspace only agent.
       mcpServers: mcpServersFromGateway(
         this.#mcp,
@@ -3512,7 +3521,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
   /**
    * The MCP servers this machine holds.
    *
-   * Configurations only: OpenBot holds no connection of its own to report. A connection is made
+   * Configurations only: Pokebots holds no connection of its own to report. A connection is made
    * when the user asks for a test, and when an agent starts - and the second is the provider's own.
    */
   listMcpServers(): McpServerConfig[] {
@@ -3637,7 +3646,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
   }
 
   /**
-   * Only a saved row has an access entry. A server that OpenBot adds itself, such as Computer Use, goes
+   * Only a saved row has an access entry. A server that Pokebots adds itself, such as Computer Use, goes
    * to each agent: nothing in Settings can open it again if an entry closed it.
    */
   #mcpServersFor(configs: readonly McpServerConfig[], agentId: string | null | undefined): McpServerConfig[] {
@@ -4322,7 +4331,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
 
   /**
    * Claude and the app-server providers report each compaction. A `handoff` provider is compacted by
-   * OpenBot, which gives the new session the complete prompt, and the ACP client reports a compaction
+   * Pokebots, which gives the new session the complete prompt, and the ACP client reports a compaction
    * that the agent does by itself. Another ACP agent or Pi can compact with no signal, so a prompt
    * that names earlier context instead of repeating it could lose what the summary dropped.
    */
@@ -5272,7 +5281,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         move: "return",
       };
     const limited = !this.#usageLimits.mayDrain(agentId);
-    // A message from the user tries the held model first: the limit can have ended outside OpenBot.
+    // A message from the user tries the held model first: the limit can have ended outside Pokebots.
     // A refused try holds the agent again, and the drain after it moves (#7068).
     if (limited && this.#usageLimits.mayTry(agentId) && this.#modelChoiceReady(agentModelChoice(agent))) return null;
     // A model that a person or an agent chose gets one turn before the agent leaves it again (#11992).
@@ -6052,7 +6061,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
 
   /**
    * Compacts the context of the agent's own chat now, below the automatic threshold too. Only for a
-   * provider that OpenBot can ask to compact, and only when no turn or queued message needs the session.
+   * provider that Pokebots can ask to compact, and only when no turn or queued message needs the session.
    */
   readonly compactAgentContext = Effect.fn("AgentService.compactAgentContext")(function* (
     this: AgentService,
@@ -6185,7 +6194,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
 
   /**
    * Compacts the channel session of each member now, as `compactAgentContext` does for an agent's
-   * own chat. A member with no session, or with a provider that OpenBot cannot ask to compact, is
+   * own chat. A member with no session, or with a provider that Pokebots cannot ask to compact, is
    * skipped; when no member can compact, the request fails.
    */
   readonly compactChannelContext = Effect.fn("AgentService.compactChannelContext")(function* (
@@ -7566,7 +7575,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
   }).bind(this);
 
   /**
-   * Answers `openbot.web_search` with one turn on a new Codex thread whose only tool is live web
+   * Answers `pokebots.web_search` with one turn on a new Codex thread whose only tool is live web
    * search, on the Codex sign-in of this computer. Only agents on a provider with no web search of
    * its own get the tool (`tool-catalog.ts`). The search model only reads the results, so it is the
    * small default model, with low effort. The usage counts for the agent. Like other background
@@ -9293,7 +9302,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
 
   /**
    * Deletes one shown message from the agent's own chat or, with `taskId`, from a side thread. The
-   * delete removes the message, its mailbox copy and its files from OpenBot, and no restart or sync
+   * delete removes the message, its mailbox copy and its files from Pokebots, and no restart or sync
    * brings it back. The provider session can still hold the message.
    */
   deleteConversationMessage(
@@ -9622,7 +9631,8 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     // setup message, which the person did not write (#12449).
     const waitingTurnId = snapshot.activeTurnId;
     const releaseQuestions = Effect.sync(() => {
-      if (!targetThreadId || fromCodingHost) return;
+      // A late answer answers its own card. After a late takeover, an open question still needs its answer.
+      if (!targetThreadId || fromCodingHost || answersCard) return;
       if (!welcome && !agentSetup)
         this.#attention.closeDetachedForUserMessage(agent.id, targetThreadId, scripted || isAutomaticSender(sender));
       if (waitingTurnId && waitingTurnId !== this.#stoppedTurn(agent.id, task?.taskId ?? null))
@@ -10078,7 +10088,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       return true;
     }
     // No provider runs a turn whose end failed part way or whose provider exited, so it has nothing to
-    // stop. The Stop then settles what OpenBot still holds for the turn, and the queue frees (#2214).
+    // stop. The Stop then settles what Pokebots still holds for the turn, and the queue frees (#2214).
     // A turn that the drain started can wait for its `turn/started` with a snapshot already on it:
     // that turn is live, and only the provider can stop it. A turn whose normal end runs settles itself.
     if (!mayStop && this.#turn.turnStartedAt(turnId) === null && !this.#turn.isCompleting(turnId)) {
@@ -10215,13 +10225,14 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       );
   }
 
-  /** `fromMember`: the answer came from a member's device through the Team API. */
+  /** `fromMember`: the answer came from a member's device through the Team API. `sender` is that member. */
   respondToBrowserTakeover(
     input: RespondToBrowserTakeoverInput,
     fromMember = false,
+    sender?: ConversationMessageSender,
   ): Effect.Effect<void, AgentLifecycleFailed> {
     return this.#attention
-      .respondToBrowserTakeover(input, fromMember)
+      .respondToBrowserTakeover(input, fromMember, sender)
       .pipe(
         Effect.mapError(
           (failure) => new AgentLifecycleFailed({ operation: "respondToBrowserTakeover", cause: failure.cause }),

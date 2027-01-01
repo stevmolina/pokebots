@@ -28,7 +28,7 @@ import { CATEGORY_LABELS } from "./marketplace-listing";
 import type { MarketplaceModel } from "./marketplace-model";
 import { createDetail, type MarketplaceScope } from "./marketplace-view";
 
-/** Made by OpenBot; made by another user and reviewed by OpenBot; or shared before its first review. */
+/** Made by Pokebots; made by another user and reviewed by Pokebots; or shared before its first review. */
 type Trust = "verified" | "reviewed" | "pending";
 
 function trustOf(agent: MarketplaceAgentSummary | MarketplaceAgentDetail): Trust {
@@ -202,7 +202,7 @@ function AgentInformation(props: { agent: MarketplaceAgentSummary | MarketplaceA
   );
 }
 
-/** Who made the agent and whether OpenBot reviewed it, for an agent without the shield. */
+/** Who made the agent and whether Pokebots reviewed it, for an agent without the shield. */
 function TrustLine(props: { model: MarketplaceModel; agent: MarketplaceAgentSummary | MarketplaceAgentDetail }) {
   const { t } = useText();
   const trust = (): Exclude<Trust, "verified"> | undefined => {

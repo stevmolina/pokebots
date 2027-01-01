@@ -1,6 +1,6 @@
 // The built-in Agent Computer tools: every agent can start a cloud Ubuntu desktop, run commands on it,
 // look at it, pull a file into its workspace, publish a file, pause it, and delete it. They call the
-// REST API with the key of this OpenBot server, so no MCP server or Composio connection is needed.
+// REST API with the key of this Pokebots server, so no MCP server or Composio connection is needed.
 
 import { constants } from "node:fs";
 import { lstat, mkdir, open, realpath } from "node:fs/promises";

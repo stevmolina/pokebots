@@ -90,7 +90,7 @@ import { isDynamicRecord, isOneOf } from "@pokebots/contracts/runtime-values";
 import { storedSharedRoom } from "@pokebots/contracts/shared-rooms-stored";
 import { INSTANCE_TRANSFER_REMOTE_BYTES } from "@pokebots/contracts/team-protocol/instance-transfer-v1";
 import { sourceText } from "@pokebots/i18n/source";
-import { createOpenBotLogger, toLogValue } from "@pokebots/logging";
+import { createPokebotsLogger, toLogValue } from "@pokebots/logging";
 import {
   copyManifestBytes,
   copyTail,
@@ -192,7 +192,7 @@ const REMOTE_ARCHIVE: ArchiveLimits = {
   expandedTooLarge: sourceText("error.import.transferRemoteTooLarge"),
   invalid: sourceText("error.import.transferNotFile"),
 };
-const logger = createOpenBotLogger("instance-transfer");
+const logger = createPokebotsLogger("instance-transfer");
 /** The owner of the files the local user reads. A member's owner is the member id. */
 const LOCAL_OWNER = "local";
 
@@ -207,7 +207,7 @@ export interface MemberPreferences<Id> {
 const UPLOAD_TTL_MS = 30 * 60_000;
 /** Skill folders are copied here, published to the local library, and removed again. */
 const SKILL_STAGING = ".openbot/import-skills";
-/** Workspace folders an export leaves out: OpenBot's own state and the installed skills, which travel as skills. */
+/** Workspace folders an export leaves out: Pokebots's own state and the installed skills, which travel as skills. */
 const WORKSPACE_SKIPPED = [".openbot", ...MANAGED_SKILL_FOLDERS];
 const AVATAR_EXTENSIONS: Record<AvatarImageInput["mimeType"], string> = {
   "image/png": "png",
@@ -1989,7 +1989,7 @@ export class InstanceTransferService {
 
 /**
  * The files an export carries from one folder: no link, nothing `isUnsafeArchivePath` refuses on
- * import (`.git`, `node_modules`, `.env*`, private keys, nested archives), and not OpenBot's own
+ * import (`.git`, `node_modules`, `.env*`, private keys, nested archives), and not Pokebots's own
  * workspace folders.
  */
 const workspaceFiles = Effect.fn("InstanceTransfer.workspaceFiles")(function* (
@@ -1998,7 +1998,7 @@ const workspaceFiles = Effect.fn("InstanceTransfer.workspaceFiles")(function* (
   return yield* walk(root, isWorkspaceSkipped);
 });
 
-/** OpenBot's own workspace folders: an export leaves them out, and an import never writes them. */
+/** Pokebots's own workspace folders: an export leaves them out, and an import never writes them. */
 function isWorkspaceSkipped(name: string): boolean {
   // A disk that ignores case writes `.OpenBot/` into `.openbot/`, so the check ignores case too.
   const lower = name.toLowerCase();
@@ -2038,7 +2038,7 @@ const walk = Effect.fn("InstanceTransfer.walk")(function* (
 });
 
 /**
- * The skills a user or a marketplace installed, with a pack as one skill. OpenBot's own skills are
+ * The skills a user or a marketplace installed, with a pack as one skill. Pokebots's own skills are
  * installed again on import.
  */
 const skillFolders = Effect.fn("InstanceTransfer.skillFolders")(function* (

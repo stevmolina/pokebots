@@ -27,7 +27,8 @@ The Cloudflare Worker build remains available for other deployments. No desktop 
   `scripts/tailwind-property-fallback.ts`, `resources/agent-import/**`, `CHANGELOG.md`,
   `apps/mobile/CHANGELOG.md`, `docker/auth-api.Dockerfile*`, `patches/**`, `bun.lock`, `bunfig.toml`,
   `package.json`, `tsconfig*.json`. When the build reads a new path, add it here and in Dokploy.
-  Do not use negated patterns.
+  Do not use negated patterns. The [release watcher](RELEASING.md#release-watcher) has a copy of
+  this list in `scripts/release-watch.ts`.
   There is no GitHub Actions deployment job. Keep the webhook URL private.
 - Credentials belong to Doppler `pokebots/prd` and Dokploy runtime settings. They are not build args.
   Do not enable Dokploy's environment-file creation for this image.

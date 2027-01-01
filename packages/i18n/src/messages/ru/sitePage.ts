@@ -127,7 +127,7 @@ export const messages = {
   "sitePage.marketplace.emptySkillsQuery": "Нет навыков по запросу «{query}».",
   "sitePage.marketplace.emptyApps": "Нет подходящих приложений.",
   "sitePage.marketplace.breadcrumb": "Навигационная цепочка",
-  "sitePage.marketplace.addToOpenBot": "Добавить в Pokebots",
+  "sitePage.marketplace.addToPokebots": "Добавить в Pokebots",
   "sitePage.marketplace.addFromApp":
     "{name} добавляется в самом Pokebots. Установите приложение и снова откройте эту ссылку.",
   "sitePage.marketplace.downloadFor": "Скачать для {platform}",

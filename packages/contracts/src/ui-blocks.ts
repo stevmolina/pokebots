@@ -177,7 +177,7 @@ export interface UiFormTextField {
   value?: string;
   /**
    * Only on a `text` field, and only without `value`. The app draws a password box. The agent gets the
-   * value, but OpenBot does not store it: the stored response, the outcome and the fallback question
+   * value, but Pokebots does not store it: the stored response, the outcome and the fallback question
    * resolution leave it out.
    */
   secret?: boolean;
@@ -540,7 +540,7 @@ function readChoice(record: DynamicRecord): UiChoiceBlock {
   return block;
 }
 
-/** A form field whose value OpenBot does not store. See `UiFormTextField.secret`. */
+/** A form field whose value Pokebots does not store. See `UiFormTextField.secret`. */
 export function isSecretFormField(field: UiFormField): boolean {
   return field.kind === "text" && field.secret === true;
 }

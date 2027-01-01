@@ -1,6 +1,6 @@
 // Shared parts of the Codex prompt settings bench and the Codex agent smoke. Each run uses its own
 // temporary CODEX_HOME with a copy of the user's Codex login: the copy has no refresh token, so the
-// user's own login in `~/.codex` never changes. The thread gets OpenBot's configuration and dynamic
+// user's own login in `~/.codex` never changes. The thread gets Pokebots's configuration and dynamic
 // tools, and the user's ChatGPT plugins load before it starts, as they do in the desktop app.
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
@@ -18,7 +18,7 @@ import { CodexAppServerClient } from "../src/backend/app-server-client";
 import type { CodexCliInfo } from "../src/backend/cli";
 import { runCauseEffect } from "../src/backend/effect-boundary";
 import { codexDisabledServers, toMcpShapeFailed } from "../src/backend/mcp-provider-shapes";
-import { webSearchToolSchema } from "../src/backend/openbot-tools";
+import { webSearchToolSchema } from "../src/backend/pokebots-tools";
 import {
   type DynamicToolCallParams,
   decodeRecordResponse,
@@ -90,7 +90,7 @@ export async function makeGitWorkspace(workspace: string): Promise<(...args: str
  * The configuration that `ThreadLifecycle.codexConfig` sends for an agent with no MCP servers and
  * no environment variables. `promptSettings: false` leaves out the prompt settings.
  */
-export function openbotConfig(read: DynamicRecord | null, promptSettings = true) {
+export function pokebotsConfig(read: DynamicRecord | null, promptSettings = true) {
   return {
     tools: { update_plan: { enabled: true } },
     ...CODEX_FEATURES_CONFIG,
@@ -106,11 +106,11 @@ export function openbotConfig(read: DynamicRecord | null, promptSettings = true)
 
 export interface CodexAgent {
   client: CodexAppServerClient;
-  /** The `config/read` answer with its layers, read as OpenBot reads it. */
+  /** The `config/read` answer with its layers, read as Pokebots reads it. */
   read: DynamicRecord | null;
   /**
-   * `catalog` is the provider whose OpenBot tool catalog the thread gets: "codex" by default, or a
-   * provider with no web search of its own to offer `openbot.web_search`.
+   * `catalog` is the provider whose Pokebots tool catalog the thread gets: "codex" by default, or a
+   * provider with no web search of its own to offer `pokebots.web_search`.
    */
   startThread(
     cwd: string,
@@ -246,7 +246,7 @@ export function listsSkill(context: string, skill: string): boolean {
     .some((line) => line === `- ${skill}` || line.startsWith(`- ${skill}:`) || line.startsWith(`- ${skill} `));
 }
 
-/** One `openbot.web_search` call: what it returned and the usage of each of its model requests. */
+/** One `pokebots.web_search` call: what it returned and the usage of each of its model requests. */
 export interface SideSearch {
   query: string;
   answer: string;
@@ -256,7 +256,7 @@ export interface SideSearch {
 }
 
 /**
- * Runs one `openbot.web_search` call as `AgentService.searchWeb` does: a new Codex process with one
+ * Runs one `pokebots.web_search` call as `AgentService.searchWeb` does: a new Codex process with one
  * side thread that can only search the web, on `model` at low effort.
  */
 export async function sideSearch(cli: CodexCliInfo, home: string, model: string, query: string): Promise<SideSearch> {
@@ -310,8 +310,8 @@ export function toolCallParams(params: DynamicRecord): DynamicToolCallParams {
 }
 
 /**
- * Answers `tool_search` with the real catalog of `catalog`, and a `tool_call` of `openbot.web_search`
- * with `search`, as the OpenBot tool router does. Other tools are not available.
+ * Answers `tool_search` with the real catalog of `catalog`, and a `tool_call` of `pokebots.web_search`
+ * with `search`, as the Pokebots tool router does. Other tools are not available.
  */
 export async function answerCatalogTool(
   call: DynamicToolCallParams,

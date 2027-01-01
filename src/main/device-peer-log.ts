@@ -1,12 +1,12 @@
 import { createHash } from "node:crypto";
-import { createOpenBotLogger } from "@pokebots/logging";
+import { createPokebotsLogger } from "@pokebots/logging";
 
 /**
  * Host log lines for one device peer (a phone, web or desktop client). The id is a short hash.
  * The lines never include a ticket, token, key, SDP, ICE credential, address, account id or email.
  */
 
-const logger = createOpenBotLogger("device-peer");
+const logger = createPokebotsLogger("device-peer");
 
 export const DEVICE_PEER_CLOSE_REASONS = [
   "remote-close",

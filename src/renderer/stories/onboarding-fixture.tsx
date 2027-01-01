@@ -7,7 +7,7 @@ import { fn } from "storybook/test";
 import type { FirstRunFlowProps } from "../src/features/onboarding/FirstRunFlow";
 import { providerKeyApi } from "../src/features/settings/provider-key-api";
 import { STORY_AGENT_STATUS } from "./fixtures";
-import { createMockOpenBot } from "./mock-openbot";
+import { createMockPokebots } from "./mock-pokebots";
 import { createFakeConnection } from "./provider-connection-fixture";
 
 export const noProvidersConnectedAgentStatus: AgentStatus = {
@@ -93,10 +93,10 @@ const downloadedRuntimeStatuses = (): Record<ManagedProviderId, ProviderRuntimeS
   grok: { phase: "ready", progress: 100, message: null, version: "1.0.5" },
 });
 
-/** Installs the mock `window.openbot` before the flow renders, and a toaster beside it. */
+/** Installs the mock `window.pokebots` before the flow renders, and a toaster beside it. */
 export function MockedOnboardingApi(props: { permissions?: boolean; children: JSX.Element }) {
-  const previousApi = window.openbot;
-  const mock = createMockOpenBot();
+  const previousApi = window.pokebots;
+  const mock = createMockPokebots();
   if (props.permissions) {
     mock.api.computerUse.getState = async () => ({
       status: "permissions-required",
@@ -107,11 +107,11 @@ export function MockedOnboardingApi(props: { permissions?: boolean; children: JS
       message: null,
     });
   }
-  window.openbot = mock.api;
+  window.pokebots = mock.api;
   onCleanup(() => {
     mock.dispose();
     toast.dismiss();
-    window.openbot = previousApi;
+    window.pokebots = previousApi;
   });
   return (
     <>

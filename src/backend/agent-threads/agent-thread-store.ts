@@ -24,7 +24,7 @@ import {
 } from "../database/database-rows";
 import { cachedStatement } from "../database/statement-cache";
 import { refreshThreadOrder } from "../database/thread-message-order";
-import type { OpenBotDatabase } from "../openbot-database";
+import type { PokebotsDatabase } from "../pokebots-database";
 import { newThreadId, OWNER_THREAD_PREFIX } from "./owner-thread";
 
 // `projection_agent_threads` has one row for each side thread; the agent's own chat
@@ -181,9 +181,9 @@ const SELECT_THREAD = "SELECT *, COALESCE(legacy_task_id, thread_id) AS task_id 
  * does. Its event payload holds ids only: the event log is append-only and must not keep the title.
  */
 export class AgentThreadStore {
-  readonly #database: OpenBotDatabase;
+  readonly #database: PokebotsDatabase;
 
-  constructor(database: OpenBotDatabase) {
+  constructor(database: PokebotsDatabase) {
     this.#database = database;
   }
 
@@ -734,7 +734,7 @@ export class AgentThreadStore {
     );
   }
 
-  /** A title that OpenBot gave, such as the name of a renamed routine. A person's title stays. */
+  /** A title that Pokebots gave, such as the name of a renamed routine. A person's title stays. */
   retitle(threadId: string, title: string): void {
     this.#database.dispatch(
       `agent-thread-retitled:${threadId}:${randomUUID()}`,
@@ -984,7 +984,7 @@ export function copyBranchMessages(
 
 const BY_TASK_ID = "(legacy_task_id = ? OR (legacy_task_id IS NULL AND thread_id = ?))";
 
-type Connection = OpenBotDatabase["connection"];
+type Connection = PokebotsDatabase["connection"];
 
 /** The history of a migrated thread is also under its old task aggregate. The thread row takes the side-thread row. */
 function deleteThreadRows(db: Connection, threads: readonly AgentThreadRecord[]): void {

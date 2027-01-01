@@ -44,7 +44,7 @@ import { encodeTeamProtocolV9WebRtcHttpRequest } from "@pokebots/contracts/team-
 import { TEAM_PROTOCOL_V10 } from "@pokebots/contracts/team-protocol/v10";
 import { decodeTeamProtocolV10WebRtcHttpResponse } from "@pokebots/contracts/team-protocol/v10-webrtc-adapter";
 import { sourceText } from "@pokebots/i18n/source";
-import { createOpenBotLogger } from "@pokebots/logging";
+import { createPokebotsLogger } from "@pokebots/logging";
 import { hashServerId } from "@pokebots/team-client/connection-log";
 import { ConversationPageReuse } from "@pokebots/team-client/conversation-page-reuse";
 import {
@@ -74,8 +74,8 @@ import type {
 import type { DevicePeerCloseReason } from "./device-peer-log";
 import type { RemoteConnectTrace } from "./remote-connect-trace";
 
-const slowCallLogger = createOpenBotLogger("slow-call");
-const logger = createOpenBotLogger("team-webrtc-client");
+const slowCallLogger = createPokebotsLogger("slow-call");
+const logger = createPokebotsLogger("team-webrtc-client");
 
 function capabilityListKey(protocol: number | undefined): string {
   return `p${protocol ?? 0}`;

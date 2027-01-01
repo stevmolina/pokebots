@@ -49,7 +49,7 @@ export const messages = {
     "👋 *Pokebots מחובר*\n\nאפשר לכתוב כאן כדי לשאול את הסוכנים. WhatsApp Orchestrator עונה, או מעביר את העבודה לסוכן המתאים.\n\nיש לשלוח *stop* כדי לעצור בקשה.",
   "status.messaging.whatsappWelcomeDedicated":
     "👋 *Pokebots מחובר*\n\nהאנשים שאישרת ב-Pokebots יכולים עכשיו לכתוב למספר הזה. אדם חדש מקבל קוד: יש לאשר אותו ב-Pokebots תחת בקשות.\n\nיש לשלוח *stop* כדי לעצור בקשה.",
-  "status.messaging.whatsappOtherOpenBot":
+  "status.messaging.whatsappOtherPokebots":
     "Pokebots נוסף מקושר למספר הוואטסאפ הזה, ולכן ייתכן שיתקבלו שתי תשובות. כדי לתקן זאת, יש לפתוח את 'מכשירים מקושרים' בוואטסאפ בטלפון ולהתנתק מה-Pokebots שאינו בשימוש.",
   "status.messaging.whatsappPaused":
     "Pokebots הפסיק לענות כאן למשך 10 דקות: הגיעו יותר מדי הודעות בזמן קצר. אם Pokebots נוסף מקושר למספר הזה, יש לפתוח את 'מכשירים מקושרים' בוואטסאפ בטלפון ולהתנתק מה-Pokebots שאינו בשימוש.",

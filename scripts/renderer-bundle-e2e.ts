@@ -21,12 +21,12 @@ import { createServer, type RequestListener } from "node:http";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { isDynamicRecord, isString } from "@pokebots/contracts/runtime-values";
-import { createOpenBotLogger } from "@pokebots/logging";
+import { createPokebotsLogger } from "@pokebots/logging";
 import { type Browser, chromium, type Page } from "playwright-core";
 import { AgentStore } from "../src/backend/agent-store";
 import { runCauseEffect } from "../src/backend/effect-boundary";
 import { MailboxStore } from "../src/backend/mailbox-store";
-import { OpenBotDatabase } from "../src/backend/openbot-database";
+import { PokebotsDatabase } from "../src/backend/pokebots-database";
 import { developmentInstanceIdForWorktree, developmentUserDataName } from "../src/main/development-profile";
 import { type ManifestPayload, sha256, signingKeyId } from "../src/main/renderer-bundle-manifest";
 import { writeSetupState } from "../src/main/setup-store";
@@ -55,7 +55,7 @@ const parsed = readScriptArguments({
 });
 if (parsed === null) process.exit(0);
 
-const logger = createOpenBotLogger("renderer-bundle-e2e", (line) => process.stderr.write(`${line}\n`), "info");
+const logger = createPokebotsLogger("renderer-bundle-e2e", (line) => process.stderr.write(`${line}\n`), "info");
 const wait = (milliseconds: number) => new Promise<void>((done) => setTimeout(done, milliseconds));
 const commit = execFileSync("git", ["rev-parse", "HEAD"], { cwd: PROJECT_ROOT, encoding: "utf8" }).trim();
 
@@ -319,7 +319,7 @@ await mkdir(userData, { recursive: true, mode: 0o700 });
 await mkdir(published, { recursive: true });
 await rm(OUT, { recursive: true, force: true });
 await mkdir(OUT, { recursive: true });
-const store = new AgentStore(userData, home, new OpenBotDatabase(userData));
+const store = new AgentStore(userData, home, new PokebotsDatabase(userData));
 await runCauseEffect(store.initialize());
 try {
   const mailbox = new MailboxStore(userData, store.sharedRoot, store.database);
@@ -453,7 +453,7 @@ let session: Session | undefined;
 try {
   session = await start("first");
   const { page } = session;
-  await until("the preload API", () => page.evaluate<boolean>("typeof window.openbot === 'object'"));
+  await until("the preload API", () => page.evaluate<boolean>("typeof window.pokebots === 'object'"));
   await signInBenchAccount(page, logger);
   await until("the agent list", () => page.locator(CHAT_ROW).isVisible());
   await openChat(page);

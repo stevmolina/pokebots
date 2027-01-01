@@ -1,4 +1,8 @@
-const MOBILE_CONNECT_PROTOCOL = "openbot:";
+import { isAppLinkProtocol, LEGACY_LINK_SCHEME } from "./link-schemes";
+
+// A phone scans this QR code with the app it has now, and an installed app reads only the released
+// scheme. So new codes keep it until every phone reads `pokebots` too.
+const MOBILE_CONNECT_PROTOCOL = `${LEGACY_LINK_SCHEME}:`;
 const MOBILE_CONNECT_HOST = "mobile-connect";
 
 export interface MobileConnectHostBinding {
@@ -96,7 +100,7 @@ export function parseMobileConnectUrl(value: string): MobileConnectPayload | nul
   try {
     const url = new URL(value);
     if (
-      url.protocol !== MOBILE_CONNECT_PROTOCOL ||
+      !isAppLinkProtocol(url.protocol) ||
       url.hostname !== MOBILE_CONNECT_HOST ||
       (url.pathname !== "" && url.pathname !== "/") ||
       url.hash !== "" ||

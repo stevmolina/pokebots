@@ -1,5 +1,5 @@
 import { sourceText } from "@pokebots/i18n/source";
-import { createOpenBotLogger, toLogValue } from "@pokebots/logging";
+import { createPokebotsLogger, toLogValue } from "@pokebots/logging";
 import { Effect } from "effect";
 import {
   ScreenCaptureFailed,
@@ -21,7 +21,7 @@ import {
  * wallpaper, and a capture of the wallpaper must not reach the model as if it were the screen.
  */
 
-const logger = createOpenBotLogger("screen-capture");
+const logger = createPokebotsLogger("screen-capture");
 
 /** The same bound as a browser screenshot: a larger image costs the model more than it shows it. */
 const MAX_CAPTURE_PIXELS = 4_194_304;

@@ -4,7 +4,7 @@ import { isAbsolute, join, relative, resolve, sep } from "node:path";
 import type { AgentSummary, MarketplaceSkillDetail } from "@pokebots/contracts/ipc";
 import { isDynamicRecord, isString } from "@pokebots/contracts/runtime-values";
 import { sourceText } from "@pokebots/i18n/source";
-import { createOpenBotLogger } from "@pokebots/logging";
+import { createPokebotsLogger } from "@pokebots/logging";
 import { Effect, Result, Schema, Semaphore } from "effect";
 import { zipSync } from "fflate";
 import { parse as parseYaml } from "yaml";
@@ -20,7 +20,7 @@ import {
   skillZippable,
 } from "./skill-package";
 
-const logger = createOpenBotLogger("local-skill-library");
+const logger = createPokebotsLogger("local-skill-library");
 
 /** Owns immutable local revisions. A revision exists only after its directory is published. */
 export class LocalSkillLibrary {
@@ -64,7 +64,7 @@ export class LocalSkillLibrary {
         const cause = result.failure.cause;
         unreadable.push({ skillId, error: cause instanceof Error ? cause.message : String(cause) });
       }
-      // An older version took a skill with the name of an OpenBot skill. It can never install, so it stays hidden.
+      // An older version took a skill with the name of a Pokebots skill. It can never install, so it stays hidden.
       return {
         skills: skills
           .filter((skill) => !MANAGED_SKILL_SLUGS.has(skill.slug))
@@ -169,7 +169,7 @@ export class LocalSkillLibrary {
     );
   }
 
-  /** Saves a new skill from a bundle that OpenBot built, as the memory review does when it learns one. */
+  /** Saves a new skill from a bundle that Pokebots built, as the memory review does when it learns one. */
   createFromBundle(bytes: Uint8Array): Effect.Effect<MarketplaceSkillDetail, LocalSkillFailure> {
     return this.serialize(Effect.suspend(() => this.publishNew(bytes)));
   }
@@ -188,7 +188,7 @@ export class LocalSkillLibrary {
     );
   }
 
-  /** Saves the next revision from a bundle that OpenBot built, as the memory review does when it learns. */
+  /** Saves the next revision from a bundle that Pokebots built, as the memory review does when it learns. */
   reviseFromBundle(
     id: string,
     expectedRevision: number,

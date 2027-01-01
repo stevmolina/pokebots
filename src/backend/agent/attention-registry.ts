@@ -44,7 +44,7 @@ import {
   validateUiBlockResponse,
 } from "@pokebots/contracts/ui-blocks";
 import { sourceText } from "@pokebots/i18n/source";
-import { createOpenBotLogger, redactText, registerSecretValue, toLogValue } from "@pokebots/logging";
+import { createPokebotsLogger, redactText, registerSecretValue, toLogValue } from "@pokebots/logging";
 import { Deferred, Effect, Option, Result, Schema } from "effect";
 import { getDomain } from "tldts";
 import type { AgentApiKeys, SavedApiKey } from "../agent-api-keys";
@@ -100,6 +100,7 @@ import {
   dynamicPromptResult,
   expiredPromptResult,
   lateAnswerText,
+  lateTakeoverText,
   MCP_TOOL_CONSENT_ALLOW_ONCE,
   mcpElicitationQuestions,
   mcpElicitationResult,
@@ -109,6 +110,7 @@ import {
   promptResolution,
   questionPromptText,
   uiBlockPromptResult,
+  userInputPromptResult,
   userMessagePromptResult,
   validPromptQuestions,
   vaultLateAnswerText,
@@ -118,7 +120,14 @@ import {
 import { compactRuntimeApproval, compactRuntimeQuestion } from "./runtime-snapshot";
 import { isDynamicToolCall } from "./thread-items";
 
-const logger = createOpenBotLogger("attention-registry");
+const logger = createPokebotsLogger("attention-registry");
+
+/**
+ * How long a call of the agent waits for a person. Then the call gets an answer that nobody answered yet,
+ * the card stays open, and the agent goes on with the work that does not need the person. A shorter time
+ * limit of the provider comes first. Time never approves anything.
+ */
+export const PERSON_WAIT_MS = 5 * 60_000;
 
 interface PendingPrompt {
   /** Null for a question of the host itself: it is detached from the start, and no provider waits for it. */
@@ -139,8 +148,9 @@ interface PendingPrompt {
   /** The block's own answer, and the timer that gives it. Removing the prompt clears the timer. */
   autoAnswer?: { state: UiBlockAutoAnswer; timer: ReturnType<typeof setTimeout> };
   /**
-   * The timer that answers a call which the provider cannot wait for (`AppServerRequest.detachAfterMs`),
-   * and the chat that then gets the user's answer. Removing the prompt clears the timer.
+   * The timer that answers a call after `PERSON_WAIT_MS`, or earlier for a provider that cannot wait so
+   * long (`AppServerRequest.detachAfterMs`), and the chat that then gets the user's answer. Removing the
+   * prompt clears the timer.
    */
   detach?: { target: LateAnswerTarget; timer: ReturnType<typeof setTimeout> };
   /**
@@ -195,6 +205,8 @@ export interface SurfacedUiBlock {
   spec: UiBlockSpec;
   apiKey?: { name: string; vault?: boolean };
   vault?: { kind: UiVaultRequestKind };
+  /** The plan card: the user chose that all work waits for it, or how long, so its call does not detach. */
+  holdsWork?: true;
 }
 
 /**
@@ -286,7 +298,7 @@ const MCP_TOOL_CONSENT_UNANSWERABLE = {
 const TAKEOVER_TAB_ID_MISSING = "Give tabId: the id of the tab, from open or list_tabs.";
 const TAKEOVER_TAB_OF_OTHER_CHAT =
   "Only the chat that opened this tab can hand it to the user. Open the page in this chat with open, then call this tool with the new tabId.";
-const TAKEOVER_ALREADY_WAITING = "A takeover of this tab already waits for the user. Wait for it to return.";
+const TAKEOVER_ALREADY_WAITING = "A takeover of this tab already waits for the user. Do other work until it ends.";
 const VAULT_UNAVAILABLE = "No Vault is available on this computer. Ask the user.";
 const NO_LOGIN_FOR_SITE =
   "No saved login is for the site of this page. A login fits only the site of a website saved in it, with its subdomains, and a sign-in page can be on a different site than the service. When the user says that a login for this account is saved, tell them what to check. In a password manager: add the address of this sign-in page as a website of the login, and keep the login where they share logins with Pokebots; the page of each password manager in Marketplace shows where. In the Pokebots Vault, a login has one website: save a second login for the address of this sign-in page in Server settings > Vault, and let this agent use the login under Agents. Until then, continue as for a site with no saved login.";
@@ -483,11 +495,11 @@ interface PendingBrowserTakeover {
   submitting?: boolean;
   /** The card is on the screen, so the call waits for the person. */
   shown?: true;
-  /** The saved login that OpenBot filled without the card, so the agent does not credit the user. */
+  /** The saved login that Pokebots filled without the card, so the agent does not credit the user. */
   vaultLoginId?: string;
-  /** Why OpenBot did not fill a saved login, so the agent can tell the user and correct its call. */
+  /** Why Pokebots did not fill a saved login, so the agent can tell the user and correct its call. */
   vaultSkipped?: string;
-  /** The person selected Done after they used the page. A secret that OpenBot entered is not this. */
+  /** The person selected Done after they used the page. A secret that Pokebots entered is not this. */
   personCompleted?: true;
   /** A member selected Done on another device, not in the window of this computer. */
   memberCompleted?: true;
@@ -495,13 +507,18 @@ interface PendingBrowserTakeover {
   personCancelled?: true;
   /** The user asked to save the typed password, but the secure input failed, so nothing was saved (#10462). */
   vaultNotSaved?: true;
-  /** OpenBot could not finish the secure fill, so the user got the page: the fixed reason, or "" (#10536). */
+  /** Pokebots could not finish the secure fill, so the user got the page: the fixed reason, or "" (#10536). */
   secureInputFailed?: string;
   params: DynamicToolCallParams;
   request: BrowserTakeoverRequest;
   resolve: (result: DynamicToolResult) => void;
   /** The provider's call got `browserTakeoverWaitingResult`, and the card waits for the next call (#9689). */
   detached?: true;
+  /**
+   * Set with `detached` when this chat can get a message: the card then outlives its turn, the agent can
+   * use its other tabs, and Done sends a message to the chat. The tab itself stays with the person.
+   */
+  late?: LateAnswerTarget;
   /**
    * A subagent asked for it, in the chat and turn of its parent agent (`AppServerRequest.subagent`). The
    * subagent can still wait after the parent's turn ends, so that normal end keeps the card (#10657).
@@ -603,7 +620,7 @@ export interface AttentionRegistryOptions {
   emitError(code: string, error: unknown, agentId?: string): void;
   emitRuntimeSnapshot(): void;
   /**
-   * The vault the user shared with OpenBot, or null. A password or authenticator request for a login
+   * The vault the user shared with Pokebots, or null. A password or authenticator request for a login
    * saved there is filled without a card: putting the login in the shared vault is the consent.
    */
   passwordVault?: PasswordVault | null | undefined;
@@ -619,7 +636,7 @@ export interface AttentionRegistryOptions {
   apiKeys?: AgentApiKeys | null | undefined;
   /**
    * The agent, provider thread and turn that started a running Codex subagent, by the subagent's own
-   * thread. A subagent asks for consent from that thread, which OpenBot did not start.
+   * thread. A subagent asks for consent from that thread, which Pokebots did not start.
    */
   codexSubagentParent?(childThreadId: string): CodexSubagentParent | undefined;
   /**
@@ -634,6 +651,15 @@ export interface AttentionRegistryOptions {
     text: string,
     sender: ConversationMessageSender | undefined,
   ): void;
+  /** The words of the button that ends a takeover, for the message of a late takeover. */
+  takeoverDoneText?(): string;
+  /** `PERSON_WAIT_MS`. A development build and a test make it short. */
+  personWaitMs?: number | undefined;
+  /**
+   * Whether this turn runs a routine. Its run shows "needs attention" while a question waits, so its calls
+   * wait with no limit of Pokebots: a detached question would let the run end as if it were done.
+   */
+  routineTurn?(turnId: string): boolean;
   /** A person closed a question of the host with Skip, so no answer comes. */
   hostQuestionSkipped?(agentId: string, target: LateAnswerTarget): void;
   /** A message of the chat from the database, for a card that the loaded page of the chat does not have. */
@@ -691,6 +717,9 @@ export class AttentionRegistry {
   readonly #sendLateAnswer: NonNullable<AttentionRegistryOptions["sendLateAnswer"]>;
   readonly #storedMessage: NonNullable<AttentionRegistryOptions["storedMessage"]>;
   readonly #hostQuestionSkipped: NonNullable<AttentionRegistryOptions["hostQuestionSkipped"]>;
+  readonly #takeoverDoneText: () => string;
+  readonly #personWaitMs: number;
+  readonly #routineTurn: (turnId: string) => boolean;
   readonly #prompts = new RequestMap<PendingPrompt>();
   readonly #approvals = new RequestMap<PendingApproval>();
   readonly #takeovers = new RequestMap<PendingBrowserTakeover>();
@@ -721,6 +750,9 @@ export class AttentionRegistry {
     this.#storedMessage = options.storedMessage ?? (() => undefined);
     this.#hostQuestionSkipped = options.hostQuestionSkipped ?? (() => undefined);
     this.#codexSubagentParent = options.codexSubagentParent ?? (() => undefined);
+    this.#takeoverDoneText = options.takeoverDoneText ?? (() => "I’m done");
+    this.#personWaitMs = options.personWaitMs ?? PERSON_WAIT_MS;
+    this.#routineTurn = options.routineTurn ?? (() => false);
   }
 
   /** The agent as the Vault knows it: its id selects its items, and its name marks what it adds. */
@@ -795,8 +827,8 @@ export class AttentionRegistry {
   }
 
   /**
-   * What the agent's running turn waits for from a person. A detached question is left out: no turn
-   * waits for its answer.
+   * What the agent's running turn waits for from a person. A detached question or a late takeover is left
+   * out: no turn waits for its answer.
    */
   waitsFor(agentId: string): AgentPersonWait[] {
     const kinds: AgentPersonWait[] = [];
@@ -804,16 +836,22 @@ export class AttentionRegistry {
       kinds.push("approval");
     if ([...this.#prompts.values()].some((pending) => pending.agentId === agentId && pending.detached === undefined))
       kinds.push("answer");
-    if ([...this.#takeovers.values()].some((pending) => pending.request.agentId === agentId)) kinds.push("browser");
+    if ([...this.#takeovers.values()].some((pending) => pending.request.agentId === agentId && !pending.late))
+      kinds.push("browser");
     return kinds;
   }
 
-  /** Whether a question, an approval or a browser takeover of this turn waits, matched as `clearForTurn` does. */
+  /**
+   * Whether this turn waits for a question, an approval or a browser takeover, matched as `clearForTurn`
+   * does. A detached question and a late takeover hold no turn.
+   */
   hasAttentionForTurn(threadId: string, turnId: string): boolean {
     return (
       [...this.#prompts.values()].some(
         (pending) =>
-          getString(pending.params, "threadId") === threadId && getString(pending.params, "turnId") === turnId,
+          !pending.detached &&
+          getString(pending.params, "threadId") === threadId &&
+          getString(pending.params, "turnId") === turnId,
       ) ||
       [...this.#approvals.values()].some(
         (pending) =>
@@ -821,7 +859,7 @@ export class AttentionRegistry {
           (getString(pending.params, "turnId") ?? turnId) === turnId,
       ) ||
       [...this.#takeovers.values()].some(
-        (pending) => pending.params.threadId === threadId && pending.params.turnId === turnId,
+        (pending) => pending.params.threadId === threadId && pending.params.turnId === turnId && !pending.late,
       )
     );
   }
@@ -834,7 +872,7 @@ export class AttentionRegistry {
         .map((pending) => ({
           requestId: this.#localHandle(pending),
           questions: structuredClone(pending.questions),
-          requiresOpenBot: pending.questions.some(localQuestionNeedsOpenBot),
+          requiresOpenBot: pending.questions.some(localQuestionNeedsPokebots),
         })),
       approvals: [...this.#approvals.values()]
         .filter((pending) => pending.approval.agentId === agentId)
@@ -854,7 +892,7 @@ export class AttentionRegistry {
       const pending = [...this.#prompts.values()].find(
         (entry) => entry.agentId === agentId && this.#localHandles.get(entry) === input.requestId,
       );
-      if (!pending || pending.questions.some(localQuestionNeedsOpenBot)) {
+      if (!pending || pending.questions.some(localQuestionNeedsPokebots)) {
         return yield* attentionStep(() => {
           throw new InactiveAttentionRequest(sourceText("error.backend.promptInactive"));
         });
@@ -944,17 +982,13 @@ export class AttentionRegistry {
             ? uiBlockPromptResult(
                 uiBlockResponse
                   ? { status: "answered", blockId: pending.uiBlock.blockId, response: uiBlockResponse, preview }
-                  : { status: "skipped", blockId: pending.uiBlock.blockId },
+                  : { status: "skipped", blockId: pending.uiBlock.blockId, holdsWork: pending.uiBlock.holdsWork },
               )
             : pending.responseKind === "dynamic-tool"
               ? dynamicPromptResult(answers)
               : pending.responseKind === "mcp-elicitation"
                 ? mcpElicitationResult(pending.params, answers)
-                : {
-                    answers: Object.fromEntries(
-                      Object.entries(answers).map(([id, values]) => [id, { answers: values }]),
-                    ),
-                  };
+                : userInputPromptResult(answers, pending.client?.userInputNote);
       // A detached question has no call to answer: its answer goes to the chat as a message, below.
       if (!pending.detached) pending.client?.respond(pending.id, result);
       this.#prompts.delete(input.requestId);
@@ -998,7 +1032,15 @@ export class AttentionRegistry {
         ? ""
         : pending.uiBlock?.vault
           ? vaultLateAnswerText(pending.uiBlock.spec.title ?? "", savedItem ? savedItem.item.name : null)
-          : lateAnswerText(pending.questions, answers);
+          : pending.uiBlock?.apiKey
+            ? vaultLateAnswerText(pending.uiBlock.spec.title ?? "", saved?.key.name ?? null)
+            : lateAnswerText(
+                // The person approved the text that they edited, so the message quotes that text.
+                preview !== undefined && pending.uiBlock?.spec.type === "confirm"
+                  ? uiBlockFallbackQuestions({ ...pending.uiBlock.spec, preview })
+                  : pending.questions,
+                answers,
+              );
       if (pending.detached && lateAnswer)
         this.#sendLateAnswer(pending.agentId, pending.detached, lateAnswer, responder?.sender);
       else if (pending.detached && pending.hostKey !== undefined)
@@ -1167,12 +1209,20 @@ export class AttentionRegistry {
    * Whether a pending takeover refuses this browser call: the call targets the tab that the user has,
    * or it comes from the chat that waits on the card. Every reference to that tab is already stale,
    * and a call landing mid-login would act on a page the user is in the middle of. The agent's other
-   * chats keep their own tabs and the Vault, so one unanswered card does not stop them (#8012).
+   * chats keep their own tabs and the Vault, so one unanswered card does not stop them (#8012). A late
+   * takeover holds only its tab: no call of the chat waits for it. The browser host also refuses the
+   * popups of that tab, where the person can be in the middle of a sign-in.
    */
   browserTakeoverBlocks(agentId: string, threadId: string, tabId: string | undefined): boolean {
     return [...this.#takeovers.values()].some(
-      ({ request }) => request.agentId === agentId && (request.tabId === tabId || request.threadId === threadId),
+      ({ request, late }) =>
+        request.agentId === agentId && (request.tabId === tabId || (request.threadId === threadId && !late)),
     );
+  }
+
+  /** The agent used the tab again after a takeover, so the kept result is old news for its next takeover. */
+  forgetTakeoverResult(tabId: string | undefined): void {
+    if (tabId !== undefined) this.#heldTakeoverResults.delete(tabId);
   }
 
   // The router verifies the originating chat and launch. A handle belongs to one pending object,
@@ -1208,7 +1258,7 @@ export class AttentionRegistry {
   }
 
   readonly respondToBrowserTakeover = Effect.fn("AttentionRegistry.respondToBrowserTakeover")(
-    (input: RespondToBrowserTakeoverInput, fromMember = false) =>
+    (input: RespondToBrowserTakeoverInput, fromMember = false, sender?: ConversationMessageSender) =>
       attentionStep(() => {
         const pending = this.#takeovers.get(input.requestId);
         if (!pending) throw new Error(sourceText("error.backend.takeoverInactive"));
@@ -1219,7 +1269,14 @@ export class AttentionRegistry {
           pending.personCompleted = true;
           if (fromMember) pending.memberCompleted = true;
         } else pending.personCancelled = true;
+        const { late } = pending;
+        const { agentId, tabId } = pending.request;
+        // Read before the takeover ends. Only the site: a page address and a title can hold a code.
+        const site = this.#browser.listTabs().find((tab) => tab.id === tabId)?.url;
         this.#resolveBrowserTakeover(input.requestId, pending, input.decision);
+        // A cancel sends nothing, as the skip of a detached question: the agent already goes on without it.
+        if (late && input.decision === "complete")
+          this.#sendLateAnswer(agentId, late, lateTakeoverText(site, this.#takeoverDoneText()), sender);
       }),
   ).bind(this);
 
@@ -1313,7 +1370,7 @@ export class AttentionRegistry {
   }
 
   /**
-   * The one rule for every approval OpenBot could answer itself: the agent has Full access. A
+   * The one rule for every approval Pokebots could answer itself: the agent has Full access. A
    * Workspace only agent asks to go outside the limit the user chose, so its approvals reach the user,
    * except a file change that its confined process may already write (`#confinedWrite`). An agent at
    * Ask first has no standing grant.
@@ -1582,6 +1639,9 @@ export class AttentionRegistry {
       const [waitingId, pending] = waiting;
       // A second request for a tab the user already holds would be answered by whichever card they
       // happened to press, and resolving either one would hand control back while the other still waits.
+      // The card outlived its turn, and still waits for the person.
+      if (pending.late && pending.params.threadId === threadId && pending.params.turnId !== turnId)
+        return browserTakeoverWaitingResult(params.tool, tabId, true);
       if (
         !pending.detached ||
         pending.params.threadId !== threadId ||
@@ -1594,6 +1654,7 @@ export class AttentionRegistry {
       pending.providerRequestId = request.id;
       pending.resolve = call.resolve;
       delete pending.detached;
+      delete pending.late;
       return yield* this.#awaitBrowserTakeover(waitingId, pending, request, call.completion, Effect.void);
     }
     // A secret can still come from the Vault, so that check comes after the fill.
@@ -1622,7 +1683,7 @@ export class AttentionRegistry {
     this.#takeovers.set(requestId, pending);
     const show = Effect.gen({ self: this }, function* () {
       // The card is only shown once the tab has actually been handed over -- references invalidated,
-      // diagnostics cleared, any recording stopped. Asking the user for control OpenBot then failed to
+      // diagnostics cleared, any recording stopped. Asking the user for control Pokebots then failed to
       // give them would leave the agent acting on the page underneath them.
       const prepare = Effect.gen({ self: this }, function* () {
         if (params.tool === "submit_secret") {
@@ -1687,7 +1748,8 @@ export class AttentionRegistry {
 
   /**
    * Runs `show`, then waits for the user to finish the card. When the call ends first, the card
-   * closes, except a card that `#detachBrowserTakeover` keeps for the next call.
+   * closes, except a card that `#detachBrowserTakeover` keeps. A secure input keeps the wait of its
+   * provider: its card belongs to one step of one page, and the agent must be there to go on after it.
    */
   #awaitBrowserTakeover<E, R>(
     requestId: RequestId,
@@ -1696,10 +1758,16 @@ export class AttentionRegistry {
     completion: Deferred.Deferred<DynamicToolResult>,
     show: Effect.Effect<void, E, R>,
   ): Effect.Effect<DynamicToolResult, E, R> {
+    const { agentId, threadId, turnId } = pending.request;
+    const late =
+      pending.params.tool === "request_takeover" && !this.#routineTurn(turnId)
+        ? this.#lateAnswerTarget(agentId, threadId)
+        : null;
+    const deadlines = [request.answerBeforeMs, late ? this.#personWaitMs : undefined].filter((ms) => ms !== undefined);
     const detach =
-      request.answerBeforeMs === undefined
+      deadlines.length === 0
         ? undefined
-        : setTimeout(() => this.#detachBrowserTakeover(requestId, pending), request.answerBeforeMs);
+        : setTimeout(() => this.#detachBrowserTakeover(requestId, pending, late), Math.min(...deadlines));
     return show.pipe(
       Effect.andThen(Deferred.await(completion)),
       Effect.ensuring(
@@ -1713,22 +1781,25 @@ export class AttentionRegistry {
   }
 
   /**
-   * The provider stops the call soon (#9689). The call gets `browserTakeoverWaitingResult`, and the card
-   * stays open for the next call for the same tab. A result before that call waits for it.
+   * The person did not finish in time, or the provider stops the call soon (#9689). The call gets
+   * `browserTakeoverWaitingResult`, and the card stays open. A result before the next call of the turn for
+   * the same tab waits for it. With `late`, the card also outlives the turn, and Done sends a message.
    */
-  #detachBrowserTakeover(requestId: RequestId, pending: PendingBrowserTakeover): void {
+  #detachBrowserTakeover(requestId: RequestId, pending: PendingBrowserTakeover, late: LateAnswerTarget | null): void {
     if (this.#takeovers.get(requestId) !== pending || pending.detached) return;
     const answerCall = pending.resolve;
     const { threadId, turnId, tool } = pending.params;
     const { tabId } = pending.request;
     let held = false;
     pending.detached = true;
+    if (late) pending.late = late;
     pending.resolve = (result) => {
       if (held) return;
       held = true;
       this.#heldTakeoverResults.set(tabId, { threadId, turnId, result });
     };
-    answerCall(browserTakeoverWaitingResult(tool, tabId));
+    answerCall(browserTakeoverWaitingResult(tool, tabId, late !== null));
+    this.#emitRuntimeSnapshot();
   }
 
   /**
@@ -1825,7 +1896,7 @@ export class AttentionRegistry {
   /**
    * Answers `request_link_payment`: asks Link for a one-time card, and waits while the user approves or
    * declines the payment in Link. The answer names the card for `fill_card`, never its number or code.
-   * Link's approval is the user's consent, so OpenBot asks nothing more here.
+   * Link's approval is the user's consent, so Pokebots asks nothing more here.
    */
   readonly requestLinkPayment = Effect.fn("AttentionRegistry.requestLinkPayment")(function* (
     this: AttentionRegistry,
@@ -2051,7 +2122,7 @@ export class AttentionRegistry {
     );
     const args = Result.isSuccess(call) && call.success.tool === "submit_secret" ? call.success.args : undefined;
     // A call with a `loginId` has no username. The password then goes to that login's username, so a
-    // saved login that OpenBot did not fill gets the new password and no second login is made (#8053).
+    // saved login that Pokebots did not fill gets the new password and no second login is made (#8053).
     const loginId = args?.loginId;
     const chosen =
       loginId && this.#passwordVault
@@ -2275,8 +2346,10 @@ export class AttentionRegistry {
       ...(autoAnswerTimer ? { autoAnswer: autoAnswerTimer } : {}),
       ...(request.subagent ? { subagent: true as const } : {}),
     };
-    // The late answer of a Vault request names the saved item only, never a value of the form (#10577).
-    if (block.vault) this.#scheduleDetach(request, pending);
+    // The late answer of a Vault or key request names the saved item only, never a value of the form
+    // (#10577). Another secret field has no such text, so its block waits in its call.
+    if (!auto && !block.holdsWork && (block.vault || block.apiKey || !questions.some((question) => question.isSecret)))
+      this.#scheduleDetach(request, pending);
     this.#prompts.set(request.id, pending);
     this.#routines.markNeedsAttention(turnId);
     this.#emit({
@@ -2417,7 +2490,7 @@ export class AttentionRegistry {
     }
     const messageId = this.#persistQuestionPrompt(agentId, publicThreadId, turnId, request.id, questions);
     this.#expireDetachedInChat(agentId, publicThreadId);
-    this.#prompts.set(request.id, {
+    const pending: PendingPrompt = {
       client,
       id: request.id,
       responseKind: "user-input",
@@ -2427,7 +2500,10 @@ export class AttentionRegistry {
       turnId,
       messageId,
       questions,
-    });
+    };
+    // As in `surfaceDynamicPrompt`: a secret answer must not show in a chat message.
+    if (!questions.some((question) => question.isSecret)) this.#scheduleDetach(request, pending);
+    this.#prompts.set(request.id, pending);
     this.#routines.markNeedsAttention(turnId);
     this.#emit({
       type: "prompt",
@@ -2451,7 +2527,7 @@ export class AttentionRegistry {
 
   /**
    * Only the consent that Codex marks is covered, a tool set to ask every time included. A form, a
-   * hand-off, a sign-in and any request that OpenBot does not know still reach the user. A Workspace
+   * hand-off, a sign-in and any request that Pokebots does not know still reach the user. A Workspace
    * only agent keeps its card: it asks to go outside the limit the user chose. Computer Use is
    * covered too: its own switch already lets the agent control apps, and Full access means no card.
    */
@@ -2528,8 +2604,8 @@ export class AttentionRegistry {
    * A turn ending expires its questions, drops its approvals and cancels its takeovers. Each removal
    * emits its resolved event: a compaction turn sends no `turn-completed`, so a client learns about
    * the removal only from that event. A detached question stays when the turn `completed`: its answer
-   * starts the next turn. A subagent's question and takeover stay too: its subagent still waits for the
-   * answer. A Stop or a failure expires them all.
+   * starts the next turn, and so does a late takeover. A subagent's question and takeover stay too: its
+   * subagent still waits for the answer. A Stop or a failure expires them all.
    */
   clearForTurn(threadId: string, turnId: string, completed: boolean): void {
     for (const [requestId, pending] of this.#prompts) {
@@ -2549,6 +2625,11 @@ export class AttentionRegistry {
     for (const [requestId, pending] of this.#takeovers) {
       if (pending.params.threadId !== threadId || pending.params.turnId !== turnId) continue;
       // A detached card waits for the next call of its turn (#9689), which cannot come after the turn ends.
+      // A late one sends a message, so it does not need that call.
+      if (completed && pending.late) {
+        pending.resolve = () => {};
+        continue;
+      }
       if (completed && pending.subagent && !pending.detached) continue;
       this.#resolveBrowserTakeover(requestId, pending, "cancel");
     }
@@ -2635,8 +2716,8 @@ export class AttentionRegistry {
   }
 
   /**
-   * Expires the detached questions of an agent, of one thread, or of both, and the subagent questions
-   * and takeovers that outlived their turn. Call it when a task closes or is deleted, or when the
+   * Expires the detached questions of an agent, of one thread, or of both, the late takeovers, and the
+   * subagent questions and takeovers that outlived their turn. Call it when a task closes or is deleted, or when the
    * agent is deleted: no message can reach them there, and a hidden question would block duplication
    * and plan continuation.
    */
@@ -2652,7 +2733,7 @@ export class AttentionRegistry {
     if (changed) this.#emitRuntimeSnapshot();
     // Resolving a takeover emits its own runtime snapshot.
     for (const [requestId, pending] of this.#takeovers) {
-      if (!pending.subagent) continue;
+      if (!pending.subagent && !pending.late) continue;
       if (agentId !== null && pending.request.agentId !== agentId) continue;
       if (publicThreadId !== null && pending.request.threadId !== publicThreadId) continue;
       this.#resolveBrowserTakeover(requestId, pending, "cancel");
@@ -2703,11 +2784,16 @@ export class AttentionRegistry {
   }
 
   /**
-   * Starts the timer of `#detachPrompt` when the provider stops the call at a fixed time
-   * (`AppServerRequest.detachAfterMs` or `answerBeforeMs`, the smaller) and a chat can get the answer.
+   * Starts the timer of `#detachPrompt` when a chat can get the answer later: after `PERSON_WAIT_MS`, or
+   * earlier when the provider stops the call at a fixed time (`AppServerRequest.detachAfterMs` or
+   * `answerBeforeMs`).
    */
   #scheduleDetach(request: AppServerRequest, pending: PendingPrompt): void {
-    const deadlines = [request.detachAfterMs, request.answerBeforeMs].filter((ms) => ms !== undefined);
+    const deadlines = [
+      request.detachAfterMs,
+      request.answerBeforeMs,
+      this.#routineTurn(pending.turnId) ? undefined : this.#personWaitMs,
+    ].filter((ms) => ms !== undefined);
     if (deadlines.length === 0) return;
     const target = this.#lateAnswerTarget(pending.agentId, pending.publicThreadId);
     if (target)
@@ -2718,8 +2804,8 @@ export class AttentionRegistry {
   }
 
   /**
-   * The provider cannot wait longer for this question (#6230). Its call gets `detachedPromptResult`,
-   * and the card stays open: the turn goes on, and the user's answer reaches the agent as a message.
+   * Nobody answered this question in time (#6230). Its call gets `detachedPromptResult`, and the card
+   * stays open: the turn goes on, and the user's answer reaches the agent as a message.
    */
   #detachPrompt(requestId: RequestId, pending: PendingPrompt): void {
     const target = pending.detach?.target;
@@ -2729,7 +2815,14 @@ export class AttentionRegistry {
     this.#routines.markRunningForTurn(pending.turnId);
     if (pending.client?.running) {
       try {
-        pending.client.respond(pending.id, detachedPromptResult());
+        pending.client.respond(
+          pending.id,
+          detachedPromptResult(
+            pending.responseKind,
+            pending.uiBlock !== undefined && needsApproval(pending.uiBlock.spec),
+            pending.client.userInputNote,
+          ),
+        );
       } catch (error) {
         logger.warn("Unable to answer a detached prompt", { error: toLogValue(error) });
       }
@@ -2803,7 +2896,8 @@ export class AttentionRegistry {
    */
   forgetRunnerClient(client: AgentClient): void {
     for (const [requestId, pending] of this.#prompts) {
-      if (pending.client !== client) continue;
+      // A detached question has no call that could come again, so it expires with this app.
+      if (pending.client !== client || pending.detached) continue;
       clearTimeout(pending.autoAnswer?.timer);
       clearTimeout(pending.detach?.timer);
       this.#prompts.delete(requestId);
@@ -2818,10 +2912,13 @@ export class AttentionRegistry {
     }
   }
 
-  /** Cancels the takeovers of one lost provider client, or of all clients when none is given. */
+  /**
+   * Cancels the takeovers of one lost provider client, or of all clients when none is given. A late
+   * takeover holds no call of the client, so it stays, as a detached question does (`clearPrompts`).
+   */
   clearBrowserTakeovers(client?: AgentClient): void {
     for (const [requestId, pending] of this.#takeovers) {
-      if (client && pending.client !== client) continue;
+      if (client && (pending.client !== client || pending.late)) continue;
       this.#resolveBrowserTakeover(requestId, pending, "cancel");
     }
   }
@@ -3253,6 +3350,11 @@ function answeredUiBlockState(
   return state;
 }
 
+/** A card that approves an action, not one that asks for a preference. */
+function needsApproval(spec: UiBlockSpec): boolean {
+  return spec.type === "confirm" || uiBlockHasPrivilegedAction(spec);
+}
+
 function questionPromptMessageId(turnId: string, requestId: RequestId): string {
   return `question-prompt:${turnId}:${String(requestId)}`;
 }
@@ -3262,7 +3364,7 @@ class AttentionOperationFailed extends Schema.TaggedError<AttentionOperationFail
 }) {}
 
 /** Redacted choice labels and IDs cannot be sent back as the provider's original values. */
-function localQuestionNeedsOpenBot(question: AgentPromptQuestion): boolean {
+function localQuestionNeedsPokebots(question: AgentPromptQuestion): boolean {
   return (
     question.isSecret ||
     redactText(question.id) !== question.id ||

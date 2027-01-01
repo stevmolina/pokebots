@@ -50,7 +50,7 @@ export interface PickerModelGroup {
 }
 
 /**
- * How a provider id inside a custom agent reads in a group heading. An id that is also an OpenBot
+ * How a provider id inside a custom agent reads in a group heading. An id that is also a Pokebots
  * provider takes its display name; a few other well-known ids keep their brand casing here; any
  * other id falls back to one capitalized word per `-`, `_` or space.
  */
@@ -291,7 +291,7 @@ export function providerTurnedOff(status: AgentStatus, provider: AgentProviderId
 }
 
 /**
- * Whether the user can choose a model of the provider now, or soon: it is available, OpenBot checks
+ * Whether the user can choose a model of the provider now, or soon: it is available, Pokebots checks
  * it, it signs in, or its runtime downloads. A provider that is not connected cannot.
  */
 export function providerUsable(status: AgentProviderStatus, runtime?: ProviderRuntimeStatus): boolean {

@@ -269,7 +269,7 @@ import {
 import { SKILL_LEARNING_CAPABILITY, SKILL_LEARNING_ROUTES } from "@pokebots/contracts/team-protocol/skill-learning-v1";
 import { USAGE_CREDITS_CAPABILITY, USAGE_CREDITS_ROUTES } from "@pokebots/contracts/team-protocol/usage-credits-v1";
 import { sourceText } from "@pokebots/i18n/source";
-import { createOpenBotLogger } from "@pokebots/logging";
+import { createPokebotsLogger } from "@pokebots/logging";
 import { Effect } from "effect";
 import { duplicateAgentIntoLayout } from "../../backend/agent/duplication-gate";
 import type { AgentService } from "../../backend/agent-service";
@@ -388,11 +388,11 @@ const USAGE_LIMIT_MOVE_FIELDS: ReadonlySet<string> = new Set([
 ]);
 
 /** Its lines also go to the provider log. See `PROVIDER_LOG_PREFIXES`. */
-const modelLogger = createOpenBotLogger("provider-models");
-const colorLogger = createOpenBotLogger("agent-colors");
+const modelLogger = createPokebotsLogger("provider-models");
+const colorLogger = createPokebotsLogger("agent-colors");
 /** A create on a joined server whose answer got lost sends its id again and gets the first agent. */
 const createOperationId = retryOperationIds(randomUUID);
-const accountLogger = createOpenBotLogger("provider-accounts");
+const accountLogger = createPokebotsLogger("provider-accounts");
 
 /** A joined server without `agent-tasks-v1`, or a task request that it cannot carry, fails with a reason. */
 function taskRemoteUnsupported(): never {

@@ -189,7 +189,7 @@ export function ApprovalCard(props: {
 }
 
 /**
- * The agent's offer to send a bug report or an idea to the OpenBot team. It reads as a message, not
+ * The agent's offer to send a bug report or an idea to the Pokebots team. It reads as a message, not
  * as a grant: the report is a quote, and Send keeps its loader until the thank-you card replaces it.
  * A bug report about the phone app has no Send here: only the phone has its version, its system and
  * its support log, so the card tells the user to send the report from the phone app.

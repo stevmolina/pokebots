@@ -1,4 +1,4 @@
-import type { OpenBotDesktopApi } from "@pokebots/contracts/ipc";
+import type { PokebotsDesktopApi } from "@pokebots/contracts/ipc";
 
 /**
  * What the settings context reaches in main: the app-wide preferences, the switches for updates,
@@ -7,41 +7,41 @@ import type { OpenBotDesktopApi } from "@pokebots/contracts/ipc";
  * Notifications tab.
  */
 export interface SettingsPort {
-  getAgentDefaults: OpenBotDesktopApi["getAgentDefaults"];
-  getAgentMemoryLimitPreference: OpenBotDesktopApi["getAgentMemoryLimitPreference"];
-  getAnalyticsPreference: OpenBotDesktopApi["getAnalyticsPreference"];
-  getAppBehaviorPreference: OpenBotDesktopApi["getAppBehaviorPreference"];
-  getApprovalAutomation: OpenBotDesktopApi["getApprovalAutomation"];
-  getBusyMessageModePreference: OpenBotDesktopApi["getBusyMessageModePreference"];
-  getExternalLinkPreference: OpenBotDesktopApi["getExternalLinkPreference"];
-  listExternalLinkBrowsers: OpenBotDesktopApi["listExternalLinkBrowsers"];
-  chooseExternalLinkApp: OpenBotDesktopApi["chooseExternalLinkApp"];
-  onExternalLinkFallback: OpenBotDesktopApi["onExternalLinkFallback"];
-  getRemoteNetworkRoute: OpenBotDesktopApi["getRemoteNetworkRoute"];
-  getRemoteSessionReusePreference: OpenBotDesktopApi["getRemoteSessionReusePreference"];
-  onAgentMemoryLimitPreference: OpenBotDesktopApi["onAgentMemoryLimitPreference"];
-  onAnalyticsPreference: OpenBotDesktopApi["onAnalyticsPreference"];
-  onApprovalAutomation: OpenBotDesktopApi["onApprovalAutomation"];
-  onOpenSettings: OpenBotDesktopApi["onOpenSettings"];
-  onOpenUpdateSettings: OpenBotDesktopApi["onOpenUpdateSettings"];
-  setAnalyticsPreference: OpenBotDesktopApi["setAnalyticsPreference"];
-  setAppBehaviorPreference: OpenBotDesktopApi["setAppBehaviorPreference"];
-  setExternalLinkPreference: OpenBotDesktopApi["setExternalLinkPreference"];
-  setRemoteNetworkRoute: OpenBotDesktopApi["setRemoteNetworkRoute"];
-  setRemoteSessionReusePreference: OpenBotDesktopApi["setRemoteSessionReusePreference"];
+  getAgentDefaults: PokebotsDesktopApi["getAgentDefaults"];
+  getAgentMemoryLimitPreference: PokebotsDesktopApi["getAgentMemoryLimitPreference"];
+  getAnalyticsPreference: PokebotsDesktopApi["getAnalyticsPreference"];
+  getAppBehaviorPreference: PokebotsDesktopApi["getAppBehaviorPreference"];
+  getApprovalAutomation: PokebotsDesktopApi["getApprovalAutomation"];
+  getBusyMessageModePreference: PokebotsDesktopApi["getBusyMessageModePreference"];
+  getExternalLinkPreference: PokebotsDesktopApi["getExternalLinkPreference"];
+  listExternalLinkBrowsers: PokebotsDesktopApi["listExternalLinkBrowsers"];
+  chooseExternalLinkApp: PokebotsDesktopApi["chooseExternalLinkApp"];
+  onExternalLinkFallback: PokebotsDesktopApi["onExternalLinkFallback"];
+  getRemoteNetworkRoute: PokebotsDesktopApi["getRemoteNetworkRoute"];
+  getRemoteSessionReusePreference: PokebotsDesktopApi["getRemoteSessionReusePreference"];
+  onAgentMemoryLimitPreference: PokebotsDesktopApi["onAgentMemoryLimitPreference"];
+  onAnalyticsPreference: PokebotsDesktopApi["onAnalyticsPreference"];
+  onApprovalAutomation: PokebotsDesktopApi["onApprovalAutomation"];
+  onOpenSettings: PokebotsDesktopApi["onOpenSettings"];
+  onOpenUpdateSettings: PokebotsDesktopApi["onOpenUpdateSettings"];
+  setAnalyticsPreference: PokebotsDesktopApi["setAnalyticsPreference"];
+  setAppBehaviorPreference: PokebotsDesktopApi["setAppBehaviorPreference"];
+  setExternalLinkPreference: PokebotsDesktopApi["setExternalLinkPreference"];
+  setRemoteNetworkRoute: PokebotsDesktopApi["setRemoteNetworkRoute"];
+  setRemoteSessionReusePreference: PokebotsDesktopApi["setRemoteSessionReusePreference"];
   agent: Pick<
-    OpenBotDesktopApi["agent"],
+    PokebotsDesktopApi["agent"],
     "listAgents" | "updateAgent" | "listAgentNotificationLevels" | "setAgentNotificationLevel" | "onScopedEvent"
   >;
   dynamicIsland: Pick<
-    OpenBotDesktopApi["dynamicIsland"],
+    PokebotsDesktopApi["dynamicIsland"],
     "getBuiltInDisplayGeometry" | "getPreference" | "onPreference" | "setPreference" | "setXWayland"
   >;
-  notifications: Pick<OpenBotDesktopApi["notifications"], "getPreference" | "openSettings" | "setPreference" | "test">;
-  update: Pick<OpenBotDesktopApi["update"], "getPreference" | "onPreference" | "setPreference">;
+  notifications: Pick<PokebotsDesktopApi["notifications"], "getPreference" | "openSettings" | "setPreference" | "test">;
+  update: Pick<PokebotsDesktopApi["update"], "getPreference" | "onPreference" | "setPreference">;
 }
 
-/** Read on each call: tests and stories replace `window.openbot` per case. */
+/** Read on each call: tests and stories replace `window.pokebots` per case. */
 export function settingsPort(): SettingsPort {
-  return window.openbot;
+  return window.pokebots;
 }

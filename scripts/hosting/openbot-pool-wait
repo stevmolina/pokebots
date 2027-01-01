@@ -39,7 +39,7 @@ token=$(sed -n '1p' "$STATE/token")
 user=$(cat "$INSTALL/service-user" 2>/dev/null || true)
 home=$(getent passwd "$user" | cut -d: -f6 || true)
 [ -n "$user" ] && [ "$user" != root ] && [ -d "$home" ] || fail "This machine has no service user. Prepare it first."
-url=$(sed -n 's/^OPENBOT_AUTH_API_URL=//p' "$INSTALL/openbot.env" 2>/dev/null | head -n 1)
+url=$(sed -n 's/^\(OPENBOT\|POKEBOTS\)_AUTH_API_URL=//p' "$INSTALL/openbot.env" 2>/dev/null | head -n 1)
 [[ $url =~ ^https://[A-Za-z0-9.-]+$ ]] || fail "$INSTALL/openbot.env has no account service."
 
 install -d -m 0700 "$WORK"

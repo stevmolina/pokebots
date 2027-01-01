@@ -8,7 +8,7 @@ import {
   requiredNumberColumn,
   requiredStringColumn,
 } from "../database/database-rows";
-import type { OpenBotDatabase } from "../openbot-database";
+import type { PokebotsDatabase } from "../pokebots-database";
 
 /** A saved proxy address without its password. */
 export interface BrowserProxyAddressRecord {
@@ -21,7 +21,7 @@ export interface BrowserProxyAddressRecord {
   hasPassword: boolean;
 }
 
-/** The computer of one member: the pages go out through the OpenBot desktop app of that member. */
+/** The computer of one member: the pages go out through the Pokebots desktop app of that member. */
 export interface BrowserProxyComputerRecord {
   kind: "computer";
   id: string;
@@ -58,9 +58,9 @@ export interface BrowserProxyRow {
  * as `BrowserProfileStore` does.
  */
 export class BrowserProxyStore {
-  readonly #database: OpenBotDatabase;
+  readonly #database: PokebotsDatabase;
 
-  constructor(database: OpenBotDatabase) {
+  constructor(database: PokebotsDatabase) {
     this.#database = database;
   }
 

@@ -60,13 +60,13 @@ export interface ContentImageJob {
   markRow?: readonly ContentImageMark[] | undefined;
 }
 
-/** A compared product's mark, or OpenBot's own logo. */
-export type ContentImageMark = RivalMarkName | "openbot";
+/** A compared product's mark, or Pokebots's own logo. */
+export type ContentImageMark = RivalMarkName | "pokebots";
 
 export interface ContentImageLockup {
   rivalMark: RivalMarkName;
   rivalName: string;
-  /** The left side when it is not OpenBot: a matchup of two other products. */
+  /** The left side when it is not Pokebots: a matchup of two other products. */
   left?: { mark: RivalMarkName; name: string } | undefined;
 }
 
@@ -131,7 +131,7 @@ function comparisonLockup(collection: ContentCollection, slug: string): ContentI
   const page = collection.id === "compare" ? COMPARISONS[slug] : undefined;
   switch (page?.kind) {
     case undefined:
-    case "openbot":
+    case "pokebots":
       return page && { rivalMark: page.rival.mark, rivalName: page.rival.name };
     case "matchup": {
       const [a, b] = page.products;

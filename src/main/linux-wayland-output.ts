@@ -5,7 +5,7 @@
 //
 // Electron runs the ESM main script, top-level awaits included, before Chromium connects. Here main
 // asks the compositor for its globals. With no `wl_output` and an X11 display (XWayland), it starts
-// OpenBot again with `--ozone-platform=x11` and exits: the X11 platform does not wait for a monitor.
+// Pokebots again with `--ozone-platform=x11` and exits: the X11 platform does not wait for a monitor.
 // When the monitor is on again, the window shows through XWayland. The next start uses Wayland again.
 //
 // The agent dock and the Dynamic Island above other apps need X11 windows: a Wayland client cannot set
@@ -23,12 +23,12 @@ import { createConnection } from "node:net";
 import { endianness } from "node:os";
 import { isAbsolute, join } from "node:path";
 import type { AboveAppsSupport } from "@pokebots/contracts/ipc";
-import { createOpenBotLogger, toLogValue } from "@pokebots/logging";
+import { createPokebotsLogger, toLogValue } from "@pokebots/logging";
 import { Effect, Option, Schema } from "effect";
 import { app } from "electron";
 import { relaunchApp } from "./linux-appimage-relaunch";
 
-const logger = createOpenBotLogger("main");
+const logger = createPokebotsLogger("main");
 
 /** Set on the new process only, so that it logs why it uses X11 and never starts again itself. */
 const RESTART_MARKER = "OPENBOT_XWAYLAND_RESTART";
@@ -188,7 +188,7 @@ export function takeXWaylandRestartMarker(
 }
 
 /**
- * The Ozone platform of this process, for an OpenBot child process such as a local server. On XWayland,
+ * The Ozone platform of this process, for a Pokebots child process such as a local server. On XWayland,
  * the child must not wait for a monitor on Wayland. Elsewhere it is the platform that the child chooses.
  */
 export function ozonePlatformArguments(): string[] {
@@ -246,7 +246,7 @@ export const keepAboveAppsXWayland = Effect.fn("keepAboveAppsXWayland")(function
 });
 
 /**
- * On: each start on Wayland goes to XWayland, and OpenBot starts again now. Already on XWayland, it only
+ * On: each start on Wayland goes to XWayland, and Pokebots starts again now. Already on XWayland, it only
  * keeps that for the next start. Off: when the other feature does not need it, the next start uses
  * Wayland again. The window stays on XWayland until then.
  */
@@ -275,7 +275,7 @@ export const setAboveAppsXWayland = Effect.fn("setAboveAppsXWayland")(function* 
 });
 
 /**
- * True when the user put the agent dock or the Dynamic Island above other apps on Wayland, a new OpenBot process on XWayland
+ * True when the user put the agent dock or the Dynamic Island above other apps on Wayland, a new Pokebots process on XWayland
  * has started, and this one must exit before Chromium connects to Wayland. Run it before the
  * single-instance lock, with the final `userData` path.
  */
@@ -297,7 +297,7 @@ export const restartOnXWaylandForAboveApps = Effect.fn("restartOnXWaylandForAbov
 });
 
 /**
- * True when this start uses software rendering on Wayland, a new OpenBot process on XWayland has
+ * True when this start uses software rendering on Wayland, a new Pokebots process on XWayland has
  * started, and this one must exit before Chromium connects to Wayland. Run it before the
  * single-instance lock. An explicit `--ozone-platform=wayland` stays on Wayland.
  */
@@ -319,7 +319,7 @@ export const restartOnXWaylandForSoftwareRendering = Effect.fn("restartOnXWaylan
 });
 
 /**
- * True when a new OpenBot process on XWayland has started, and this one must exit before Chromium
+ * True when a new Pokebots process on XWayland has started, and this one must exit before Chromium
  * connects to Wayland. Run it before the single-instance lock, so that the new process can take it.
  * The new process has `--ozone-platform=x11`, so it does not start again.
  */

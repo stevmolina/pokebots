@@ -2,14 +2,14 @@ import { createHash } from "node:crypto";
 import { mkdirSync, renameSync, rmSync, statSync } from "node:fs";
 import { join, resolve, sep } from "node:path";
 import { ATTACHMENT_LIMITS } from "@pokebots/contracts/input-limits";
-import { createOpenBotLogger } from "@pokebots/logging";
+import { createPokebotsLogger } from "@pokebots/logging";
 import type { WAMessage } from "@pokebots/whatsapp/baileys";
 import type { MessagingHistoryStore } from "../messaging-history-store";
 import type { ContextEntry, HistoryFilter, InboundFile } from "../messaging-types";
 import { downloadWhatsAppMedia } from "./whatsapp-media";
 import type { WhatsAppSession } from "./whatsapp-session";
 
-const logger = createOpenBotLogger("whatsapp");
+const logger = createPokebotsLogger("whatsapp");
 
 /** A saved message, and the copy of its file, go this long after they arrived. */
 export const WHATSAPP_HISTORY_KEEP_MS = 90 * 24 * 60 * 60_000;

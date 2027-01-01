@@ -2,8 +2,8 @@
 // with the prompt settings of `src/backend/pi-mcp.ts`. It uses a temporary git workspace and an
 // isolated Pi agent folder (`PI_CODING_AGENT_DIR`), so the user's `~/.pi/agent` is not read or changed.
 // The session must use Pi's core tools (read, write, edit, bash), make a commit, and reach a tool that
-// Pi does not declare (`suggest_marketplace_app`) through OpenBot's `tool_search` and `tool_call`.
-// The script answers the OpenBot tool calls as the host does: `tool_search` with the real catalog,
+// Pi does not declare (`suggest_marketplace_app`) through Pokebots's `tool_search` and `tool_call`.
+// The script answers the Pokebots tool calls as the host does: `tool_search` with the real catalog,
 // `tool_call` with the real resolver, and a fixed result for the resolved tool.
 // A measuring extension checks each request: no Pi `<docs>` section, an `<mcp_servers>` section that
 // names the user's MCP server (a stdio server that never answers, so its tools stay deferred), `ask_ui`
@@ -16,7 +16,7 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { chmod, mkdir, mkdtemp, readFile, realpath, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { openBotToolFailure, openBotToolResult } from "../src/backend/agent/routine-tools";
+import { pokebotsToolFailure, pokebotsToolResult } from "../src/backend/agent/routine-tools";
 import { discoverTools, resolveDeferredTool, visibleDynamicTools } from "../src/backend/agent/tool-catalog";
 import { resolvePiCli } from "../src/backend/cli";
 import { runCauseEffect } from "../src/backend/effect-boundary";
@@ -47,7 +47,7 @@ interface Turn {
   prompt: string;
   /** Pi tools that must complete in this turn. */
   tools: string[];
-  /** OpenBot tools that the host must answer in this turn; `tool_call` is named by its resolved tool. */
+  /** Pokebots tools that the host must answer in this turn; `tool_call` is named by its resolved tool. */
   hostTools: string[];
 }
 
@@ -174,18 +174,18 @@ client.on("request", (request) => {
   try {
     if (params.tool === "tool_search") {
       hostTools.push("tool_search");
-      return client.respond(request.id, openBotToolResult(discoverTools(params, "pi")));
+      return client.respond(request.id, pokebotsToolResult(discoverTools(params, "pi")));
     }
     if (params.tool === "tool_call") {
       const resolved = resolveDeferredTool(params, "pi");
       hostTools.push(resolved?.tool ?? "tool_call:invalid");
-      if (!resolved) return client.respond(request.id, openBotToolFailure("Unknown tool."));
-      return client.respond(request.id, openBotToolResult({ shown: true, tool: resolved.tool }));
+      if (!resolved) return client.respond(request.id, pokebotsToolFailure("Unknown tool."));
+      return client.respond(request.id, pokebotsToolResult({ shown: true, tool: resolved.tool }));
     }
     hostTools.push(params.tool);
-    return client.respond(request.id, openBotToolFailure("This smoke answers only tool_search and tool_call."));
+    return client.respond(request.id, pokebotsToolFailure("This smoke answers only tool_search and tool_call."));
   } catch (error) {
-    return client.respond(request.id, openBotToolFailure(error instanceof Error ? error.message : String(error)));
+    return client.respond(request.id, pokebotsToolFailure(error instanceof Error ? error.message : String(error)));
   }
 });
 client.start();

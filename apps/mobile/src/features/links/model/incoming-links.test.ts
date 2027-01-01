@@ -1,4 +1,4 @@
-import { createEntityShareUrl, createOpenBotEntityUrl } from "@pokebots/contracts/entity-links";
+import { createEntityShareUrl, createPokebotsEntityUrl } from "@pokebots/contracts/entity-links";
 import { describe, expect, it, vi } from "vitest";
 import { outsideDestination, sideThreadDestination } from "../../workspace/model/outside-target";
 import { openEntityLinkTarget, resetEntityLinkNavigator, setEntityLinkNavigator } from "./entity-link-navigator";
@@ -25,7 +25,7 @@ describe("mobile incoming entity links", () => {
     expect(entityRoute?.startsWith("/incoming-link?request=")).toBe(true);
     expect(readIncomingLink(entityId)).toEqual({
       kind: "entity",
-      url: "openbot://open?host=srv-1",
+      url: createPokebotsEntityUrl({ serverId: "srv-1", agentId: null, sessionId: null, channelId: null }),
       target: { serverId: "srv-1", agentId: null, sessionId: null, channelId: null },
     });
     forgetIncomingLink(entityId);
@@ -53,12 +53,12 @@ describe("mobile incoming entity links", () => {
 
   it("routes openbot://open and https://app.pokebots.xyz/app entity links to incoming-link", () => {
     const target = { serverId: "srv-1", agentId: "bot-7", sessionId: "task-3", channelId: null };
-    const nativeRoute = redirectIncomingLink(createOpenBotEntityUrl(target), true);
+    const nativeRoute = redirectIncomingLink(createPokebotsEntityUrl(target), true);
     const nativeId = requestId(nativeRoute);
     expect(nativeId).toBeDefined();
     expect(readIncomingLink(nativeId)).toEqual({
       kind: "entity",
-      url: createOpenBotEntityUrl(target),
+      url: createPokebotsEntityUrl(target),
       target,
     });
     expect(pendingSignInLinkId()).toBe(nativeId);
@@ -68,7 +68,7 @@ describe("mobile incoming entity links", () => {
     const webId = requestId(webRoute);
     expect(readIncomingLink(webId)).toEqual({
       kind: "entity",
-      url: createOpenBotEntityUrl(target),
+      url: createPokebotsEntityUrl(target),
       target,
     });
     forgetIncomingLink(webId);
@@ -77,7 +77,7 @@ describe("mobile incoming entity links", () => {
     const relativeId = requestId(relativeRoute);
     expect(readIncomingLink(relativeId)).toEqual({
       kind: "entity",
-      url: "openbot://open?host=srv-1&channel=chan-2",
+      url: createPokebotsEntityUrl({ serverId: "srv-1", agentId: null, sessionId: null, channelId: "chan-2" }),
       target: { serverId: "srv-1", agentId: null, sessionId: null, channelId: "chan-2" },
     });
     forgetIncomingLink(relativeId);

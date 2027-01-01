@@ -325,7 +325,7 @@ export const messages = {
   "mobile.settings.profile.shareTitle": "分享你的活动",
   "mobile.settings.profile.share.caption": "我与 Pokebots 的过去六个月",
   "mobile.settings.profile.share.createFailed": "无法生成图片。",
-  "mobile.settings.profile.share.fileName": "openbot-activity.png",
+  "mobile.settings.profile.share.fileName": "pokebots-activity.png",
   "mobile.settings.voice.title": "语音",
   "mobile.settings.voice.sample": "你好。我会这样为你朗读回复。",
   "mobile.settings.voice.voice": "声音",

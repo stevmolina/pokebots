@@ -1,4 +1,4 @@
-import type { OpenBotDesktopApi } from "@pokebots/contracts/ipc";
+import type { PokebotsDesktopApi } from "@pokebots/contracts/ipc";
 
 /**
  * What the sidebar reaches in main: the saved sidebar layout and its changes, the pins that the host
@@ -7,7 +7,7 @@ import type { OpenBotDesktopApi } from "@pokebots/contracts/ipc";
  */
 export interface SidebarPort {
   agent: Pick<
-    OpenBotDesktopApi["agent"],
+    PokebotsDesktopApi["agent"],
     | "getSidebarLayout"
     | "mutateSidebarLayout"
     | "getSidebarPins"
@@ -18,14 +18,14 @@ export interface SidebarPort {
     | "seedThreadSettlement"
     | "interrupt"
   >;
-  storage: Pick<OpenBotDesktopApi["storage"], "getDisk" | "getMachineMetrics">;
-  hostAdmin: Pick<OpenBotDesktopApi["hostAdmin"], "getMachineAlerts">;
+  storage: Pick<PokebotsDesktopApi["storage"], "getDisk" | "getMachineMetrics">;
+  hostAdmin: Pick<PokebotsDesktopApi["hostAdmin"], "getMachineAlerts">;
 }
 
 /** The calls of the sidebar storage and machine cards. The web client sends them to its connected host. */
 export type SidebarCardsPort = Pick<SidebarPort, "storage" | "hostAdmin">;
 
-/** Read on each call: tests and stories replace `window.openbot` per case. */
+/** Read on each call: tests and stories replace `window.pokebots` per case. */
 export function sidebarPort(): SidebarPort {
-  return window.openbot;
+  return window.pokebots;
 }

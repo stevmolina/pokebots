@@ -1,12 +1,12 @@
-// Checks that an agent keeps its provider session when OpenBot's child processes stop under it.
+// Checks that an agent keeps its provider session when Pokebots's child processes stop under it.
 // Runs the real agent service on a temporary profile with a fake Codex app-server (or a fake OpenCode
 // with `PROBE_PROVIDER=opencode`), and the real Computer Use runtime with a fake driver daemon.
 // 1. After one turn the fake provider gets SIGTERM, as it does when the operating system or a process
 //    supervisor stops the app's process group. The runtime starts it again, and the next turn must
 //    resume the same provider thread rather than start a new one, which would lose its own context.
-// 2. The same signal reaches the driver daemon while OpenBot quits. Its exit must not deactivate the
+// 2. The same signal reaches the driver daemon while Pokebots quits. Its exit must not deactivate the
 //    stored sessions, which the next run resumes.
-// 3. Control: a daemon that dies while OpenBot keeps running still refreshes them, because the live
+// 3. Control: a daemon that dies while Pokebots keeps running still refreshes them, because the live
 //    sessions then hold a tool set that is not the one they would be given now. An OpenCode session
 //    is deactivated. A Codex session is released and stays active: its next turn loads the same
 //    thread again with the current tools, or replaces it when the instructions changed.
@@ -47,7 +47,7 @@ const { AgentStore } = await import("../src/backend/agent-store");
 const { CuaDriverRuntime } = await import("../src/main/cua-driver-runtime");
 const { runCauseEffect } = await import("../src/backend/effect-boundary");
 const { MailboxStore } = await import("../src/backend/mailbox-store");
-const { OpenBotDatabase } = await import("../src/backend/openbot-database");
+const { PokebotsDatabase } = await import("../src/backend/pokebots-database");
 
 // A Codex app-server that keeps its threads in a file, as the real one keeps them on disk, so a
 // restarted process resumes a thread that the previous process started.
@@ -231,7 +231,7 @@ async function waitFor<T>(label: string, read: () => T | null | undefined | fals
 await writeFile(fakeCodex, FAKE_CODEX, { mode: 0o755 });
 await writeFile(fakeOpenCode, FAKE_OPENCODE, { mode: 0o755 });
 await writeFile(fakeDriver, FAKE_DRIVER, { mode: 0o755 });
-const database = new OpenBotDatabase(userData);
+const database = new PokebotsDatabase(userData);
 const store = new AgentStore(userData, home, database);
 const mailbox = new MailboxStore(userData, store.sharedRoot, store.database);
 const agents = new AgentService({
@@ -342,7 +342,7 @@ try {
     turnThread: turn.threadId ?? null,
   };
 
-  // 3. OpenBot quits, and the same signal stops the driver daemon before the teardown does.
+  // 3. Pokebots quits, and the same signal stops the driver daemon before the teardown does.
   atQuit.quit.started = true;
   await killDaemon(atQuit);
   report.driverExitAtQuit = {
@@ -350,7 +350,7 @@ try {
     sessionState: sessionState(agent.id, firstThread),
   };
 
-  // 4. Control: a daemon that dies while OpenBot runs still refreshes the session.
+  // 4. Control: a daemon that dies while Pokebots runs still refreshes the session.
   await runCauseEffect(whileRunning.runtime.warmUp());
   const beforeKill = protocol().length;
   await killDaemon(whileRunning);

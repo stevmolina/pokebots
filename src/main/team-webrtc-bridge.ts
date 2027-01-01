@@ -3,7 +3,7 @@ import { join } from "node:path";
 import type { RemoteDesktopIceServer } from "@pokebots/contracts/ipc";
 import type { RemoteMemberRole } from "@pokebots/contracts/signal-protocol/ticket";
 import { sourceText } from "@pokebots/i18n/source";
-import { createOpenBotLogger } from "@pokebots/logging";
+import { createPokebotsLogger } from "@pokebots/logging";
 import { Deferred, Effect, Exit, Fiber, Scope } from "effect";
 import { app, type BrowserWindow } from "electron";
 import { applyDevicePeerNotice, type DevicePeerCloseReason } from "./device-peer-log";
@@ -104,7 +104,7 @@ const PROCESS_FAILURE_WINDOW_MS = 10 * 60_000;
 const COMMAND_TIMEOUT_MS = 15_000;
 const SEND_COMMAND_TIMEOUT_MS = 75_000;
 
-const logger = createOpenBotLogger("team-webrtc-bridge");
+const logger = createPokebotsLogger("team-webrtc-bridge");
 
 export class TeamWebRtcBridge extends EventEmitter<TeamWebRtcBridgeEvents> {
   readonly #options: TeamWebRtcBridgeOptions;

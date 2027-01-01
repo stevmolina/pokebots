@@ -10,7 +10,7 @@
 import assert from "node:assert/strict";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
-import { createOpenBotLogger } from "@pokebots/logging";
+import { createPokebotsLogger } from "@pokebots/logging";
 import { createRemoteConnectionRecovery } from "@pokebots/team-client/remote-recovery";
 import { QUIET_RESUME_MS, quietDropFromOnline } from "../apps/mobile/src/features/workspace/model/quiet-window";
 
@@ -109,4 +109,4 @@ assert.ok(visibleReconnectingMs < drop.onlineMs);
 mkdirSync(OUT, { recursive: true });
 const path = resolve(OUT, "report.json");
 writeFileSync(path, `${JSON.stringify(report, null, 2)}\n`);
-createOpenBotLogger("reconnect-latency-e2e").info(`reconnect latency e2e ok, wrote ${path}`);
+createPokebotsLogger("reconnect-latency-e2e").info(`reconnect latency e2e ok, wrote ${path}`);

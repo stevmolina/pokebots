@@ -1,7 +1,7 @@
 import type { AgentTask } from "@pokebots/contracts/ipc";
 import type { Meta, StoryObj } from "storybook-solidjs-vite";
 import { requireFixture, STORY_AGENT_STATUS, STORY_AGENT_SUMMARIES } from "../src/preview/fixtures";
-import type { MockOpenBotControls, MockOpenBotOptions } from "../src/preview/mock-openbot";
+import type { MockPokebotsControls, MockPokebotsOptions } from "../src/preview/mock-pokebots";
 import { PrototypeApp } from "./prototype-support";
 
 /** The model menu of two side threads of one agent, each on its own Claude account. */
@@ -47,7 +47,7 @@ const window = (usedPercent: number, windowDurationMins: number) => ({
   resetsAt: Math.floor(Date.now() / 1000) + 7_200,
 });
 
-const OPTIONS: MockOpenBotOptions = {
+const OPTIONS: MockPokebotsOptions = {
   agents: [
     {
       ...requireFixture(STORY_AGENT_SUMMARIES[0], "Story agent"),
@@ -91,7 +91,7 @@ const OPTIONS: MockOpenBotOptions = {
 };
 
 /** The backend sends each reading of the plan limits as an event too. The mock only answers with it. */
-function sendUsageEvents(mock: MockOpenBotControls): void {
+function sendUsageEvents(mock: MockPokebotsControls): void {
   const read = mock.api.agent.getUsage;
   mock.api.agent.getUsage = async (agentId) => {
     const usage = await read(agentId);

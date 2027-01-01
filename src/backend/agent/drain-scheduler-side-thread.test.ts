@@ -12,11 +12,11 @@ import { AgentWaitStore } from "../agent-waits/agent-wait-store";
 import { AgentWaits } from "../agent-waits/agent-waits";
 import { runCauseEffect } from "../effect-boundary";
 import { MailboxStore } from "../mailbox-store";
-import { OpenBotDatabase } from "../openbot-database";
+import { PokebotsDatabase } from "../pokebots-database";
 import { NO_PROVIDER_CREDENTIALS } from "../provider-drivers";
 import { RoutineTimer } from "../routine-timer";
 import { AgentMemories } from "./agent-memories";
-import { wantsBrainStartContext } from "./brain-start-context";
+import { brainLookupFor } from "./brain-start-context";
 import { ContextCompaction } from "./context-compaction";
 import { ConversationRuntime } from "./conversation-runtime";
 import { DrainScheduler } from "./drain-scheduler";
@@ -78,7 +78,7 @@ async function createFixture(options: {
   }) => Effect.Effect<{ kind: "text"; text: string } | null>;
 }) {
   const root = await mkdtemp(join(tmpdir(), "openbot-drain-side-thread-"));
-  const database = new OpenBotDatabase(root);
+  const database = new PokebotsDatabase(root);
   cleanup.push(async () => {
     database.close();
     await rm(root, { recursive: true, force: true });
@@ -291,6 +291,7 @@ async function createFixture(options: {
 
   const taskStartFailed = vi.fn();
   const drain = new DrainScheduler({
+    memoryRecall: memories.recall,
     store: agentStore,
     mailbox,
     mailboxSync,
@@ -386,7 +387,8 @@ describe("DrainScheduler side-thread early user message publishing", () => {
         }),
       brainStartContext: () => {
         const snapshot = fixture.conversation.loadedExecutionSnapshot(fixture.taskRecord.threadId);
-        brainSawStartContext = wantsBrainStartContext(snapshot?.messages ?? [], new Set([fixture.deliveryId]));
+        brainSawStartContext =
+          brainLookupFor(snapshot?.messages ?? [], new Set([fixture.deliveryId]), "") === "chat-start";
         return Effect.succeed({ kind: "text", text: "Prior context" });
       },
     });

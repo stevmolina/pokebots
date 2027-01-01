@@ -7,10 +7,10 @@ import { BUILTIN_TOOL_CATALOG, visibleDynamicTools } from "../src/backend/agent/
 import { toolGuidance } from "../src/backend/agent/tool-guidance";
 import { runDebtRatchet } from "./debt-ratchet";
 
-// Holds the text that OpenBot adds to an agent's context to the byte counts in
+// Holds the text that Pokebots adds to an agent's context to the byte counts in
 // tools/agent-context/budget.json. `scripts/debt-ratchet.ts` has the rules of the baseline: more bytes
 // fail, fewer bytes fail until `--write` lowers the baseline. The fixture agent has no user data, so
-// the counts measure only OpenBot's own text. Not measured: the schema that the Claude Agent SDK makes
+// the counts measure only Pokebots's own text. Not measured: the schema that the Claude Agent SDK makes
 // from the raw Zod shapes of its visible tools (`claude-client.ts`).
 
 const ROOT = resolve(import.meta.dirname, "..");
@@ -40,7 +40,7 @@ const agent: AgentSummary = {
  */
 function instructions(provider: "claude" | "codex"): string {
   return developerInstructions({ ...agent, provider }, "/shared", [], "/automation", DEFAULT_AGENT_DEFAULTS, {
-    // A desktop, where OpenBot draws the agent cursor, so its line is counted.
+    // A desktop, where Pokebots draws the agent cursor, so its line is counted.
     agentCursorDrawn: true,
     sideThread: false,
     passwordVault: false,

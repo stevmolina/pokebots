@@ -44,7 +44,7 @@ import {
   WEB_PUSH_NOTIFICATIONS_ROUTES,
 } from "@pokebots/contracts/team-protocol/push-notifications-web-v1";
 import { WEB_PUSH_CONFIG_ROUTE, webPushOpenTarget } from "@pokebots/contracts/web-push";
-import { createOpenBotLogger } from "@pokebots/logging";
+import { createPokebotsLogger } from "@pokebots/logging";
 import { plugin } from "bun";
 import { Effect } from "effect";
 import { importJWK, jwtVerify } from "jose";
@@ -54,7 +54,7 @@ import { AgentService } from "../src/backend/agent-service";
 import { AgentStore } from "../src/backend/agent-store";
 import { runCauseEffect } from "../src/backend/effect-boundary";
 import { MailboxStore } from "../src/backend/mailbox-store";
-import { OpenBotDatabase } from "../src/backend/openbot-database";
+import { PokebotsDatabase } from "../src/backend/pokebots-database";
 import { SidebarLayoutStore } from "../src/backend/sidebar-layout-store";
 import { PushNotificationStore } from "../src/main/push-notification-store";
 import type { NotificationRelayRequest } from "../src/main/push-notifications";
@@ -68,7 +68,7 @@ const STEP_DEADLINE_MS = 60_000;
 const OWNER = { username: "owner-user", password: "owner-password-123" };
 const SERVER_ID = "web-push-e2e-server";
 const VAPID_SUBJECT = "mailto:web-push-e2e@example.com";
-const logger = createOpenBotLogger("web-push-e2e");
+const logger = createPokebotsLogger("web-push-e2e");
 
 // The main process imports Electron. No check here opens a window.
 plugin({
@@ -337,7 +337,7 @@ const MACHINE_TOKEN = randomBytes(32).toString("base64url");
 const SESSION_ID = "web-push-e2e-session";
 /** The sessions that the stand-in account service counts as open. */
 const openSessions = new Set([SESSION_ID]);
-let database: OpenBotDatabase | undefined;
+let database: PokebotsDatabase | undefined;
 let agents: AgentService | undefined;
 let server: InstanceType<typeof TeamApiServer> | undefined;
 let phones: InstanceType<typeof PushNotificationService> | undefined;
@@ -476,7 +476,7 @@ try {
   const setup = await step(
     "Start the host with the notification service and sign in a web client",
     async () => {
-      database = new OpenBotDatabase(userData);
+      database = new PokebotsDatabase(userData);
       const agentStore = new AgentStore(userData, join(root, "home"), database);
       const mailbox = new MailboxStore(userData, agentStore.sharedRoot, agentStore.database);
       const sidebar = new SidebarLayoutStore(join(userData, "sidebar-layout.json"));

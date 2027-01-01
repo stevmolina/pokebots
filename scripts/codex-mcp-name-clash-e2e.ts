@@ -1,10 +1,10 @@
 // Runs issue #2851 end to end on the real `codex app-server`: a server in the user's own
-// `config.toml` and an OpenBot server with the same name. Codex merges the two entries, so a stdio
+// `config.toml` and a Pokebots server with the same name. Codex merges the two entries, so a stdio
 // `command` and an http `url` under one key stop it from loading its configuration, and the user's
 // `enabled_tools` hides the tools of a server with the same transport (#5786). The payload is
 // the one `readCodexMcpConfig`, `codexDisabledServers`, `codexMcpServers` and `codexThreadMcpServers`
 // build for a thread. A local server that speaks the Responses API stands in for the model and
-// records the MCP namespaces Codex offers, so no account or key is used. Issue #11041: OpenBot's
+// records the MCP namespaces Codex offers, so no account or key is used. Issue #11041: Pokebots's
 // disabled placeholder under a plain key turned off the server that another Codex app, such as T3
 // Code, sends under the same key at runtime; a second thread stands in for that app.
 // `bun scripts/codex-mcp-name-clash-e2e.ts`. Writes .openbot-build/codex-mcp-name-clash-e2e/report.json.
@@ -186,7 +186,7 @@ interface Case {
   rows: McpServerConfig[];
   /** True runs the payload as it was before #2851: each server under its plain key. */
   legacy?: boolean;
-  /** The `mcp_servers` of a thread that another Codex app starts after OpenBot's, with the same home. */
+  /** The `mcp_servers` of a thread that another Codex app starts after Pokebots's, with the same home. */
   foreign?: Record<string, CodexMcpServer>;
 }
 
@@ -195,7 +195,7 @@ interface Outcome {
   error: string | null;
   keys: string[];
   offered: string[];
-  /** The namespaces offered in the thread of the other Codex app, before and after OpenBot's registration. */
+  /** The namespaces offered in the thread of the other Codex app, before and after Pokebots's registration. */
   foreignBefore: string[];
   foreignOffered: string[];
   file: string;
@@ -345,7 +345,7 @@ const connector = row("github", { id: "openbot-github", transport: "http", url: 
 
 try {
   await step(
-    "before the fix: OpenBot's http github over the user's stdio github stops Codex",
+    "before the fix: Pokebots's http github over the user's stdio github stops Codex",
     { name: "legacy", user: userStdio, rows: [connector], legacy: true },
     (o) => {
       assert.equal(o.started, false, "Codex started the thread");
@@ -461,7 +461,7 @@ try {
     },
   );
   await step(
-    "a rename onto OpenBot's browser tools: the row is left out, and the chat starts",
+    "a rename onto Pokebots's browser tools: the row is left out, and the chat starts",
     {
       name: "reserved",
       user: `[mcp_servers.browser]${NL}url = "${httpUrl}"${NL}enabled = true${NL}`,
@@ -476,7 +476,7 @@ try {
   );
 
   await step(
-    "same transport onto OpenBot's browser tools: the row keeps the browser key",
+    "same transport onto Pokebots's browser tools: the row keeps the browser key",
     {
       name: "reserved-same-transport",
       user: `[mcp_servers.browser]${NL}command = "node"${NL}args = ["${script}"]${NL}enabled = true${NL}`,

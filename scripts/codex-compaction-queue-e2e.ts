@@ -4,14 +4,14 @@
 // `turn/start` with `ActiveTurnNotSteerable { turn_kind: Compact }` while a compaction turn runs.
 // Four cases: a compaction that ends after a memory edit marked the session for reload (#5857), one
 // that runs past the start deadline and ends by itself (#3466), one that the run deadline stops, and
-// one that does not stop, so that OpenBot sends a turn that Codex refuses. A turn end that fails after
+// one that does not stop, so that Pokebots sends a turn that Codex refuses. A turn end that fails after
 // it reserved a compaction does not hold the next message (#4960). Then a side thread: the runtime
 // snapshot carries its context, and `compactTaskContext` compacts its session and not the agent's own chat (#3503), and a side thread
 // deleted while it compacts does not hold the agent's own chat. Then a chat whose compactions fail
-// and whose turns grow it each time: OpenBot stops after 2 failures in a row and says so, and the
+// and whose turns grow it each time: Pokebots stops after 2 failures in a row and says so, and the
 // messages still run. One such chat compacted every 19 seconds for 7 hours and used up the plan
 // limit. Then a chat that each compaction leaves full, while Codex reports a small estimate during each
-// compaction: OpenBot stops after 2 such compactions and says so (#6845). Last, a usage
+// compaction: Pokebots stops after 2 such compactions and says so (#6845). Last, a usage
 // report that Codex sends while the stop ends it does not reach the closed database (#3808).
 // `bun scripts/codex-compaction-queue-e2e.ts`. Writes .openbot-build/codex-compaction-queue-e2e/report.json.
 import assert from "node:assert/strict";
@@ -48,7 +48,7 @@ const { USAGE_CHANGE_DELAY_MS } = await import("../src/backend/agent/context-com
 const { AgentStore } = await import("../src/backend/agent-store");
 const { runCauseEffect } = await import("../src/backend/effect-boundary");
 const { MailboxStore } = await import("../src/backend/mailbox-store");
-const { OpenBotDatabase } = await import("../src/backend/openbot-database");
+const { PokebotsDatabase } = await import("../src/backend/pokebots-database");
 const { StoredStateFailure } = await import("../src/backend/stored-state-effects");
 
 /**
@@ -200,7 +200,7 @@ process.stdin.on("data", (chunk) => {
 });
 `;
 
-/** One line of the fake Codex log: a message that OpenBot sent, or a fact that the fake reports. */
+/** One line of the fake Codex log: a message that Pokebots sent, or a fact that the fake reports. */
 interface ProtocolEntry {
   method: string | null;
   threadId: string | null;
@@ -292,7 +292,7 @@ async function waitFor<T>(label: string, read: () => T | null | undefined | fals
 }
 
 await writeFile(fakeCodex, FAKE_CODEX, { mode: 0o755 });
-const database = new OpenBotDatabase(userData);
+const database = new PokebotsDatabase(userData);
 const store = new AgentStore(userData, home, database);
 const mailbox = new MailboxStore(userData, store.sharedRoot, store.database);
 const agents = new AgentService({
@@ -541,7 +541,7 @@ try {
   assert.ok(sideThread.mainContextUnchanged, "side thread: the agent's own context changed");
 
   // A side thread deleted while Codex compacts its session. No turn of the deleted session ends the
-  // compaction for OpenBot, so its hold stayed, and the agent's own chat waited until a restart.
+  // compaction for Pokebots, so its hold stayed, and the agent's own chat waited until a restart.
   await writeFile(controlPath, JSON.stringify({ compactionMs: 5_000, ignoreInterrupt: false }));
   const deleted = await runCauseEffect(agents.startTask({ agentId: owner.id, text: "Thread message." }));
   const deletedSession = await waitFor(

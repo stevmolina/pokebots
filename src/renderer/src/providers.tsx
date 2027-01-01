@@ -287,7 +287,7 @@ const Providers = createSimpleContext({
       });
     }
 
-    /** `automatic`: the app asks, not the user, so a provider OpenBot stopped starting stays stopped. */
+    /** `automatic`: the app asks, not the user, so a provider Pokebots stopped starting stays stopped. */
     async function refreshAgentProviders(options = { automatic: false }): Promise<void> {
       if (refreshingProviders() || agentStatus().phase === "starting" || agentStatus().phase === "restarting") {
         return;
@@ -494,7 +494,7 @@ const Providers = createSimpleContext({
       await changeProviderRestart(provider, providersPort().cancelProviderRestart);
     }
 
-    /** Runs the CLI the user installed (`installed`), or OpenBot's newer copy, from the provider's restart. */
+    /** Runs the CLI the user installed (`installed`), or Pokebots's newer copy, from the provider's restart. */
     async function chooseInstalledCli(provider: ManagedProviderId, installed: boolean): Promise<void> {
       await changeProviderRestart(provider, () => providersPort().chooseInstalledCli({ provider, installed }));
     }

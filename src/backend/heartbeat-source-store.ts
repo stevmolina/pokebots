@@ -1,7 +1,7 @@
 import { createHash, randomUUID } from "node:crypto";
 import type { DatabaseSync } from "node:sqlite";
 import { withTransaction } from "./database/sqlite-transaction";
-import type { OpenBotDatabase } from "./openbot-database";
+import type { PokebotsDatabase } from "./pokebots-database";
 
 /** Stable, unambiguous identity for one item from one source of one routine. */
 function heartbeatSourceItemKey(routineId: string, sourceId: string, itemId: string): string {
@@ -12,7 +12,7 @@ function heartbeatSourceItemKey(routineId: string, sourceId: string, itemId: str
 
 /** Owns durable source cursors and item admission. The caller owns the admitted work. */
 export class HeartbeatSourceStore {
-  constructor(private readonly database: OpenBotDatabase) {}
+  constructor(private readonly database: PokebotsDatabase) {}
 
   checkpoint(routineId: string, sourceId: string): string | null {
     const row = this.database.connection

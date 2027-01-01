@@ -511,7 +511,7 @@ export const messages = {
   "mobile.server.settings.brainContext": "Contexte du cerveau",
   "mobile.server.settings.brainContextEnable": "Démarrer les chats avec le contexte du cerveau",
   "mobile.server.settings.brainContextDescription":
-    "Avant le premier message d'un nouveau chat, et après 6 heures d'inactivité, les agents connectés à Second Brain reçoivent ce que le cerveau sait de ce message. Si le cerveau ne répond pas en 4,5 secondes, le chat démarre sans lui.",
+    "Avant le premier message d'un nouveau chat, et après 6 heures d'inactivité, les agents connectés à Second Brain reçoivent ce que le cerveau sait de ce message. Si le cerveau ne répond pas en 4,5 secondes, le chat démarre sans lui. Il en va de même au milieu d'un chat quand un message aborde un nouveau sujet, avec une limite de 2 secondes.",
   "mobile.server.settings.brainContextLoadFailed": "Impossible de charger le réglage du contexte du cerveau.",
   "mobile.server.settings.roomsListening": "Écoute de Rooms",
   "mobile.server.settings.roomsListeningDescription":
@@ -798,14 +798,14 @@ export const messages = {
     "{host} supprime sa clé d’accès. Le coffre et ses identifiants restent dans votre compte {name}.",
   "mobile.server.connectors.slack.title": "Slack",
   "mobile.server.connectors.slack.description":
-    "Les utilisateurs mentionnent @OpenBot dans Slack ou lui envoient un message direct. Le Slack Orchestrator sollicite le bon agent et répond.",
+    "Les utilisateurs mentionnent @{botName} dans Slack ou lui envoient un message direct. Le Slack Orchestrator sollicite le bon agent et répond.",
   "mobile.server.connectors.slack.attention": {
     one: "{count} espace de travail demande votre attention",
     other: "{count} espaces de travail demandent votre attention",
   },
   "mobile.server.connectors.slack.connect": "Connecter Slack",
   "mobile.server.connectors.slack.connectFooter":
-    "Slack s’ouvre dans un navigateur. Sélectionnez l’espace de travail en haut à droite, puis Autoriser. Pokebots installe une app nommée “OpenBot”, et elle rejoint chaque canal public.",
+    "Slack s’ouvre dans un navigateur. Sélectionnez l’espace de travail en haut à droite, puis Autoriser. Pokebots installe une app nommée “{botName}”, et elle rejoint chaque canal public.",
   "mobile.server.connectors.slack.add": "Ajouter un espace de travail",
   "mobile.server.connectors.slack.limit": {
     one: "Vous pouvez connecter au maximum {count} espace de travail.",
@@ -813,7 +813,7 @@ export const messages = {
   },
   "mobile.server.connectors.slack.workspaceTitle": "Espace de travail",
   "mobile.server.connectors.slack.workspaceDescription":
-    "Les utilisateurs mentionnent @OpenBot ou lui envoient un message direct.",
+    "Les utilisateurs mentionnent @{botName} ou lui envoient un message direct.",
   "mobile.server.connectors.slack.missingScopes":
     "Pokebots n’a pas ces autorisations dans Slack : {scopes}. Déconnectez l’espace de travail, puis connectez-le à nouveau.",
   "mobile.server.connectors.slack.retryAt": "Slack a demandé à Pokebots de patienter. Nouvel essai à {time}.",
@@ -832,7 +832,7 @@ export const messages = {
     "Ajoutez le Slack Orchestrator, sinon Slack ne reçoit aucune réponse.",
   "mobile.server.connectors.slack.addAgent": "Ajouter le Slack Orchestrator",
   "mobile.server.connectors.slack.note":
-    "Pokebots rejoint seul chaque canal public, et chaque nouveau canal. Pour un canal privé, invitez-le : /invite @OpenBot.",
+    "Pokebots rejoint seul chaque canal public, et chaque nouveau canal. Pour un canal privé, invitez-le : /invite @{botName}.",
   "mobile.server.connectors.slack.disconnectTitle": "Déconnecter {workspace} ?",
   "mobile.server.connectors.slack.disconnectBody":
     "Pokebots cesse de répondre dans {workspace} et supprime son jeton Slack de {host}.",
@@ -841,18 +841,18 @@ export const messages = {
     "Le Slack Orchestrator et ses conversations sont supprimés d’Pokebots.",
   "mobile.server.connectors.slack.agentPromptTitle": "Ajouter le Slack Orchestrator ?",
   "mobile.server.connectors.slack.agentPromptBody":
-    "Ce nouvel agent répond à tout ce que les utilisateurs envoient à @OpenBot dans {workspace}.",
+    "Ce nouvel agent répond à tout ce que les utilisateurs envoient à @{botName} dans {workspace}.",
   "mobile.server.connectors.slack.installFailed": "Slack n’a pas terminé l’installation. Réessayez.",
   "mobile.server.connectors.discord.title": "Discord",
   "mobile.server.connectors.discord.description":
-    "Les utilisateurs mentionnent @OpenBot dans un canal d’un serveur Discord. Le Discord Orchestrator sollicite le bon agent et répond.",
+    "Les utilisateurs mentionnent @{botName} dans un canal d’un serveur Discord. Le Discord Orchestrator sollicite le bon agent et répond.",
   "mobile.server.connectors.discord.attention": {
     one: "{count} serveur Discord demande votre attention",
     other: "{count} serveurs Discord demandent votre attention",
   },
   "mobile.server.connectors.discord.connect": "Connecter Discord",
   "mobile.server.connectors.discord.connectFooter":
-    "Discord s’ouvre dans un navigateur. Sélectionnez le serveur Discord, puis Autoriser. Pokebots ajoute un bot nommé “OpenBot”.",
+    "Discord s’ouvre dans un navigateur. Sélectionnez le serveur Discord, puis Autoriser. Pokebots ajoute un bot nommé “{botName}”.",
   "mobile.server.connectors.discord.add": "Ajouter un serveur Discord",
   "mobile.server.connectors.discord.limit": {
     one: "Vous pouvez connecter au maximum {count} serveur Discord.",
@@ -860,7 +860,7 @@ export const messages = {
   },
   "mobile.server.connectors.discord.workspaceTitle": "Serveur Discord",
   "mobile.server.connectors.discord.workspaceDescription":
-    "Mentionnez @OpenBot dans un canal. Répondez à “OpenBot” pour continuer.",
+    "Mentionnez @{botName} dans un canal. Répondez à “{botName}” pour continuer.",
   "mobile.server.connectors.discord.missingScopes":
     "Pokebots n’a pas ces autorisations dans Discord : {scopes}. Déconnectez le serveur Discord, puis connectez-le à nouveau.",
   "mobile.server.connectors.discord.retryAt": "Discord a demandé à Pokebots de patienter. Nouvel essai à {time}.",
@@ -888,7 +888,7 @@ export const messages = {
     "Le Discord Orchestrator et ses conversations sont supprimés d’Pokebots.",
   "mobile.server.connectors.discord.agentPromptTitle": "Ajouter le Discord Orchestrator ?",
   "mobile.server.connectors.discord.agentPromptBody":
-    "Ce nouvel agent répond à tout ce que les utilisateurs envoient à @OpenBot dans {workspace}.",
+    "Ce nouvel agent répond à tout ce que les utilisateurs envoient à @{botName} dans {workspace}.",
   "mobile.server.connectors.discord.installFailed": "Discord n’a pas terminé l’autorisation. Réessayez.",
   "mobile.server.connectors.telegram.title": "Telegram",
   "mobile.server.connectors.telegram.description":

@@ -1,19 +1,26 @@
 import type { AgentProviderId } from "@pokebots/contracts/agent-providers";
 import type { DynamicRecord } from "@pokebots/contracts/runtime-values";
+import {
+  canonicalMcpToolName,
+  canonicalToolNamespace,
+  LEGACY_TOOL_NAMESPACE,
+  legacyToolNamespace,
+  TOOL_NAMESPACE,
+} from "@pokebots/contracts/tool-names";
 import { sourceText } from "@pokebots/i18n/source";
 import { z } from "zod";
 import { isAgentComputerTool } from "../agent-computer/agent-computer-tools";
 import { isDeviceTool } from "../agent-devices/device-tools";
-import { BROWSER_DYNAMIC_TOOLS, BROWSER_TOOL_DEFINITIONS, OPENBOT_BROWSER_NAMESPACE } from "../browser-tools";
+import { BROWSER_DYNAMIC_TOOLS, BROWSER_TOOL_DEFINITIONS, POKEBOTS_BROWSER_NAMESPACE } from "../browser-tools";
 import type { DynamicToolNamespace } from "../local-mcp-bridge";
-import { OPENBOT_DYNAMIC_TOOLS, OPENBOT_TOOL_DEFINITIONS } from "../openbot-tools";
+import { POKEBOTS_DYNAMIC_TOOLS, POKEBOTS_TOOL_DEFINITIONS } from "../pokebots-tools";
 import { type DynamicToolCallParams, isRecord, qualifiedToolName } from "../protocol";
 import { advertisedJsonSchema } from "./advertised-json-schema";
 import { withSchemaTypes } from "./schema-typed-arguments";
 import { toolGuidance } from "./tool-guidance";
 
 /** Discovery changes visibility only. Original definitions and execution owners stay authoritative. */
-export const BUILTIN_TOOL_CATALOG = [OPENBOT_DYNAMIC_TOOLS, ...BROWSER_DYNAMIC_TOOLS].flatMap((namespace) =>
+export const BUILTIN_TOOL_CATALOG = [POKEBOTS_DYNAMIC_TOOLS, ...BROWSER_DYNAMIC_TOOLS].flatMap((namespace) =>
   namespace.tools.map((tool) => ({
     namespace: namespace.name,
     tool: tool.name,
@@ -39,7 +46,7 @@ const DIRECT_NAMES = new Set([
   "suggest_marketplace_app",
 ]);
 
-const BROWSER_SCRIPT_TOOL = requireTool(`${OPENBOT_BROWSER_NAMESPACE}.run_script`);
+const BROWSER_SCRIPT_TOOL = requireTool(`${POKEBOTS_BROWSER_NAMESPACE}.run_script`);
 
 /**
  * The browser tools that each agent has directly. Haiku searched the catalog before 29 of 30 browser
@@ -56,17 +63,17 @@ export const DIRECT_BROWSER_TOOL_DEFINITIONS = BROWSER_TOOL_DEFINITIONS.filter((
 
 const DIRECT_BROWSER_DYNAMIC_TOOLS = BROWSER_DYNAMIC_TOOLS.map((namespace) => ({
   ...namespace,
-  description: "Pokebots' private, persistent browser. Run the other openbot_browser tools with openbot.tool_call.",
+  description: "The private, persistent browser. Run the other pokebots_browser tools with pokebots.tool_call.",
   tools: namespace.tools.filter((tool) => DIRECT_BROWSER_NAMES.has(tool.name)),
 }));
 
 /**
  * Providers whose CLI gives the model a web search tool of its own. Their agents keep it, and do not
- * get `openbot.web_search`: on Codex the side search costs about the same tokens and takes twice as
+ * get `pokebots.web_search`: on Codex the side search costs about the same tokens and takes twice as
  * long as the inline search (`bun run bench:codex-web-search`). The Pi-based providers have no web search,
- * and a custom ACP agent can have none, so they get the tool. Some CLIs need a condition that the OpenBot
+ * and a custom ACP agent can have none, so they get the tool. Some CLIs need a condition that the Pokebots
  * sign-in meets: an Anthropic or Grok account, `kimi login`, a Mistral key, the Cline account. OpenCode
- * searches without a key; OpenBot gives the consent that it asks for (`opencode-agent-defaults.ts`).
+ * searches without a key; Pokebots gives the consent that it asks for (`opencode-agent-defaults.ts`).
  */
 const OWN_WEB_SEARCH_PROVIDERS: ReadonlySet<AgentProviderId> = new Set([
   "codex",
@@ -84,7 +91,7 @@ const OWN_WEB_SEARCH_PROVIDERS: ReadonlySet<AgentProviderId> = new Set([
   "mistral",
 ]);
 const OWN_WEB_SEARCH_CATALOG = BUILTIN_TOOL_CATALOG.filter(
-  (tool) => tool.name !== `${OPENBOT_DYNAMIC_TOOLS.name}.web_search`,
+  (tool) => tool.name !== `${POKEBOTS_DYNAMIC_TOOLS.name}.web_search`,
 );
 
 type ToolCatalog = typeof BUILTIN_TOOL_CATALOG;
@@ -99,7 +106,7 @@ function withShown(catalog: ToolCatalog, computer: boolean, devices: boolean): T
   if (!shown) {
     shown = catalog.filter(
       (tool) =>
-        tool.namespace !== OPENBOT_DYNAMIC_TOOLS.name ||
+        tool.namespace !== POKEBOTS_DYNAMIC_TOOLS.name ||
         ((computer || !isAgentComputerTool(tool.tool)) && (devices || !isDeviceTool(tool.tool))),
     );
     filtered.set(cacheKey, shown);
@@ -140,7 +147,7 @@ function catalogFor(provider: AgentProviderId): ToolCatalog {
 }
 
 /**
- * The names of the catalog tools, grouped by namespace, such as `openbot.{list_tables, query_data}`. Names
+ * The names of the catalog tools, grouped by namespace, such as `pokebots.{list_tables, query_data}`. Names
  * give a complete, stable list without schemas; the group form keeps each name qualified and does not
  * repeat the namespace for each tool. Direct tools stay in it: a provider can hide some of them, such as
  * Pi with `request_api_key`.
@@ -195,7 +202,7 @@ const kimiCallShape = {
 function toolDefinitions(catalog: typeof BUILTIN_TOOL_CATALOG) {
   const names = catalogNames(catalog);
   return [
-    ...OPENBOT_TOOL_DEFINITIONS.filter((tool) => DIRECT_NAMES.has(tool.name)),
+    ...POKEBOTS_TOOL_DEFINITIONS.filter((tool) => DIRECT_NAMES.has(tool.name)),
     {
       name: "tool_search",
       description: `Find built-ins by keyword or qualified name via queries (array) or query. Default 5, max 10. Top matches include inputSchema and guidance. Run found tools with tool_call, not directly. Describe others before use. Catalog: ${names}`,
@@ -219,8 +226,8 @@ function dynamicTools(definitions: ReturnType<typeof toolDefinitions>) {
   return [
     {
       type: "namespace" as const,
-      name: "openbot",
-      description: "Pokebots tools. Search, then call other built-in and browser tools.",
+      name: TOOL_NAMESPACE,
+      description: "App tools. Search, then call other built-in and browser tools.",
       tools: definitions.map((definition) => ({
         type: "function" as const,
         name: definition.name,
@@ -243,12 +250,12 @@ function definitionsFor(catalog: ToolCatalog) {
   return definitions;
 }
 
-/** The direct OpenBot tools of an agent on `provider`, as an MCP server declares them. */
+/** The direct Pokebots tools of an agent on `provider`, as an MCP server declares them. */
 export function visibleToolDefinitions(provider: AgentProviderId) {
   return definitionsFor(catalogFor(provider));
 }
 
-/** The direct OpenBot tools of an agent on `provider`, as the dynamic tools of a thread. */
+/** The direct Pokebots tools of an agent on `provider`, as the dynamic tools of a thread. */
 export function visibleDynamicTools(provider: AgentProviderId) {
   const catalog = catalogFor(provider);
   const cache = provider === "kimi" ? kimiDynamicByCatalog : dynamicByCatalog;
@@ -274,7 +281,7 @@ export function visibleDynamicTools(provider: AgentProviderId) {
  * the browser schemas do not each repeat its 2 KB.
  */
 function mcpCatalogTools(catalog: typeof BUILTIN_TOOL_CATALOG): Map<string, DynamicToolNamespace["tools"][number]> {
-  const browserCore = new Set(toolGuidance(OPENBOT_BROWSER_NAMESPACE, "snapshot"));
+  const browserCore = new Set(toolGuidance(POKEBOTS_BROWSER_NAMESPACE, "snapshot"));
   return new Map(
     catalog.map((entry) => {
       const guidance = toolGuidance(entry.namespace, entry.tool)
@@ -295,16 +302,16 @@ function mcpCatalogTools(catalog: typeof BUILTIN_TOOL_CATALOG): Map<string, Dyna
 const mcpCatalogs = new Map<typeof BUILTIN_TOOL_CATALOG, ReturnType<typeof mcpCatalogTools>>();
 
 /**
- * OpenBot's search and describe, which an agent with its own search does not get. Their catalog put
- * openbot.tool_search in most Hermes searches, and its result sends the model to openbot.tool_call.
+ * Pokebots's search and describe, which an agent with its own search does not get. Their catalog put
+ * pokebots.tool_search in most Hermes searches, and its result sends the model to pokebots.tool_call.
  */
 const OWN_SEARCH_TOOLS: ReadonlySet<string> = new Set(["tool_search", "tool_describe"]);
 
 /**
  * `namespaces` with each catalog tool of `provider` in its namespace, for an agent that hides MCP tools
  * behind its own search (`AcpFlavor` `catalogAsMcpTools`). Its search then finds each tool, and its
- * tool_call runs it. A listed tool gets its guidance too, because OpenBot's tool_describe is not listed.
- * OpenBot's tool_call stays, so `openbot.tool_call` in channel rules still works.
+ * tool_call runs it. A listed tool gets its guidance too, because Pokebots's tool_describe is not listed.
+ * Pokebots's tool_call stays, so `pokebots.tool_call` in channel rules still works.
  */
 export function withCatalogTools(
   namespaces: readonly DynamicToolNamespace[],
@@ -314,26 +321,31 @@ export function withCatalogTools(
   const tools = mcpCatalogs.get(catalog) ?? mcpCatalogTools(catalog);
   mcpCatalogs.set(catalog, tools);
   return namespaces.map((namespace) => {
+    // A runner of a host from before the rename gets `openbot` namespaces, and keeps them.
+    const current = canonicalToolNamespace(namespace.name);
     const listed = namespace.tools
-      .filter((tool) => namespace.name !== OPENBOT_DYNAMIC_TOOLS.name || !OWN_SEARCH_TOOLS.has(tool.name))
-      .map((tool) => tools.get(`${namespace.name}.${tool.name}`) ?? tool);
+      .filter((tool) => current !== POKEBOTS_DYNAMIC_TOOLS.name || !OWN_SEARCH_TOOLS.has(tool.name))
+      .map((tool) => tools.get(`${current}.${tool.name}`) ?? tool);
     const names = new Set(listed.map((tool) => tool.name));
     const added = catalog
-      .filter((entry) => entry.namespace === namespace.name && !names.has(entry.tool))
+      .filter((entry) => entry.namespace === current && !names.has(entry.tool))
       .flatMap((entry) => tools.get(entry.name) ?? []);
     return { ...namespace, tools: [...listed, ...added] };
   });
 }
 
 /**
- * Claude names a bridge call `mcp__openbot__tool_call`. Readers of its items get the name of the tool it
+ * Claude names a bridge call `mcp__pokebots__tool_call`. Readers of its items get the name of the tool it
  * calls, in the form Claude gives a direct tool. A name outside the catalog is model text and stays out.
  */
 export function claudeBridgedToolName(name: string, input: unknown): string {
-  if (name !== "mcp__openbot__tool_call") return name;
+  if (canonicalMcpToolName(name) !== `mcp__${TOOL_NAMESPACE}__tool_call`) return name;
   const called = bridgedName(input);
   const entry = called ? catalogEntry(BUILTIN_TOOL_CATALOG, called) : undefined;
-  return entry ? `mcp__${entry.namespace}__${entry.tool}` : name;
+  if (!entry) return name;
+  // A runner of a host from before the rename keeps the names that the host reads.
+  const legacy = name.startsWith(`mcp__${LEGACY_TOOL_NAMESPACE}__`);
+  return `mcp__${legacy ? legacyToolNamespace(entry.namespace) : entry.namespace}__${entry.tool}`;
 }
 
 /** The qualified name in the arguments of a `tool_call`, from `name` or its alias `tool`. */
@@ -345,17 +357,17 @@ function bridgedName(input: unknown): string | null {
 
 /**
  * Claude loads its own deferred tools with a search and then calls them directly. After a search here,
- * it called openbot.list_workflows as mcp__openbot__list_workflows, and each refused name cost a model step.
+ * it called pokebots.list_workflows as mcp__openbot__list_workflows, and each refused name cost a model step.
  */
 const CALL_NOTE =
-  "Run each with openbot.tool_call {name, arguments}, or directly when you also have it as a direct tool.";
+  "Run each with pokebots.tool_call {name, arguments}, or directly when you also have it as a direct tool.";
 
 /**
  * Search matches whole words, so a query that names a web service, such as "gmail" or "read mail",
  * finds no browser tool. Without this note the agent reports that it has no tool for that service.
  */
 const BROWSER_SEARCH_NOTE =
-  "No browser tool is in these results. A website or web app with no dedicated tool, such as mail or a calendar, is reached through openbot_browser. Call openbot_browser.list_tabs first: your signed-in tabs stay open across sessions.";
+  "No browser tool is in these results. A website or web app with no dedicated tool, such as mail or a calendar, is reached through pokebots_browser. Call pokebots_browser.list_tabs first: your signed-in tabs stay open across sessions.";
 
 /**
  * Pi declares the tools of the user's MCP servers only after its own `tool_search` loads them. A model
@@ -384,7 +396,7 @@ export const OPENCODE_DEFERRED_MCP_NOTE =
  * writes each schema to `<appDataDir>/mcp/<server>/<tool>.json`, and tool_call runs the tool.
  */
 export const ANTIGRAVITY_DEFERRED_MCP_NOTE =
-  'The tools of your MCP servers are not in this catalog. When one is not in your tool list, read its schema in <appDataDir>/mcp/<server>/<tool>.json and run it with openbot.tool_call: {"name":"<server>.<tool>","arguments":{...}}.';
+  'The tools of your MCP servers are not in this catalog. When one is not in your tool list, read its schema in <appDataDir>/mcp/<server>/<tool>.json and run it with pokebots.tool_call: {"name":"<server>.<tool>","arguments":{...}}.';
 
 function words(text: string): string[] {
   return text
@@ -424,7 +436,7 @@ const SESSION_TOOLS = new Set([
 ]);
 const WORKFLOW_TOOLS = BUILTIN_TOOL_CATALOG.filter(
   (entry) =>
-    entry.namespace === OPENBOT_DYNAMIC_TOOLS.name && words(entry.tool).some((word) => WORKFLOW_WORDS.has(word)),
+    entry.namespace === POKEBOTS_DYNAMIC_TOOLS.name && words(entry.tool).some((word) => WORKFLOW_WORDS.has(word)),
 );
 
 /**
@@ -433,10 +445,10 @@ const WORKFLOW_TOOLS = BUILTIN_TOOL_CATALOG.filter(
  * each browser task.
  */
 const BROWSER_PRIMER_TOOLS = ["snapshot", "navigate", "click", "type", "wait_for"].map((tool) =>
-  requireTool(`${OPENBOT_BROWSER_NAMESPACE}.${tool}`),
+  requireTool(`${POKEBOTS_BROWSER_NAMESPACE}.${tool}`),
 );
 const DIRECT_BROWSER_CATALOG = [...DIRECT_BROWSER_NAMES].map((tool) =>
-  requireTool(`${OPENBOT_BROWSER_NAMESPACE}.${tool}`),
+  requireTool(`${POKEBOTS_BROWSER_NAMESPACE}.${tool}`),
 );
 
 export function browserToolsPrimer() {
@@ -449,7 +461,7 @@ export function browserToolsPrimer() {
 
 /** True when a search or describe result gave the agent browser schemas and their guidance. */
 export function givesBrowserSchemas(result: ReturnType<typeof discoverTools>): boolean {
-  return result.tools.some((tool) => "inputSchema" in tool && tool.name.startsWith(`${OPENBOT_BROWSER_NAMESPACE}.`));
+  return result.tools.some((tool) => "inputSchema" in tool && tool.name.startsWith(`${POKEBOTS_BROWSER_NAMESPACE}.`));
 }
 
 function requireTool(name: string, catalog = BUILTIN_TOOL_CATALOG) {
@@ -558,7 +570,7 @@ function parseCall(params: DynamicToolCallParams) {
 
 /**
  * The catalog tool of `name`: its qualified name, or the MCP name that an agent sees for it, such as
- * `openbot_browser__snapshot` or `mcp__openbot_browser__snapshot`. An ACP agent sent these names
+ * `pokebots_browser__snapshot` or `mcp__pokebots_browser__snapshot`. An ACP agent sent these names
  * through tool_call and got the same refusal for each try (#7955).
  */
 function catalogEntry(catalog: typeof BUILTIN_TOOL_CATALOG, name: string) {
@@ -572,12 +584,12 @@ function calledName(call: { name?: string | undefined; tool?: string | undefined
 }
 
 /**
- * True when a `tool_call` names OpenBot's discovery tool, such as `openbot.tool_describe`. Only a qualified
+ * True when a `tool_call` names Pokebots's discovery tool, such as `pokebots.tool_describe`. Only a qualified
  * name counts: a bare `tool_search` can mean the provider's own search for MCP tools.
  */
 function callsDiscoveryTool(envelope: unknown): boolean {
   const named = bridgedName(envelope);
-  return named !== null && /^openbot\.tool_(?:search|describe)$/.test(qualifiedToolName(named));
+  return named !== null && /^pokebots\.tool_(?:search|describe)$/.test(qualifiedToolName(named));
 }
 
 /**
@@ -613,7 +625,7 @@ function refusedCallError(params: DynamicToolCallParams, provider: AgentProvider
       : null;
   }
   // The envelope is valid, so the name is outside the catalog. A bare name, such as `snapshot`, or a
-  // name in a catalog namespace, such as `openbot.snapshot`, gets the one catalog tool of the same short
+  // name in a catalog namespace, such as `pokebots.snapshot`, gets the one catalog tool of the same short
   // name. A name in another namespace can be a tool of the user's MCP servers, so it gets none.
   const catalog = catalogFor(provider);
   const name = calledName(parsed.data);
@@ -656,7 +668,8 @@ function searchTerms(params: DynamicToolCallParams) {
   const parsed = searchSchema.safeParse(params.arguments);
   if (!parsed.success) return null;
   const queries = [...(parsed.data.queries ?? []), ...(parsed.data.query ? [parsed.data.query] : [])].map((query) =>
-    query.toLowerCase(),
+    // An old name in a saved routine or skill, such as `openbot.send_message`, finds the same tool.
+    query.toLowerCase().replace(/\bopenbot(?=\b|_)/gu, TOOL_NAMESPACE),
   );
   return { queries, terms: new Set(queries.flatMap(words)), limit: parsed.data.limit };
 }
@@ -757,7 +770,7 @@ export function discoverTools(params: DynamicToolCallParams, provider: AgentProv
     }
     // Agents search for the single actions that they know, such as click and navigate, and then use
     // one model turn per action. A browser result therefore always brings the multi-step tool.
-    if ([...ready].some((entry) => entry.namespace === OPENBOT_BROWSER_NAMESPACE)) {
+    if ([...ready].some((entry) => entry.namespace === POKEBOTS_BROWSER_NAMESPACE)) {
       if (!found.some(({ entry }) => entry === BROWSER_SCRIPT_TOOL))
         found.push({ entry: BROWSER_SCRIPT_TOOL, strong: true });
       ready.add(BROWSER_SCRIPT_TOOL);
@@ -773,8 +786,8 @@ export function discoverTools(params: DynamicToolCallParams, provider: AgentProv
       tools,
       ...(guidance.length > 0 ? { guidance } : {}),
     };
-    // A workflow search asks for OpenBot's own workflows, not for a website.
-    return workflowSearch || found.some(({ entry }) => entry.namespace === OPENBOT_BROWSER_NAMESPACE)
+    // A workflow search asks for Pokebots's own workflows, not for a website.
+    return workflowSearch || found.some(({ entry }) => entry.namespace === POKEBOTS_BROWSER_NAMESPACE)
       ? result
       : { ...result, note: BROWSER_SEARCH_NOTE };
   }
@@ -798,9 +811,9 @@ export function discoverTools(params: DynamicToolCallParams, provider: AgentProv
   };
 }
 
-/** True for OpenBot's discovery tools. They are not catalog tools, so tool_describe does not describe them. */
+/** True for Pokebots's discovery tools. They are not catalog tools, so tool_describe does not describe them. */
 function isDiscoveryTool(name: string): boolean {
-  return /^openbot\.tool_(?:search|describe|call)$/.test(qualifiedToolName(name));
+  return /^pokebots\.tool_(?:search|describe|call)$/.test(qualifiedToolName(name));
 }
 
 /** True when a name that tool_describe did not find can be a tool of the user's MCP servers. */

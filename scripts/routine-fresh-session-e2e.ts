@@ -55,7 +55,7 @@ const { AgentService } = await import("../src/backend/agent-service");
 const { AgentStore } = await import("../src/backend/agent-store");
 const { runCauseEffect } = await import("../src/backend/effect-boundary");
 const { MailboxStore } = await import("../src/backend/mailbox-store");
-const { OpenBotDatabase } = await import("../src/backend/openbot-database");
+const { PokebotsDatabase } = await import("../src/backend/pokebots-database");
 
 /** Tokens that each session holds before its first request: the instructions and the tools. */
 const BASE_TOKENS = 3_000;
@@ -367,7 +367,7 @@ function pass(name: string, condition: boolean, detail?: string) {
 }
 
 await writeFile(fakeCodex, FAKE_CODEX, { mode: 0o755 });
-const database = new OpenBotDatabase(userData);
+const database = new PokebotsDatabase(userData);
 const store = new AgentStore(userData, home, database);
 const mailbox = new MailboxStore(userData, store.sharedRoot, store.database);
 const agents = new AgentService({
@@ -627,7 +627,7 @@ try {
   // Codex gets the saved-login rules with the first user turn, not in the developer instructions.
   const firstTurnText = (threadId: unknown) =>
     entries.find((entry) => entry.method === "turn/start" && entry.threadId === threadId)?.text ?? "";
-  const routineRule = "In a routine run, first check saved logins with openbot_browser.list_logins";
+  const routineRule = "In a routine run, first check saved logins with pokebots_browser.list_logins";
   pass(
     "Routine sessions receive the saved-login rule",
     routineStarts.every(

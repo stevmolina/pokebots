@@ -27,14 +27,14 @@ import {
   INTEGRATION_STATUS_CODECS,
   INTEGRATION_STATUS_ROUTES,
 } from "@pokebots/contracts/team-protocol/integration-status-v1";
-import { createOpenBotLogger } from "@pokebots/logging";
+import { createPokebotsLogger } from "@pokebots/logging";
 import { Effect, Redacted } from "effect";
 import { McpGateway } from "../src/backend/agent/mcp-gateway";
 import { showAgentComputerTools, visibleToolDefinitions } from "../src/backend/agent/tool-catalog";
 import { BrainService } from "../src/backend/brain-service";
 import { runCauseEffect } from "../src/backend/effect-boundary";
 import { McpServerStore } from "../src/backend/mcp-server-store";
-import { OpenBotDatabase } from "../src/backend/openbot-database";
+import { PokebotsDatabase } from "../src/backend/pokebots-database";
 import { NO_PROVIDER_CREDENTIALS } from "../src/backend/provider-drivers";
 import { NativeIntegrationAccess, type NativeIntegrationAccessOptions } from "../src/main/native-integration-access";
 
@@ -147,7 +147,7 @@ const access = new NativeIntegrationAccess({
 });
 
 const root = await mkdtemp(join(tmpdir(), "openbot-native-integrations-"));
-const database = new OpenBotDatabase(root);
+const database = new PokebotsDatabase(root);
 const clients: Client[] = [];
 let gateway: McpGateway | null = null;
 try {
@@ -178,7 +178,7 @@ try {
     computerUseMcpServer: () => null,
     nativeIntegrations: access,
     agents: () => [{ id: "agent-one", name: "Agent One" }],
-    logger: createOpenBotLogger("agent-service", () => undefined),
+    logger: createPokebotsLogger("agent-service", () => undefined),
     hooks: {
       emitError: () => undefined,
       refreshAllAgentRuntimes: () => Effect.sync(() => void refreshes.push("refresh")),

@@ -27,7 +27,7 @@ import type {
   WhatsAppOverview,
   WhatsAppSender,
 } from "@pokebots/contracts/ipc";
-import { MESSAGING_CONNECTION_STATES, MESSAGING_LIMITS } from "@pokebots/contracts/ipc";
+import { DEFAULT_MESSAGING_BOT_NAME, MESSAGING_CONNECTION_STATES, MESSAGING_LIMITS } from "@pokebots/contracts/ipc";
 import { isDynamicRecord, isOneOf, isString } from "@pokebots/contracts/runtime-values";
 import type { DiscordEmbed } from "@pokebots/contracts/signal-protocol/discord-api";
 import { TELEGRAM_LINK_CODE_TTL_SECONDS } from "@pokebots/contracts/signal-protocol/telegram-route";
@@ -35,7 +35,7 @@ import { SLACK_ORCHESTRATOR_AVATAR } from "@pokebots/contracts/slack-app";
 import { TELEGRAM_ORCHESTRATOR_AVATAR } from "@pokebots/contracts/telegram-app";
 import { WHATSAPP_ORCHESTRATOR_AVATAR } from "@pokebots/contracts/whatsapp-app";
 import { sourceText } from "@pokebots/i18n/source";
-import { createOpenBotLogger, redactPostText, redactText } from "@pokebots/logging";
+import { createPokebotsLogger, redactPostText, redactText } from "@pokebots/logging";
 import { Deferred, Effect, Exit, Result, Schedule, Schema, Scope } from "effect";
 import type { AgentLifecycleFailed } from "../agent-service";
 import { causeHelpers } from "../effect-boundary";
@@ -96,7 +96,7 @@ import { WhatsAppConnect } from "./whatsapp/whatsapp-connect";
 import { whatsAppOrchestratorMemories, whatsAppOrchestratorProfile } from "./whatsapp/whatsapp-orchestrator";
 import type { WhatsAppRuntime } from "./whatsapp/whatsapp-runtime";
 
-const logger = createOpenBotLogger("messaging");
+const logger = createPokebotsLogger("messaging");
 
 function isAdditionalSlack(record: MessagingConnectionRecord): boolean {
   return record.platform === "slack" && /^A[A-Z0-9]+:T[A-Z0-9]+$/u.test(record.workspaceId);
@@ -147,7 +147,7 @@ export interface MessagingServiceOptions {
   /** A private folder for files that arrive, until the mailbox has copied them. */
   downloadsRoot: string;
   /**
-   * The Signal relay of the OpenBot Slack and Discord apps. Without it and `slackApp` or
+   * The Signal relay of the Pokebots Slack and Discord apps. Without it and `slackApp` or
    * `discordApp`, no workspace of that platform can connect.
    */
   ingress?: MessagingIngress;
@@ -157,7 +157,7 @@ export interface MessagingServiceOptions {
   discordApp?: DiscordAppPort;
   /** Only tests change this. */
   slackOrigin?: string;
-  /** The account service half of the OpenBot Telegram bot. Without it and `ingress`, no chat can connect. */
+  /** The account service half of the Pokebots Telegram bot. Without it and `ingress`, no chat can connect. */
   telegramApp?: TelegramAppPort;
   /** The linked WhatsApp numbers of this computer. Without it, no number can link. */
   whatsapp?: WhatsAppRuntime;
@@ -213,7 +213,7 @@ const TELEGRAM_READY_TIMEOUT_MS = 15_000;
 const IDENTIFY_RETRY_MS = 30_000;
 /** How long a conversation waits before it sends a last post again that the platform did not take. */
 const SETTLE_RETRY_MS = 60_000;
-/** How many times the last post of a request is sent before OpenBot gives up on it. */
+/** How many times the last post of a request is sent before Pokebots gives up on it. */
 const FINAL_POST_ATTEMPTS = 5;
 /** How long a new message waits for the name of its author and its place. */
 const RECEIVE_NAME_DEADLINE_MS = 5_000;
@@ -225,7 +225,7 @@ const MENTION_MARKERS = /[\uE000-\uE001]/g;
 /**
  * Owns the live connections to chat platform workspaces: it starts and stops each one's transport,
  * picks the agent of each new conversation with the router agent, turns inbound messages into agent
- * work through `MessagingThreads`, posts status and answers back as OpenBot, and relays approvals
+ * work through `MessagingThreads`, posts status and answers back as Pokebots, and relays approvals
  * and stop requests. It never stores a token: `MessagingCredentials` does. It is platform-agnostic;
  * everything a platform does goes through its `MessagingDriver`.
  */
@@ -603,7 +603,7 @@ export class MessagingService {
   /**
    * True for a chat where a post shows as the owner's own message: another person's chat on the
    * owner's personal WhatsApp number. A request that fails or stops there leaves only its reaction
-   * (none with status reactions off), and the owner sees the failure in OpenBot. The owner did not write a notice to that person.
+   * (none with status reactions off), and the owner sees the failure in Pokebots. The owner did not write a notice to that person.
    */
   #quietEnd(connectionId: string, target: MessageTarget): boolean {
     return this.#whatsapp?.postsAsOwner(connectionId, target.platformChannelId) === true;
@@ -777,7 +777,7 @@ export class MessagingService {
   });
 
   /**
-   * Opens the OpenBot Slack app's install in the browser, or only returns it when `opensPage` is false.
+   * Opens the Pokebots Slack app's install in the browser, or only returns it when `opensPage` is false.
    * A deep link to `completeSlackWorkspace` ends it.
    */
   readonly connectSlackWorkspace = Effect.fn("MessagingService.connectSlackWorkspace")(function* (
@@ -860,7 +860,7 @@ export class MessagingService {
     if (orphan) yield* this.#deleteOrchestrator(orphan);
   }, Effect.uninterruptible).bind(this);
 
-  /** The roles whose members can use OpenBot in a Discord server. Empty lets everyone. */
+  /** The roles whose members can use Pokebots in a Discord server. Empty lets everyone. */
   readonly discordAccess = Effect.fn("MessagingService.discordAccess")(function* (
     this: MessagingService,
     guildId: string,
@@ -900,7 +900,7 @@ export class MessagingService {
     };
   }).bind(this);
 
-  /** Replaces the roles whose members can use OpenBot in a Discord server. Disconnect keeps them. */
+  /** Replaces the roles whose members can use Pokebots in a Discord server. Disconnect keeps them. */
   readonly setDiscordAccess = Effect.fn("MessagingService.setDiscordAccess")(function* (
     this: MessagingService,
     input: SetDiscordAccessInput,
@@ -911,7 +911,7 @@ export class MessagingService {
   }).bind(this);
 
   /**
-   * Opens the OpenBot Discord app's install in the browser, or only returns it when `opensPage` is
+   * Opens the Pokebots Discord app's install in the browser, or only returns it when `opensPage` is
    * false. A deep link to `completeDiscordGuild` ends it.
    */
   readonly connectDiscordGuild = Effect.fn("MessagingService.connectDiscordGuild")(function* (
@@ -957,7 +957,7 @@ export class MessagingService {
   }, Effect.uninterruptible).bind(this);
 
   /**
-   * Unlinks the guild, then stops its connection and forgets it. OpenBot stays in the guild until a
+   * Unlinks the guild, then stops its connection and forgets it. Pokebots stays in the guild until a
    * guild admin removes it. When the unlink fails, nothing changes, so the user can try again: the
    * guild stays linked to this host until the account service unlinks it.
    */
@@ -1274,7 +1274,11 @@ export class MessagingService {
       yield* live.adapter
         .post(
           { platformChannelId: chatId, replyThreadId: null },
-          { text: sourceText("status.messaging.telegramLinked", { bot: botUsername ? `@${botUsername}` : "OpenBot" }) },
+          {
+            text: sourceText("status.messaging.telegramLinked", {
+              bot: botUsername ? `@${botUsername}` : DEFAULT_MESSAGING_BOT_NAME,
+            }),
+          },
         )
         .pipe(Effect.catch((failure) => Effect.sync(() => this.#warn(failure.cause))));
   }, Effect.uninterruptible);
@@ -1391,7 +1395,7 @@ export class MessagingService {
     // After `start`: a transport takes deliveries only once it has its sink.
     this.#transportDeadlines.delete(record.connectionId);
     for (const ready of [...(this.#transportWaiters.get(record.connectionId) ?? [])]) ready();
-    // So people can mention OpenBot in any public channel without inviting it first. Channels made
+    // So people can mention Pokebots in any public channel without inviting it first. Channels made
     // while the host was off are joined here too.
     const join = live.adapter.joinPublicPlaces?.();
     if (join)
@@ -1446,7 +1450,7 @@ export class MessagingService {
     if (FATAL_STATES.has(state)) {
       this.#threads.store.updateConnection(live.record.connectionId, { lastErrorCode: state });
       logger.warn("A messaging connection stopped.", { platform: live.record.platform, state });
-      // The workspace uninstalled OpenBot or revoked its token, or the bot left the Telegram chat:
+      // The workspace uninstalled Pokebots or revoked its token, or the bot left the Telegram chat:
       // Signal stops routing it here.
       // A WhatsApp number has no route: only this computer knows it.
       const unlink:
@@ -1484,6 +1488,7 @@ export class MessagingService {
       state,
       workspaceName: isAdditionalSlack(record) ? `${record.workspaceName} (${record.appId})` : record.workspaceName,
       botUserId: record.botUserId,
+      ...(live?.identity?.botName ? { botName: live.identity.botName } : {}),
       missingScopes: live?.identity?.missingScopes ?? [],
       retryAt: state === "rate_limited" ? (live?.retryAt ?? null) : null,
       credentials,
@@ -1575,7 +1580,7 @@ export class MessagingService {
     );
     const named = withMentionNames(message.text, mentioned);
     const quote = message.replyTo;
-    // The context does not have OpenBot's own posts, so the post that the person answers comes as the quote.
+    // The context does not have Pokebots's own posts, so the post that the person answers comes as the quote.
     const replyTo = quote
       ? { authorName: quote.authorName, text: withMentionNames(quote.text, mentioned), sentAt: quote.sentAt }
       : ping && !existing
@@ -1675,7 +1680,7 @@ export class MessagingService {
         Effect.gen({ self: this }, function* () {
           // The message's own files first, then those of the message it replies to, then the newest
           // earlier ones, within the attachment limits. An earlier message of this conversation that
-          // reached OpenBot gave its files with itself.
+          // reached Pokebots gave its files with itself.
           const gave = (messageId: string) =>
             Boolean(existing) &&
             this.#threads.received(`messaging:${live.record.connectionId}:${message.platformChannelId}:${messageId}`);
@@ -1908,7 +1913,7 @@ export class MessagingService {
       if (!place)
         return {
           error:
-            "This connection has no place with that id. Call openbot.messaging_list_places with the connection for the ids.",
+            "This connection has no place with that id. Call pokebots.messaging_list_places with the connection for the ids.",
         };
       const recent = yield* filteredRecent(live.adapter, placeId, null, limit, filter);
       return { history: { platform, place: place.name, ...recent } };
@@ -2144,7 +2149,7 @@ export class MessagingService {
     }
     if (activity.type === "started") {
       if (!live) return;
-      // The owner turned the post off for this WhatsApp number: the reaction shows that OpenBot read
+      // The owner turned the post off for this WhatsApp number: the reaction shows that Pokebots read
       // the message, the answer is the only post, and a reply of "stop" still stops the request.
       if (!post?.messageId && this.#withoutStatusPost(live.record.connectionId)) {
         // The request is recorded without a post, so a request that a restart ends still gets its end.
@@ -2254,7 +2259,7 @@ export class MessagingService {
       if (final.answer)
         yield* adapter.postAnswer(post.target, final.text, placeholder).pipe(toMessagingOperationFailed);
       else if (final.text) yield* this.#say(adapter, post.target, placeholder, final.text);
-      // A quiet answer: the status post goes, and the reaction shows that OpenBot read the message.
+      // A quiet answer: the status post goes, and the reaction shows that Pokebots read the message.
       else if (placeholder && adapter.remove)
         yield* adapter.remove(post.target, placeholder).pipe(toMessagingOperationFailed);
       else if (placeholder)
@@ -2386,7 +2391,7 @@ export class MessagingService {
   ) {
     const own = this.#threads.store.linkForThread(approval.threadId);
     // A teammate that works on a request from an external conversation asks there too: nobody in that
-    // conversation sees the card in OpenBot, and the request would wait for the OpenBot user.
+    // conversation sees the card in Pokebots, and the request would wait for the Pokebots user.
     const request = own ? null : this.#threads.teammateRequest(approval.agentId, approval.turnId);
     const link = own ?? request?.link;
     if (!link) return;
@@ -2708,7 +2713,7 @@ const WHATSAPP_ALLOWED_PLACES =
 const WHATSAPP_NOT_CONNECTED =
   "WhatsApp is not connected on this number now. Tell the user to open Marketplace, then Apps, then WhatsApp, and to use Reconnect or Link again for this number.";
 
-/** What the user does when OpenBot itself stops a WhatsApp post, by the code of the WhatsApp adapter. */
+/** What the user does when Pokebots itself stops a WhatsApp post, by the code of the WhatsApp adapter. */
 const WHATSAPP_LOCAL_REFUSALS = new Map([
   [
     "place_not_allowed",
@@ -2753,7 +2758,7 @@ function refusal(failure: MessagingAdapterError): string {
     cause instanceof SlackApiError || cause instanceof DiscordApiError || cause instanceof TelegramCallError
       ? cause.code
       : "no_answer";
-  return `The platform refused the call: ${code}. Check the connection and place ids with openbot.messaging_list_places.`;
+  return `The platform refused the call: ${code}. Check the connection and place ids with pokebots.messaging_list_places.`;
 }
 
 /**

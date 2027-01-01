@@ -126,13 +126,13 @@ export function localTimezone(): string {
   }
 }
 
-/** The shape every `openbot` namespace dynamic tool answers with. */
-export interface OpenBotToolResponse {
+/** The shape every `pokebots` namespace dynamic tool answers with. */
+export interface PokebotsToolResponse {
   success: boolean;
   contentItems: Array<{ type: "inputText"; text: string }>;
 }
 
-export function openBotToolResult(value: unknown): OpenBotToolResponse {
+export function pokebotsToolResult(value: unknown): PokebotsToolResponse {
   return {
     success: true,
     contentItems: [{ type: "inputText", text: JSON.stringify(value) }],
@@ -146,7 +146,7 @@ export function openBotToolResult(value: unknown): OpenBotToolResponse {
  * give up on. `claude-client.ts` maps `success: false` onto `isError: true`, so both provider paths
  * show this as a failed tool call with the reason attached. `details` adds counts beside the reason.
  */
-export function openBotToolFailure(message: string, details?: Readonly<Record<string, number>>): OpenBotToolResponse {
+export function pokebotsToolFailure(message: string, details?: Readonly<Record<string, number>>): PokebotsToolResponse {
   return {
     success: false,
     contentItems: [{ type: "inputText", text: JSON.stringify({ ...details, error: message }) }],

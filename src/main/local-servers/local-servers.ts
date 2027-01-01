@@ -1,4 +1,4 @@
-// The servers on this computer: each one is OpenBot itself, started as a child process with its own
+// The servers on this computer: each one is Pokebots itself, started as a child process with its own
 // user data directory and agent root (`local-server-child.ts`). The desktop app reaches each one
 // over the loopback Team API, as it reaches a joined server, and logs in as its owner at each start.
 //
@@ -778,7 +778,7 @@ export class LocalServers {
         [...this.#options.command.args, `--user-data-dir=${paths.userData}`],
         {
           env: childEnvironment(entry, paths.agentRoot, this.#options.runtimeRoot, secret),
-          // The control pipe carries only the account commands, and it closes when OpenBot ends. On
+          // The control pipe carries only the account commands, and it closes when Pokebots ends. On
           // Windows it is fd 3: Electron gives the child a `process.stdin` that only ends (#4868).
           stdio: this.#options.platform === "win32" ? ["ignore", "pipe", "pipe", "pipe"] : ["pipe", "pipe", "pipe"],
           windowsHide: true,

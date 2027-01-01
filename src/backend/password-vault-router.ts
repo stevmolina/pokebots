@@ -1,8 +1,8 @@
-import { createOpenBotLogger, toLogValue } from "@pokebots/logging";
+import { createPokebotsLogger, toLogValue } from "@pokebots/logging";
 import { Effect, Result } from "effect";
 import { type PasswordVault, PasswordVaultError, type VaultLogin } from "./password-vault";
 
-const logger = createOpenBotLogger("password-vault");
+const logger = createPokebotsLogger("password-vault");
 
 /** One source of logins. Its ids get `prefix`; the first source keeps an empty prefix. `name` is its brand. */
 export interface PasswordVaultSource {

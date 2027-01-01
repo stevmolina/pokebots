@@ -17,14 +17,15 @@ import {
   collectionFeedUrl,
   collectionIndexUrl,
 } from "./content-collection";
+import { ADAPTED_AUTHOR } from "./news";
 import { PLUGIN_PAGE_SOCIAL_IMAGE, pluginUrl } from "./plugin-pages";
 import type { SitePlugin } from "./plugins";
 import {
-  OPENBOT_LOGO_URL,
-  OPENBOT_SITE_TITLE,
-  OPENBOT_SITE_URL,
-  OPENBOT_SOCIAL_IMAGE_TAGS,
   OPENBOT_X_HANDLE,
+  POKEBOTS_LOGO_URL,
+  POKEBOTS_SITE_TITLE,
+  POKEBOTS_SITE_URL,
+  POKEBOTS_SOCIAL_IMAGE_TAGS,
   pageSocialImageMeta,
 } from "./site-metadata";
 
@@ -54,7 +55,7 @@ function searchDescription(text: string): string {
 }
 
 function articleOgImageAlt(title: string): string {
-  return `${title} — OpenBot`;
+  return `${title} — Pokebots`;
 }
 
 export function collectionIndexHead(collection: ContentCollection, siteUrl: string) {
@@ -62,7 +63,7 @@ export function collectionIndexHead(collection: ContentCollection, siteUrl: stri
   const feed = collectionFeedUrl(collection, siteUrl);
   const image = collection.indexSocialImage
     ? pageSocialImageMeta(collection.indexSocialImage, siteUrl)
-    : OPENBOT_SOCIAL_IMAGE_TAGS;
+    : POKEBOTS_SOCIAL_IMAGE_TAGS;
 
   return {
     meta: [
@@ -70,7 +71,7 @@ export function collectionIndexHead(collection: ContentCollection, siteUrl: stri
       { name: "description", content: collection.indexDescription },
       { "script:ld+json": collectionStructuredData(collection, siteUrl) },
       { property: "og:type", content: "website" },
-      { property: "og:site_name", content: "OpenBot" },
+      { property: "og:site_name", content: "Pokebots" },
       { property: "og:locale", content: "en_US" },
       { property: "og:url", content: url },
       { property: "og:title", content: collection.indexTitle },
@@ -112,7 +113,7 @@ export function articleHead(
   const url = articleUrl(collection, article.slug, siteUrl);
   const image = articleOgImageUrl(collection, article.slug, siteUrl);
   const alt = articleOgImageAlt(article.title);
-  const title = `${article.title} — OpenBot`;
+  const title = `${article.title} — Pokebots`;
 
   return {
     meta: [
@@ -122,7 +123,7 @@ export function articleHead(
       { "script:ld+json": articleStructuredData(collection, article, siteUrl) },
       { "script:ld+json": articleBreadcrumbData(collection, article, siteUrl) },
       { property: "og:type", content: "article" },
-      { property: "og:site_name", content: "OpenBot" },
+      { property: "og:site_name", content: "Pokebots" },
       { property: "og:locale", content: "en_US" },
       { property: "og:url", content: url },
       { property: "og:title", content: title },
@@ -159,6 +160,13 @@ export function articleHead(
   };
 }
 
+// The name of an adapted article is a credit line, not a person.
+function structuredAuthor(article: CollectionArticle) {
+  return article.author === ADAPTED_AUTHOR
+    ? { "@type": "Organization", name: "Pokebots", url: POKEBOTS_SITE_URL }
+    : { "@type": "Person", name: article.author };
+}
+
 // schema.org wants an absolute URL for every entity it can resolve, and a
 // `mainEntityOfPage` that matches the canonical. Google drops the date from a
 // result when those disagree with each other.
@@ -172,12 +180,12 @@ function articleStructuredData(collection: ContentCollection, article: Collectio
     image: articleOgImageUrl(collection, article.slug, siteUrl),
     datePublished: `${article.publishedAt}T00:00:00Z`,
     dateModified: `${article.updatedAt ?? article.publishedAt}T00:00:00Z`,
-    author: { "@type": "Person", name: article.author },
+    author: structuredAuthor(article),
     publisher: {
       "@type": "Organization",
-      name: "OpenBot",
-      url: OPENBOT_SITE_URL,
-      logo: { "@type": "ImageObject", url: OPENBOT_LOGO_URL, width: 512, height: 512 },
+      name: "Pokebots",
+      url: POKEBOTS_SITE_URL,
+      logo: { "@type": "ImageObject", url: POKEBOTS_LOGO_URL, width: 512, height: 512 },
     },
     mainEntityOfPage: { "@type": "WebPage", "@id": url },
     isAccessibleForFree: true,
@@ -188,7 +196,7 @@ function articleStructuredData(collection: ContentCollection, article: Collectio
 /** Home › collection › article, which search results show in place of the bare URL. */
 function articleBreadcrumbData(collection: ContentCollection, article: CollectionArticle, siteUrl: string) {
   const trail = [
-    { name: "OpenBot", url: siteUrl },
+    { name: "Pokebots", url: siteUrl },
     { name: collection.name, url: collectionIndexUrl(collection, siteUrl) },
     { name: article.title, url: articleUrl(collection, article.slug, siteUrl) },
   ];
@@ -224,7 +232,7 @@ function collectionStructuredData(collection: ContentCollection, siteUrl: string
   return {
     "@context": "https://schema.org",
     "@type": "Blog",
-    name: `${collection.name} — ${OPENBOT_SITE_TITLE}`,
+    name: `${collection.name} — ${POKEBOTS_SITE_TITLE}`,
     description: collection.indexDescription,
     url: collectionIndexUrl(collection, siteUrl),
     blogPost: collection.articles.map((article) => ({
@@ -232,7 +240,7 @@ function collectionStructuredData(collection: ContentCollection, siteUrl: string
       headline: article.title,
       description: article.description,
       datePublished: `${article.publishedAt}T00:00:00Z`,
-      author: { "@type": "Person", name: article.author },
+      author: structuredAuthor(article),
       url: articleUrl(collection, article.slug, siteUrl),
     })),
   };
@@ -245,7 +253,7 @@ function collectionStructuredData(collection: ContentCollection, siteUrl: string
  */
 export function pluginHead(plugin: SitePlugin, siteUrl: string) {
   const url = pluginUrl(plugin.slug, siteUrl);
-  const title = `${plugin.name} MCP Plugin for AI Agents — OpenBot`;
+  const title = `${plugin.name} MCP Plugin for AI Agents — Pokebots`;
   const description = searchDescription(plugin.description);
   const image = pageSocialImageMeta(PLUGIN_PAGE_SOCIAL_IMAGE, siteUrl);
 
@@ -255,7 +263,7 @@ export function pluginHead(plugin: SitePlugin, siteUrl: string) {
       { name: "description", content: description },
       { "script:ld+json": pluginStructuredData(plugin, siteUrl) },
       { property: "og:type", content: "website" },
-      { property: "og:site_name", content: "OpenBot" },
+      { property: "og:site_name", content: "Pokebots" },
       { property: "og:locale", content: "en_US" },
       { property: "og:url", content: url },
       { property: "og:title", content: title },
@@ -285,7 +293,7 @@ function pluginStructuredData(plugin: SitePlugin, siteUrl: string) {
     applicationCategory: "DeveloperApplication",
     softwareVersion: plugin.version,
     author: { "@type": "Organization", name: plugin.creatorName },
-    isPartOf: { "@type": "SoftwareApplication", name: "OpenBot", url: OPENBOT_SITE_URL },
+    isPartOf: { "@type": "SoftwareApplication", name: "Pokebots", url: POKEBOTS_SITE_URL },
     mainEntityOfPage: { "@type": "WebPage", "@id": pluginUrl(plugin.slug, siteUrl) },
     url: pluginUrl(plugin.slug, siteUrl),
   };

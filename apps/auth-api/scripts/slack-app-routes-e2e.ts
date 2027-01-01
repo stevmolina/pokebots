@@ -5,6 +5,7 @@ import { createSlackWorkspaceKeyPair, openSlackWorkspaceGrant } from "@pokebots/
 import { Effect } from "effect";
 import { installReturnPage } from "../src/server/canonical-redirect";
 import { sha256 } from "../src/server/crypto";
+import { DiscordAppService } from "../src/server/discord-app";
 import { RemoteControlPlane } from "../src/server/remote-control-plane";
 import { SlackAppService } from "../src/server/slack-app";
 import type { AuthUser } from "../src/server/types";
@@ -139,6 +140,44 @@ assert.equal(legacy.additionalApp, undefined);
 assert.equal(legacy.botUserId, "ULEGACY");
 assert.equal(await Effect.runPromise(route(newApp)), "additional");
 
+// The install names the scheme of the app that started it, and the signed state carries it to the
+// callback. An app that names none, such as a released one, gets none.
+async function returnScheme(service: "slack" | "discord", appScheme?: "pokebots") {
+  const { publicKey: hostPublicKey } = await createSlackWorkspaceKeyPair();
+  const input = {
+    hostId: "legacy",
+    hostNonce: "synthetic-install-nonce",
+    hostPublicKey,
+    redirectUri,
+    ...(appScheme ? { appScheme } : {}),
+  };
+  const app = service === "slack" ? slack : discord;
+  const authorizeUrl =
+    app instanceof SlackAppService
+      ? await Effect.runPromise(app.authorizeUrl(owner, input))
+      : await Effect.runPromise(app.authorizeUrl(owner, input));
+  const state = new URL(authorizeUrl).searchParams.get("state");
+  assert.ok(state);
+  const completed =
+    app instanceof SlackAppService
+      ? await Effect.runPromise(app.complete({ state, code: "legacy", redirectUri }))
+      : await Effect.runPromise(app.complete({ state, code: "discord", redirectUri }));
+  return completed.appScheme;
+}
+const discord = new DiscordAppService(
+  {
+    ...bindings,
+    DISCORD_CLIENT_ID: "discord-client",
+    DISCORD_CLIENT_SECRET: "discord-secret",
+    DISCORD_STATE_SECRET: "test-state-secret-with-at-least-32-bytes",
+  },
+  { now: () => now, fetch: async () => Response.json({ guild: { id: "123456789012345678", name: "Synthetic" } }) },
+);
+for (const service of ["slack", "discord"] as const) {
+  assert.equal(await returnScheme(service, "pokebots"), "pokebots");
+  assert.equal(await returnScheme(service), undefined);
+}
+
 const legacyClaim = { id: teamId, appId: oldApp, linkedAt: now };
 await connect("legacy", newApp);
 const newClaim = { id: teamId, appId: newApp, linkedAt: now };
@@ -171,6 +210,7 @@ const checks = [
   "A different account cannot replace a route it does not own",
   "Route validation and disconnect isolate both apps on one host",
   "Legacy disconnect preserves the additional app",
+  "Slack and Discord return in the scheme that the app asked for, and in none for an app that asks for none",
 ];
 const out = resolve(import.meta.dirname, "../../../.openbot-build/slack-app-routes-e2e");
 await mkdir(out, { recursive: true });

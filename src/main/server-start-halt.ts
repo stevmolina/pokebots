@@ -1,7 +1,7 @@
 import { readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { Effect, Option, Schema } from "effect";
-import { NewerDatabaseError } from "../backend/openbot-database-schema";
+import { NewerDatabaseError } from "../backend/pokebots-database-schema";
 
 /**
  * A server has no recovery window, so it stops its start loop: it writes the reason file and exits

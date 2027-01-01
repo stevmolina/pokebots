@@ -41,7 +41,7 @@ const RECOVERY =
   "Check existing jobs before retrying. Diagnose stalled checks, use an authorized alternate runner or an authorized worker, and verify the result. A disconnected session alone does not prove the computer is offline. Use available signed-in tools within the approved scope. Never disclose credentials or bypass permissions. Ask only for a required human action or decision, with the evidence and the smallest action needed.";
 
 const ROLLOUT =
-  "The person asked for a release or deployment, so you own it until it is proven. Check each requested feature on its target and report the build, test and result. If a release or device check is pending, say which one, open a wait with `openbot.await_event` and end the turn. Do not hold a turn open to watch it. Continue when the wait ends.";
+  "The person asked for a release or deployment, so you own it until it is proven. Check each requested feature on its target and report the build, test and result. If a release or device check is pending, say which one, open a wait with `pokebots.await_event` and end the turn. Do not hold a turn open to watch it. Continue when the wait ends.";
 
 const ENDS_AT_MERGE =
   "The work ends at the merge that GitHub shows. Then report and end. Do not wait for app builds, TestFlight, server installs or device checks, and do not open a wait for them. Say in one line what is merged and what is not installed yet. This wins over a ship skill or a repository rule that waits after the merge. Only a person who asks for a release or deployment extends the work: then use `rescope`.";
@@ -71,18 +71,18 @@ function criteriaLines(work: CodingWork): string[] {
 
 const MISSING: Record<CodingBlockerCode, string> = {
   "no-pull-request":
-    "There is no pull request for this work. If one exists, also a merged one, add it with `openbot.coding_work` and do not ask the person.",
+    "There is no pull request for this work. If one exists, also a merged one, add it with `pokebots.coding_work` and do not ask the person.",
   "not-merged": "It is open and not merged. Merge it, or turn on auto-merge.",
   draft: "It is a draft. Finish it and mark it as ready.",
   "checks-failed": "Its checks fail. Read the log, fix the cause and push.",
   conflict: "It has merge conflicts. Update the branch and resolve them.",
   "changes-requested": "A reviewer asked for changes. Answer the review with a fix or with evidence.",
   closed:
-    "It is closed without a merge. Reopen it, or open a new pull request and call `openbot.coding_work` with `replace_pull_request` and this URL.",
+    "It is closed without a merge. Reopen it, or open a new pull request and call `pokebots.coding_work` with `replace_pull_request` and this URL.",
   "wrong-base":
-    "It does not go into the required branch. Retarget it when it is open. When it is already merged, open a pull request that brings the work into the required branch, then call `openbot.coding_work` with `replace_pull_request` and this URL if it is not needed any more.",
+    "It does not go into the required branch. Retarget it when it is open. When it is already merged, open a pull request that brings the work into the required branch, then call `pokebots.coding_work` with `replace_pull_request` and this URL if it is not needed any more.",
   deployment:
-    "Nothing proves the deployment of the merged commit. Follow the release or deployment rules of the repository. Then call `openbot.coding_work` with `deployment` and the URL of the GitHub Actions run.",
+    "Nothing proves the deployment of the merged commit. Follow the release or deployment rules of the repository. Then call `pokebots.coding_work` with `deployment` and the URL of the GitHub Actions run.",
   report: "The person did not get the final result.",
   "waiting-checks": "Its checks do not end. Look at the runs and start a stuck one again.",
   "waiting-review": "GitHub needs an approving review.",
@@ -107,7 +107,7 @@ function pullRequestLines(work: CodingWork): string[] {
   );
 }
 
-const TOOL_USE = `Use the tool \`openbot.coding_work\`:
+const TOOL_USE = `Use the tool \`pokebots.coding_work\`:
 - \`add_pull_request\`: a pull request of this work that is not in the list. The host finds most of the ones that you open with \`gh pr create\`. ${ALREADY_MERGED}
 - \`replace_pull_request\`: a closed pull request that another one of this work replaces. When the person named it, ask the person first.
 - \`deployment\`: the URL of the GitHub Actions run that deployed the merged commit.

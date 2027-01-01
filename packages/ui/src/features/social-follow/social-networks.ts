@@ -7,11 +7,11 @@ export interface SocialNetwork {
   id: SocialNetworkId;
   /** The brand name. It is not translated. */
   name: string;
-  /** The OpenBot account on the network, as its users write it. */
+  /** The Pokebots account on the network, as its users write it. */
   handle: string;
   /** A profile takes a follow; a community takes a join. */
   kind: "profile" | "community";
-  /** `text`: the post page opens with the first post. `link`: with the OpenBot link only. `copy`: the page takes nothing, so the app copies the post first. */
+  /** `text`: the post page opens with the first post. `link`: with the Pokebots link only. `copy`: the page takes nothing, so the app copies the post first. */
   compose: "text" | "link" | "copy";
 }
 

@@ -1,7 +1,7 @@
 import { type DynamicRecord, isDynamicRecord } from "@pokebots/contracts/runtime-values";
 import { databaseRow, databaseRows, requiredNumberColumn, requiredStringColumn } from "../database/database-rows";
 import { withTransaction } from "../database/sqlite-transaction";
-import type { OpenBotDatabase } from "../openbot-database";
+import type { PokebotsDatabase } from "../pokebots-database";
 import type { ContextEntry, HistoryFilter, InboundFile } from "./messaging-types";
 
 /** The context of one conversation has at most this many earlier messages; the prompt keeps fewer. */
@@ -15,9 +15,9 @@ const QUERY_WORDS = 8;
  * row goes 90 days after it arrived (`prune`).
  */
 export class MessagingHistoryStore {
-  readonly #database: OpenBotDatabase;
+  readonly #database: PokebotsDatabase;
 
-  constructor(database: OpenBotDatabase) {
+  constructor(database: PokebotsDatabase) {
     this.#database = database;
   }
 

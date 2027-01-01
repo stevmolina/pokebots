@@ -230,7 +230,7 @@ type DialogStart = "number" | "agent";
 /**
  * Marketplace > Apps > WhatsApp. Each number links this computer as a device from WhatsApp on the
  * phone, and one WhatsApp Orchestrator agent receives the messages of all numbers, asks the team and
- * answers. Only the allowed contacts and groups reach it; on a number only for OpenBot, an unknown
+ * answers. Only the allowed contacts and groups reach it; on a number only for Pokebots, an unknown
  * person gets a code that the owner approves here.
  */
 export function WhatsAppIntegrationPanel(props: WhatsAppIntegrationPanelProps) {
@@ -562,7 +562,7 @@ function SendersSection(props: {
   );
 }
 
-/** The people who wrote to a number only for OpenBot and wait for the owner. */
+/** The people who wrote to a number only for Pokebots and wait for the owner. */
 function RequestsSection(props: {
   connection: MessagingConnection;
   requests: readonly WhatsAppPairingRequest[];

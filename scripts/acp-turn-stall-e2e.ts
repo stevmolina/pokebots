@@ -15,7 +15,7 @@
 // - Antigravity, whose prompt stays open for background tasks, is not ended as stalled;
 // - an Antigravity prompt that gets no update at all is sent again once on a resumed session, a second
 //   silent prompt fails the turn, and a prompt that is quiet after its first update goes on (#4846);
-// - an agent that cannot load a session keeps it after a stop that OpenBot ends.
+// - an agent that cannot load a session keeps it after a stop that Pokebots ends.
 // `bun run test:acp-turn-stall`. Writes .openbot-build/acp-turn-stall-e2e/report.json.
 import assert from "node:assert/strict";
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
@@ -40,7 +40,7 @@ const FIRST_UPDATE_MS = 1_000;
 const STOP_GRACE_MS = 1_000;
 /** The stall limit of the retry cases: long enough for a margin of 400 ms around each notice. */
 const RETRY_STALL_MS = 4_000;
-/** OpenCode's wait before a model retry, just over the plain stall limit, as OpenBot measures it. */
+/** OpenCode's wait before a model retry, just over the plain stall limit, as Pokebots measures it. */
 const RETRY_MS = RETRY_STALL_MS * 1.1;
 /** The time between rate limit retries: shorter than the limit, so each notice keeps the turn open. */
 const RATE_RETRY_MS = RETRY_STALL_MS * 0.75;
@@ -392,7 +392,7 @@ try {
   assert.equal(quiet.reply, "working, done", "The quiet prompt's answer is whole.");
   assert.equal(report.quiet.prompts, 1, "A quiet prompt is not sent again.");
 
-  // An agent with no session/load or resume cannot give a session back. A stop that OpenBot ends
+  // An agent with no session/load or resume cannot give a session back. A stop that Pokebots ends
   // keeps the session, so the next turn does not replace it and lose its context.
   const noLoadLog = join(root, "no-load.jsonl");
   const noLoad = await open("cline", DEFAULT_ACP_FLAVOR, noLoadLog, { FAKE_NO_LOAD: "1" });

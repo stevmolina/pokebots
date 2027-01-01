@@ -4,7 +4,7 @@ import { access, realpath, rm } from "node:fs/promises";
 import { delimiter, isAbsolute, join } from "node:path";
 import type { BitwardenConnectorStatus, BitwardenHostConnectInput } from "@pokebots/contracts/ipc";
 import { sourceText } from "@pokebots/i18n/source";
-import { createOpenBotLogger, registerSecretValue, toLogValue } from "@pokebots/logging";
+import { createPokebotsLogger, registerSecretValue, toLogValue } from "@pokebots/logging";
 import { Effect, Exit, Schema, Scope, Semaphore } from "effect";
 import { cliSpawnTarget } from "../backend/cli";
 import { causeHelpers } from "../backend/effect-boundary";
@@ -18,7 +18,7 @@ import {
 import { stopWindowsProcessTree } from "../backend/windows-process-tree";
 import type { BitwardenConnectorRecord, BitwardenConnectorStore } from "./bitwarden-connector-store";
 
-const logger = createOpenBotLogger("bitwarden-connector");
+const logger = createPokebotsLogger("bitwarden-connector");
 const { io: vaultCall } = causeHelpers(PasswordVaultError);
 
 const IDLE_MS = 8 * 60 * 60 * 1000;
@@ -80,7 +80,7 @@ export interface BitwardenHostOptions {
   store: BitwardenConnectorStore;
   /** The CLI data of the host connection, apart from the user's own `bw` configuration. */
   dataDirectory: string;
-  /** Installs OpenBot's copy of `bw` when none is on the PATH, or null when there is no build for this computer. */
+  /** Installs Pokebots's copy of `bw` when none is on the PATH, or null when there is no build for this computer. */
   installCli: ((signal: AbortSignal) => Effect.Effect<string, PasswordVaultError>) | null;
 }
 
@@ -177,7 +177,7 @@ const WINDOWS_PATH_KEYS = [
 
 /**
  * The folders of the Windows `Path` as it is now, and the folders where winget links its tools.
- * OpenBot's own `PATH` is the one it got at start, so a CLI installed after that is not on it.
+ * Pokebots's own `PATH` is the one it got at start, so a CLI installed after that is not on it.
  * A key that cannot be read adds no folders.
  */
 async function currentWindowsPathFolders(): Promise<string[]> {

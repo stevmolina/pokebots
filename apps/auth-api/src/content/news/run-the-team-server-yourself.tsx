@@ -3,7 +3,7 @@ import { Link } from "@tanstack/solid-router";
 export function RunTheTeamServerYourself() {
   return (
     <>
-      <p>OpenBot keeps your agents, threads, workspaces and files on your own computer.</p>
+      <p>Pokebots keeps your agents, threads, workspaces and files on your own computer.</p>
 
       <h2>What a team adds</h2>
       <p>

@@ -38,7 +38,7 @@ import {
 } from "@pokebots/contracts/team-protocol/webhook-sender-secret-v1";
 import { WEBHOOK_TESTS_CAPABILITY, WEBHOOK_TESTS_ROUTES } from "@pokebots/contracts/team-protocol/webhook-tests-v1";
 import { sourceText } from "@pokebots/i18n/source";
-import { createOpenBotLogger } from "@pokebots/logging";
+import { createPokebotsLogger } from "@pokebots/logging";
 import {
   listOnceEventRoutines,
   type RoutinesOncePost,
@@ -63,7 +63,7 @@ import type { RemoteWorkflowError } from "../remote-service-effects";
 import type { IpcGroupHandlers } from "./define-ipc-group";
 import { scopedHandler, scopedQueryHandler } from "./scoped-handler";
 
-const runPlaceLogger = createOpenBotLogger("routine-run-place");
+const runPlaceLogger = createPokebotsLogger("routine-run-place");
 
 interface EventsRemoteServers {
   supportsCapability(

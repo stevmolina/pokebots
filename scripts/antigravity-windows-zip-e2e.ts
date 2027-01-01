@@ -1,7 +1,7 @@
 // Run: bun scripts/antigravity-windows-zip-e2e.ts [--archive <agy_cli_windows_x64.zip>]
 // Report: .openbot-build/antigravity-windows-zip-e2e.json
 // Stages zips through the real Antigravity provider descriptor for Windows. The Antigravity CLI 1.5.x
-// Windows zip stores `antigravity.exe` with Unix mode 0600 and no type bits, which OpenBot 0.67.0
+// Windows zip stores `antigravity.exe` with Unix mode 0600 and no type bits, which Pokebots 0.67.0
 // refused as a special file. A zip entry with a link type must still be refused. With `--archive`, the
 // locked zip (from the lock's win32-x64 URL) also stages and passes the lock hashes.
 

@@ -359,12 +359,12 @@ export type AgentDockAction =
   | { type: "hide" };
 
 /**
- * Why the agent dock and the Dynamic Island cannot show above other apps now. "restart": OpenBot runs on Wayland, and it can start
+ * Why the agent dock and the Dynamic Island cannot show above other apps now. "restart": Pokebots runs on Wayland, and it can start
  * again on XWayland. "unsupported": it cannot, with no X11 display or in a development build.
  */
 export type AboveAppsSupport = "restart" | "unsupported";
 
-/** On: on Wayland, OpenBot starts again on XWayland, so the dock can show above other apps. */
+/** On: on Wayland, Pokebots starts again on XWayland, so the dock can show above other apps. */
 export interface SetAgentDockXWaylandInput {
   enabled: boolean;
 }

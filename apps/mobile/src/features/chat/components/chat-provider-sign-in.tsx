@@ -30,8 +30,8 @@ import { useText } from "@/shared/lib/text";
 import type { ChatBubbleMessage } from "../model/chat-messages";
 import {
   accountSignInMethod,
-  isHomeSignInExpired,
-  isRunnerSignInExpired,
+  failedSignInScope,
+  isFailedRunner,
   type SignInResendMode,
   signInAccess,
   signInAccountId,
@@ -74,9 +74,11 @@ export function ChatSignInFailure({ reason, message, fallback }: FailureProps) {
   if (!chat) return fallback;
   const newest = chat.newestUserMessageId === message.id;
   const card = { chat, message, reason, newest, fallback };
-  if (isHomeSignInExpired(reason, chat.provider, sourceText)) return <HomeSignIn {...card} />;
-  // A runner's message names the provider. Its machine comes from the session's placement.
-  if (newest && reason.includes(agentProviderName(chat.provider))) return <RunnerSignIn {...card} />;
+  const stated = message.kind === "message" ? message.signInFailure : undefined;
+  const scope = failedSignInScope(stated, reason, chat.provider, sourceText);
+  if (scope === "home") return <HomeSignIn {...card} />;
+  // The machine of a runner's failure is checked against the session's placement.
+  if (newest && scope === "runner") return <RunnerSignIn {...card} />;
   return fallback;
 }
 
@@ -224,7 +226,7 @@ function HomeSignInCard({
  * The sign-in of another computer expired. The phone cannot sign that computer in, so the card says
  * so, and offers the same move to the server as the Run on page.
  */
-function RunnerSignIn({ chat, reason, fallback }: CardProps) {
+function RunnerSignIn({ chat, message, reason, fallback }: CardProps) {
   const { t, sourceText, errorMessage } = useText();
   const { serverId, agentId, taskId, provider } = chat;
   const workspace = useMobileWorkspaceReader();
@@ -248,13 +250,14 @@ function RunnerSignIn({ chat, reason, fallback }: CardProps) {
   const currentId = currentMachineId(placements.data, taskId);
   const machine = machines.data?.machines.find((candidate) => candidate.id === currentId);
   const home = machines.data?.machines.find((candidate) => candidate.id === HOME_MACHINE_ID);
+  const stated = message.kind === "message" ? message.signInFailure : undefined;
   // Once moved, the placement names the server, and the card keeps what the move said.
   if (
     note === null &&
     (!placeable ||
       !machine ||
       machine.id === HOME_MACHINE_ID ||
-      !isRunnerSignInExpired(reason, provider, machine.name, sourceText))
+      !isFailedRunner(stated, reason, provider, machine, sourceText))
   )
     return fallback;
 

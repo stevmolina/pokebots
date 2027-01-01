@@ -25,6 +25,7 @@ import {
   mcpSignInEvent,
   modelSwitchReason,
   parseConversationPlanText,
+  providerSignInFailure,
   replacedConversationPlans,
   routineConversationEvent,
   routineRunConversationEvent,
@@ -531,7 +532,13 @@ function chatActionMarker(
     return { kind: "plan-continuation", text: message.text, timestamp: message.createdAt };
   const signInProvider = signInFailureProvider(message);
   if (signInProvider)
-    return { kind: "sign-in-failure", provider: signInProvider, text: message.text, timestamp: message.createdAt };
+    return {
+      kind: "sign-in-failure",
+      provider: signInProvider,
+      failure: providerSignInFailure(message) ?? undefined,
+      text: message.text,
+      timestamp: message.createdAt,
+    };
   if (message.author === "system" && message.itemType === AGENT_INSTRUCTIONS_CHANGE_ITEM_TYPE)
     return {
       kind: "instructions-change",

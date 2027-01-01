@@ -77,7 +77,7 @@ export interface StorageOverviewProps {
 const LARGEST_CHATS = 5;
 
 /**
- * The Storage page: how much space OpenBot takes on one computer, which agents and chats take it,
+ * The Storage page: how much space Pokebots takes on one computer, which agents and chats take it,
  * every file in one list, and what can go without losing work. Chats and workspaces are never
  * cleared from here; the user deletes them where they live.
  */

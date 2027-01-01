@@ -203,7 +203,7 @@ export interface ProviderSettingsPageProps extends ProviderRowHost {
   disabled?: boolean | undefined;
   onCancelProviderRestart?: ((provider: AgentProviderId) => void | Promise<void>) | undefined;
   /**
-   * Runs the CLI the user installed (`installed`), also when OpenBot's copy is newer, or the newer copy
+   * Runs the CLI the user installed (`installed`), also when Pokebots's copy is newer, or the newer copy
    * again. The provider restarts when its turns end. This computer only.
    */
   onChooseInstalledCli?: ((provider: ManagedProviderId, installed: boolean) => void | Promise<void>) | undefined;
@@ -615,7 +615,7 @@ function ProviderPage(props: PageProps) {
   // Each status makes a new option, so the section keeps its list until the provider or the source changes.
   const provider = createMemo(() => props.option.id);
   /**
-   * The host has no CLI for this provider: OpenBot did not download one, and the user installed
+   * The host has no CLI for this provider: Pokebots did not download one, and the user installed
    * none. The page then shows only the download, because nothing else can have an effect.
    */
   const runtimeMissing = () => {
@@ -749,7 +749,7 @@ const SIGN_OUT_PROVIDERS: ReadonlySet<AgentProviderId> = new Set([
 ]);
 
 /**
- * OpenBot keeps the Gemini sign-in in a token file of its own (`ANTIGRAVITY_ENV`), not in the macOS
+ * Pokebots keeps the Gemini sign-in in a token file of its own (`ANTIGRAVITY_ENV`), not in the macOS
  * keychain item of a terminal CLI, so a Disconnect does not sign that CLI out.
  */
 const SIGN_OUT_KEEPS_TERMINAL: ReadonlySet<AgentProviderId> = new Set(["antigravity"]);
@@ -1111,7 +1111,7 @@ const ACCOUNT_STATE_TEXT = {
   error: "provider.account.failed",
 } as const satisfies Record<ProviderAccountState, AppTextKey>;
 
-/** The Version line names the CLI that runs: the one the user installed, or OpenBot's download. */
+/** The Version line names the CLI that runs: the one the user installed, or Pokebots's download. */
 const VERSION_SOURCE = {
   system: "provider.settings.versionInstalledByUser",
   managed: "provider.settings.versionDownloaded",
@@ -1456,7 +1456,7 @@ function SignInSection(props: SectionProps & { keyShown: boolean; runtimeMissing
   const { t, format, sourceText, errorMessage } = useText();
   const row = () => props.row;
   /**
-   * A saved OpenBot key keeps the provider connected; the key dialog removes it. Muse offers
+   * A saved Pokebots key keeps the provider connected; the key dialog removes it. Muse offers
    * Disconnect only where its key status is known, on this computer.
    */
   const disconnectOffered = () =>
@@ -1784,13 +1784,13 @@ function RuntimeSection(props: SectionProps) {
     if (row().updatable() && installed) {
       return t("provider.settings.versionAvailable", { installed, available: props.option.availableVersion ?? "" });
     }
-    // Names the CLI that runs, so a failure of the user's own install does not read as OpenBot's (#4375).
+    // Names the CLI that runs, so a failure of the user's own install does not read as Pokebots's (#4375).
     const source = props.option.cliSource;
     return installed && source ? t(VERSION_SOURCE[source], { version: installed }) : installed;
   };
   /**
    * The CLI the provider can run instead, while nothing downloads or restarts: the user's own after an
-   * update started OpenBot's copy, so that a launcher of theirs runs again (#6327), or the copy back.
+   * update started Pokebots's copy, so that a launcher of theirs runs again (#6327), or the copy back.
    */
   const otherCli = () => {
     const source = props.option.cliSource;
@@ -2666,7 +2666,7 @@ function UseSection(props: SectionProps) {
 }
 
 /**
- * The last section: turns the provider off and deletes the CLI that OpenBot downloaded for it.
+ * The last section: turns the provider off and deletes the CLI that Pokebots downloaded for it.
  * Accounts, sign-ins and agents stay, and turning the provider on downloads the CLI again. A provider
  * that an agent uses stays, and the button names the agents. This computer only.
  */
@@ -2677,7 +2677,7 @@ function DeleteSection(props: SectionProps) {
   const offered = () =>
     Boolean(props.onSetProviderOn && props.onRemoveProviderDownload) && isManagedRuntimeProvider(props.option.id);
   /**
-   * A provider that is on runs a CLI. Only one that OpenBot downloaded has a download to delete. Pi
+   * A provider that is on runs a CLI. Only one that Pokebots downloaded has a download to delete. Pi
    * also runs the key-only providers, so the host can keep its CLI after Pi turns off; Pi offers
    * Delete only when it is off and the host measured a download.
    */

@@ -13,6 +13,7 @@ import {
   isOneOf,
   isString,
 } from "@pokebots/contracts/runtime-values";
+import { canonicalMcpToolName, canonicalToolName, TOOL_NAMESPACE } from "@pokebots/contracts/tool-names";
 
 export type RequestId = string | number;
 
@@ -79,19 +80,19 @@ export interface AppServerRequest {
   redelivered?: string;
   /**
    * In process only, never on the wire. The provider stops waiting for the answer after a fixed time
-   * that OpenBot cannot extend, such as an MCP client that asked for no progress notifications. A
+   * that Pokebots cannot extend, such as an MCP client that asked for no progress notifications. A
    * question that waits longer than this answers the call first and stays open (#6230).
    */
   detachAfterMs?: number;
   /**
-   * In process only, never on the wire. A Codex subagent or an OpenCode subagent sent it, and OpenBot
+   * In process only, never on the wire. A Codex subagent or an OpenCode subagent sent it, and Pokebots
    * runs it in the chat and turn of the parent agent. Its call still waits in the subagent's own turn
    * (#9727), or in OpenCode's background subagent after the parent's turn ends (#10657).
    */
   subagent?: true;
   /**
    * In process only, never on the wire. The provider stops the call after a fixed time, also when
-   * OpenBot sends progress, so OpenBot must answer before this time: Antigravity 1.5.9 stops each MCP
+   * Pokebots sends progress, so Pokebots must answer before this time: Antigravity 1.5.9 stops each MCP
    * tool call after 180 s. A call of the running turn also gets `detachAfterMs` here when it is smaller
    * (#10577). A question detaches as with `detachAfterMs`. A browser takeover answers
    * that the user has not finished, keeps its card, and the next call for the same tab waits on it
@@ -104,7 +105,7 @@ export interface AppServerRequest {
 export const CLAUDE_API_KEY_ACCOUNT_TYPE = "claude-api-key";
 
 /**
- * The account type of a Claude sign-in when the CLI uses an Anthropic API key that OpenBot did not give
+ * The account type of a Claude sign-in when the CLI uses an Anthropic API key that Pokebots did not give
  * it: an `apiKeyHelper`, or a key in the user's environment or Claude settings. Anthropic bills the key,
  * not the Claude plan, so the account row says so (#10192).
  */
@@ -373,7 +374,7 @@ export function decodeAccountLoginStartResult(value: unknown): AccountLoginStart
 export function decodeAccountDeviceCodeLoginStartResult(value: unknown): AccountDeviceCodeLoginStartResult {
   const record = decodeRecord(value, "account device login response");
   if (requiredString(record, "type") !== "chatgptDeviceCode") throw new Error("Unexpected Codex login type.");
-  // Held to the same rule as the browser login's URL: this is the address OpenBot shows the user
+  // Held to the same rule as the browser login's URL: this is the address Pokebots shows the user
   // and offers to open, so a downgrade to plain HTTP is refused before it reaches the screen.
   const url = new URL(requiredString(record, "verificationUrl"));
   if (url.protocol !== "https:") throw new Error("Codex returned an unsafe login URL.");
@@ -528,7 +529,7 @@ function decodeRateLimit(value: unknown): AccountRateLimitResult | null | undefi
 }
 
 /**
- * Codex's `{ hasCredits, unlimited, balance }`. Only whether credits remain: OpenBot does not show the
+ * Codex's `{ hasCredits, unlimited, balance }`. Only whether credits remain: Pokebots does not show the
  * balance. A state it cannot read is unknown, so the usage reading that carries it still decodes.
  */
 function decodeRateLimitCredits(value: unknown): AccountRateLimitResult["credits"] {
@@ -569,7 +570,7 @@ function decodeRateLimitWindow(value: unknown): AccountRateLimitWindowResult | n
 }
 
 /**
- * Only the count: the credit rows are display text that OpenBot does not show. A count it cannot
+ * Only the count: the credit rows are display text that Pokebots does not show. A count it cannot
  * read is unknown, so the usage reading that carries it still decodes.
  */
 function decodeRateLimitResetCredits(value: unknown): AccountRateLimitsReadResult["rateLimitResetCredits"] {
@@ -634,7 +635,8 @@ export function getRecord(record: unknown, key: string): DynamicRecord | null {
 /** The qualified name that a `tool_call` bridge item asks for. The model writes it, so check it before use. */
 export function bridgedToolName(item: ThreadItem): string | null {
   const tool = getString(item, "tool") ?? getString(item, "name");
-  if (tool !== "tool_call" && tool !== "mcp__openbot__tool_call") return null;
+  if (tool === null || (tool !== "tool_call" && canonicalMcpToolName(tool) !== `mcp__${TOOL_NAMESPACE}__tool_call`))
+    return null;
   const args = getRecord(item, "arguments");
   const name = getString(args, "name") ?? getString(args, "tool");
   return name === null ? null : qualifiedToolName(name);
@@ -643,12 +645,13 @@ export function bridgedToolName(item: ThreadItem): string | null {
 /**
  * The qualified name `<namespace>.<tool>` of a name that an agent sends to tool_call. An agent also sends
  * the MCP name that it sees for the tool, `<namespace>__<tool>` or `mcp__<namespace>__<tool>`, and
- * tool_call runs it (#7955), so the readers of its items read the same tool.
+ * tool_call runs it (#7955), so the readers of its items read the same tool. An old name, such as
+ * `openbot.send_message`, reads as the current one.
  */
 export function qualifiedToolName(name: string): string {
   const trimmed = name.trim();
   const mcp = /^(?:mcp__)?([A-Za-z0-9_-]+?)__([A-Za-z0-9_-]+)$/.exec(trimmed);
-  return mcp ? `${mcp[1]}.${mcp[2]}` : trimmed;
+  return canonicalToolName(mcp ? `${mcp[1]}.${mcp[2]}` : trimmed);
 }
 
 export function getArray(record: unknown, key: string): unknown[] {

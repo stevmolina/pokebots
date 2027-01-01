@@ -15,11 +15,11 @@ import { homedir, platform, userInfo } from "node:os";
 import { join } from "node:path";
 import { promisify } from "node:util";
 import { type DynamicRecord, isDynamicRecord } from "@pokebots/contracts/runtime-values";
-import { createOpenBotLogger, toLogValue } from "@pokebots/logging";
+import { createPokebotsLogger, toLogValue } from "@pokebots/logging";
 import { Effect, Option, Result, Schema } from "effect";
 import type * as Koffi from "koffi";
 
-const logger = createOpenBotLogger("claude-stored-sign-in");
+const logger = createPokebotsLogger("claude-stored-sign-in");
 
 const KEYCHAIN_TIMEOUT_MS = 3_000;
 /** `security` exits with this code when the Keychain has no such item. */

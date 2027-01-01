@@ -61,7 +61,7 @@ import {
 } from "@pokebots/contracts/team-protocol/host-appearance-v1";
 import { MESSAGE_DELETE_CAPABILITY } from "@pokebots/contracts/team-protocol/message-delete-v1";
 import { SIDEBAR_PINS_CAPABILITY } from "@pokebots/contracts/team-protocol/sidebar-pins-v1";
-import { createOpenBotLogger } from "@pokebots/logging";
+import { createPokebotsLogger } from "@pokebots/logging";
 import { cleanAgentMessageText } from "@pokebots/team-client/agent-message-text";
 import { settledPreview } from "@pokebots/team-client/conversation-preview";
 import { createFocusUsePing } from "@pokebots/team-client/focus-use";
@@ -146,7 +146,7 @@ import {
   writeWebServerSelectionHost,
 } from "./web-server-selection";
 
-const slowCallLogger = createOpenBotLogger("slow-call");
+const slowCallLogger = createPokebotsLogger("slow-call");
 
 function emitSlowWebUiAction(
   action: string,

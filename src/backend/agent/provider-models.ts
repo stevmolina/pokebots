@@ -25,7 +25,7 @@ export function modelDisplayName(name: string): string {
  * The order is free first, so nobody is billed for a model they did not choose, and inside the free
  * tier the recommended models lead, in their own order. Below the free tier come OpenCode's own paid
  * models -- the `opencode-go/` family the stored key buys, and any `opencode/` model behind the
- * user's own OpenCode sign-in -- and last the models behind a separate sign-in, whose token OpenBot
+ * user's own OpenCode sign-in -- and last the models behind a separate sign-in, whose token Pokebots
  * can neither see nor refresh. That tail matters only for a catalog with no free tier at all; it is
  * the difference between a bad default and an unusable one.
  * Inside one tier the newest version leads, which still keeps a free model first.

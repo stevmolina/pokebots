@@ -7,7 +7,7 @@ import { TasksView } from "../src/features/tasks/TasksView";
 import { desktopTasksSource } from "../src/features/tasks/tasks-port";
 import { PlatformProvider } from "../src/platform";
 import { requireFixture, STORY_AGENTS } from "./fixtures";
-import { createMockOpenBot } from "./mock-openbot";
+import { createMockPokebots } from "./mock-pokebots";
 
 /*
  * The Tasks page of a server: a composer that starts a task for one agent, and the tasks of all agents
@@ -196,10 +196,10 @@ function TasksPageStory(props: {
   view?: "list" | "board";
 }) {
   window.localStorage.setItem("openbot:tasks-view", props.view ?? "list");
-  const previousApi = window.openbot;
+  const previousApi = window.pokebots;
   const tasks: Record<string, AgentTask[]> = {};
   for (const task of props.tasks) tasks[task.agentId] = [...(tasks[task.agentId] ?? []), task];
-  const mock = createMockOpenBot({
+  const mock = createMockPokebots({
     tasks,
     taskConversations: Object.fromEntries(props.tasks.map((task) => [task.id, conversationOf(task)])),
   });
@@ -208,10 +208,10 @@ function TasksPageStory(props: {
       throw new Error("Chief has no provider. Connect one in Settings.");
     };
   }
-  window.openbot = mock.api;
+  window.pokebots = mock.api;
   onCleanup(() => {
     mock.dispose();
-    window.openbot = previousApi;
+    window.pokebots = previousApi;
   });
   return (
     <PlatformProvider>

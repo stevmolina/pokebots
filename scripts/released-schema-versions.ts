@@ -1,6 +1,6 @@
 // Makes and checks `src/main/released-schema-versions.ts`: for each released desktop version, the
 // highest `openbot.db` schema version that it can open. The values come from the migration list of
-// `src/backend/openbot-database-schema.ts` at each `v<x.y.z>` tag.
+// `src/backend/pokebots-database-schema.ts` at each `v<x.y.z>` tag.
 //
 //   bun scripts/released-schema-versions.ts          checks the table against the tags
 //   bun scripts/released-schema-versions.ts --write  writes the table again from the tags
@@ -16,7 +16,9 @@ import { compareReleaseVersions, parseReleaseVersion } from "../packages/contrac
 
 const ROOT = resolve(import.meta.dirname, "..");
 const TABLE = join(ROOT, "src/main/released-schema-versions.ts");
-const SCHEMA_SOURCE = "src/backend/openbot-database-schema.ts";
+const SCHEMA_SOURCE = "src/backend/pokebots-database-schema.ts";
+/** The same file in a release from before the rename. */
+const LEGACY_SCHEMA_SOURCE = "src/backend/openbot-database-schema.ts";
 /** The last release that does not record its schema version. Later releases are not in the table. */
 const LAST_RELEASE = "0.72.0";
 
@@ -74,11 +76,14 @@ function tableFromTags(): Map<string, number> {
   const table = new Map<string, number>();
   let previous = 0;
   for (const version of tags) {
-    let source: string | null;
-    try {
-      source = git(["show", `v${version}:${SCHEMA_SOURCE}`]);
-    } catch {
-      source = null;
+    let source: string | null = null;
+    for (const path of [SCHEMA_SOURCE, LEGACY_SCHEMA_SOURCE]) {
+      try {
+        source = git(["show", `v${version}:${path}`]);
+        break;
+      } catch {
+        // The release does not have this file.
+      }
     }
     const schema = highestSchemaVersion(source, `v${version}`);
     // A release never opens fewer schema versions than the release before it.

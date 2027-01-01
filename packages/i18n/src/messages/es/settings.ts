@@ -338,9 +338,9 @@ export const messages = {
   "settings.shortcutRecorder.needsModifier": "Añade {keys} al atajo.",
   "settings.analytics.title": "Vincular la analítica a mi cuenta",
   "settings.analytics.description":
-    "Activado: los metadatos de uso y fiabilidad se envían al sistema de análisis alojado por Pokebots con tu ID de cuenta y correo electrónico, junto con los sitios web que visitáis tú y tus agentes, el uso de herramientas y un resumen diario de tu configuración. Desactivado: solo se envía el uso básico, como turnos y recuentos de tokens, con un ID de instalación aleatorio. Nunca se envían chats, archivos ni prompts.",
+    "Activado: los metadatos de uso y fiabilidad se envían al sistema de análisis de Pokebots con tu ID de cuenta y correo electrónico, junto con los sitios web que visitáis tú y tus agentes, el uso de herramientas y un resumen diario de tu configuración. Desactivado: solo se envía el uso básico, como turnos y recuentos de tokens, con un ID de instalación aleatorio. Nunca se envían chats, archivos ni prompts.",
   "settings.analytics.webDescription":
-    "Activado: los metadatos de uso y fiabilidad se envían al sistema de análisis alojado por Pokebots con tu ID de cuenta y correo electrónico. Desactivado: los mismos metadatos se envían solo con un ID de instalación aleatorio. Nunca se envían chats, archivos ni prompts. Este ajuste se aplica a este navegador.",
+    "Activado: los metadatos de uso y fiabilidad se envían al sistema de análisis de Pokebots con tu ID de cuenta y correo electrónico. Desactivado: los mismos metadatos se envían solo con un ID de instalación aleatorio. Nunca se envían chats, archivos ni prompts. Este ajuste se aplica a este navegador.",
   "settings.localAccess.title": "Permitir que Bot OS gestione mis bots en este equipo",
   "settings.localAccess.description":
     "Activado: los programas que se ejecutan con tu usuario en este equipo pueden leer los chats y archivos de tus bots. También pueden leer y cambiar los bots y sus instrucciones, recuerdos, habilidades y rutinas. No necesitan una cuenta. Tus bots también pueden ser esos programas, incluso algunos con acceso «Solo espacio de trabajo». Desactivado: los programas no pueden hacerlo.",
@@ -512,7 +512,7 @@ export const messages = {
   "settings.profile.share.copied": "Imagen copiada",
   "settings.profile.share.copyFailed": "No se pudo copiar la imagen.",
   "settings.profile.share.createFailed": "No se pudo crear la imagen.",
-  "settings.profile.share.fileName": "openbot-activity.png",
+  "settings.profile.share.fileName": "pokebots-activity.png",
   // The text in the image to share.
   "settings.profile.share.caption": "Mis últimos seis meses con Pokebots",
   "settings.profile.activity.title": "Actividad en este equipo",

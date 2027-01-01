@@ -6,13 +6,13 @@
  *
  * boat saves /home file by file while the sandbox runs, and it resumes before the disk is restored.
  * The run starts with a new test database. Each cycle resumes the sandbox, checks the test database
- * that the last cycle left, starts a writer in WAL mode as OpenBot uses it, and stops the sandbox while
+ * that the last cycle left, starts a writer in WAL mode as Pokebots uses it, and stops the sandbox while
  * the writer runs. `live` stops during writes, with no hook for the writer. `pre-stop` runs the writer as a
  * systemd unit and installs openbot-boat-pre-stop for that unit, as a hosted server does for
  * openbot.service. The writer then closes the database before boat saves the disk, and each check
  * must find every row that the writer committed. The first damaged or incomplete check ends the run.
- * The test database is in /home/user/openbot-durability; OpenBot's own data is not touched. The test
- * hook also runs the OpenBot hook of the sandbox, and the run puts that hook back at the end. The
+ * The test database is in /home/user/openbot-durability; Pokebots's own data is not touched. The test
+ * hook also runs the Pokebots hook of the sandbox, and the run puts that hook back at the end. The
  * report is in .openbot-build/hosted-database-durability/.
  */
 
@@ -20,9 +20,9 @@ import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { type DynamicRecord, isDynamicRecord, isString } from "@pokebots/contracts/runtime-values";
-import { createOpenBotLogger, registerSecretValue } from "@pokebots/logging";
+import { createPokebotsLogger, registerSecretValue } from "@pokebots/logging";
 
-const logger = createOpenBotLogger("hosted-database-durability-e2e");
+const logger = createPokebotsLogger("hosted-database-durability-e2e");
 const BOAT_API_URL = "https://boat.dev/api/v1";
 const TTL_SECONDS = 7200;
 const REMOTE_DIRECTORY = "/home/user/openbot-durability";
@@ -58,7 +58,7 @@ interface CycleReport {
 
 /**
  * Writes rows with automatic checkpoints until SIGTERM. Then it writes its last committed row to the
- * status file and closes the database, as OpenBot does at its teardown.
+ * status file and closes the database, as Pokebots does at its teardown.
  */
 const WRITER = `
 import json, os, signal, sqlite3, sys, time
@@ -164,7 +164,7 @@ async function main(): Promise<void> {
   let finalCheck: DynamicRecord | null = null;
   let stoppedBootId: unknown;
   await ensureRunning(boat, options.sandboxId);
-  await saveOpenBotHook(boat, options.sandboxId);
+  await savePokebotsHook(boat, options.sandboxId);
   for (let cycle = 1; cycle <= options.cycles; cycle += 1) {
     await ensureRunning(boat, options.sandboxId);
     if (cycle === 1) {
@@ -178,7 +178,7 @@ async function main(): Promise<void> {
     const restored = stoppedBootId === undefined ? undefined : check?.bootId !== stoppedBootId;
     logger.info("Checked the restored test database.", { cycle, restored, check });
     if (check?.present === true && !isGood(check, options.mode)) {
-      await restoreOpenBotHook(boat, options.sandboxId);
+      await restorePokebotsHook(boat, options.sandboxId);
       cycles.push({ cycle, check, restored, stoppedBy: await stop(boat, options.sandboxId) });
       break;
     }
@@ -198,7 +198,7 @@ async function main(): Promise<void> {
     await ensureRunning(boat, options.sandboxId);
     finalCheck = await checkDatabase(boat, options.sandboxId);
     if (finalCheck?.bootId === stoppedBootId) logger.warn("The sandbox did not start again before the final check.");
-    await restoreOpenBotHook(boat, options.sandboxId);
+    await restorePokebotsHook(boat, options.sandboxId);
     await stop(boat, options.sandboxId);
   }
   const checks = [...cycles.map((cycle) => cycle.check), finalCheck];
@@ -282,10 +282,10 @@ async function checkDatabase(boat: BoatRequester, sandboxId: string): Promise<Dy
 }
 
 /**
- * Keeps the OpenBot hook of the sandbox, which the test hook runs and the run puts back. Only a file
- * with the OpenBot first line: a test hook that an earlier run left is not kept.
+ * Keeps the Pokebots hook of the sandbox, which the test hook runs and the run puts back. Only a file
+ * with the Pokebots first line: a test hook that an earlier run left is not kept.
  */
-async function saveOpenBotHook(boat: BoatRequester, sandboxId: string): Promise<void> {
+async function savePokebotsHook(boat: BoatRequester, sandboxId: string): Promise<void> {
   await command(
     boat,
     sandboxId,
@@ -293,7 +293,7 @@ async function saveOpenBotHook(boat: BoatRequester, sandboxId: string): Promise<
   );
 }
 
-async function restoreOpenBotHook(boat: BoatRequester, sandboxId: string): Promise<void> {
+async function restorePokebotsHook(boat: BoatRequester, sandboxId: string): Promise<void> {
   await command(
     boat,
     sandboxId,
@@ -302,8 +302,8 @@ async function restoreOpenBotHook(boat: BoatRequester, sandboxId: string): Promi
 }
 
 /**
- * The test hook runs the real hook for the writer unit (not in `live` mode), and then the OpenBot
- * hook. It has no OpenBot first line, so a start of OpenBot does not replace it during the run.
+ * The test hook runs the real hook for the writer unit (not in `live` mode), and then the Pokebots
+ * hook. It has no Pokebots first line, so a start of Pokebots does not replace it during the run.
  */
 async function installHook(boat: BoatRequester, sandboxId: string, mode: Mode): Promise<void> {
   const writerHook = (await readFile(join(import.meta.dirname, "openbot-boat-pre-stop"), "utf8"))

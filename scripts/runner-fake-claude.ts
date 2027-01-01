@@ -78,7 +78,7 @@ const mcp = async (server, method, params, id) => {
 };
 const callTool = async (tool, input) => {
   // Claude gets most browser tools through the call tool of the app's own server.
-  const server = "openbot";
+  const server = "pokebots";
   if (!connected.has(server)) {
     connected.add(server);
     await mcp(server, "initialize", { protocolVersion: "2025-06-18", capabilities: {}, clientInfo: { name: "fake", version: "1" } }, ++rpc);

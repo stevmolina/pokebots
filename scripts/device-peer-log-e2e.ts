@@ -6,7 +6,7 @@
 import assert from "node:assert/strict";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
-import { createOpenBotLogger, teeLogLines } from "@pokebots/logging";
+import { createPokebotsLogger, teeLogLines } from "@pokebots/logging";
 import { shortConnectionId } from "@pokebots/team-client/connection-log";
 import {
   applyDevicePeerNotice,
@@ -95,4 +95,4 @@ const report = {
   failedId: shortDevicePeerId(failedId),
 };
 writeFileSync(resolve(OUT, "report.json"), `${JSON.stringify(report, null, 2)}\n`);
-createOpenBotLogger("device-peer-log-e2e").info(`device-peer log e2e ok: ${lines.length} lines`);
+createPokebotsLogger("device-peer-log-e2e").info(`device-peer log e2e ok: ${lines.length} lines`);

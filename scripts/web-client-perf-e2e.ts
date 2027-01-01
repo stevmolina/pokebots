@@ -43,13 +43,13 @@ import { createServer, type Server } from "node:http";
 import { resolve } from "node:path";
 import { gzipSync } from "node:zlib";
 import { isDynamicRecord, isNumber } from "@pokebots/contracts/runtime-values";
-import { createOpenBotLogger } from "@pokebots/logging";
+import { createPokebotsLogger } from "@pokebots/logging";
 import { type Browser, type BrowserContext, chromium, devices, type Page, type Route, webkit } from "playwright-core";
 import { type Spread, spread } from "./dev-automation/bench-stats";
 import { startRenderRecording } from "./dev-automation/render-metrics";
 import { buildChatPage, type ChatMetric, measureChat, parseChatMetrics } from "./web-client-perf-chat";
 
-const logger = createOpenBotLogger("web-client-perf-e2e");
+const logger = createPokebotsLogger("web-client-perf-e2e");
 const ROOT = resolve(import.meta.dirname, "..");
 const API_DIR = resolve(ROOT, "apps/auth-api");
 const CLIENT_DIR = resolve(API_DIR, "dist/client");
@@ -706,7 +706,7 @@ const OTHER_STREAM_TOKENS = 200;
 const STORY = "web-workspace--long-conversation";
 
 async function readCalls(page: Page): Promise<Record<string, number>> {
-  const calls = await page.evaluate("({ ...globalThis.openbotWebBench.calls })");
+  const calls = await page.evaluate("({ ...globalThis.pokebotsWebBench.calls })");
   assert.ok(isDynamicRecord(calls), "The bench call counts are not an object.");
   const counts: Record<string, number> = {};
   for (const [name, value] of Object.entries(calls)) if (isNumber(value)) counts[name] = value;
@@ -748,17 +748,17 @@ async function measureRuntime(browser: Browser, samples: Samples): Promise<void>
     const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
     try {
       await page.goto(`${storybook}/iframe.html?id=${STORY}&viewMode=story`);
-      await page.waitForFunction("globalThis.openbotWebBench !== undefined", undefined, { timeout: 120_000 });
-      await page.evaluate("globalThis.openbotWebBench.ready");
+      await page.waitForFunction("globalThis.pokebotsWebBench !== undefined", undefined, { timeout: 120_000 });
+      await page.evaluate("globalThis.pokebotsWebBench.ready");
       await page.getByText("Question 158:").first().waitFor({ timeout: 60_000 });
-      await page.evaluate("globalThis.openbotWebBench.idle()");
+      await page.evaluate("globalThis.pokebotsWebBench.idle()");
       record(samples, "runtime.openMs", await page.evaluate<number>("performance.now()"));
 
-      await page.evaluate("globalThis.openbotWebBench.resetCalls()");
+      await page.evaluate("globalThis.pokebotsWebBench.resetCalls()");
       const marker = `perf-marker-${run}-${Date.now()}`;
       const stop = await startRenderRecording(page, { frames: true, callCounts: false });
       const started = Date.now();
-      await page.evaluate(([tokens, text]) => globalThis.openbotWebBench.stream(tokens, text), [
+      await page.evaluate(([tokens, text]) => globalThis.pokebotsWebBench.stream(tokens, text), [
         STREAM_TOKENS,
         marker,
       ] as const);
@@ -770,16 +770,16 @@ async function measureRuntime(browser: Browser, samples: Samples): Promise<void>
       recordCalls(samples, "runtime.turn.calls", await readCalls(page), CALL_NAMES);
 
       // A turn of an agent that is not open.
-      await page.evaluate("globalThis.openbotWebBench.resetCalls()");
-      await page.evaluate(([tokens, text]) => globalThis.openbotWebBench.stream(tokens, text, true), [
+      await page.evaluate("globalThis.pokebotsWebBench.resetCalls()");
+      await page.evaluate(([tokens, text]) => globalThis.pokebotsWebBench.stream(tokens, text, true), [
         OTHER_STREAM_TOKENS,
         `${marker}-other`,
       ] as const);
       recordCalls(samples, "runtime.otherTurn.calls", await readCalls(page), CALL_NAMES);
 
-      await page.evaluate("globalThis.openbotWebBench.resetCalls()");
-      await page.evaluate("window.dispatchEvent(new Event('focus')); globalThis.openbotWebBench.idle()");
-      await page.evaluate("globalThis.openbotWebBench.idle()");
+      await page.evaluate("globalThis.pokebotsWebBench.resetCalls()");
+      await page.evaluate("window.dispatchEvent(new Event('focus')); globalThis.pokebotsWebBench.idle()");
+      await page.evaluate("globalThis.pokebotsWebBench.idle()");
       recordCalls(samples, "runtime.focus.calls", await readCalls(page), CALL_NAMES);
       logger.info(`runtime run ${run + 1}/${runs}: ${samples["runtime.stream.scriptMs"]?.at(-1)} ms script`);
     } finally {
@@ -854,9 +854,9 @@ async function measureStyle(samples: Samples): Promise<void> {
         try {
           const page = await context.newPage();
           await page.goto(`${storybook}/iframe.html?id=${STORY}&viewMode=story`);
-          await page.waitForFunction("globalThis.openbotWebBench !== undefined", undefined, { timeout: 300_000 });
-          await page.evaluate("globalThis.openbotWebBench.ready");
-          await page.evaluate("globalThis.openbotWebBench.idle()");
+          await page.waitForFunction("globalThis.pokebotsWebBench !== undefined", undefined, { timeout: 300_000 });
+          await page.evaluate("globalThis.pokebotsWebBench.ready");
+          await page.evaluate("globalThis.pokebotsWebBench.idle()");
           record(samples, `style.${layout}.rootVarMs`, await page.evaluate<number>(ROOT_RESTYLE));
           const keyboard = await page.evaluate(KEYBOARD);
           assert.ok(isDynamicRecord(keyboard), "The keyboard reading is not an object.");
@@ -875,7 +875,7 @@ async function measureStyle(samples: Samples): Promise<void> {
 
 declare global {
   // The driver that `src/renderer/src/preview/bench-web-runtime.ts` installs in the story.
-  var openbotWebBench: { stream(tokens: number, marker: string, other?: boolean, gapMs?: number): Promise<void> };
+  var pokebotsWebBench: { stream(tokens: number, marker: string, other?: boolean, gapMs?: number): Promise<void> };
 }
 
 // ---------------------------------------------------------------- report

@@ -24,9 +24,9 @@ import {
   SwitchField,
 } from "@pokebots/ui";
 import {
-  OpenBotDynamicIsland,
-  openBotIdleCompactWidth,
-} from "@pokebots/ui/features/dynamic-island/OpenBotDynamicIsland";
+  PokebotsDynamicIsland,
+  pokebotsIdleCompactWidth,
+} from "@pokebots/ui/features/dynamic-island/PokebotsDynamicIsland";
 import { ServerMark, serverStatusLabels } from "@pokebots/ui/features/servers/ServerRail";
 import type { GeneralSettingsValue } from "@pokebots/ui/features/settings/app-settings";
 import type { JSX } from "@solidjs/web";
@@ -77,8 +77,12 @@ export function SettingsDynamicIslandTab(props: SettingsDynamicIslandTabProps) {
   const widthPercent = () => props.value.macBookNotchWidthPercent;
   const heightPercent = () => props.value.macBookNotchHeightPercent;
   const widestBuiltInWidth = () =>
-    openBotIdleCompactWidth("notch", builtInNotchSize(), DYNAMIC_ISLAND_SIZE_LIMITS.widthPercent.max);
-  const widestExternalWidth = openBotIdleCompactWidth("island", undefined, DYNAMIC_ISLAND_SIZE_LIMITS.widthPercent.max);
+    pokebotsIdleCompactWidth("notch", builtInNotchSize(), DYNAMIC_ISLAND_SIZE_LIMITS.widthPercent.max);
+  const widestExternalWidth = pokebotsIdleCompactWidth(
+    "island",
+    undefined,
+    DYNAMIC_ISLAND_SIZE_LIMITS.widthPercent.max,
+  );
   const builtInNotchSize = (): DynamicIslandNotchSize | undefined =>
     props.builtInDisplayGeometry === null ? undefined : (props.builtInDisplayGeometry ?? PREVIEW_NOTCH_SIZE);
   const isDefaultSize = () =>
@@ -216,7 +220,7 @@ export function SettingsDynamicIslandTab(props: SettingsDynamicIslandTabProps) {
             <Show when={!linux()}>
               <figure class="settings-dynamic-island-preview-display">
                 <PreviewFit widestWidth={widestBuiltInWidth()}>
-                  <OpenBotDynamicIsland
+                  <PokebotsDynamicIsland
                     presentation={IDLE_DYNAMIC_ISLAND_PRESENTATION}
                     state="compact"
                     displayMode="notch"
@@ -235,7 +239,7 @@ export function SettingsDynamicIslandTab(props: SettingsDynamicIslandTabProps) {
             </Show>
             <figure class="settings-dynamic-island-preview-display">
               <PreviewFit widestWidth={widestExternalWidth}>
-                <OpenBotDynamicIsland
+                <PokebotsDynamicIsland
                   presentation={IDLE_DYNAMIC_ISLAND_PRESENTATION}
                   state="compact"
                   displayMode="island"

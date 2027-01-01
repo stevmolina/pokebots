@@ -1,7 +1,7 @@
 import { readFile, writeFile } from "node:fs/promises";
 import { basename, resolve } from "node:path";
 import { isDeepStrictEqual } from "node:util";
-import { createOpenBotLogger } from "@pokebots/logging";
+import { createPokebotsLogger } from "@pokebots/logging";
 import { parse } from "yaml";
 import { z } from "zod";
 import { readScriptArguments } from "./script-arguments";
@@ -136,7 +136,7 @@ function assertReleaseManifests(paths: readonly string[]): void {
 }
 
 if (import.meta.main) {
-  const logger = createOpenBotLogger("update-rollout");
+  const logger = createPokebotsLogger("update-rollout");
   const parsed = readScriptArguments({
     usage: USAGE,
     options: {

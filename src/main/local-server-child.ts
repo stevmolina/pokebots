@@ -1,5 +1,5 @@
 /**
- * A local server: a second OpenBot server on this computer, which the desktop app starts as a
+ * A local server: a second Pokebots server on this computer, which the desktop app starts as a
  * headless child process of itself (`local-servers/local-servers.ts`). It has its own user data
  * directory and its own agent root, so its database, agents, chats and files stay apart from the
  * app's own server. It shows no window and listens only on the loopback Team API.

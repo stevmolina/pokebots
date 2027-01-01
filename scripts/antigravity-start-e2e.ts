@@ -1,6 +1,6 @@
 // Starts the Antigravity provider end to end on the real driver and `ProviderRuntime`, with a fake
 // server that, like the Windows PyInstaller build, unpacks itself into the temporary folder at each
-// start. Checks that each process gets its own temporary folder and that OpenBot removes it, that
+// start. Checks that each process gets its own temporary folder and that Pokebots removes it, that
 // failed starts stop the restarts and the automatic refresh after the limit while each request and a
 // user refresh start the provider once more (#8071), that low disk space stops a start before the process spawns, that a
 // launch removes what an earlier run left, and that a server that unpacks for longer than the
@@ -26,7 +26,7 @@ import type { AgentClient, AgentProvider } from "../src/backend/agent-client";
 import { AgentStore } from "../src/backend/agent-store";
 import type { AgentCliInfo } from "../src/backend/cli";
 import { runCauseEffect } from "../src/backend/effect-boundary";
-import { OpenBotDatabase } from "../src/backend/openbot-database";
+import { PokebotsDatabase } from "../src/backend/pokebots-database";
 import {
   BUILT_IN_PROVIDER_DRIVERS,
   NO_PROVIDER_CREDENTIALS,
@@ -55,7 +55,7 @@ const FAKE_VERSION = "1.5.4";
 // With `FAKE_AGY_KEY_AUTH=hang`, `initialize` offers the Gemini API key sign-in and `authenticate` never answers.
 // With `FAKE_AGY_SIGN_IN=wait`, `initialize` offers the Google sign-in, and `authenticate` gives Google's page to
 // the `open` (macOS) or `xdg-open` (Linux) command on PATH, as Antigravity CLI 1.5.4 does, and never answers. The
-// fake runs only OpenBot's own opener, the first entry on PATH, so that no real browser opens.
+// fake runs only Pokebots's own opener, the first entry on PATH, so that no real browser opens.
 // `--version` prints the version, as the CLI does, and starts nothing.
 const FAKE_AGY = `#!/usr/bin/env node
 const fs = require("node:fs");
@@ -244,7 +244,7 @@ function runtime(
   firstInstall = false,
   savedKey: string | null = null,
 ): { providers: ProviderRuntime; store: AgentStore } {
-  const store = new AgentStore(join(root, "profile"), join(root, "home"), new OpenBotDatabase(join(root, "profile")));
+  const store = new AgentStore(join(root, "profile"), join(root, "home"), new PokebotsDatabase(join(root, "profile")));
   const providers = new ProviderRuntime({
     offProviders: BUILT_IN_PROVIDER_DRIVERS.map((driver) => driver.id).filter((id) => id !== "antigravity"),
     conversation: new ConversationRuntime(
@@ -311,7 +311,7 @@ try {
   await installFakeAgy(join(root, "agy"));
   const cli: AgentCliInfo = { executable, version: FAKE_VERSION, source: "managed" };
 
-  // 1. A process that is stopped while it unpacks: its folder is in OpenBot's root and is removed.
+  // 1. A process that is stopped while it unpacks: its folder is in Pokebots's root and is removed.
   process.env.FAKE_AGY_MODE = "hang";
   const stoppedRoot = join(root, "temp-stopped");
   const client: AgentClient = requireProviderDriver("antigravity").createClient(cli, 5_000, {
@@ -336,7 +336,7 @@ try {
   assert.ok(envInRoot, "TMP, TEMP and TMPDIR point into OpenBot's temporary root");
   assert.ok(unpackedWhileRunning, "the fake server unpacked while it ran");
 
-  // 2. After the limit, OpenBot does not start the provider by itself, but each request starts it once,
+  // 2. After the limit, Pokebots does not start the provider by itself, but each request starts it once,
   // as a message or a scheduled routine does (#8071). Each start here fails.
   process.env.FAKE_AGY_MODE = "crash";
   await rm(log, { force: true });

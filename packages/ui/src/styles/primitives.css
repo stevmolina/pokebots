@@ -2569,9 +2569,9 @@ html.ui-textarea-resizing {
  * that is under it on each frame, and an open dialog dropped frames of more than 100 ms. So no
  * surface blurs its backdrop. The rule wins over each blur, `-webkit-backdrop-filter` included,
  * because that name is an alias in Chromium. */
-:root[data-openbot-no-blur] *,
-:root[data-openbot-no-blur] *::before,
-:root[data-openbot-no-blur] *::after {
+:root[data-pokebots-no-blur] *,
+:root[data-pokebots-no-blur] *::before,
+:root[data-pokebots-no-blur] *::after {
   backdrop-filter: none !important;
 }
 /* The one dialog overlay. Each Dialog.Overlay and AlertDialog.Overlay has this class. It covers the

@@ -28,9 +28,9 @@ export interface VaultCalls {
   onChanged(listener: (state: VaultState) => void): () => void;
 }
 
-/** The desktop calls. Reads `window.openbot` on each call: stories replace it per case. */
+/** The desktop calls. Reads `window.pokebots` on each call: stories replace it per case. */
 export function desktopVaultCalls(): VaultCalls {
-  const vault = () => window.openbot.vault;
+  const vault = () => window.pokebots.vault;
   return {
     list: () => vault().list(),
     save: (input) => vault().save(input),
@@ -85,7 +85,7 @@ export function remoteVaultCalls(
  * is true while the host serves `vault-import-v1`: main then sends the text of the chosen CSV file.
  */
 export function hostVaultCalls(serverId: string, importable: boolean): VaultCalls {
-  const vault = () => window.openbot.vault;
+  const vault = () => window.pokebots.vault;
   return remoteVaultCalls(
     {
       list: () => vault().hostList(serverId),
@@ -98,11 +98,11 @@ export function hostVaultCalls(serverId: string, importable: boolean): VaultCall
       ...(importable ? { importCsv: () => vault().hostImportCsv(serverId) } : {}),
     },
     (read) => {
-      const unsubscribe = window.openbot.agent.onScopedEvent((scoped) => {
+      const unsubscribe = window.pokebots.agent.onScopedEvent((scoped) => {
         if (scoped.serverId === serverId && scoped.event.type === "vault-changed") read();
       });
       let online = true;
-      const reconnect = window.openbot.servers.onEvent((servers) => {
+      const reconnect = window.pokebots.servers.onEvent((servers) => {
         const now = servers.some((server) => server.id === serverId && server.state === "online");
         if (now && !online) read();
         online = now;

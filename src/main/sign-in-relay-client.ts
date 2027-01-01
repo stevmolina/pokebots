@@ -11,12 +11,12 @@ import {
 } from "@pokebots/contracts/ipc";
 import { SIGN_IN_RELAY_ROUTES } from "@pokebots/contracts/team-protocol/sign-in-relay-v1";
 import { sourceText } from "@pokebots/i18n/source";
-import { createOpenBotLogger, toLogValue } from "@pokebots/logging";
+import { createPokebotsLogger, toLogValue } from "@pokebots/logging";
 import { Deferred, Duration, Effect } from "effect";
 import type { LanguageService } from "./language-service";
 import { type LoopbackCallbackServer, startLoopbackCallbackServer } from "./loopback-callback-server";
 
-const logger = createOpenBotLogger("sign-in-relay-client");
+const logger = createPokebotsLogger("sign-in-relay-client");
 
 /** How often a relayed sign-in asks the host how it is. */
 const POLL = Duration.seconds(1);

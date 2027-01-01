@@ -5,7 +5,7 @@ import { fn } from "storybook/test";
 import type { Meta, StoryObj } from "storybook-solidjs-vite";
 import { AgentUsagePanel } from "../src/features/usage/AgentUsagePanel";
 import { mockHostAnalytics } from "../src/preview/mock-agent-analytics";
-import { createMockOpenBot } from "./mock-openbot";
+import { createMockPokebots } from "./mock-pokebots";
 
 function UsageStory(props: {
   state: "ready" | "empty" | "partial" | "loading" | "error" | "unsupported" | "large" | "small" | "long";
@@ -14,9 +14,9 @@ function UsageStory(props: {
   /** The machine use in the header, as an owner or admin sees it. */
   machine?: "normal" | "high";
 }) {
-  const previous = window.openbot;
-  const mock = createMockOpenBot();
-  window.openbot = mock.api;
+  const previous = window.pokebots;
+  const mock = createMockPokebots();
+  window.pokebots = mock.api;
   mock.api.agent.getHostAnalytics = async (input) => {
     if (props.state === "error") throw new Error("Host is offline.");
     if (props.state === "unsupported") return null;
@@ -55,7 +55,7 @@ function UsageStory(props: {
     mock.dispose();
     // Storybook can mount the next render before it disposes this one. Restore only our own mock,
     // or the next render loses its bridge.
-    if (window.openbot === mock.api) window.openbot = previous;
+    if (window.pokebots === mock.api) window.pokebots = previous;
   });
   // A named function, not a ternary in the prop: Solid reads the prop in a tracked scope.
   const machine = () => {

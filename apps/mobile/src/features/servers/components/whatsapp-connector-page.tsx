@@ -73,7 +73,7 @@ function numberNote({ t, format }: MobileText, connection: MessagingConnection, 
 /**
  * Marketplace › Apps › WhatsApp of a joined server (`whatsapp-connector-v1`). Each number
  * links the host as a device from WhatsApp on a phone, and one WhatsApp Orchestrator answers all
- * numbers. Only the allowed contacts and groups reach it. On a number only for OpenBot, an unknown
+ * numbers. Only the allowed contacts and groups reach it. On a number only for Pokebots, an unknown
  * person gets a code that the owner approves here. The host keeps the WhatsApp session and its keys.
  */
 export function WhatsAppConnectorPage({

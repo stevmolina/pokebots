@@ -44,7 +44,7 @@ const { AgentStore } = await import("../src/backend/agent-store");
 const { ProviderAccountStore } = await import("../src/backend/agent/provider-account-store");
 const { runCauseEffect } = await import("../src/backend/effect-boundary");
 const { MailboxStore } = await import("../src/backend/mailbox-store");
-const { OpenBotDatabase } = await import("../src/backend/openbot-database");
+const { PokebotsDatabase } = await import("../src/backend/pokebots-database");
 
 // A Codex app-server that saves a rollout in its `CODEX_HOME` when a turn completes, and answers
 // `thread/turns/list` as Codex 0.163.0 does: from the rollout, or from a thread loaded in this
@@ -221,7 +221,7 @@ const accountsRoot = join(userData, "provider-accounts");
 
 /** One run of the app on the profile: the service and the stores it owns. */
 async function startApp() {
-  const database = new OpenBotDatabase(userData);
+  const database = new PokebotsDatabase(userData);
   const store = new AgentStore(userData, home, database);
   const mailbox = new MailboxStore(userData, store.sharedRoot, store.database);
   const providerAccounts = new ProviderAccountStore(accountsPath, accountsRoot);

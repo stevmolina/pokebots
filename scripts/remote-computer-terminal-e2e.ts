@@ -1,7 +1,7 @@
 // Runs the terminal and file tools of `remote-computer-terminal-v1` on the real modules: the loopback
 // MCP server of `RemoteComputerHost` (the host on a joined server), the real `RemoteComputerClient` and
 // `RemoteComputerTerminal` (the Mac app), and the Team API between them as a direct link. A command
-// and a file copy are called the way an Antigravity agent calls them: `openbot.tool_call` names
+// and a file copy are called the way an Antigravity agent calls them: `pokebots.tool_call` names
 // `my_computer.<tool>`, `findAgentMcpTool` resolves it on the agent's entry, and `McpGateway` runs it.
 // The driver is `remote-computer-use-e2e-driver.ts`, a stand-in, so no screen grants are needed.
 //
@@ -26,13 +26,13 @@ import type { Transport } from "@modelcontextprotocol/sdk/shared/transport.js";
 import type { McpServerConfig, RemoteComputerServer } from "@pokebots/contracts/ipc";
 import { type DynamicRecord, isDynamicRecord, isString } from "@pokebots/contracts/runtime-values";
 import { REMOTE_COMPUTER_USE_ROUTES } from "@pokebots/contracts/team-protocol/remote-computer-use-v1";
-import { createOpenBotLogger, redactText } from "@pokebots/logging";
+import { createPokebotsLogger, redactText } from "@pokebots/logging";
 import { Effect, Schema } from "effect";
 import { McpGateway } from "../src/backend/agent/mcp-gateway";
 import { findAgentMcpTool, mcpServersFromGateway, mcpToolCallResponse } from "../src/backend/agent/mcp-tools";
 import { runCauseEffect } from "../src/backend/effect-boundary";
 import { McpServerStore } from "../src/backend/mcp-server-store";
-import { OpenBotDatabase } from "../src/backend/openbot-database";
+import { PokebotsDatabase } from "../src/backend/pokebots-database";
 import { NO_PROVIDER_CREDENTIALS } from "../src/backend/provider-drivers";
 import { RemoteComputerClient } from "../src/main/remote-computer-client";
 import { RemoteComputerHost } from "../src/main/remote-computer-host";
@@ -134,7 +134,7 @@ host.attach({
   agentsOnlyFor: (memberId) => (memberId === MEMBER ? [AGENT] : []),
 });
 
-const database = new OpenBotDatabase(root);
+const database = new PokebotsDatabase(root);
 const report: { passed: boolean; checks: string[]; samples: { command?: unknown; fetch?: unknown }; error?: string } = {
   passed: false,
   checks,
@@ -191,7 +191,7 @@ try {
     servers: new McpServerStore(database),
     credentials: NO_PROVIDER_CREDENTIALS,
     computerUseMcpServer: () => null,
-    logger: createOpenBotLogger("agent-service", () => undefined),
+    logger: createPokebotsLogger("agent-service", () => undefined),
     hooks: { emitError: () => undefined, refreshAllAgentRuntimes: () => Effect.void },
   });
   const agentTools = mcpServersFromGateway(gateway);
@@ -206,7 +206,7 @@ try {
   // 1. Off by default: nothing is listed, and a call is refused by the computer itself.
   const offTools = (await mcp.listTools()).tools.map((tool) => tool.name);
   assert.ok(offTools.includes("click"), "the Computer Use tools are still listed");
-  assert.ok(!offTools.some((name) => name.startsWith("openbot_")), "no terminal tool while the switch is off");
+  assert.ok(!offTools.some((name) => /^(?:openbot|pokebots)_/u.test(name)), "no terminal tool while the switch is off");
   const offCall = await mcp.callTool({ name: "openbot_run_command", arguments: { command: "echo nope" } });
   assert.equal(offCall.isError, true);
   assert.match(textOf(offCall), /does not let the agents of this server run commands/u);
@@ -216,7 +216,7 @@ try {
   terminalEnabled = true;
   terminalSupported = false;
   await expireToolList();
-  assert.ok(!(await mcp.listTools()).tools.some((tool) => tool.name.startsWith("openbot_")));
+  assert.ok(!(await mcp.listTools()).tools.some((tool) => /^(?:openbot|pokebots)_/u.test(tool.name)));
   assert.equal(
     (await mcp.callTool({ name: "openbot_run_command", arguments: { command: "echo nope" } })).isError,
     true,
@@ -231,14 +231,14 @@ try {
     "click",
     "get_desktop_state",
     "get_screen_size",
-    "openbot_fetch_file",
-    "openbot_read_file_chunk",
-    "openbot_run_command",
+    "pokebots_fetch_file",
+    "pokebots_read_file_chunk",
+    "pokebots_run_command",
   ]);
   pass("with the switch on, the app lists the command and chunk tools and the host adds the file tool");
 
-  // 4. A command, called as Antigravity does: openbot.tool_call -> my_computer.<tool> on the agent's entry.
-  const run = async (args: DynamicRecord, name = "my_computer.openbot_run_command") => {
+  // 4. A command, called as Antigravity does: pokebots.tool_call -> my_computer.<tool> on the agent's entry.
+  const run = async (args: DynamicRecord, name = "my_computer.pokebots_run_command") => {
     const found = findAgentMcpTool([entry], name);
     assert.ok(found, `${name} resolves on the agent's entry`);
     const ran = await runCauseEffect(agentTools.callTool(found.config, found.tool, args));
@@ -255,8 +255,12 @@ try {
   assert.equal(firstReport.timed_out, false);
   report.samples.command = firstReport;
   pass(
-    "openbot.tool_call to my_computer.openbot_run_command runs in the home folder and reports exit code, stdout and stderr",
+    "pokebots.tool_call to my_computer.pokebots_run_command runs in the home folder and reports exit code, stdout and stderr",
   );
+
+  const saved = await run({ command: "printf old-name" }, "my_computer.openbot_run_command");
+  assert.equal(commandReport(JSON.parse(saved.text)).stdout, "old-name");
+  pass("a saved routine that names my_computer.openbot_run_command still runs the command");
 
   const secret = commandReport(JSON.parse((await run({ command: `echo "$\{OPENBOT_E2E_SECRET:-unset}"` })).text));
   assert.equal(secret.stdout.trim(), "unset");
@@ -294,7 +298,7 @@ try {
   );
 
   // 5. A file copy. The agent ends with the file on the disk of the host.
-  const fetchRecord = async (args: DynamicRecord) => mcp.callTool({ name: "openbot_fetch_file", arguments: args });
+  const fetchRecord = async (args: DynamicRecord) => mcp.callTool({ name: "pokebots_fetch_file", arguments: args });
   const copied = await fetchRecord({ path: "~/Desktop/Screen Recording 2026-11-19 at 10.00.00.mov" });
   assert.ok(!copied.isError, textOf(copied));
   const copiedReport = fileReport(JSON.parse(textOf(copied)));
@@ -303,7 +307,7 @@ try {
   assert.equal(copiedReport.sha256, createHash("sha256").update(recordingBytes).digest("hex"));
   assert.ok((await readFile(copiedReport.saved_to)).equals(recordingBytes));
   report.samples.fetch = copiedReport;
-  pass("openbot_fetch_file copies a 1 MB recording in three chunks to the agent's folder on the host, byte for byte");
+  pass("pokebots_fetch_file copies a 1 MB recording in three chunks to the agent's folder on the host, byte for byte");
 
   const again = fileReport(JSON.parse(textOf(await fetchRecord({ path: recording }))));
   assert.equal(again.saved_to, join(workspace, "from-mac", "Screen Recording 2026-11-19 at 10.00.00 (2).mov"));
@@ -324,7 +328,7 @@ try {
   // 5b. A named pipe must not freeze the app, and a link in place of the folder must not redirect a copy.
   execFileSync("mkfifo", [join(macHome, "pipe")]);
   const started = Date.now();
-  const pipeRead = await mcp.callTool({ name: "openbot_read_file_chunk", arguments: { path: "~/pipe" } });
+  const pipeRead = await mcp.callTool({ name: "pokebots_read_file_chunk", arguments: { path: "~/pipe" } });
   assert.equal(pipeRead.isError, true);
   assert.ok(Date.now() - started < 5_000, "a named pipe is refused at once, not opened");
   const outside = join(root, "outside");
@@ -365,9 +369,9 @@ try {
   client.reconcile();
   await expireToolList();
   assert.deepEqual((await mcp.listTools()).tools.map((tool) => tool.name).sort(), [
-    "openbot_fetch_file",
-    "openbot_read_file_chunk",
-    "openbot_run_command",
+    "pokebots_fetch_file",
+    "pokebots_read_file_chunk",
+    "pokebots_run_command",
   ]);
   const noDriver = commandReport(JSON.parse((await run({ command: "echo still-works" })).text));
   assert.equal(noDriver.stdout, "still-works\n");

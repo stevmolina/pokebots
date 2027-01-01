@@ -337,9 +337,9 @@ export const messages = {
   "settings.shortcutRecorder.needsModifier": "Dodaj {keys} do skrótu.",
   "settings.analytics.title": "Łącz analitykę z moim kontem",
   "settings.analytics.description":
-    "Włączone: metadane użycia i niezawodności trafiają do samodzielnie hostowanej analityki Pokebots wraz z ID konta i adresem e-mail, a także strony odwiedzane przez Ciebie i Twoich agentów, użycie narzędzi i dzienne podsumowanie konfiguracji. Wyłączone: trafia tylko podstawowe użycie, takie jak tury i liczba tokenów, z losowym ID instalacji. Czaty, pliki i prompty nigdy nie są wysyłane.",
+    "Włączone: metadane użycia i niezawodności trafiają do analityki Pokebots wraz z ID konta i adresem e-mail, a także strony odwiedzane przez Ciebie i Twoich agentów, użycie narzędzi i dzienne podsumowanie konfiguracji. Wyłączone: trafia tylko podstawowe użycie, takie jak tury i liczba tokenów, z losowym ID instalacji. Czaty, pliki i prompty nigdy nie są wysyłane.",
   "settings.analytics.webDescription":
-    "Włączone: metadane użycia i niezawodności trafiają do samodzielnie hostowanej analityki Pokebots wraz z ID konta i adresem e-mail. Wyłączone: te same metadane trafiają tylko z losowym ID instalacji. Czaty, pliki i prompty nigdy nie są wysyłane. To ustawienie dotyczy tej przeglądarki.",
+    "Włączone: metadane użycia i niezawodności trafiają do analityki Pokebots wraz z ID konta i adresem e-mail. Wyłączone: te same metadane trafiają tylko z losowym ID instalacji. Czaty, pliki i prompty nigdy nie są wysyłane. To ustawienie dotyczy tej przeglądarki.",
   "settings.localAccess.title": "Pozwól Bot OS na tym komputerze zarządzać moimi botami",
   "settings.localAccess.description":
     "Włączone: programy działające na tym komputerze jako Ty mogą czytać czaty i pliki Twoich botów. Mogą też odczytywać i zmieniać boty oraz ich instrukcje, wspomnienia, umiejętności i rutyny. Nie potrzebują konta. Twoje boty też mogą być takimi programami, także niektóre boty z dostępem „Tylko obszar roboczy”. Wyłączone: programy nie mogą tego robić.",
@@ -515,7 +515,7 @@ export const messages = {
   "settings.profile.share.copied": "Skopiowano obraz",
   "settings.profile.share.copyFailed": "Nie udało się skopiować obrazu.",
   "settings.profile.share.createFailed": "Nie udało się utworzyć obrazu.",
-  "settings.profile.share.fileName": "openbot-activity.png",
+  "settings.profile.share.fileName": "pokebots-activity.png",
   // The text in the image to share.
   "settings.profile.share.caption": "Moje ostatnie pół roku z Pokebots",
   "settings.profile.activity.title": "Aktywność na tym komputerze",

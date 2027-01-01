@@ -182,8 +182,8 @@ async function child(root: string, policy: boolean): Promise<void> {
   const { AgentStore } = await import("../src/backend/agent-store");
   const { runCauseEffect } = await import("../src/backend/effect-boundary");
   const { MailboxStore } = await import("../src/backend/mailbox-store");
-  const { OpenBotDatabase } = await import("../src/backend/openbot-database");
-  const { OPENBOT_DYNAMIC_TOOLS } = await import("../src/backend/openbot-tools");
+  const { PokebotsDatabase } = await import("../src/backend/pokebots-database");
+  const { POKEBOTS_DYNAMIC_TOOLS } = await import("../src/backend/pokebots-tools");
   const { CodingCompletionHost } = await import("../src/main/coding-completion-host");
   const { ThreadSettlementService } = await import("../src/main/thread-settlement");
   const { ThreadSettlementStore } = await import("../src/main/thread-settlement-store");
@@ -292,7 +292,7 @@ async function child(root: string, policy: boolean): Promise<void> {
 
   // The same order as `application-services.ts`.
   async function start() {
-    const database = new OpenBotDatabase(userData);
+    const database = new PokebotsDatabase(userData);
     const store = new AgentStore(userData, join(root, "home"), database);
     const mailbox = new MailboxStore(userData, store.sharedRoot, database);
     const service = new AgentService({
@@ -433,7 +433,7 @@ async function child(root: string, policy: boolean): Promise<void> {
         !turns(coder)[0]?.text.includes(BLOCK) &&
         !inWorking(coder) &&
         fact(coder)?.status === "completed" &&
-        !OPENBOT_DYNAMIC_TOOLS.tools.some(({ name }) => name === "coding_work"),
+        !POKEBOTS_DYNAMIC_TOOLS.tools.some(({ name }) => name === "coding_work"),
       { turns: turns(coder).length, status: fact(coder)?.status },
     );
   }

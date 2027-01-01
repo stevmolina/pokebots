@@ -21,7 +21,7 @@ import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
-import { createOpenBotLogger } from "@pokebots/logging";
+import { createPokebotsLogger } from "@pokebots/logging";
 import type { Locator, Page } from "playwright-core";
 import { argument } from "./channel-e2e-support";
 import { assertMutationAllowed, connectToDevApp } from "./dev-automation/cdp-client";
@@ -42,7 +42,7 @@ const clips = Number(argument("clips") ?? "6");
 const from = Number(argument("from") ?? "30");
 const long = Number(argument("long") ?? "1");
 const OUT = resolve(ROOT, ".openbot-build", NAME, label);
-const logger = createOpenBotLogger(NAME);
+const logger = createPokebotsLogger(NAME);
 
 interface ClipTimes {
   posterMs: number | null;
@@ -173,7 +173,7 @@ function probeChat(page: Page, agentId: string, serverId: string) {
       const read = await page.evaluate(
         async ({ agentId, serverId }) => {
           const start = performance.now();
-          const done = await window.openbot.agent.readConversationPage({ agentId, limit: 20 }, serverId).then(
+          const done = await window.pokebots.agent.readConversationPage({ agentId, limit: 20 }, serverId).then(
             () => true,
             () => false,
           );
@@ -210,7 +210,7 @@ const session = await connectToDevApp(clientRecord.remoteDebuggingPort, logger, 
 try {
   const { page } = session;
   const joined = async () =>
-    (await page.evaluate(() => window.openbot.servers.list())).find((item) => item.kind === "remote");
+    (await page.evaluate(() => window.pokebots.servers.list())).find((item) => item.kind === "remote");
   let server = await joined();
   const onlineBy = Date.now() + 60_000;
   while (server?.state !== "online" && Date.now() < onlineBy) {
@@ -219,8 +219,8 @@ try {
   }
   assert.ok(server, "The test client has no joined server.");
   assert.equal(server.state, "online", "The joined server is not online.");
-  if (!server.active) await page.evaluate((id) => window.openbot.servers.select(id), server.id);
-  const agents = await page.evaluate((id) => window.openbot.agent.listAgents(id), server.id);
+  if (!server.active) await page.evaluate((id) => window.pokebots.servers.select(id), server.id);
+  const agents = await page.evaluate((id) => window.pokebots.agent.listAgents(id), server.id);
   const agent = agents.find((item) => item.name === CHAT);
   assert.ok(agent, `The host has no agent "${CHAT}". Seed it with videos first.`);
   // A second run starts with the chat open at an older message.

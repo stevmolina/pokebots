@@ -1,6 +1,6 @@
 import type { AgentModelOption, ProviderModelSource } from "@pokebots/contracts/ipc";
 import { isAgentModel, isReasoningEffort } from "@pokebots/contracts/ipc";
-import { createOpenBotLogger } from "@pokebots/logging";
+import { createPokebotsLogger } from "@pokebots/logging";
 import { Effect, Result } from "effect";
 import type { AgentClient, AgentProvider } from "./../agent-client";
 import { providerCheckTimeoutMs } from "../disk-restore";
@@ -19,7 +19,7 @@ import { providerLabel } from "./thread-items";
 
 type ProviderModelCatalog = NonNullable<BuiltInProviderDriver["catalog"]>;
 
-const logger = createOpenBotLogger("provider-runtime");
+const logger = createPokebotsLogger("provider-runtime");
 const MODEL_METADATA_FALLBACKS = [...FALLBACK_MODELS, ...OPENCODE_FREE_MODEL_FALLBACKS];
 
 export interface ModelCatalogOptions {

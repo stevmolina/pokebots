@@ -30,7 +30,7 @@ const MARKER_PATTERN = /(|)/;
 const THANKS_MS = 2400;
 
 /**
- * The "Help make OpenBot better" box of first run and of the web sign-in. A tick by the user thanks
+ * The "Help make Pokebots better" box of first run and of the web sign-in. A tick by the user thanks
  * them: three of the team pop out of the row, and the first tick also shows a toast. A box that
  * starts ticked says nothing, and clearing it never asks why.
  */

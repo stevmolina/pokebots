@@ -1,5 +1,5 @@
 // Checks that an agent lists the provider accounts and reads and sets another agent's account and backup
-// models with `openbot.list_models`, `openbot.read_agent` and `openbot.update_profile`.
+// models with `pokebots.list_models`, `pokebots.read_agent` and `pokebots.update_profile`.
 // Runs the real agent service, tool router and provider account store on a temporary profile with a fake
 // Codex app-server and a second Codex account. The fake calls the tools through `tool_call`, as a model
 // does, and logs the tool result that it gets.
@@ -58,7 +58,7 @@ const { AgentStore } = await import("../src/backend/agent-store");
 const { ProviderAccountStore } = await import("../src/backend/agent/provider-account-store");
 const { runCauseEffect } = await import("../src/backend/effect-boundary");
 const { MailboxStore } = await import("../src/backend/mailbox-store");
-const { OpenBotDatabase } = await import("../src/backend/openbot-database");
+const { PokebotsDatabase } = await import("../src/backend/pokebots-database");
 const { NO_PROVIDER_CREDENTIALS } = await import("../src/backend/provider-drivers");
 
 const CALL_MARK = "PROFILE-CALL";
@@ -283,7 +283,7 @@ await runCauseEffect(accounts.load());
 const second = await runCauseEffect(accounts.create("codex"));
 assert.ok(second, "The second Codex account was not created.");
 await runCauseEffect(accounts.rename("codex", second.id, "Team B"));
-const database = new OpenBotDatabase(userData);
+const database = new PokebotsDatabase(userData);
 const store = new AgentStore(userData, home, database);
 const mailbox = new MailboxStore(userData, store.sharedRoot, store.database);
 const agents = new AgentService({
@@ -408,7 +408,7 @@ try {
   );
 
   // 1b. With no provider, list_models names the saved endpoint, where the user changes it, and why it
-  // lists no model now. The agent no longer tells the user that OpenBot cannot use such an API (#6471).
+  // lists no model now. The agent no longer tells the user that Pokebots cannot use such an API (#6471).
   const listedAll = await callTool("list all models", coordinator.id, "list_models");
   const endpointRow = listedAll.body?.customProviders?.endpoints[0];
   pass(

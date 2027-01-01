@@ -19,7 +19,7 @@ import { loadPageText, type PageText } from "../lib/page-text";
 import { requestLocale } from "../lib/request-locale";
 import { servingSiteUrl } from "../lib/serving-site-url";
 import { loadSiteChrome } from "../lib/site-locale";
-import { OPENBOT_SECURITY_HEADERS, openBotRootHead } from "../lib/site-metadata";
+import { POKEBOTS_SECURITY_HEADERS, pokebotsRootHead } from "../lib/site-metadata";
 import type { SiteChrome } from "../lib/site-text";
 
 const NOT_FOUND_TITLE = "Page not found · Pokebots";
@@ -44,13 +44,13 @@ export const Route = createRootRoute({
   // its own, so the root head gives it its title. A child route's own title still wins. The 404 page
   // is English only, so its title is English too.
   head: ({ matches }) => {
-    const head = openBotRootHead(interLatinFont);
+    const head = pokebotsRootHead(interLatinFont);
     if (!matches.some((match) => match._notFound)) return head;
     return { ...head, meta: head.meta.map((tag) => ("title" in tag ? { title: NOT_FOUND_TITLE } : tag)) };
   },
   // The HTML holds catalog text in the language of `Accept-Language`, or of the language cookie, so a
   // cache must keep them apart.
-  headers: () => ({ ...OPENBOT_SECURITY_HEADERS, Vary: "Accept-Language, Cookie" }),
+  headers: () => ({ ...POKEBOTS_SECURITY_HEADERS, Vary: "Accept-Language, Cookie" }),
   component: RootComponent,
   shellComponent: RootDocument,
   errorComponent: RootError,

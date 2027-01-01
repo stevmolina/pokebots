@@ -8,7 +8,7 @@ import {
   conversationSubagentsText,
   type QueueDelivery,
 } from "@pokebots/contracts/ipc";
-import type { MockOpenBotOptions } from "../src/preview/mock-openbot";
+import type { MockPokebotsOptions } from "../src/preview/mock-pokebots";
 
 /** Side threads of Chief for the desktop and web thread stories. */
 export const AGENT_ID = "chief";
@@ -111,7 +111,7 @@ function snapshot(task: AgentTask, messages: ConversationMessage[]): Conversatio
   return { agentId: AGENT_ID, threadId: task.threadId, activeTurnId: task.activeTurnId, revision: 1, messages };
 }
 
-export const THREAD_OPTIONS: MockOpenBotOptions = {
+export const THREAD_OPTIONS: MockPokebotsOptions = {
   tasks: { [AGENT_ID]: THREADS },
   // The open thread shows its context meter, with the Compact action.
   runtimeSnapshot: {
@@ -203,7 +203,7 @@ function note(n: number, text: string, minute: number, fields: Partial<Conversat
  * "Pricing page copy" runs a turn that the person steered twice. The agent answers each steer with a
  * progress update while it works. The last update still streams, so it waits until it is complete.
  */
-export const STEERED_THREAD_OPTIONS: MockOpenBotOptions = {
+export const STEERED_THREAD_OPTIONS: MockPokebotsOptions = {
   ...THREAD_OPTIONS,
   tasks: {
     [AGENT_ID]: THREADS.map((task) =>
@@ -255,7 +255,7 @@ function queued(id: string, position: number, text: string): QueueDelivery {
  * "Competitor scan" works, and two messages wait in its queue. Reply to a message of the thread to see
  * the reply card under the queue.
  */
-export const THREAD_QUEUE_OPTIONS: MockOpenBotOptions = {
+export const THREAD_QUEUE_OPTIONS: MockPokebotsOptions = {
   ...THREAD_OPTIONS,
   tasks: {
     [AGENT_ID]: THREADS.map((task) =>
@@ -295,7 +295,7 @@ const COMPETITORS_DONE = thread("competitors", "Competitor scan", "2026-08-19T10
  * Chief has unread agent messages in three side threads. "Competitor scan" has finished, so Chief does
  * not work and the sidebar shows the unread count. "Pricing FAQ" has no tab: only the menu shows its dot.
  */
-export const UNREAD_OPTIONS: MockOpenBotOptions = {
+export const UNREAD_OPTIONS: MockPokebotsOptions = {
   ...THREAD_OPTIONS,
   tasks: { [AGENT_ID]: THREADS.map((task) => (task.id === COMPETITORS_DONE.id ? COMPETITORS_DONE : task)) },
   taskConversations: {
@@ -357,7 +357,7 @@ const SERVER_BUSY = thread("hackathon-bot", "Hackathon bot", "2026-08-19T10:15:0
  * A side thread on a server that is low on memory, with no other thread running. The host names the
  * memory as the hold, so the thread says why it waits and lists the three messages that wait.
  */
-export const SERVER_BUSY_OPTIONS: MockOpenBotOptions = {
+export const SERVER_BUSY_OPTIONS: MockPokebotsOptions = {
   ...THREAD_OPTIONS,
   tasks: { [AGENT_ID]: [SERVER_BUSY, PRICING] },
   taskConversations: { ...THREAD_OPTIONS.taskConversations, "hackathon-bot": snapshot(SERVER_BUSY, []) },
@@ -421,7 +421,7 @@ function fixButtonsMessages(subagents: boolean): ConversationMessage[] {
   ];
 }
 
-function fixButtonsOptions(subagents: boolean): MockOpenBotOptions {
+function fixButtonsOptions(subagents: boolean): MockPokebotsOptions {
   return {
     ...THREAD_OPTIONS,
     // Only threads that do not work, so the worker row above the message box shows only the subagent.
@@ -440,7 +440,7 @@ export const SUBAGENT_THREAD_OPTIONS = fixButtonsOptions(true);
  * A longer side thread with both unread answers above the fold and a running background subagent.
  * Used to verify the single-bar header with the compact unread chip and the bottom worker tree.
  */
-export const UNREAD_SUBAGENT_THREAD_OPTIONS: MockOpenBotOptions = {
+export const UNREAD_SUBAGENT_THREAD_OPTIONS: MockPokebotsOptions = {
   ...THREAD_OPTIONS,
   tasks: { [AGENT_ID]: [FIX_BUTTONS, PRICING] },
   taskConversations: {
@@ -514,7 +514,7 @@ export const UNREAD_SUBAGENT_THREAD_OPTIONS: MockOpenBotOptions = {
 export const SUBAGENT_THREAD_FALLBACK_OPTIONS = fixButtonsOptions(false);
 
 /** A thread whose request waits for an event outside the turn: the wait shows above its message box. */
-export const THREAD_WAIT_OPTIONS: MockOpenBotOptions = {
+export const THREAD_WAIT_OPTIONS: MockPokebotsOptions = {
   ...THREAD_OPTIONS,
   waits: {
     [AGENT_ID]: [
@@ -533,7 +533,7 @@ export const THREAD_WAIT_OPTIONS: MockOpenBotOptions = {
   },
 };
 
-export function workerOptions(plans: boolean): MockOpenBotOptions {
+export function workerOptions(plans: boolean): MockPokebotsOptions {
   const parent = {
     parentAgentId: AGENT_ID,
     parentTaskId: PRICING.id,
@@ -560,7 +560,7 @@ export function workerOptions(plans: boolean): MockOpenBotOptions {
 }
 
 /** The chat after its workers ended: their rows stay as "Ran N", and in Previous agents. */
-export function endedWorkerOptions(): MockOpenBotOptions {
+export function endedWorkerOptions(): MockPokebotsOptions {
   return workerTaskOptions(
     endedWorkers({
       parentAgentId: AGENT_ID,
@@ -579,7 +579,7 @@ function endedWorkers(parent: AgentTaskParent): AgentTask[] {
   ];
 }
 
-function workerTaskOptions(workers: AgentTask[]): MockOpenBotOptions {
+function workerTaskOptions(workers: AgentTask[]): MockPokebotsOptions {
   return {
     ...THREAD_OPTIONS,
     tasks: { [AGENT_ID]: [...workers, ...THREADS] },

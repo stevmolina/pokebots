@@ -1,5 +1,5 @@
 import { hostedPlanMachineMetrics } from "@pokebots/contracts/hosted-servers";
-import type { MachineMetrics, OpenBotDesktopApi } from "@pokebots/contracts/ipc";
+import type { MachineMetrics, PokebotsDesktopApi } from "@pokebots/contracts/ipc";
 import { MACHINE_RESOURCES_CAPABILITY } from "@pokebots/contracts/team-protocol/machine-resources-v1";
 import { STORAGE_USER_FILES_CAPABILITY } from "@pokebots/contracts/team-protocol/storage-user-files-v1";
 import { UsageMachineMeter } from "@pokebots/ui/features/usage/UsageMachineMeter";
@@ -18,11 +18,11 @@ const MACHINE_REFRESH_CHECK_MS = 1_000;
 const USER_FILES_REFRESH_MS = 60_000;
 const USER_FILES_REFRESH_CHECK_MS = 5_000;
 
-type MachinePort = Pick<OpenBotDesktopApi["storage"], "getMachineMetrics" | "getDisk">;
+type MachinePort = Pick<PokebotsDesktopApi["storage"], "getMachineMetrics" | "getDisk">;
 
-/** Read on each call: tests and stories replace `window.openbot` per case. */
+/** Read on each call: tests and stories replace `window.pokebots` per case. */
 function machinePort(): MachinePort {
-  return window.openbot.storage;
+  return window.pokebots.storage;
 }
 
 /**

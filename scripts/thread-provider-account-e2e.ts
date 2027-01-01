@@ -98,7 +98,7 @@ const { AgentStore } = await import("../src/backend/agent-store");
 const { ProviderAccountStore } = await import("../src/backend/agent/provider-account-store");
 const { runCauseEffect } = await import("../src/backend/effect-boundary");
 const { MailboxStore } = await import("../src/backend/mailbox-store");
-const { OpenBotDatabase } = await import("../src/backend/openbot-database");
+const { PokebotsDatabase } = await import("../src/backend/pokebots-database");
 const { SidebarLayoutStore } = await import("../src/backend/sidebar-layout-store");
 
 const MODEL = "gpt-6-luna";
@@ -218,7 +218,7 @@ const accountsPath = join(userData, "openbot-provider-accounts-v1.json");
 async function startHost() {
   const accounts = new ProviderAccountStore(accountsPath, accountsRoot);
   await runCauseEffect(accounts.load());
-  const database = new OpenBotDatabase(userData);
+  const database = new PokebotsDatabase(userData);
   const store = new AgentStore(userData, home, database);
   const mailbox = new MailboxStore(userData, store.sharedRoot, database);
   const sidebarLayout = new SidebarLayoutStore(join(userData, "sidebar-layout.json"));

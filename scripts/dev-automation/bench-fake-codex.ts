@@ -2,7 +2,7 @@
 // for each turn, so 100 agents can stream at once with no model quota, and each run sends the same
 // text at the same rate. The app starts it through `OPENBOT_CODEX_PATH`, as it starts a real Codex.
 //
-// A process that OpenBot starts for a side turn with no tools, such as a channel summary, greets as
+// A process that Pokebots starts for a side turn with no tools, such as a channel summary, greets as
 // "openbot-profile". It answers at once, and its turns are logged as side turns, not as member turns.
 //
 // It writes one JSON line for each ended turn, and one for each request it does not know, to the log

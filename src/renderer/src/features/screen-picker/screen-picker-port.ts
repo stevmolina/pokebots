@@ -1,11 +1,11 @@
-import type { OpenBotDesktopApi } from "@pokebots/contracts/ipc";
+import type { PokebotsDesktopApi } from "@pokebots/contracts/ipc";
 
 /** What an overlay of the screen picker reaches in main. It has no provider tree, so this is a module. */
 export interface ScreenPickerPort {
-  screenPicker: OpenBotDesktopApi["screenPicker"];
+  screenPicker: PokebotsDesktopApi["screenPicker"];
 }
 
-/** Read on each call: stories replace `window.openbot` per case. */
+/** Read on each call: stories replace `window.pokebots` per case. */
 export function screenPickerPort(): ScreenPickerPort {
-  return window.openbot;
+  return window.pokebots;
 }

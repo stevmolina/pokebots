@@ -29,7 +29,7 @@ const logPath = join(root, "cline.jsonl");
 const SPENT_FAILOVER = "cline-pass/glm-5.3";
 const SPENT_WAIT = "cline-pass/kimi-k3";
 const BACKUP = "anthropic/claude-sonnet-5.5";
-// Cline's "8h 30m", and the minute that OpenBot adds because the text rounds down.
+// Cline's "8h 30m", and the minute that Pokebots adds because the text rounds down.
 const RESET_MS = (8 * 60 + 31) * 60_000;
 
 // Before the service modules load: the stores read the home folder.
@@ -54,7 +54,7 @@ const { AgentService } = await import("../src/backend/agent-service");
 const { AgentStore } = await import("../src/backend/agent-store");
 const { runCauseEffect } = await import("../src/backend/effect-boundary");
 const { MailboxStore } = await import("../src/backend/mailbox-store");
-const { OpenBotDatabase } = await import("../src/backend/openbot-database");
+const { PokebotsDatabase } = await import("../src/backend/pokebots-database");
 
 interface Prompt {
   model: string;
@@ -125,7 +125,7 @@ await installFakeAgent(executable, "cline-plan-limit", {
   FAKE_MODELS: [BACKUP, SPENT_FAILOVER, SPENT_WAIT].join(","),
   FAKE_SPENT_MODELS: [SPENT_FAILOVER, SPENT_WAIT].join(","),
 });
-const database = new OpenBotDatabase(userData);
+const database = new PokebotsDatabase(userData);
 const store = new AgentStore(userData, home, database);
 const mailbox = new MailboxStore(userData, store.sharedRoot, store.database);
 const agents = new AgentService({

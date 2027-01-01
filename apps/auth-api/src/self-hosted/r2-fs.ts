@@ -13,10 +13,10 @@ import {
 } from "node:fs";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
-import { createOpenBotLogger } from "@pokebots/logging";
+import { createPokebotsLogger } from "@pokebots/logging";
 import { Schema } from "effect";
 
-const logger = createOpenBotLogger("self-hosted-objects");
+const logger = createPokebotsLogger("self-hosted-objects");
 
 const StoredObject = Schema.Struct({
   key: Schema.String,

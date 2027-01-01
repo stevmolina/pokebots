@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { PassThrough } from "node:stream";
 import type { ServerSummary } from "@pokebots/contracts/ipc";
-import { createOpenBotLogger, toLogValue } from "@pokebots/logging";
+import { createPokebotsLogger, toLogValue } from "@pokebots/logging";
 import { Effect } from "effect";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { formatLocalServerReady, LOCAL_SERVER_ENVIRONMENT } from "../local-server-child";
@@ -90,7 +90,7 @@ function servers(
   spawned: Spawned[],
   platform: NodeJS.Platform = "darwin",
 ): LocalServers {
-  const logger = createOpenBotLogger("local-servers", onLine);
+  const logger = createPokebotsLogger("local-servers", onLine);
   const options: LocalServersOptions = {
     registryPath: join(root, LOCAL_SERVERS_FILE),
     userDataRoot: join(root, "local-servers"),

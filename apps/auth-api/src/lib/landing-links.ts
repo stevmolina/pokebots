@@ -3,14 +3,14 @@ import type { FooterColumnId, FooterTextId } from "./site-text";
 export const EXTERNAL_LINK_REL = "noopener noreferrer";
 
 /** The installer each platform's download button starts: Apple silicon on macOS, x64 elsewhere. */
-export const OPENBOT_DOWNLOAD_LINKS = {
+export const POKEBOTS_DOWNLOAD_LINKS = {
   macos: "/download/macos/latest",
   windows: "/download/windows/latest",
   linux: "/download/linux/latest",
 } as const;
 
 /** The other installer of a platform that ships two architectures. Windows ships x64 only. */
-export const OPENBOT_ALTERNATE_DOWNLOAD_LINKS = {
+export const POKEBOTS_ALTERNATE_DOWNLOAD_LINKS = {
   macos: "/download/macos/latest?arch=x64",
   linux: "/download/linux/latest?arch=arm64",
 } as const;
@@ -19,10 +19,10 @@ export const OPENBOT_ALTERNATE_DOWNLOAD_LINKS = {
  * The Android app as an APK, for a phone with no Google Play. It answers only while a version has
  * an APK (`ANDROID_APK_AVAILABLE` in ./android-apk.ts), so show the link only then.
  */
-export const OPENBOT_ANDROID_APK_LINK = "/download/android/latest";
+export const POKEBOTS_ANDROID_APK_LINK = "/download/android/latest";
 
 /** The pages that describe each installer: requirements, install steps and known limits. */
-export const OPENBOT_DOWNLOAD_PAGE_LINKS = {
+export const POKEBOTS_DOWNLOAD_PAGE_LINKS = {
   hub: "/download",
   macos: "/download/macos",
   windows: "/download/windows",
@@ -31,7 +31,7 @@ export const OPENBOT_DOWNLOAD_PAGE_LINKS = {
   android: "/download/android",
 } as const;
 
-export const OPENBOT_LINKS = {
+export const POKEBOTS_LINKS = {
   /** The contact form page. */
   contact: "/contact",
   x: "https://x.com/OpenBot_",
@@ -49,18 +49,18 @@ export const OPENBOT_LINKS = {
   marketplace: "/marketplace",
   changelog: "/changelog",
   releases: "https://github.com/nightly-labs/openbot/releases",
-  repository: "https://github.com/nightly-labs/openbot",
-  license: "https://github.com/nightly-labs/openbot/blob/main/LICENSE",
+  repository: "https://github.com/stevmolina/pokebots",
+  license: "https://github.com/stevmolina/pokebots/blob/main/LICENSE",
   privacy: "https://github.com/nightly-labs/openbot/blob/main/PRIVACY.md",
-  documentation: "https://github.com/nightly-labs/openbot#readme",
-  troubleshooting: "https://github.com/nightly-labs/openbot/blob/main/docs/TROUBLESHOOTING.md",
+  documentation: "https://github.com/stevmolina/pokebots#readme",
+  troubleshooting: "https://github.com/stevmolina/pokebots/blob/main/docs/TROUBLESHOOTING.md",
   /** GitHub Pages hosts the status page, so it stays up when Cloudflare does not. */
   status: "https://status.openbot.run",
-  selfHostedServer: "https://github.com/nightly-labs/openbot/blob/main/docs/self-hosted-server.md",
-  dockerDocumentation: "https://github.com/nightly-labs/openbot/blob/main/docs/docker.md",
+  selfHostedServer: "https://github.com/stevmolina/pokebots/blob/main/docs/self-hosted-server.md",
+  dockerDocumentation: "https://github.com/stevmolina/pokebots/blob/main/docs/docker.md",
   dockerInstallUbuntu: "https://docs.docker.com/engine/install/ubuntu/",
-  architecture: "https://github.com/nightly-labs/openbot#architecture",
-  contributing: "https://github.com/nightly-labs/openbot/blob/main/CONTRIBUTING.md",
+  architecture: "https://github.com/stevmolina/pokebots#architecture",
+  contributing: "https://github.com/stevmolina/pokebots/blob/main/CONTRIBUTING.md",
   codex: "https://learn.chatgpt.com/docs/app-server",
   claude: "https://code.claude.com/docs/en/overview",
   anthropicAgents: "https://www.anthropic.com/engineering/building-effective-agents",
@@ -129,8 +129,8 @@ export const FOOTER_COLUMNS: readonly FooterColumn[] = [
       { label: { text: "pricing" }, external: false, to: "/pricing" },
       { label: { text: "contact" }, external: false, to: "/contact" },
       { label: { text: "brand" }, external: false, to: "/brand" },
-      { label: { text: "sourceCode" }, external: true, href: OPENBOT_LINKS.repository },
-      { label: { text: "license" }, external: true, href: OPENBOT_LINKS.license },
+      { label: { text: "sourceCode" }, external: true, href: POKEBOTS_LINKS.repository },
+      { label: { text: "license" }, external: true, href: POKEBOTS_LINKS.license },
       { label: { text: "privacy" }, external: false, to: "/privacy-policy" },
       { label: { text: "terms" }, external: false, to: "/terms" },
       { label: { text: "commercialLicense" }, external: false, to: "/commercial-license" },
@@ -141,15 +141,15 @@ export const FOOTER_COLUMNS: readonly FooterColumn[] = [
   {
     id: "resources",
     links: [
-      { label: { text: "documentation" }, external: true, href: OPENBOT_LINKS.documentation },
-      { label: { text: "troubleshooting" }, external: true, href: OPENBOT_LINKS.troubleshooting },
-      { label: { text: "status" }, external: true, href: OPENBOT_LINKS.status },
-      { label: { text: "selfHosted" }, external: true, href: OPENBOT_LINKS.selfHostedServer },
-      { label: { text: "architecture" }, external: true, href: OPENBOT_LINKS.architecture },
-      { label: { text: "contributing" }, external: true, href: OPENBOT_LINKS.contributing },
-      { label: "Codex", external: true, href: OPENBOT_LINKS.codex },
-      { label: "Claude Code", external: true, href: OPENBOT_LINKS.claude },
-      { label: "Discord", external: true, href: OPENBOT_LINKS.discord },
+      { label: { text: "documentation" }, external: true, href: POKEBOTS_LINKS.documentation },
+      { label: { text: "troubleshooting" }, external: true, href: POKEBOTS_LINKS.troubleshooting },
+      { label: { text: "status" }, external: true, href: POKEBOTS_LINKS.status },
+      { label: { text: "selfHosted" }, external: true, href: POKEBOTS_LINKS.selfHostedServer },
+      { label: { text: "architecture" }, external: true, href: POKEBOTS_LINKS.architecture },
+      { label: { text: "contributing" }, external: true, href: POKEBOTS_LINKS.contributing },
+      { label: "Codex", external: true, href: POKEBOTS_LINKS.codex },
+      { label: "Claude Code", external: true, href: POKEBOTS_LINKS.claude },
+      { label: "Discord", external: true, href: POKEBOTS_LINKS.discord },
     ],
   },
   {
@@ -169,17 +169,17 @@ export const FOOTER_COLUMNS: readonly FooterColumn[] = [
   {
     id: "compare",
     links: [
-      { label: "OpenBot vs Grok Bot", external: false, to: "/compare/$slug", slug: "grok-bot" },
-      { label: "OpenBot vs Hermes Agent", external: false, to: "/compare/$slug", slug: "hermes-agent" },
-      { label: "OpenBot vs Muse", external: false, to: "/compare/$slug", slug: "muse" },
-      { label: "OpenBot vs OpenClaw", external: false, to: "/compare/$slug", slug: "openclaw" },
-      { label: "OpenBot vs Claude Cowork", external: false, to: "/compare/$slug", slug: "claude-cowork" },
-      { label: "OpenBot vs ChatGPT dots", external: false, to: "/compare/$slug", slug: "chatgpt-dots" },
-      { label: "OpenBot vs Manus", external: false, to: "/compare/$slug", slug: "manus" },
-      { label: "OpenBot vs Devin", external: false, to: "/compare/$slug", slug: "devin" },
-      { label: "OpenBot vs Paperclip", external: false, to: "/compare/$slug", slug: "paperclip" },
-      { label: "OpenBot vs Viktor", external: false, to: "/compare/$slug", slug: "viktor" },
-      { label: "OpenBot vs Instinct", external: false, to: "/compare/$slug", slug: "instinct" },
+      { label: "Pokebots vs Grok Bot", external: false, to: "/compare/$slug", slug: "grok-bot" },
+      { label: "Pokebots vs Hermes Agent", external: false, to: "/compare/$slug", slug: "hermes-agent" },
+      { label: "Pokebots vs Muse", external: false, to: "/compare/$slug", slug: "muse" },
+      { label: "Pokebots vs OpenClaw", external: false, to: "/compare/$slug", slug: "openclaw" },
+      { label: "Pokebots vs Claude Cowork", external: false, to: "/compare/$slug", slug: "claude-cowork" },
+      { label: "Pokebots vs ChatGPT dots", external: false, to: "/compare/$slug", slug: "chatgpt-dots" },
+      { label: "Pokebots vs Manus", external: false, to: "/compare/$slug", slug: "manus" },
+      { label: "Pokebots vs Devin", external: false, to: "/compare/$slug", slug: "devin" },
+      { label: "Pokebots vs Paperclip", external: false, to: "/compare/$slug", slug: "paperclip" },
+      { label: "Pokebots vs Viktor", external: false, to: "/compare/$slug", slug: "viktor" },
+      { label: "Pokebots vs Instinct", external: false, to: "/compare/$slug", slug: "instinct" },
       { label: { text: "bestApps" }, external: false, to: "/compare/$slug", slug: "best-ai-agent-apps" },
       { label: { text: "allComparisons" }, external: false, to: "/compare" },
     ],

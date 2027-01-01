@@ -1,4 +1,4 @@
-// Routine results: where an agent routine's answers go outside OpenBot, and what became of each one.
+// Routine results: where an agent routine's answers go outside Pokebots, and what became of each one.
 // A joined server's owner or admin reads the host's connections and reads and sets a destination
 // through `routine-results-v1`. That contract keeps the deliveries and a second send on the host's
 // own computer, so `deliveries` and `resend` reach this computer only.

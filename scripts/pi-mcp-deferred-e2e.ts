@@ -1,11 +1,11 @@
 // Runs the real `pi` provider driver and the real Pi binary against a fake OpenAI-compatible server,
 // to check which tools each request declares. A user's MCP server, such as computer use with 56
-// tools, must wait for Pi's `tool_search` and not be declared in each request. The OpenBot tools stay
+// tools, must wait for Pi's `tool_search` and not be declared in each request. The Pokebots tools stay
 // declared. The fake model first answers with a `tool_search` call, so the second request must
 // declare the loaded tool, which Pi then keeps for the rest of the session. The system prompt names
 // the server, so the model knows what to search for, and it stays the same in each request. The
-// OpenBot extension removes Pi's `<docs>` section, and the `<mcp_servers>` section must stay. The
-// extension adds a note to the result of Pi's `tool_search` that names OpenBot's search (#10799).
+// Pokebots extension removes Pi's `<docs>` section, and the `<mcp_servers>` section must stay. The
+// extension adds a note to the result of Pi's `tool_search` that names Pokebots's search (#10799).
 // `PI_CLI=<pi> bun scripts/pi-mcp-deferred-e2e.ts`. Writes .openbot-build/pi-mcp-deferred-e2e/report.json.
 import assert from "node:assert/strict";
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
@@ -202,12 +202,12 @@ try {
   assert.ok(first.includes("tool_search"), `The first request has no tool_search: ${first.join(", ")}`);
   assert.ok(bridge(first).length > 0, `The first request declares no OpenBot tool: ${first.join(", ")}`);
   assert.equal(external(second).length, 1, `tool_search did not load the user's tool: ${second.join(", ")}`);
-  // A model that searched with Pi's tool_search for an OpenBot tool said the tool was missing (#10799).
-  const openbotSearch = bridge(first).find((name) => name.endsWith("__tool_search"));
-  assert.ok(openbotSearch, `The first request has no OpenBot tool_search: ${first.join(", ")}`);
+  // A model that searched with Pi's tool_search for a Pokebots tool said the tool was missing (#10799).
+  const pokebotsSearch = bridge(first).find((name) => name.endsWith("__tool_search"));
+  assert.ok(pokebotsSearch, `The first request has no Pokebots tool_search: ${first.join(", ")}`);
   assert.ok(
-    report.toolResults?.includes(`find them with ${openbotSearch},`),
-    `Pi's tool_search result does not name ${openbotSearch}: ${report.toolResults}`,
+    report.toolResults?.includes(`find them with ${pokebotsSearch},`),
+    `Pi's tool_search result does not name ${pokebotsSearch}: ${report.toolResults}`,
   );
   // The model finds the server by its name, and a fixed system prompt keeps the provider's cache.
   report.servers = systems[0]?.match(/<mcp_servers>[\s\S]*?<\/mcp_servers>/u)?.[0] ?? "";

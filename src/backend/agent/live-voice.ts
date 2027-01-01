@@ -10,9 +10,10 @@ import type {
   VoiceLiveStart,
 } from "@pokebots/contracts/ipc";
 import { speechTextFromMarkdown } from "@pokebots/contracts/speech-text";
+import { TOOL_NAMESPACE } from "@pokebots/contracts/tool-names";
 import { formatLiveVoiceVocabularyNote } from "@pokebots/contracts/voice-dictionary";
 import { sourceText } from "@pokebots/i18n/source";
-import { createOpenBotLogger } from "@pokebots/logging";
+import { createPokebotsLogger } from "@pokebots/logging";
 import { Deferred, Effect, Fiber, Schema, Semaphore } from "effect";
 import type { AgentClient } from "../agent-client";
 import {
@@ -56,7 +57,7 @@ const ASK_TOOL = "ask_agent";
  * the script does not, so the relay replies with nothing, and the voice says that the agent did not
  * answer. A direct-only namespace gives the tool result to the relay model itself (Codex 0.156.0 and later).
  */
-const ASK_NAMESPACE = "openbot";
+const ASK_NAMESPACE = TOOL_NAMESPACE;
 /**
  * Codex gives the voice at most about 4,000 bytes of a relay reply: about the first 2,000 bytes while
  * the relay writes them, and the remainder only when the reply is complete. From a longer reply it
@@ -121,7 +122,7 @@ const relayVoiceRule = (name: string, vocabulary?: readonly string[]) => {
 const QUEUED_NOTICE =
   "Your request is in the queue. The agent is still working on an earlier request. " +
   "You hear the answer when the agent finishes.";
-/** What the voice says about a long answer when OpenBot cannot make a summary of it. */
+/** What the voice says about a long answer when Pokebots cannot make a summary of it. */
 const LONG_ANSWER_FALLBACK = "The agent gave a long answer. It is in the chat.";
 /** The prompt that makes the summary of a long answer that the voice says without a request. */
 const summaryPrompt = (answer: string) =>
@@ -149,7 +150,7 @@ function relayRequest(text: string): string {
   return input || text;
 }
 
-const logger = createOpenBotLogger("live-voice");
+const logger = createPokebotsLogger("live-voice");
 
 class LiveVoiceFailed extends Schema.TaggedError<LiveVoiceFailed>()("LiveVoiceFailed", {
   cause: Schema.Defect(),
@@ -255,10 +256,10 @@ interface PendingAsk {
 /**
  * Live voice: OpenAI realtime voice through Codex, for an agent of any provider. The renderer sends a
  * WebRTC offer, and a separate Codex process connects it to OpenAI with the user's own Codex sign-in.
- * Audio goes between the renderer and OpenAI. OpenBot never reads the Codex credentials.
+ * Audio goes between the renderer and OpenAI. Pokebots never reads the Codex credentials.
  *
  * The voice runs on a relay thread of that process, not on the agent's thread. When the voice model
- * hands a request off, the relay calls `ask_agent`, and OpenBot sends the request to the agent as the
+ * hands a request off, the relay calls `ask_agent`, and Pokebots sends the request to the agent as the
  * user's message. The agent's answer goes back to the voice, which speaks it: a short answer as it
  * is, a long one as a summary. So the voice does not depend on the agent's provider or model, and a
  * model change does not end it. The chat shows each request and the full answer as usual.
@@ -618,7 +619,7 @@ export class LiveVoice {
 
   /**
    * Gives text to the voice to say. An answer waits for the answers that came before it. A notice
-   * (`ordered` false) does not wait for a summary that OpenBot still makes. The end of the session stops it.
+   * (`ordered` false) does not wait for a summary that Pokebots still makes. The end of the session stops it.
    */
   #say(session: LiveSession, text: Effect.Effect<string>, ordered = true): void {
     const say = text.pipe(

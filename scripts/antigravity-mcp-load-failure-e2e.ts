@@ -10,7 +10,7 @@
 // (the user's own `mcp_config.json`) stays the turn's error. A last case sends the failure message
 // before the stderr line: the turn still goes on, and the message is not shown as an answer.
 // From #7785: the user's own `mcp_config.json` has a server with the name of one that OpenBot gives.
-// The CLI then starts only its own entry, so OpenBot's server travels as `openbot_<name>`.
+// The CLI then starts only its own entry, so Pokebots' server travels as `pokebots_<name>`.
 // From #7228: the CLI 1.5.6 refuses a tool schema of a server that started, names the tool only in
 // its own log, and keeps the server after a resume in the same process. The session opens again on a
 // new process without the server, and the turn answers. A refused tool of the user's own server
@@ -122,7 +122,7 @@ try {
   });
   client.start();
 
-  // 1. The server that OpenBot gave fails: the session opens again without it, and the turn answers.
+  // 1. The server that Pokebots gave fails: the session opens again without it, and the turn answers.
   const thread = await startThread(client, { cwd: workspace });
   const first = await runTurn(client, thread, { text: "Reply with OK only.", timeoutMs: 30_000 });
   report.turns.first = first;
@@ -148,7 +148,7 @@ try {
     "Each session reports the server that it left out.",
   );
 
-  // 3. A server that OpenBot did not give is not OpenBot's to leave out: the turn fails as before.
+  // 3. A server that Pokebots did not give is not Pokebots's to leave out: the turn fails as before.
   const foreign = await runTurn(client, thread, { text: "fail cloudflare", timeoutMs: 30_000 });
   report.turns.foreign = foreign;
   assert.equal(foreign.status, "failed", "The turn fails.");
@@ -246,7 +246,7 @@ try {
   assert.equal(ownTurn.reply, "OK", "The turn answers.");
   const ownNames = (await readJsonl<LogEntry>(ownLog)).find((request) => request.names?.includes("wiki"))?.names;
   report.ownNames = ownNames;
-  for (const name of ["openbot_docs", "openbot_notes", "wiki"]) {
+  for (const name of ["pokebots_docs", "pokebots_notes", "wiki"]) {
     assert.ok(ownNames?.includes(name), `The session gets ${name}.`);
   }
   assert.ok(!ownNames?.includes("docs") && !ownNames?.includes("notes"), "No server has a name from the CLI's files.");
@@ -298,7 +298,7 @@ try {
   assert.ok(!refusedResume?.names?.includes("resend"), "The resumed session does not get the server.");
   assert.ok(refusedResume?.names?.includes("wiki"), "The resumed session keeps the other servers.");
 
-  // 7. A refused tool of the user's own server `wiki_extra` does not leave out OpenBot's `wiki`.
+  // 7. A refused tool of the user's own server `wiki_extra` does not leave out Pokebots's `wiki`.
   await mkdir(join(refusedWorkspace, ".agents"), { recursive: true });
   await writeFile(
     join(refusedWorkspace, ".agents", "mcp_config.json"),

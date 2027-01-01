@@ -4,7 +4,7 @@ import type { ConversationMessage, ConversationPage, ServerSummary } from "@poke
 import { render } from "@solidjs/web";
 import { App } from "../src/renderer/src/App";
 import { STORY_AGENT_SUMMARIES, STORY_SERVERS } from "../src/renderer/src/preview/fixtures";
-import { createMockOpenBot } from "../src/renderer/src/preview/mock-openbot";
+import { createMockPokebots } from "../src/renderer/src/preview/mock-pokebots";
 import "../src/renderer/src/styles.css";
 
 declare global {
@@ -68,7 +68,7 @@ let servers: ServerSummary[] = [
       : {}),
   },
 ];
-const mock = createMockOpenBot({ servers, agents: STORY_AGENT_SUMMARIES.slice(0, 2) });
+const mock = createMockPokebots({ servers, agents: STORY_AGENT_SUMMARIES.slice(0, 2) });
 const { api } = mock;
 const offline = () => servers[1]?.state !== "online";
 
@@ -165,5 +165,5 @@ window.savedChats = {
     for (const listener of listeners) listener(servers);
   },
 };
-window.openbot = api;
+window.pokebots = api;
 render(() => <App />, document.body);

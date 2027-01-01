@@ -9,13 +9,13 @@ import {
   type QueueDeliveryStatus,
 } from "@pokebots/contracts/ipc";
 import { sourceText } from "@pokebots/i18n/source";
-import { createOpenBotLogger } from "@pokebots/logging";
+import { createPokebotsLogger } from "@pokebots/logging";
 import type { AgentClient } from "../agent-client";
 import type { AgentStore } from "../agent-store";
 import { isTurnEndEvent, withoutQueuePositions } from "../database/conversation-writer";
 import { withTransaction } from "../database/sqlite-transaction";
 import { MAILBOX_CONVERSATION_MESSAGE_LIMIT } from "../mailbox-store";
-import type { OpenBotDatabase } from "../openbot-database";
+import type { PokebotsDatabase } from "../pokebots-database";
 import { conversationContentSignature } from "./delivery-content";
 
 interface TransactionScope {
@@ -44,10 +44,10 @@ export const CONVERSATION_CACHE_TOTAL_BYTES_LIMIT = 64 * 1024 * 1024;
 const UNSTORED_SENDS_WARNING_COUNT = 10;
 const UNSTORED_SENDS_WARNING_INTERVAL_MS = 60_000;
 
-const logger = createOpenBotLogger("conversation-runtime");
+const logger = createPokebotsLogger("conversation-runtime");
 
 /** Only the caller that opened the transaction holds a scope, so a nested call finds the owner's. */
-const openTransactions = new WeakMap<OpenBotDatabase, TransactionScope>();
+const openTransactions = new WeakMap<PokebotsDatabase, TransactionScope>();
 
 /**
  * Runs `work` in `withTransaction`. Nesting is load-bearing: `deleteRoutine` drives a routine
@@ -59,7 +59,7 @@ const openTransactions = new WeakMap<OpenBotDatabase, TransactionScope>();
  * are removed: its rollbacks run at once, newest first, and its commits never run.
  */
 export function withDatabaseTransaction<T>(
-  database: OpenBotDatabase,
+  database: PokebotsDatabase,
   work: () => T,
   onRollback?: () => void,
   onCommit?: () => void,

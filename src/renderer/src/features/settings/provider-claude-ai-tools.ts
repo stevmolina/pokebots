@@ -1,13 +1,13 @@
-import type { OpenBotDesktopApi } from "@pokebots/contracts/ipc";
+import type { PokebotsDesktopApi } from "@pokebots/contracts/ipc";
 import type { ProviderClaudeAiTools } from "@pokebots/ui/features/settings/ProviderSettingsPage";
 import { useText } from "@pokebots/ui/text";
 import { createHostSetting } from "./host-setting-state";
 
 /** The "Use claude.ai tools" calls of one server's host. The desktop reaches them through main. */
-export type HostClaudeAiToolsCalls = Pick<OpenBotDesktopApi["hostAdmin"], "getClaudeAiTools" | "setClaudeAiTools">;
+export type HostClaudeAiToolsCalls = Pick<PokebotsDesktopApi["hostAdmin"], "getClaudeAiTools" | "setClaudeAiTools">;
 
 export interface HostClaudeAiToolsOptions {
-  /** The calls of a client with no `window.openbot`, such as the web client. */
+  /** The calls of a client with no `window.pokebots`, such as the web client. */
   calls?: HostClaudeAiToolsCalls;
 }
 
@@ -28,7 +28,7 @@ export function createProviderClaudeAiTools(
   status: () => unknown,
 ): () => ProviderClaudeAiTools | undefined {
   const { t } = useText();
-  const calls = (): HostClaudeAiToolsCalls => source()?.calls ?? window.openbot.hostAdmin;
+  const calls = (): HostClaudeAiToolsCalls => source()?.calls ?? window.pokebots.hostAdmin;
   const setting = createHostSetting<boolean, boolean>({
     serverId: () => source()?.serverId,
     status,

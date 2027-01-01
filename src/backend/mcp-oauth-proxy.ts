@@ -7,7 +7,7 @@ import { once } from "node:events";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { type DynamicRecord, isDynamicRecord, isString } from "@pokebots/contracts/runtime-values";
 import { sourceText } from "@pokebots/i18n/source";
-import { createOpenBotLogger, registerSecretValue, toLogValue } from "@pokebots/logging";
+import { createPokebotsLogger, registerSecretValue, toLogValue } from "@pokebots/logging";
 import { Effect, Semaphore } from "effect";
 import { runCauseEffect } from "./effect-boundary";
 import {
@@ -20,7 +20,7 @@ import {
 import { McpOperationError, mcpCall, mcpSync } from "./mcp-effects";
 import { type LoopbackListener, openLoopbackListener, type RunnerFronts } from "./runner-client/runner-front";
 
-const logger = createOpenBotLogger("mcp-oauth-proxy");
+const logger = createPokebotsLogger("mcp-oauth-proxy");
 
 /** The same limit as the GitHub proxy. The body is kept whole, so a refused request can be sent again. */
 const MAX_BODY_BYTES = 4 * 1024 * 1024;
@@ -33,7 +33,7 @@ const MAX_REDIRECTS = 3;
 const SIGN_IN_NEEDED_CODE = -32001;
 /** An `initialize` request is small. A larger body goes through as it is. */
 const MAX_INITIALIZE_BYTES = 64 * 1024;
-/** The longest agent name in the client title, so that a server does not cut "(OpenBot)" off. */
+/** The longest agent name in the client title, so that a server does not cut "(Pokebots)" off. */
 const MAX_AGENT_NAME_LENGTH = 80;
 
 /**
@@ -98,7 +98,7 @@ export interface McpOAuthProxyOptions {
   fronts?: RunnerFronts | undefined;
 }
 
-/** The client that a server sees: OpenBot, and the agent of the route when it has one. */
+/** The client that a server sees: Pokebots, and the agent of the route when it has one. */
 interface McpOAuthProxyClient {
   version: string;
   /** The current name of the agent whose key is `agentKey`, or `null` when no agent has it now. */
@@ -115,7 +115,7 @@ export interface McpOAuthProxyRoute {
  * A loopback pass-through for the Streamable HTTP transport.
  *
  * Bytes go through unchanged, event streams included, because the provider and the server speak
- * MCP to each other. This class changes the credential, and it names OpenBot and the agent as the
+ * MCP to each other. This class changes the credential, and it names Pokebots and the agent as the
  * client in the `clientInfo` of `initialize`. Each route has its own bearer, made
  * from the secret, so a bearer that one row's provider holds opens no other route. An agent route
  * adds the agent key to the path and to the bearer; the route without one stays valid for the
@@ -404,7 +404,7 @@ interface ClientInfo {
 }
 
 /**
- * OpenBot as the MCP client. The name is fixed, so a server can know OpenBot; the title names the
+ * Pokebots as the MCP client. The name is fixed, so a server can know Pokebots; the title names the
  * agent, read at each `initialize`, so a rename shows in the next session.
  */
 function clientInfo(client: McpOAuthProxyClient, agentKey: string | null): ClientInfo {
@@ -443,7 +443,7 @@ function initializeRequest(body: Buffer, request: IncomingMessage): DynamicRecor
 }
 
 /**
- * The body with OpenBot as the `clientInfo` when it is an `initialize` request. Any other body is
+ * The body with Pokebots as the `clientInfo` when it is an `initialize` request. Any other body is
  * returned as it is. MCP does not let `initialize` be part of a batch, so a batch is not read.
  */
 function withClientInfo(
@@ -617,7 +617,7 @@ function challengeError(answer: Response): string | null {
 }
 
 /**
- * The answer when the server will not take the sign-in that OpenBot holds for the route: a
+ * The answer when the server will not take the sign-in that Pokebots holds for the route: a
  * JSON-RPC error with `message` for each request in the body, so the agent reads why the tool
  * failed and the provider does not sign in by itself. A body with notifications only is accepted,
  * as a server would.

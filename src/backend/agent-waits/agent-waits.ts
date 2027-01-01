@@ -4,7 +4,7 @@ import type { AgentEvent, AgentWait, AgentWaitsSnapshot, QueueDelivery, RoutineR
 import { sourceText } from "@pokebots/i18n/source";
 import { Effect } from "effect";
 import { z } from "zod";
-import { type OpenBotToolResponse, openBotToolFailure, openBotToolResult } from "../agent/routine-tools";
+import { type PokebotsToolResponse, pokebotsToolFailure, pokebotsToolResult } from "../agent/routine-tools";
 import type { MailboxStore } from "../mailbox-store";
 import type { DynamicToolCallParams } from "../protocol";
 import { AgentWaitError, type AgentWaitJob, AgentWaitLimitError, type AgentWaitStore } from "./agent-wait-store";
@@ -190,28 +190,28 @@ export class AgentWaits {
     params: DynamicToolCallParams,
     caller: AgentWaitCaller,
     job: AwaitedJob = null,
-  ): OpenBotToolResponse | null {
+  ): PokebotsToolResponse | null {
     try {
       if (params.tool === AWAIT_EVENT_TOOL) return this.#awaitEvent(params, caller, job);
       if (params.tool === CLOSE_WAIT_TOOL) return this.#closeWait(params, caller);
       if (params.tool === LIST_WAITS_TOOL) return this.#listWaits(params, caller);
       return null;
     } catch (error) {
-      if (error instanceof AgentWaitError) return openBotToolFailure(error.message);
+      if (error instanceof AgentWaitError) return pokebotsToolFailure(error.message);
       throw error;
     }
   }
 
-  #awaitEvent(params: DynamicToolCallParams, caller: AgentWaitCaller, job: AwaitedJob): OpenBotToolResponse {
+  #awaitEvent(params: DynamicToolCallParams, caller: AgentWaitCaller, job: AwaitedJob): PokebotsToolResponse {
     const parsed = awaitEventToolSchema.safeParse(params.arguments);
     if (!parsed.success)
-      return openBotToolFailure(
+      return pokebotsToolFailure(
         parsed.error.issues.some((issue) => issue.path[0] === "job")
           ? z.prettifyError(parsed.error)
           : sourceText("error.backend.agentWaitNoteRequired"),
       );
     const { note, routineId } = parsed.data;
-    if (caller.inExecutionThread) return openBotToolFailure(sourceText("error.backend.agentWaitOwnChatOnly"));
+    if (caller.inExecutionThread) return pokebotsToolFailure(sourceText("error.backend.agentWaitOwnChatOnly"));
     const deliveries = this.#mailbox.findDeliveriesByTurn(caller.agentId, params.turnId);
     // A run that continues waits keeps them: leaving a wait open waits for the next run again.
     const continued = deliveries.flatMap((context) => this.#store.wokenBy(context.delivery.id));
@@ -219,9 +219,9 @@ export class AgentWaits {
       const [only] = continued;
       // The agent started the job again, so the wait it continues follows the new process.
       const followed = job && !("refused" in job) && continued.length === 1 && only ? job : null;
-      if (job && "refused" in job) return openBotToolFailure(job.refused);
+      if (job && "refused" in job) return pokebotsToolFailure(job.refused);
       if (followed && only) this.#store.followJob(only.id, followed);
-      return openBotToolResult({
+      return pokebotsToolResult({
         waitIds: continued.map((wait) => wait.id),
         note: "This run continues these open waits. To wait again, leave them open and end your turn. Open a new wait only for a different request.",
         ...(followed ? { followsPid: followed.pid } : {}),
@@ -230,12 +230,12 @@ export class AgentWaits {
     // The user's message comes first; a routine run that waits serves its own instruction.
     const request =
       deliveries.findLast((context) => context.delivery.sender.kind === "user") ?? deliveries.at(0) ?? null;
-    if (!request) return openBotToolFailure(sourceText("error.backend.agentWaitNoRequest"));
+    if (!request) return pokebotsToolFailure(sourceText("error.backend.agentWaitNoRequest"));
     if (routineId && !this.#hooks.ownsRoutine(caller.agentId, routineId))
-      return openBotToolFailure(sourceText("error.backend.agentWaitRoutineGone"));
+      return pokebotsToolFailure(sourceText("error.backend.agentWaitRoutineGone"));
     if (!this.#hooks.hasRoutine(caller.agentId))
-      return openBotToolFailure(sourceText("error.backend.agentWaitNoRoutine"));
-    if (job && "refused" in job) return openBotToolFailure(job.refused);
+      return pokebotsToolFailure(sourceText("error.backend.agentWaitNoRoutine"));
+    if (job && "refused" in job) return pokebotsToolFailure(job.refused);
     let wait: AgentWait;
     try {
       wait = this.#store.open({
@@ -264,7 +264,7 @@ export class AgentWaits {
     }
     this.#changed(caller.agentId);
     const openWaits = this.#store.count(caller.agentId);
-    return openBotToolResult({
+    return pokebotsToolResult({
       waitId: wait.id,
       openWaits,
       limit: INPUT_LIMITS.agentWaits,
@@ -280,25 +280,25 @@ export class AgentWaits {
         ? `The next run of routine ${wait.routineId} wakes this wait, or a script event that names it.`
         : "The next run of any of your routines wakes this wait, or a script event that names it.",
       scriptEvent: `A local script names the wait with ${wait.id} as the last argument of the wake command, or as "waitId" in the body of its routine run request.`,
-      next: "End your turn now. The run that wakes the wait repeats the request and your note. Close the wait with openbot.close_wait when the request is done.",
+      next: "End your turn now. The run that wakes the wait repeats the request and your note. Close the wait with pokebots.close_wait when the request is done.",
     });
   }
 
-  #closeWait(params: DynamicToolCallParams, caller: AgentWaitCaller): OpenBotToolResponse {
+  #closeWait(params: DynamicToolCallParams, caller: AgentWaitCaller): PokebotsToolResponse {
     const parsed = closeWaitToolSchema.safeParse(params.arguments);
-    if (!parsed.success) return openBotToolFailure(z.prettifyError(parsed.error));
+    if (!parsed.success) return pokebotsToolFailure(z.prettifyError(parsed.error));
     const agentId = this.#waitOwner(parsed.data.agentId, caller);
     if (!this.#store.delete(agentId, parsed.data.waitId))
-      return openBotToolFailure(sourceText("error.backend.agentWaitGone"));
+      return pokebotsToolFailure(sourceText("error.backend.agentWaitGone"));
     this.#changed(agentId);
-    return openBotToolResult({ closed: parsed.data.waitId });
+    return pokebotsToolResult({ closed: parsed.data.waitId });
   }
 
-  #listWaits(params: DynamicToolCallParams, caller: AgentWaitCaller): OpenBotToolResponse {
+  #listWaits(params: DynamicToolCallParams, caller: AgentWaitCaller): PokebotsToolResponse {
     const parsed = listWaitsToolSchema.safeParse(params.arguments ?? {});
-    if (!parsed.success) return openBotToolFailure(z.prettifyError(parsed.error));
+    if (!parsed.success) return pokebotsToolFailure(z.prettifyError(parsed.error));
     const agentId = this.#waitOwner(parsed.data.agentId, caller);
-    return openBotToolResult({
+    return pokebotsToolResult({
       agentId,
       limit: INPUT_LIMITS.agentWaits,
       waits: this.#store.list(agentId).map(waitSummary),

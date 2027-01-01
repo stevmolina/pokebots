@@ -342,7 +342,7 @@ export const messages = {
   "mobile.settings.profile.shareTitle": "アクティビティを共有",
   "mobile.settings.profile.share.caption": "Pokebots と過ごした直近 6 か月",
   "mobile.settings.profile.share.createFailed": "画像を作成できませんでした。",
-  "mobile.settings.profile.share.fileName": "openbot-activity.png",
+  "mobile.settings.profile.share.fileName": "pokebots-activity.png",
   "mobile.settings.voice.title": "音声",
   "mobile.settings.voice.sample": "こんにちは。このように返信を読み上げます。",
   "mobile.settings.voice.voice": "声",

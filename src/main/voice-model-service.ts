@@ -11,11 +11,11 @@ import {
   SUPERTONIC_MODEL_FILES,
 } from "@pokebots/contracts/speech-models";
 import { sourceText } from "@pokebots/i18n/source";
-import { createOpenBotLogger } from "@pokebots/logging";
+import { createPokebotsLogger } from "@pokebots/logging";
 import { Effect, Exit, Fiber, Result, Schema, Scope, Stream } from "effect";
 import { causeHelpers } from "../backend/effect-boundary";
 
-const logger = createOpenBotLogger("voice-model-service");
+const logger = createPokebotsLogger("voice-model-service");
 
 /** The N-API addon of sherpa-onnx. Its libraries are in the same directory. */
 export const VOICE_RUNTIME_ADDON = "sherpa-onnx.node";
@@ -177,7 +177,7 @@ const COHERE_TRANSCRIBE_MODEL_FILES: readonly VoiceModelFile[] = [
   },
 ];
 
-/** A model that OpenBot downloads: a dictation model or the speech model. */
+/** A model that Pokebots downloads: a dictation model or the speech model. */
 type DownloadedModelId = LocalVoiceModelId | LocalSpeechModelId;
 
 /** The directory name of Supertonic 3 in `<userData>/runtimes`. The phone uses the same name. */

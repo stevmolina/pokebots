@@ -17,12 +17,12 @@ import { AGENT_THREAD_PAGES_ROUTES } from "@pokebots/contracts/team-protocol/age
 import { MESSAGE_PINS_ROUTES } from "@pokebots/contracts/team-protocol/message-pins-v1";
 import { MODEL_STEERING_ROUTES } from "@pokebots/contracts/team-protocol/model-steering-v1";
 import { MODEL_VISIBILITY_ROUTES } from "@pokebots/contracts/team-protocol/model-visibility-v1";
-import { createOpenBotLogger } from "@pokebots/logging";
+import { createPokebotsLogger } from "@pokebots/logging";
 import { hashServerId } from "@pokebots/team-client/connection-log";
 import { resolveSlowRpcThresholdMs, roundTimingMs, sanitizeTimingRoute } from "@pokebots/team-client/slow-call-timing";
 import { Deferred, Effect } from "effect";
 
-const slowCallLogger = createOpenBotLogger("slow-call");
+const slowCallLogger = createPokebotsLogger("slow-call");
 
 export type RemoteReadPriority = "chat" | "background" | "other";
 

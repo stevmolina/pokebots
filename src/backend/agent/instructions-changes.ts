@@ -11,7 +11,7 @@ import { sourceText } from "@pokebots/i18n/source";
 import { Effect } from "effect";
 import { readAgentInstructionsFile } from "./workspace-instructions";
 
-/** The file text that OpenBot last saw while turns of the agent ran, and those turns. */
+/** The file text that Pokebots last saw while turns of the agent ran, and those turns. */
 interface Baseline {
   /** Null when the file could not be read. */
   text: string | null;
@@ -54,7 +54,7 @@ export class InstructionsChanges {
     baseline.text ??= text;
   });
 
-  /** The change since the text that OpenBot last saw, or null when there is none or the agent is gone. */
+  /** The change since the text that Pokebots last saw, or null when there is none or the agent is gone. */
   readonly finishTurn = Effect.fn("InstructionsChanges.finishTurn")(function* (
     this: InstructionsChanges,
     agentId: string,

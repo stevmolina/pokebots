@@ -13,7 +13,7 @@ export const USAGE_LIMIT_METHOD = "openbot/usageLimit";
 
 /**
  * How often a limit is read again before its reset. The provider can end it early, as when a reset
- * credit is spent outside OpenBot. A usage read is one request, not a turn.
+ * credit is spent outside Pokebots. A usage read is one request, not a turn.
  */
 const USAGE_LIMIT_RECHECK_MS = 15 * 60_000;
 

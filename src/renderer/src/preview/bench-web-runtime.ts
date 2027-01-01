@@ -2,7 +2,7 @@ import type { ConversationMessage, ResponseStyle } from "@pokebots/contracts/ipc
 import { rememberServerPersonality } from "../features/servers/server-personality";
 import type { WebRuntimeFactory } from "../features/web-client/web-client-context";
 import type { WebWorkspaceRuntime } from "../features/web-client/web-runtime";
-import { createMockOpenBot } from "./mock-openbot";
+import { createMockPokebots } from "./mock-pokebots";
 import { mockWebRuntimeFor } from "./mock-web-runtime";
 
 /**
@@ -105,7 +105,7 @@ const nextTask = () =>
   });
 
 export const createBenchWebRuntime: WebRuntimeFactory = (_accountId, events) => {
-  const mock = createMockOpenBot();
+  const mock = createMockPokebots();
   const base = mockWebRuntimeFor(mock, events);
   const calls: Record<string, number> = {};
   let running = 0;
@@ -362,6 +362,6 @@ export const createBenchWebRuntime: WebRuntimeFactory = (_accountId, events) => 
     write,
     endReply,
   };
-  Object.assign(globalThis, { openbotWebBench: bench });
+  Object.assign(globalThis, { pokebotsWebBench: bench });
   return runtime;
 };

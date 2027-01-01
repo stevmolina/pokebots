@@ -31,7 +31,7 @@ describe("shared inline HTML bot guidance", () => {
   });
 
   it("includes matching inline HTML preference in html_render tool guidance", () => {
-    const guidance = toolGuidance("openbot", "html_render").join("\n");
+    const guidance = toolGuidance("pokebots", "html_render").join("\n");
     expect(guidance).toContain(
       "Prefer fenced ```html for visual summaries, dashboards, timelines, mockups, and structured reports when helpful; use plain text for ordinary replies.",
     );

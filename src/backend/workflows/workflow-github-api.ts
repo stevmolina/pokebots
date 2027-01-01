@@ -1,6 +1,6 @@
 /**
  * What workflows need from GitHub, as the main process gives it: the changes of GitHub outputs, made as
- * OpenBot's bot, the labels and people of a repository, and its newest events for "Run with last event".
+ * Pokebots's bot, the labels and people of a repository, and its newest events for "Run with last event".
  * The backend keeps the rules (which item, which change, the loop guard); the adapter keeps the tokens.
  */
 

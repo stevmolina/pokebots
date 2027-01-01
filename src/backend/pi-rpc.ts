@@ -5,7 +5,7 @@ import { StringDecoder } from "node:string_decoder";
 import type { KeyOnlyProviderId } from "@pokebots/contracts/agent-providers";
 import { type DynamicRecord, isDynamicRecord } from "@pokebots/contracts/runtime-values";
 import { sourceText } from "@pokebots/i18n/source";
-import { createOpenBotLogger } from "@pokebots/logging";
+import { createPokebotsLogger } from "@pokebots/logging";
 import { Effect } from "effect";
 import { RequestTimeoutError } from "./agent-client";
 import type { SpawnTarget } from "./process-confinement";
@@ -23,7 +23,7 @@ const PI_RECORD_LIMIT_BYTES = 256 * 1024 * 1024;
 
 /** The wait of a request that gives none. */
 export const PI_REQUEST_TIMEOUT_MS = 30_000;
-const logger = createOpenBotLogger("provider-runtime");
+const logger = createPokebotsLogger("provider-runtime");
 
 /** A JSON object with a string `type`, or null for any other line. */
 function piRecord(line: string): DynamicRecord | null {
@@ -44,7 +44,7 @@ function piRecord(line: string): DynamicRecord | null {
 const PI_EXTENSION_FAILURE = /^(?:Error:\s*)?(Failed to load extension\b.*)$/u;
 const PI_EXTENSION_FAILURE_DETAIL_LIMIT = 500;
 
-/** Pi exited with no cause that OpenBot can name. The message has only the exit code or signal. */
+/** Pi exited with no cause that Pokebots can name. The message has only the exit code or signal. */
 export class PiProcessClosedError extends Error {}
 
 /** Owns one Pi RPC process and its correlated requests. Session policy belongs to the client. */
@@ -89,7 +89,7 @@ export class PiRpc extends EventEmitter<{ record: [DynamicRecord]; diagnostic: [
       if (failed) return;
       failed = true;
       const message = this.redact(error.message);
-      // A stop that OpenBot asked for is not an unexpected exit.
+      // A stop that Pokebots asked for is not an unexpected exit.
       const safe =
         error instanceof PiProcessClosedError && !this.#stopping
           ? new PiProcessClosedError(message)

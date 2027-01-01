@@ -4,7 +4,7 @@ import type {
   CentralAuthUser,
   CompanySignInSettings,
   MobileConnectLink,
-  OpenBotDesktopApi,
+  PokebotsDesktopApi,
 } from "@pokebots/contracts/ipc";
 import { clone, type Listener, type MockRuntime } from "./mock-support";
 
@@ -12,7 +12,7 @@ export interface MockAuthOptions {
   authState?: CentralAuthState;
 }
 
-/** The OpenBot account: its sign-in state and the sessions signed in to it. */
+/** The Pokebots account: its sign-in state and the sessions signed in to it. */
 export function createMockAuth(options: MockAuthOptions, { emit }: MockRuntime) {
   const defaultAuthState: CentralAuthState = {
     status: "signed_in",
@@ -73,7 +73,7 @@ export function createMockAuth(options: MockAuthOptions, { emit }: MockRuntime) 
     emit(authListeners, state);
   }
 
-  const auth: OpenBotDesktopApi["auth"] = {
+  const auth: PokebotsDesktopApi["auth"] = {
     getState: async () => clone(authState),
     retry: async () => clone(authState),
     requestEmailCode: async (email) => {

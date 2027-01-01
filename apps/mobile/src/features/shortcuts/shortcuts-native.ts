@@ -10,7 +10,7 @@ declare class ShortcutsModule extends NativeModule<{ onShortcutOpen: (event: { p
 /** `modules/shortcuts`. Android, Expo Go and a build without the module have no shortcuts. */
 const native = requireOptionalNativeModule<ShortcutsModule>("OpenBotShortcuts");
 
-/** The Shortcuts app of this phone has the OpenBot shortcuts. */
+/** The Shortcuts app of this phone has the Pokebots shortcuts. */
 export const shortcutsSupported = native?.supported === true;
 
 /** What `OpenOpenBotIntent` sends (`plugins/shortcuts/ShortcutIntents.swift`), as JSON text. */

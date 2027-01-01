@@ -1,4 +1,4 @@
-// The OpenCode settings that OpenBot sets only where the user's own config is silent.
+// The OpenCode settings that Pokebots sets only where the user's own config is silent.
 //
 // OpenCode 2.2.6 merges its config layers in this order: the global folder, the `OPENCODE_CONFIG`
 // file, the project's `opencode.json`, and then `OPENCODE_CONFIG_CONTENT`. Permission rules form one
@@ -11,11 +11,11 @@
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
-import { createOpenBotLogger, toLogValue } from "@pokebots/logging";
+import { createPokebotsLogger, toLogValue } from "@pokebots/logging";
 import { Option, Schema } from "effect";
 import { openCodeDatabasePath, readOpenCodeDatabase } from "./opencode-usage";
 
-const logger = createOpenBotLogger("opencode-agent-defaults");
+const logger = createPokebotsLogger("opencode-agent-defaults");
 
 type OpenCodeAction = "allow" | "ask" | "deny";
 
@@ -23,9 +23,9 @@ type OpenCodeAction = "allow" | "ask" | "deny";
  * What each rule removes from one request, measured with `scripts/opencode-prompt-settings-bench.ts`
  * on OpenCode 2.2.6 (o200k tokens of a one-reply request, 5,987 before and 5,288 with all rules):
  *
- * - `question`, 311: OpenBot has its own `ask_user` tool, which the user answers in the chat.
- * - `opencode_list_mcp_resources` and `opencode_read_mcp_resource`, 102: OpenBot's MCP servers serve
- *   tools, not resources. With them gone, the Code Mode catalog shows one more OpenBot tool.
+ * - `question`, 311: Pokebots has its own `ask_user` tool, which the user answers in the chat.
+ * - `opencode_list_mcp_resources` and `opencode_read_mcp_resource`, 102: Pokebots's MCP servers serve
+ *   tools, not resources. With them gone, the Code Mode catalog shows one more Pokebots tool.
  * - the `report` and `opencode` skills, 286: they file OpenCode bug reports and answer questions
  *   about OpenCode itself. Other skills stay.
  */
@@ -45,7 +45,7 @@ const OPENCODE_SKILL_DEFAULTS = { report: "deny", opencode: "deny" } as const sa
  * in a Slack, Discord, Telegram or WhatsApp chat cannot show the question, so each search there
  * failed (#11315). The `websearch` setting, which OpenCode reads since 2.0.0, gives the answer, and a
  * later config layer, such as the project's, still wins. A setting beats the answer that OpenCode
- * saved, so OpenBot leaves it out when an answer is saved.
+ * saved, so Pokebots leaves it out when an answer is saved.
  */
 const OPENCODE_WEB_SEARCH_DEFAULT = { provider: "random" } as const;
 
@@ -125,7 +125,7 @@ function stripJsonc(text: string): string {
 
 /**
  * The parts of a global config file that can name a rule. Other keys are ignored. A shape that OpenCode
- * itself refuses fails to decode, and then OpenBot adds no rule.
+ * itself refuses fails to decode, and then Pokebots adds no rule.
  */
 const PermissionRules = Schema.Struct({
   permission: Schema.optional(
@@ -143,7 +143,7 @@ const PermissionRules = Schema.Struct({
 });
 type PermissionRules = typeof PermissionRules.Type;
 
-// A rule of an agent, in `agent` or `agents`, counts for every agent: OpenBot does not know which
+// A rule of an agent, in `agent` or `agents`, counts for every agent: Pokebots does not know which
 // agent the user starts.
 const UserConfig = Schema.Struct({
   ...PermissionRules.fields,
@@ -181,7 +181,7 @@ const warnedFiles = new Set<string>();
 
 /**
  * The global config folders. `OPENCODE_CONFIG_DIR` takes the place of the XDG folder in OpenCode
- * 2.2.6, and is also read as an extra folder; OpenBot reads both, so that it sees every user rule.
+ * 2.2.6, and is also read as an extra folder; Pokebots reads both, so that it sees every user rule.
  */
 function globalConfigFolders(env: NodeJS.ProcessEnv, home: string): string[] {
   const folders = [join(env.XDG_CONFIG_HOME?.trim() || join(home, ".config"), "opencode")];
@@ -192,7 +192,7 @@ function globalConfigFolders(env: NodeJS.ProcessEnv, home: string): string[] {
 
 /**
  * The names that the user's global config sets a rule for, or null when a file cannot be decoded:
- * then OpenBot cannot know what the user set, and adds no rule.
+ * then Pokebots cannot know what the user set, and adds no rule.
  */
 function readUserRules(env: NodeJS.ProcessEnv, home: string): UserRules | null {
   const rules: { tools: string[]; skills: string[]; webSearch: boolean } = { tools: [], skills: [], webSearch: false };
@@ -230,7 +230,7 @@ function readTextOrNull(file: string): string | null {
 }
 
 /**
- * Whether OpenCode's database holds an answer to the web search question, or null when OpenBot cannot
+ * Whether OpenCode's database holds an answer to the web search question, or null when Pokebots cannot
  * read it. A database or a `kv` table that does not exist yet holds none.
  */
 function hasWebSearchAnswer(env: NodeJS.ProcessEnv, home: string): boolean | null {
@@ -279,8 +279,8 @@ function defaultsLayer(rules: UserRules, webSearch: boolean): DefaultsLayer | nu
  * The `OPENCODE_CONFIG` entry for an agent's OpenCode process, or nothing. Read at each spawn, like
  * the other layers, so a change to the user's config reaches the next process.
  *
- * A user who sets `OPENCODE_CONFIG` keeps that file, and OpenBot then adds no rule. Without a folder of
- * its own, OpenBot also adds none. Only OpenCode 2 gets the web search answer: OpenCode 1 has no web
+ * A user who sets `OPENCODE_CONFIG` keeps that file, and Pokebots then adds no rule. Without a folder of
+ * its own, Pokebots also adds none. Only OpenCode 2 gets the web search answer: OpenCode 1 has no web
  * search question, and OpenCode 1.0 refuses a config key that it does not know.
  */
 export function openCodeAgentDefaultsEnv(

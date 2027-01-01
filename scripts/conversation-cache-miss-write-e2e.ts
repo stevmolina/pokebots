@@ -22,7 +22,7 @@ import type { ConversationMessage, ConversationSnapshot } from "@pokebots/contra
 import { ConversationRuntime } from "../src/backend/agent/conversation-runtime";
 import { AgentStore } from "../src/backend/agent-store";
 import { runCauseEffect } from "../src/backend/effect-boundary";
-import { OpenBotDatabase } from "../src/backend/openbot-database";
+import { PokebotsDatabase } from "../src/backend/pokebots-database";
 
 const OUT = resolve(import.meta.dirname, "../.openbot-build/conversation-cache-miss-write-e2e");
 /** More than `CONVERSATION_SNAPSHOT_MESSAGE_LIMIT`, so the runtime keeps only part of the chat. */
@@ -56,7 +56,7 @@ function answer(index: number): ConversationMessage {
 
 async function runCase(name: CaseName, result: CaseReport): Promise<void> {
   const root = await mkdtemp(join(tmpdir(), "openbot-cache-miss-write-"));
-  const database = new OpenBotDatabase(join(root, "state"));
+  const database = new PokebotsDatabase(join(root, "state"));
   const store = new AgentStore(join(root, "state"), join(root, "home"), database);
   const conversation = new ConversationRuntime(
     store,

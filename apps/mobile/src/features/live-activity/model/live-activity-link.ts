@@ -1,3 +1,4 @@
+import { isAppLinkProtocol } from "@pokebots/contracts/link-schemes";
 import {
   type LiveActivityAction,
   type LiveActivityLink,
@@ -76,7 +77,7 @@ export function setLiveActivityNavigator(
 export function isLiveActivityLink(path: string): boolean {
   try {
     const url = new URL(path);
-    return url.protocol === "openbot:" && url.host === "live-activity";
+    return isAppLinkProtocol(url.protocol) && url.host === "live-activity";
   } catch {
     return false;
   }
@@ -84,7 +85,7 @@ export function isLiveActivityLink(path: string): boolean {
 
 /**
  * Starts the action of a Live Activity link and returns the route to open. Any app can open an
- * `openbot://` link, so only a link with a valid signature starts an action, and an other link opens
+ * app link, so only a link with a valid signature starts an action, and an other link opens
  * a chat, a thread or the chat list only.
  *
  * While the app runs, a returned route pushes a new screen, so a chat that is open already mounts

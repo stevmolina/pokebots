@@ -144,7 +144,7 @@ export class RunMarker {
     this.#update({ state: "quitting", quitReason: reason });
   }
 
-  /** The teardown did not end within its deadline, and OpenBot exits itself. */
+  /** The teardown did not end within its deadline, and Pokebots exits itself. */
   quitTimedOut(): void {
     if (this.#record.state === "clean") return;
     this.#stopHeartbeat();

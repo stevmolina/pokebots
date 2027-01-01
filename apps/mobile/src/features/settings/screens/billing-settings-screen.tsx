@@ -32,7 +32,7 @@ const STATUS_TEXT = {
 
 /**
  * The plan, the billing period, the next date and the price of each hosted server, read only. The
- * user changes a plan or the payment method in OpenBot on the computer. Settings shows this page only
+ * user changes a plan or the payment method in Pokebots on the computer. Settings shows this page only
  * while the cloudServers feature flag is on.
  */
 export function BillingSettingsScreen() {

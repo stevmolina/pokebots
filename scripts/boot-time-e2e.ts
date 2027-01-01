@@ -26,11 +26,11 @@ import { join, resolve } from "node:path";
 import { setTimeout as wait } from "node:timers/promises";
 import { isDynamicRecord, isNumber, isString } from "@pokebots/contracts/runtime-values";
 import { TEAM_APP_VERSION_HEADER, TEAM_PROTOCOL_VERSION_HEADER } from "@pokebots/contracts/team-protocol/v1";
-import { createOpenBotLogger } from "@pokebots/logging";
+import { createPokebotsLogger } from "@pokebots/logging";
 import { AgentStore } from "../src/backend/agent-store";
 import { runCauseEffect } from "../src/backend/effect-boundary";
 import { MailboxStore } from "../src/backend/mailbox-store";
-import { OpenBotDatabase } from "../src/backend/openbot-database";
+import { PokebotsDatabase } from "../src/backend/pokebots-database";
 import { BOOT_MARKS_FILE, PREVIOUS_BOOT_MARKS_FILE } from "../src/main/boot-marks";
 import { writeFakeCodex } from "./dev-automation/bench-fake-codex";
 import { readScriptArguments } from "./script-arguments";
@@ -48,7 +48,7 @@ const HEAD_START_MS = 1_000;
 const START_DEADLINE_MS = 90_000;
 const READY_PREFIX = "OPENBOT_LOCAL_SERVER_READY ";
 const HEADERS = { [TEAM_PROTOCOL_VERSION_HEADER]: "9", [TEAM_APP_VERSION_HEADER]: "0.73.0" };
-const logger = createOpenBotLogger("boot-time-e2e");
+const logger = createPokebotsLogger("boot-time-e2e");
 
 const parsed = readScriptArguments({
   usage: "xvfb-run -a bun scripts/boot-time-e2e.ts [--runs=5] [--compare=<built checkout>]",
@@ -67,7 +67,7 @@ const database = join(userData, "openbot.db");
 async function seed(): Promise<Record<string, string>> {
   await mkdir(userData, { recursive: true, mode: 0o700 });
   await mkdir(home, { recursive: true });
-  const store = new AgentStore(userData, home, new OpenBotDatabase(userData));
+  const store = new AgentStore(userData, home, new PokebotsDatabase(userData));
   await runCauseEffect(store.initialize());
   try {
     const mailbox = new MailboxStore(userData, store.sharedRoot, store.database);

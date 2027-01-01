@@ -38,7 +38,7 @@ import {
   requiredNumberColumn,
   requiredStringColumn,
 } from "./database/database-rows";
-import type { OpenBotDatabase } from "./openbot-database";
+import type { PokebotsDatabase } from "./pokebots-database";
 import { hasWebhookReceipt, insertWebhookReceipt, revokeRoutineWebhooks } from "./webhook-route-store";
 import { parseEventFilters, validateWebhookTrigger, webhookMismatch, webhookRunInstruction } from "./webhook-trigger";
 
@@ -203,7 +203,7 @@ export interface RoutineHoldWindow {
  */
 export class RoutineStore {
   constructor(
-    protected readonly database: OpenBotDatabase,
+    protected readonly database: PokebotsDatabase,
     protected readonly tables: RoutineTables,
   ) {}
 
@@ -825,7 +825,7 @@ export class RoutineStore {
   }
 
   /**
-   * A one-time routine that came due while OpenBot was closed. A run that a crash left behind
+   * A one-time routine that came due while Pokebots was closed. A run that a crash left behind
    * finishes it. Otherwise `run-once` keeps it due, so the scheduler runs it now, and `skip`
    * records the missed time and finishes it.
    */
@@ -987,7 +987,7 @@ export class RoutineStore {
    * Records the skipped occurrences on one cancelled run and moves the trigger in one transaction, so
    * a crash cannot record them twice. The run is never queued: it only fills the history. A null
    * `nextRunAt` is a one-time trigger, which keeps its time and pauses the routine instead. `reason`
-   * is why the scheduler skipped them; null means that OpenBot was closed.
+   * is why the scheduler skipped them; null means that Pokebots was closed.
    */
   #recordMissed(
     routine: OwnedRoutine,
@@ -1180,7 +1180,7 @@ export class RoutineStore {
   }
 
   #insertRun(
-    db: OpenBotDatabase["connection"],
+    db: PokebotsDatabase["connection"],
     runId: string,
     routine: RunSource,
     triggerId: string | null,
@@ -1310,7 +1310,7 @@ export class RoutineStore {
   }
 
   /** The column exists only on the agent table, so it is written apart from the shared insert. */
-  #writeRunIn(db: OpenBotDatabase["connection"], routineId: string, runIn: RoutineRunPlace): void {
+  #writeRunIn(db: PokebotsDatabase["connection"], routineId: string, runIn: RoutineRunPlace): void {
     if (!this.tables.runInColumn) return;
     db.prepare(`UPDATE ${this.tables.routineTable} SET run_in = ? WHERE routine_id = ?`).run(runIn, routineId);
   }
@@ -1397,7 +1397,7 @@ export class RoutineStore {
   #mutateRun(
     runId: string,
     eventType: string,
-    mutate: (db: OpenBotDatabase["connection"], sequence: number, now: string) => void,
+    mutate: (db: PokebotsDatabase["connection"], sequence: number, now: string) => void,
   ): OwnedRoutineRun {
     const current = this.#requireRun(runId);
     return this.database.dispatch(
@@ -1411,7 +1411,7 @@ export class RoutineStore {
   }
 
   #insertTrigger(
-    db: OpenBotDatabase["connection"],
+    db: PokebotsDatabase["connection"],
     routineId: string,
     timezone: string,
     schedule: RoutineSchedule,
@@ -1533,7 +1533,7 @@ function limitPolicyFor(schedule: RoutineSchedule, requested: RoutineLimitPolicy
   return schedule.kind === "once" ? "wait" : (requested ?? "wait");
 }
 
-/** A one-time routine that came due while OpenBot was closed runs late by default; it has no next run. */
+/** A one-time routine that came due while Pokebots was closed runs late by default; it has no next run. */
 function defaultMissedPolicy(schedule: RoutineSchedule): RoutineMissedPolicy {
   return schedule.kind === "once" ? "run-once" : "skip";
 }

@@ -23,6 +23,7 @@ import type {
   ConversationReaction,
   ConversationSubagent,
   ImageGenerationInfo,
+  ProviderSignInFailure,
   QueueDelivery,
   RoutineConversationEventAction,
   RoutineRunStatus,
@@ -41,6 +42,7 @@ import {
   marketplaceSuggestionEvent,
   mcpSignInEvent,
   parseConversationPlanText,
+  providerSignInFailure,
   ROUTINE_QUIET_ANSWER_ITEM_TYPE,
   replacedConversationPlans,
   routineConversationEvent,
@@ -138,6 +140,8 @@ export type ChatMessage =
       videoGeneration?: VideoGenerationInfo;
       /** Why the turn of a failed user message stopped, as the host reported it. */
       failureReason?: string;
+      /** The expired sign-in that the host's note states for this message. */
+      signInFailure?: ProviderSignInFailure;
       /** When the host stored the message. A message that waits on the phone has none. */
       createdAt?: string;
       /** The reactions on the message: the reader's own and the agents'. */
@@ -1025,6 +1029,29 @@ export function withFailureReasons(messages: ChatMessage[], deliveries: readonly
       failedBubbles.set(message, failed);
     }
     return failed;
+  });
+}
+
+/**
+ * Puts the sign-in failure that the host's note states on the reader's message before it. The note
+ * itself does not show as a row.
+ */
+export function withSignInFailures(
+  messages: ChatMessage[],
+  conversation: readonly ConversationMessage[],
+): ChatMessage[] {
+  const stated = new Map<string, ProviderSignInFailure>();
+  let asked: string | null = null;
+  for (const source of conversation) {
+    if (source.author === "user") asked = source.id;
+    const failure = asked === null ? null : providerSignInFailure(source);
+    if (asked !== null && failure) stated.set(asked, failure);
+  }
+  if (stated.size === 0) return messages;
+  return messages.map((message) => {
+    if (message.kind !== "message" || message.author !== "user") return message;
+    const signInFailure = stated.get(message.id);
+    return signInFailure ? { ...message, signInFailure } : message;
   });
 }
 

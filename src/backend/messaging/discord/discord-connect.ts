@@ -6,17 +6,22 @@ import { causeHelpers } from "../../effect-boundary";
 /** How long a connect link stays usable. */
 const PENDING_TTL_MS = 15 * 60_000;
 
-/** The account service half of the OpenBot Discord app: the Worker holds its client secret. */
+/** The account service half of the Pokebots Discord app: the Worker holds its client secret. */
 export interface DiscordAppPort {
   /** The Discord install URL for one connect of this host. The Worker seals the guild link to `hostPublicKey`. */
-  authorize(input: { hostNonce: string; hostPublicKey: string }): Effect.Effect<string, DiscordConnectFailed>;
+  authorize(input: {
+    hostNonce: string;
+    hostPublicKey: string;
+    /** This computer opens the page, so the install returns to this app. */
+    opensPage: boolean;
+  }): Effect.Effect<string, DiscordConnectFailed>;
   /** Unlinks a guild from this host in the account service, so Signal stops routing it here. */
   unlink(guildId: string): Effect.Effect<void, DiscordConnectFailed>;
   openExternal(url: string): Promise<void>;
 }
 
 /**
- * The install of the OpenBot Discord app in a guild, started on this computer. Each connect has a
+ * The install of the Pokebots Discord app in a guild, started on this computer. Each connect has a
  * one-use key pair, as a Slack connect has: only this run can open the grant that names the guild.
  */
 export class DiscordConnect {
@@ -34,7 +39,7 @@ export class DiscordConnect {
     const nonce = randomBytes(24).toString("base64url");
     const { privateKey, publicKey } = yield* connectIo(() => createDiscordGuildKeyPair());
     this.#pending.set(nonce, { privateKey, expiresAt: Date.now() + PENDING_TTL_MS });
-    const url = yield* this.#port.authorize({ hostNonce: nonce, hostPublicKey: publicKey });
+    const url = yield* this.#port.authorize({ hostNonce: nonce, hostPublicKey: publicKey, opensPage });
     if (opensPage) yield* connectIo(() => this.#port.openExternal(url));
     return { url, nonce };
   });

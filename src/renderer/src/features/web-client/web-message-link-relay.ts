@@ -5,7 +5,7 @@
 import {
   type McpSignInRelayPage,
   type McpTestResult,
-  type OpenBotDesktopApi,
+  type PokebotsDesktopApi,
   relayableSignInLink,
 } from "@pokebots/contracts/ipc";
 import { sourceText } from "@pokebots/i18n/source";
@@ -14,7 +14,7 @@ import { openWebLink } from "./web-attachments";
 import { webMcpRelay } from "./web-mcp-relay";
 
 export type WebMessageLinks = Pick<
-  OpenBotDesktopApi["agent"],
+  PokebotsDesktopApi["agent"],
   "openMessageLink" | "pasteMessageLink" | "cancelMessageLink"
 >;
 

@@ -324,7 +324,7 @@ const { AgentTasks } = await import("../src/backend/agent-tasks/agent-tasks");
 const { AgentStore } = await import("../src/backend/agent-store");
 const { runCauseEffect } = await import("../src/backend/effect-boundary");
 const { MailboxStore } = await import("../src/backend/mailbox-store");
-const { OpenBotDatabase } = await import("../src/backend/openbot-database");
+const { PokebotsDatabase } = await import("../src/backend/pokebots-database");
 const { SidebarLayoutStore } = await import("../src/backend/sidebar-layout-store");
 const { BrowserWindow } = await import("electron");
 
@@ -551,7 +551,7 @@ let boots = 0;
 async function startHost() {
   boots += 1;
   const serverId = `host-${boots}`;
-  const database = new OpenBotDatabase(userData);
+  const database = new PokebotsDatabase(userData);
   const store = new AgentStore(userData, home, database);
   const mailbox = new MailboxStore(userData, store.sharedRoot, database);
   const sidebarLayout = new SidebarLayoutStore(join(userData, "sidebar-layout.json"));
@@ -1451,7 +1451,7 @@ async function fanOut(path: Path, id: string, children: number): Promise<void> {
 
 /** Copies finished messages of this run until the mailbox holds `total`. The host is stopped. */
 async function fillMailbox(total: number): Promise<void> {
-  const database = new OpenBotDatabase(userData);
+  const database = new PokebotsDatabase(userData);
   await runCauseEffect(database.initialize());
   const db = database.connection;
   const rows = db

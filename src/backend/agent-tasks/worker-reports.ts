@@ -1,14 +1,14 @@
 import { latestTurnAnswer } from "@pokebots/contracts/ipc";
 import { sourceText } from "@pokebots/i18n/source";
-import { createOpenBotLogger, toLogValue } from "@pokebots/logging";
+import { createPokebotsLogger, toLogValue } from "@pokebots/logging";
 import { Effect } from "effect";
 import { isNoUpdateAnswer } from "../agent/routine-quiet-runs";
 import type { AgentThreadRecord } from "../agent-threads/agent-thread-store";
 import { type DeliveryContext, interruptedByRestart, type MailboxStore } from "../mailbox-store";
-import type { OpenBotDatabase } from "../openbot-database";
+import type { PokebotsDatabase } from "../pokebots-database";
 import type { AgentTasks } from "./agent-tasks";
 
-const logger = createOpenBotLogger("worker-reports");
+const logger = createPokebotsLogger("worker-reports");
 
 /** Only a recent turn is reported late, so an upgrade does not wake a chat for work of an earlier day. */
 const LATE_REPORT_MS = 24 * 60 * 60_000;
@@ -16,7 +16,7 @@ const LATE_REPORT_MS = 24 * 60 * 60_000;
 const CHECK_DELAY_MS = 1_000;
 
 export interface WorkerReportsOptions {
-  database: OpenBotDatabase;
+  database: PokebotsDatabase;
   mailbox: MailboxStore;
   tasks: AgentTasks;
   /** Background work of a turn that ended: its own end sends the result. */

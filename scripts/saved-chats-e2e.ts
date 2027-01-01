@@ -24,7 +24,7 @@ import { MESSAGE_DELETE_ROUTES } from "@pokebots/contracts/team-protocol/message
 import { MODEL_STEERING_ROUTES } from "@pokebots/contracts/team-protocol/model-steering-v1";
 import { MODEL_VISIBILITY_ROUTES } from "@pokebots/contracts/team-protocol/model-visibility-v1";
 import { sourceText } from "@pokebots/i18n/source";
-import { createOpenBotLogger } from "@pokebots/logging";
+import { createPokebotsLogger } from "@pokebots/logging";
 import solid from "@solidjs/vite-plugin";
 import tailwindcss from "@tailwindcss/vite";
 import { plugin } from "bun";
@@ -51,7 +51,7 @@ declare global {
 
 const NAME = "saved-chats";
 const OUT = resolve(import.meta.dirname, "../.openbot-build", NAME);
-const logger = createOpenBotLogger(`${NAME}-e2e`);
+const logger = createPokebotsLogger(`${NAME}-e2e`);
 const SERVER = "vps";
 const OTHER_SERVER = "other";
 const EMAIL = "owner@example.invalid";

@@ -1,6 +1,6 @@
 // Runs the real `copilot` provider driver over a fake agent that, as GitHub Copilot CLI 1.0.105 does,
 // starts no stdio MCP server of a session (github/copilot-cli#3889). Computer Use is a stdio server,
-// so a Copilot agent with Computer Use on had no desktop tools. OpenBot must start each stdio server
+// so a Copilot agent with Computer Use on had no desktop tools. Pokebots must start each stdio server
 // itself and send it as http, with the server's environment, and end it with the session.
 // `bun run test:copilot-mcp-relay`. Writes .openbot-build/copilot-mcp-relay-e2e/report.json.
 import assert from "node:assert/strict";

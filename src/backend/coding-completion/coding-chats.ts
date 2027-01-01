@@ -1,7 +1,7 @@
 import type { AgentTurnCompletedEvent, ConversationMessageSender } from "@pokebots/contracts/ipc";
 import { CODING_SENDER_ID, SIGNED_OUT_CHANNEL_MEMBER_ID } from "@pokebots/contracts/ipc";
 import type { DynamicRecord } from "@pokebots/contracts/runtime-values";
-import { createOpenBotLogger, toLogValue } from "@pokebots/logging";
+import { createPokebotsLogger, toLogValue } from "@pokebots/logging";
 import { Effect } from "effect";
 import type { AttentionRegistry } from "../agent/attention-registry";
 import { isAutomaticSender } from "../agent/automatic-senders";
@@ -18,12 +18,12 @@ import {
 } from "../database/database-rows";
 import { cachedStatement } from "../database/statement-cache";
 import type { DeliveryContext, MailboxChatMessage, MailboxStore } from "../mailbox-store";
-import type { OpenBotDatabase } from "../openbot-database";
+import type { PokebotsDatabase } from "../pokebots-database";
 import { codingBrief, loadShipSkill, workerBrief } from "./coding-brief";
 import type { CodingCompletion } from "./coding-completion";
 import type { CodingChat, CodingHost, CodingWork } from "./types";
 
-const logger = createOpenBotLogger("coding-completion");
+const logger = createPokebotsLogger("coding-completion");
 
 const WAKE_KEY_PREFIX = "coding-wake:";
 /** Longer than the engine keeps an unsettled wake. A key that goes too early would send its wake again. */
@@ -41,7 +41,7 @@ export type CodingCompletionPort = Omit<CodingCompletion, "reconcile">;
 
 export interface CodingChatsOptions {
   store: AgentStore;
-  database: OpenBotDatabase;
+  database: PokebotsDatabase;
   mailbox: MailboxStore;
   /** Read late: it is built after this. */
   attention: () => Pick<AttentionRegistry, "askHostQuestion" | "closeHostQuestion">;

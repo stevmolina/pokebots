@@ -8,7 +8,7 @@ import { sha256, sha256File } from "./remote-desktop-runtime-release";
 
 export type OpencodeRuntimeTarget = "darwin-arm64" | "darwin-x64" | "linux-x64" | "linux-arm64" | "win32-x64";
 
-/** The npm platform package and the executable inside it, per target OpenBot supports. */
+/** The npm platform package and the executable inside it, per target Pokebots supports. */
 const TARGETS = {
   "darwin-arm64": { package: "@opencode/cli-darwin-arm64", executable: "opencode", platformDirectory: "mac" },
   "darwin-x64": { package: "@opencode/cli-darwin-x64", executable: "opencode", platformDirectory: "mac" },

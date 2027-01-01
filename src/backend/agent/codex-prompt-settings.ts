@@ -3,7 +3,7 @@ import type { DynamicRecord } from "@pokebots/contracts/runtime-values";
 import { getArray, getRecord, getString, isRecord } from "../protocol";
 
 /**
- * Skills that Codex lists in each request but that are about a host OpenBot is not: `openai-docs`
+ * Skills that Codex lists in each request but that are about a host Pokebots is not: `openai-docs`
  * tells the model that "you" and "this app" mean Codex, the ChatGPT account's `work-pets` skills
  * manage pets of ChatGPT Work mode, and `plugin-management` installs Codex plugins. The five cost
  * about 620 tokens per request (`bun run bench:codex-prompt-settings`).
@@ -20,9 +20,9 @@ export interface CodexPromptSettings {
   /**
    * `tool_suggest` lists the account's plugins and ChatGPT apps that are not installed and declares
    * `list_available_plugins_to_install` and `request_plugin_install` (about 430 tokens).
-   * `recommended_plugins` lists them in the first message. OpenBot cannot install a Codex plugin or
+   * `recommended_plugins` lists them in the first message. Pokebots cannot install a Codex plugin or
    * connect a ChatGPT app, so the agent tells the user about a prompt that never shows (#8515).
-   * Always off, also when the user's `config.toml` turns them on: no OpenBot thread can use them.
+   * Always off, also when the user's `config.toml` turns them on: no Pokebots thread can use them.
    */
   "features.tool_suggest": false;
   "features.recommended_plugins": false;
@@ -36,13 +36,13 @@ export interface CodexPromptSettings {
 }
 
 /**
- * The prompt settings of an OpenBot thread. The plugin install features are always off. The other
+ * The prompt settings of a Pokebots thread. The plugin install features are always off. The other
  * settings leave out each one that the user's own Codex configuration sets. `read` is the
- * `config/read` answer with its layers; null when Codex did not answer, and then OpenBot changes
+ * `config/read` answer with its layers; null when Codex did not answer, and then Pokebots changes
  * only the plugin install features.
  *
  * A thread value for `skills.config` replaces the whole merged list, so the user's entries go first,
- * as they are, and OpenBot adds only the skills that no entry names. An entry by `path` names the
+ * as they are, and Pokebots adds only the skills that no entry names. An entry by `path` names the
  * skill of its folder, as `…/create-pet/SKILL.md` names `work-pets:create-pet`.
  */
 export function codexPromptSettings(read: DynamicRecord | null): CodexPromptSettings {

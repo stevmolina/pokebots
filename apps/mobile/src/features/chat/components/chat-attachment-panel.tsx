@@ -250,15 +250,15 @@ export function ChatAttachmentPanel({
   // The card opens above the composer, not over it: the draft, the plus and Send stay in view.
   // When a tall composer leaves too little room above it, the card moves down over the composer,
   // but never below the plus, so the camera and the list stay below the top safe area.
-  const openBottom = Math.max(
+  const pokebotstom = Math.max(
     anchor.bottom,
     Math.min(
       anchor.barTop + MENU_GAP,
       roomTop - Math.max(MIN_CAMERA_HEIGHT, optionsHeight(rowCount, Boolean(context))),
     ),
   );
-  const rise = openBottom - anchor.bottom;
-  const cameraHeight = Math.min(height * 0.58, roomTop - openBottom);
+  const rise = pokebotstom - anchor.bottom;
+  const cameraHeight = Math.min(height * 0.58, roomTop - pokebotstom);
   // The options list takes the composer card's start edge. The camera takes the card's full width
   // and centres between the side insets, so its sides line up with the open composer.
   const optionsShift = anchor.barStart - anchor.left;

@@ -1,9 +1,9 @@
 // The seam between the platform-agnostic messaging core and one chat platform. A platform is one
-// `MessagingDriver`: an adapter for its API and a transport for its inbound events. The OpenBot
+// `MessagingDriver`: an adapter for its API and a transport for its inbound events. The Pokebots
 // Slack app uses the Events API: Slack posts to Signal, Signal checks Slack's signature, and passes
 // each request of a workspace linked to this host over the `MessagingIngress` socket, which the host
-// opens. The OpenBot Discord app's Gateway connection is in Signal, which holds the bot token: Signal
-// passes each guild's events over the same socket and makes the host's Discord calls. The OpenBot
+// opens. The Pokebots Discord app's Gateway connection is in Signal, which holds the bot token: Signal
+// passes each guild's events over the same socket and makes the host's Discord calls. The Pokebots
 // Telegram bot works the same way: Telegram posts each update to Signal, which passes it over the same
 // socket, and the host calls the Bot API through Signal, which holds the bot token. No transport needs
 // a public endpoint on the host.
@@ -27,7 +27,7 @@ export interface MessageTarget {
   replyThreadId: string | null;
 }
 
-/** A channel, thread or chat that OpenBot can post in, for the agent's `messaging_list_places` tool. */
+/** A channel, thread or chat that Pokebots can post in, for the agent's `messaging_list_places` tool. */
 export interface MessagingPlace {
   id: string;
   name: string;
@@ -50,7 +50,7 @@ export interface InboundFile {
   path?: string;
 }
 
-/** One message that addresses OpenBot, in the same shape for every platform. */
+/** One message that addresses Pokebots, in the same shape for every platform. */
 /** A message that stops the running request of its conversation instead of starting a new one. */
 export const CANCEL_TEXT = /^(cancel|stop)$/i;
 
@@ -58,7 +58,7 @@ export const CANCEL_TEXT = /^(cancel|stop)$/i;
  * The chat text for the stored failure of a turn, or null for the general text. The platform is
  * outside this computer, and a provider's own text can hold paths or keys, so only an error from the
  * catalog goes there: one with no placeholder, such as a spent usage limit, or an expired sign-in that
- * names a provider (#11303). The WhatsApp loop guard knows these texts as OpenBot's own posts.
+ * names a provider (#11303). The WhatsApp loop guard knows these texts as Pokebots's own posts.
  */
 export function chatFailureReason(error: string | null | undefined): string | null {
   if (!error) return null;
@@ -78,12 +78,12 @@ export interface InboundMessage {
   target: MessageTarget;
   platformMessageId: string;
   isDirect: boolean;
-  /** True for a reply that does not name OpenBot: it counts only in a conversation that already has an agent. */
+  /** True for a reply that does not name Pokebots: it counts only in a conversation that already has an agent. */
   requiresLink: boolean;
   authorId: string;
   /** Text with each user mention as `@<user id>`; `mentionedUserIds` lists those ids. */
   text: string;
-  /** The users the text mentions, without OpenBot, so the service can name them. */
+  /** The users the text mentions, without Pokebots, so the service can name them. */
   mentionedUserIds: string[];
   files: InboundFile[];
   /**
@@ -141,6 +141,8 @@ export interface ConnectionIdentity {
   workspaceId: string;
   workspaceName: string;
   botUserId: string;
+  /** The name that people see for the bot, when the platform gave one. */
+  botName?: string | undefined;
   appId: string;
   missingScopes: string[];
 }
@@ -185,7 +187,7 @@ export interface MessagingAdapter {
   identify(): Effect.Effect<ConnectionIdentity, MessagingAdapterError>;
   post(target: MessageTarget, body: MessageBody): Effect.Effect<string, MessagingAdapterError>;
   edit(target: MessageTarget, messageId: string, body: MessageBody): Effect.Effect<void, MessagingAdapterError>;
-  /** Deletes one of OpenBot's posts, for a platform where a quiet answer takes back its status post (Slack, WhatsApp). */
+  /** Deletes one of Pokebots's posts, for a platform where a quiet answer takes back its status post (Slack, WhatsApp). */
   remove?(target: MessageTarget, messageId: string): Effect.Effect<void, MessagingAdapterError>;
   /** A post that only `userId` sees. `replyHandle` is the one of the press that it answers, if any. */
   postPrivate(
@@ -218,7 +220,7 @@ export interface MessagingAdapter {
     embeds: DiscordEmbed[],
   ): Effect.Effect<string, MessagingAdapterError>;
   /**
-   * Keeps a post that OpenBot sent on its own, with `messaging_post` or as a routine's answer, as a
+   * Keeps a post that Pokebots sent on its own, with `messaging_post` or as a routine's answer, as a
    * message of its place, for a platform whose history this device cannot read (WhatsApp).
    */
   rememberPost?(target: MessageTarget, postId: string, text: string): void;
@@ -261,7 +263,7 @@ export interface MessagingAdapter {
   download(file: InboundFile, destination: string, maxBytes: number): Effect.Effect<void, MessagingAdapterError>;
   authorName(userId: string): Effect.Effect<string, MessagingAdapterError>;
   placeName(platformChannelId: string): Effect.Effect<string, MessagingAdapterError>;
-  /** The places of this connection that OpenBot can post in now. */
+  /** The places of this connection that Pokebots can post in now. */
   places(): Effect.Effect<MessagingPlaces, MessagingAdapterError>;
   /**
    * The id of a place that an agent named, as `places` lists it, for a platform where one place has
@@ -271,7 +273,7 @@ export interface MessagingAdapter {
   /** The roles a person can have in this workspace, highest first, for a platform with role lists. */
   roles?(): Effect.Effect<Array<{ id: string; name: string }>, MessagingAdapterError>;
   mention(userId: string): string;
-  /** Joins every public place the platform lets OpenBot join without an invitation. */
+  /** Joins every public place the platform lets Pokebots join without an invitation. */
   joinPublicPlaces?(): Effect.Effect<void, MessagingAdapterError>;
   /** Joins one public place, such as a channel that was just created. */
   joinPlace?(platformChannelId: string): Effect.Effect<void, MessagingAdapterError>;
@@ -281,7 +283,7 @@ export interface TransportSink {
   state(state: MessagingConnectionState, detail?: { retryAt?: string }): void;
   message(message: InboundMessage): void;
   action(action: InboundAction): void;
-  /** A public place was created that OpenBot can join. */
+  /** A public place was created that Pokebots can join. */
   placeCreated?(platformChannelId: string): void;
   /** The workspace, such as a Telegram chat, has a new name. */
   renamed?(workspaceName: string): void;
@@ -333,7 +335,7 @@ export type IngressHandler = (
 ) => Effect.Effect<IngressAnswer, MessagingOperationFailed>;
 
 /**
- * The Bot API of the OpenBot Telegram bot, through Signal, which holds the token. Signal accepts a
+ * The Bot API of the Pokebots Telegram bot, through Signal, which holds the token. Signal accepts a
  * call only for a chat routed to this host.
  */
 export interface TelegramGateway {

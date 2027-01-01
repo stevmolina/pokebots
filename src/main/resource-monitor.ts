@@ -122,7 +122,7 @@ interface ResourceSample {
 }
 
 /**
- * Samples the CPU and memory of OpenBot's own processes and of the provider CLIs it starts, once a
+ * Samples the CPU and memory of Pokebots's own processes and of the provider CLIs it starts, once a
  * minute, and keeps a summary for each local day. The summary goes into the diagnostics export, and
  * analytics sends the summary of the last closed day once. A failed sample is skipped: this must not
  * become the failure it would have recorded.
@@ -353,7 +353,7 @@ export class ResourceMonitor implements AnalyticsResourceSource {
 
   readonly #rendererGone = (_event: Event, _contents: WebContents, details: RenderProcessGoneDetails) =>
     this.#recordGone("renderer", details.reason, null);
-  // OpenBot starts and stops its utility processes itself, such as the voice host after idle time.
+  // Pokebots starts and stops its utility processes itself, such as the voice host after idle time.
   readonly #childGone = (_event: Event, details: Details) => {
     if (details.type === "Utility" && details.reason === "killed") return;
     this.#recordGone("child", details.reason, childType(details));

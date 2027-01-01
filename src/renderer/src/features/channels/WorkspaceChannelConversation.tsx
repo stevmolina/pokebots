@@ -135,7 +135,7 @@ function DesktopChannelConversation(props: { channelId: string; account: () => C
   // composer reads this prop in an effect, where Solid cannot make a memo.
   const shownAgentStatus = (): AgentStatus =>
     scope.loaded() ? agentStatus() : { ...agentStatus(), phase: "starting" };
-  const responseStyle = createServerResponseStyle(activeServer, window.openbot.hostAdmin);
+  const responseStyle = createServerResponseStyle(activeServer, window.pokebots.hostAdmin);
   return (
     <Conversation
       channel={view.source}

@@ -80,7 +80,7 @@ export const SubscriptionPath: Story = {
 };
 
 /**
- * OpenCode downloads slowly. Press "Use free models", then "Open OpenBot" at once: the button waits,
+ * OpenCode downloads slowly. Press "Use free models", then "Open Pokebots" at once: the button waits,
  * says why, and opens the app when OpenCode is ready.
  */
 export const FreeStillDownloading: Story = {

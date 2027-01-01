@@ -254,7 +254,7 @@
    * fill and the card line goes from the top of the tab down to the card's top line, and two inward curves
    * join its sides to that line. The shape is behind the content of the tab row. A translucent card would
    * show the card line through it, so the transparent window keeps the fill of the tabs. */
-  :root:not([data-openbot-window-glass])
+  :root:not([data-pokebots-window-glass])
     .app-window
     > .app-frame-edge:not(.app-frame-flat)
     :is(.conversation-panel > .conversation-header, .side-panel-docked > .side-panel-header)
@@ -280,7 +280,7 @@
       height var(--pokebots-duration-overlay) var(--pokebots-ease-out);
   }
 
-  :root:not([data-openbot-window-glass])
+  :root:not([data-pokebots-window-glass])
     .app-window
     > .app-frame-edge
     :is(.conversation-panel > .conversation-header, .side-panel-docked > .side-panel-header)
@@ -288,7 +288,7 @@
     transition: none;
   }
 
-  :root:not([data-openbot-window-glass])
+  :root:not([data-pokebots-window-glass])
     .app-window
     > .app-frame-edge
     :is(.conversation-panel > .conversation-header, .side-panel-docked > .side-panel-header)
@@ -299,12 +299,12 @@
   /* Each curve is a square with a quarter circle cut out: the line follows the arc, and the card fill is
    * outside it. The square also covers the bottom of the shape's side line, so that line turns into the
    * arc and does not go on down beside it. The arc starts on the side line and ends on the card line. */
-  :root:not([data-openbot-window-glass])
+  :root:not([data-pokebots-window-glass])
     .app-window
     > .app-frame-edge
     :is(.conversation-panel > .conversation-header, .side-panel-docked > .side-panel-header)
     > .tab-shape::before,
-  :root:not([data-openbot-window-glass])
+  :root:not([data-pokebots-window-glass])
     .app-window
     > .app-frame-edge
     :is(.conversation-panel > .conversation-header, .side-panel-docked > .side-panel-header)
@@ -316,7 +316,7 @@
     content: "";
   }
 
-  :root:not([data-openbot-window-glass])
+  :root:not([data-pokebots-window-glass])
     .app-window
     > .app-frame-edge
     :is(.conversation-panel > .conversation-header, .side-panel-docked > .side-panel-header)
@@ -337,7 +337,7 @@
       );
   }
 
-  :root:not([data-openbot-window-glass])
+  :root:not([data-pokebots-window-glass])
     .app-window
     > .app-frame-edge
     :is(.conversation-panel > .conversation-header, .side-panel-docked > .side-panel-header)
@@ -358,7 +358,7 @@
       );
   }
 
-  :root:not([data-openbot-window-glass])
+  :root:not([data-pokebots-window-glass])
     .app-window
     > .app-frame-edge
     .side-panel-docked
@@ -822,7 +822,7 @@
     transition: none;
   }
 
-  :root:not([data-openbot-window-glass])
+  :root:not([data-pokebots-window-glass])
     .app-window
     > .app-frame-edge
     :is(.conversation-panel > .conversation-header, .side-panel-docked > .side-panel-header)

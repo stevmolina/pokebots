@@ -23,7 +23,7 @@ export function markOpenAgentMessages(
 /**
  * The quiet answers of each turn that teammate updates or requests started, by the exchange id of the
  * last such message of the turn. An update wants no answer, and a request got its answer with the
- * agent's own reply, so when nothing in the turn was for the user, OpenBot kept the agent's text as
+ * agent's own reply, so when nothing in the turn was for the user, Pokebots kept the agent's text as
  * quiet answers (#6821, #7465). They show under the marker of that message, which starts closed, as
  * the answers of a quiet routine run show under its run. A reply to this agent's message is never
  * quiet. A turn with no such message keeps its quiet answers in place.

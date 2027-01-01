@@ -322,7 +322,7 @@ async function run() {
     { summary: woken, calls: foreign() },
   );
 
-  // OpenBot on the machine reports its use with the session from before the move.
+  // Pokebots on the machine reports its use with the session from before the move.
   database
     .prepare("UPDATE auth_sessions SET token_hash = ? WHERE id = 'session-moved'")
     .run(await Effect.runPromise(sha256("token-moved")));

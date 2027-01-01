@@ -3,6 +3,7 @@ import {
   MESSAGING_LIMITS,
   type MessagingConnection,
   type MessagingOverview,
+  messagingBotName,
 } from "@pokebots/contracts/ipc";
 import type { MessagingConnectorPage as HostPage } from "@pokebots/team-client/team-admin-requests";
 import type { UseQueryResult } from "@tanstack/react-query";
@@ -137,8 +138,8 @@ async function openHostPage(
 
 /**
  * Marketplace › Apps › Slack, Discord or Telegram of a joined server. A Slack workspace or a
- * Discord server installs the one OpenBot app, and its orchestrator agent receives every request.
- * Every Telegram chat adds the one OpenBot bot and shares one orchestrator. No token reaches the phone.
+ * Discord server installs the one Pokebots app, and its orchestrator agent receives every request.
+ * Every Telegram chat adds the one Pokebots bot and shares one orchestrator. No token reaches the phone.
  */
 export function MessagingConnectorPage({
   server,
@@ -198,6 +199,11 @@ export function MessagingConnectorPage({
       ? completeMessagingInstall({ platform, ...grant }, server.id)
       : Promise.resolve(false);
 
+  /** The bot's name in Slack or Discord, from `connection` when it has one. */
+  const botParams = (connection?: MessagingConnection) => ({
+    botName: messagingBotName([connection, ...connections]),
+  });
+
   const addAgent = (connection: MessagingConnection) =>
     void action.perform(async () => {
       await addMessagingOrchestrator({ platform, workspaceId: workspace ? connection.workspaceId : null }, server.id);
@@ -205,10 +211,14 @@ export function MessagingConnectorPage({
   /** After a new workspace, the next step is its orchestrator, as in the desktop connect dialog. */
   const offerAgent = (connection: MessagingConnection) => {
     if (!workspace) return;
-    Alert.alert(t(workspace.agentPromptTitle), t(workspace.agentPromptBody, { workspace: connection.workspaceName }), [
-      { text: t("mobile.server.connectors.later"), style: "cancel" },
-      { text: t("mobile.server.connectors.addAgent"), onPress: () => addAgent(connection) },
-    ]);
+    Alert.alert(
+      t(workspace.agentPromptTitle),
+      t(workspace.agentPromptBody, { workspace: connection.workspaceName, ...botParams(connection) }),
+      [
+        { text: t("mobile.server.connectors.later"), style: "cancel" },
+        { text: t("mobile.server.connectors.addAgent"), onPress: () => addAgent(connection) },
+      ],
+    );
   };
   const connect = (place: "group" | "direct" | null) => {
     const before = new Set(connections.map((connection) => connection.workspaceId));
@@ -279,7 +289,7 @@ export function MessagingConnectorPage({
       });
     const help = connectionHelp(text, platform, connection.state, host);
     if (help) return help;
-    if (workspace) return t(workspace.connectionDescription);
+    if (workspace) return t(workspace.connectionDescription, botParams(connection));
     return t(
       isTelegramGroup(connection)
         ? "mobile.server.connectors.telegram.groupDescription"
@@ -305,7 +315,9 @@ export function MessagingConnectorPage({
             : t(CONNECTOR_STATUS_KEYS[status])
         }
         attention={attention > 0}
-        description={workspace ? t(workspace.description) : t("mobile.server.connectors.telegram.description")}
+        description={
+          workspace ? t(workspace.description, botParams()) : t("mobile.server.connectors.telegram.description")
+        }
       />
       <ConnectorError message={failure} />
       {connections.map((connection) => {
@@ -438,8 +450,8 @@ export function MessagingConnectorPage({
             atLimit
               ? t(workspace.limit, { count: MESSAGING_LIMITS.connections })
               : connections.length > 0
-                ? t(workspace.note)
-                : t(workspace.connectFooter)
+                ? t(workspace.note, botParams())
+                : t(workspace.connectFooter, botParams())
           }
         >
           <SettingsRow disclosure={false} disabled={action.busy || atLimit} onPress={() => connect(null)}>

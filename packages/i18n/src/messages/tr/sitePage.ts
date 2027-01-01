@@ -124,7 +124,7 @@ export const messages = {
   "sitePage.marketplace.emptySkillsQuery": "“{query}” ile eşleşen beceri yok.",
   "sitePage.marketplace.emptyApps": "Eşleşen uygulama yok.",
   "sitePage.marketplace.breadcrumb": "İçerik haritası",
-  "sitePage.marketplace.addToOpenBot": "Pokebots'a ekle",
+  "sitePage.marketplace.addToPokebots": "Pokebots'a ekle",
   "sitePage.marketplace.addFromApp":
     "{name} Pokebots'un içinden eklenir. Uygulamayı indir, sonra bu bağlantıyı yeniden aç.",
   "sitePage.marketplace.downloadFor": "{platform} için indir",
