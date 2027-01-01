@@ -72,7 +72,7 @@ import {
 import type { AgentChatTarget } from "@/features/chat/model/chat-target";
 import { useTaskComposerDraft } from "@/features/chat/model/composer-drafts";
 import { takeComposerFocus, takeComposerRequest, useComposerRequest } from "@/features/chat/model/composer-requests";
-import { draftMachineId, draftRunOn } from "@/features/chat/model/draft-run-on";
+import { draftMachineId, draftRunOn, draftStartRunOn } from "@/features/chat/model/draft-run-on";
 import { draftThreadRuntime, setDraftThreadRuntime } from "@/features/chat/model/draft-thread-runtime";
 import { createLocalSessionId, isLocalSessionId, isUnstartedSession } from "@/features/chat/model/local-session";
 import { setMainSession } from "@/features/chat/model/main-session";
@@ -272,6 +272,7 @@ function AgentTaskChat({
     canReserveLiveThread,
     reserveLiveThread,
     canAutoPlaceSession,
+    canChooseSessionMachine,
     knownServerChecks,
     canAttachThreadFiles,
     attachmentSupport,
@@ -839,7 +840,10 @@ function AgentTaskChat({
       if (!isDraft) return taskId;
       if (reserved) return reserved;
       const runtime = draftThreadRuntime(serverId, agentId, localId);
-      const runOn = draftMachineId(draftRunOn(serverId, agentId, localId), canAutoPlaceSession(serverId));
+      const runOn = draftStartRunOn(draftRunOn(serverId, agentId, localId), runtime, {
+        supported: canChooseSessionMachine(serverId),
+        auto: canAutoPlaceSession(serverId),
+      });
       const id = await reserveLiveThread(
         { agentId, ...(runtime ? { runtime } : {}), ...(runOn ? { runOn } : {}) },
         serverId,
