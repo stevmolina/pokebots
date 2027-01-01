@@ -20,6 +20,7 @@ import {
   REMOTE_TERMINAL_FETCH_TOOL,
   REMOTE_TERMINAL_MAX_FILE_BYTES,
   REMOTE_TERMINAL_READ_TOOL,
+  REMOTE_TERMINAL_RUN_TOOL,
 } from "@pokebots/contracts/team-protocol/remote-computer-terminal-v1";
 import {
   REMOTE_COMPUTER_AGENT_NAME_MAX_LENGTH,
@@ -114,6 +115,36 @@ interface PendingCall {
 type Operation =
   | { operation: "list-tools" }
   | { operation: "call-tool"; tool: string; arguments: string; agentName?: string };
+
+/**
+ * The names that agents see, by the names that the computer answers to. The computer's names are a frozen
+ * wire contract with the desktop app, so the host translates them.
+ */
+const AGENT_TOOL_NAMES: ReadonlyMap<string, string> = new Map([
+  [REMOTE_TERMINAL_RUN_TOOL, "pokebots_run_command"],
+  [REMOTE_TERMINAL_READ_TOOL, "pokebots_read_file_chunk"],
+  [REMOTE_TERMINAL_FETCH_TOOL, "pokebots_fetch_file"],
+]);
+const WIRE_TOOL_NAMES: ReadonlyMap<string, string> = new Map(
+  [...AGENT_TOOL_NAMES].map(([wire, agent]) => [agent, wire]),
+);
+
+function wireToolName(name: string): string {
+  return WIRE_TOOL_NAMES.get(name) ?? name;
+}
+
+function withAgentToolNames(result: ListToolsResult): ListToolsResult {
+  return {
+    ...result,
+    tools: result.tools.map((tool) => {
+      const name = AGENT_TOOL_NAMES.get(tool.name);
+      if (!name) return tool;
+      // An app of an earlier release names the fetch tool with its old name in a description.
+      const description = tool.description?.replaceAll(REMOTE_TERMINAL_FETCH_TOOL, "pokebots_fetch_file");
+      return { ...tool, name, ...(description === undefined ? {} : { description }) };
+    }),
+  };
+}
 
 /** The SDK transport, with its optional members spelled the way `exactOptionalPropertyTypes` wants. */
 function asTransport(inner: StreamableHTTPServerTransport): Transport {
@@ -478,14 +509,14 @@ export class RemoteComputerHost {
     const closed = new AbortController();
     response.once("close", () => closed.abort());
     const mcp = new Server(
-      { name: "openbot-remote-computer", version: "1.0.0" },
+      { name: "pokebots-remote-computer", version: "1.0.0" },
       {
         capabilities: { tools: {} },
         instructions:
           `These tools use Computer Use on ${computer ? `"${computer.name}"` : "a computer"}, the computer of ` +
           "the person who owns this agent, and not on the server that runs the agent. They see and control " +
-          "that computer's screen. Some computers also offer `openbot_run_command`, which runs a shell command " +
-          "as the user on that computer, and `openbot_fetch_file`, which copies one file from that computer to a " +
+          "that computer's screen. Some computers also offer `pokebots_run_command`, which runs a shell command " +
+          "as the user on that computer, and `pokebots_fetch_file`, which copies one file from that computer to a " +
           "folder on this server and gives its path here. Use these tools yourself for any step on that " +
           "computer: a dialog, a permission prompt, an app window, or an iOS Simulator prompt such as " +
           '"Open in …?". Do not ask the person to click or tap something that these tools can do.',
@@ -495,15 +526,17 @@ export class RemoteComputerHost {
       computer
         ? runCauseEffect(
             this.#listTools(computer, AbortSignal.any([closed.signal, extra.signal])).pipe(
-              Effect.map((result) => this.#withFetchTool(result, target.agentId)),
+              Effect.map((result) => withAgentToolNames(this.#withFetchTool(result, target.agentId))),
             ),
           )
         : Promise.resolve<ListToolsResult>({ tools: [] }),
     );
-    mcp.setRequestHandler(CallToolRequestSchema, ({ params }, extra) =>
-      runCauseEffect(
+    mcp.setRequestHandler(CallToolRequestSchema, ({ params }, extra) => {
+      // An agent that was started before the rename still calls the `openbot_` name.
+      const tool = wireToolName(params.name);
+      return runCauseEffect(
         (computer
-          ? params.name === REMOTE_TERMINAL_FETCH_TOOL
+          ? tool === REMOTE_TERMINAL_FETCH_TOOL
             ? this.#fetchFile(
                 computer,
                 target.agentId,
@@ -513,7 +546,7 @@ export class RemoteComputerHost {
             : this.#callTool(
                 computer,
                 target.agentId,
-                params.name,
+                tool,
                 params.arguments ?? {},
                 AbortSignal.any([closed.signal, extra.signal]),
               )
@@ -526,8 +559,8 @@ export class RemoteComputerHost {
             }),
           ),
         ),
-      ),
-    );
+      );
+    });
     const transport = new StreamableHTTPServerTransport({});
     yield* Effect.gen(function* () {
       yield* remoteComputerCall(() => mcp.connect(asTransport(transport)));
@@ -602,7 +635,7 @@ export class RemoteComputerHost {
   });
 
   /**
-   * The tool list plus `openbot_fetch_file`, made here from the computer's chunk tool. Only a computer
+   * The tool list plus the file fetch tool, made here from the computer's chunk tool. Only a computer
    * that lists the chunk tool gets it, and only an agent that has a folder here to receive the file.
    */
   #withFetchTool(result: ListToolsResult, agentId: string): ListToolsResult {

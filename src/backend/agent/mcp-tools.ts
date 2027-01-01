@@ -9,6 +9,7 @@ import {
   normalizeMcpConfig,
   workspaceAccessEnforced,
 } from "@pokebots/contracts/ipc";
+import { LEGACY_MCP_SERVER_PREFIX, MCP_SERVER_PREFIX } from "@pokebots/contracts/tool-names";
 import { sourceText } from "@pokebots/i18n/source";
 import { Effect } from "effect";
 import { z } from "zod";
@@ -169,7 +170,8 @@ export function findAgentMcpTool(
   let found: { config: McpServerConfig; tool: string; length: number } | null = null;
   for (const config of configs) {
     const provider = providerMcpServerName(config.name);
-    for (const server of [config.name, provider, `openbot_${provider}`]) {
+    const prefixed = [MCP_SERVER_PREFIX, LEGACY_MCP_SERVER_PREFIX].map((prefix) => `${prefix}${provider}`);
+    for (const server of [config.name, provider, ...prefixed]) {
       const prefix = `${server}.`;
       if (!name.startsWith(prefix) || name.length === prefix.length) continue;
       if (!found || prefix.length > found.length)
