@@ -1647,6 +1647,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       rotatesSession: (agentId, threadId) => this.#threads.rotatesSession(agentId, threadId),
       isStopping: () => this.#stopping,
       compacted: (threadId) => {
+        this.#memories.recall.forget(threadId);
         this.channels.contextCompacted(threadId);
         this.messaging.contextCompacted(threadId);
         this.#coding.contextCompacted(threadId);
@@ -2312,6 +2313,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       duplication: this.#duplication,
       profileSave: this.#profileSave,
       compaction: this.#compaction,
+      memoryRecall: this.#memories.recall,
       routines: this.#routines,
       threads: this.#threads,
       memory: this.#memoryHold,

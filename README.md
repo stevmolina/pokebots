@@ -301,7 +301,7 @@ apply to your sign-in. See [provider terms](docs/provider-terms.md) for Claude s
 
 For setup problems, data reset, and uninstall instructions, see
 [Troubleshooting](docs/TROUBLESHOOTING.md). OpenBot's data and network behavior is documented in
-[Privacy](PRIVACY.md).
+[Privacy](PRIVACY.md). The services that Pokebots uses are in [docs/services.md](docs/services.md).
 
 ## Development
 

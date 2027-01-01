@@ -334,9 +334,9 @@ export const messages = defineMessages("settings", {
   "settings.shortcutRecorder.needsModifier": "Add {keys} to the shortcut.",
   "settings.analytics.title": "Link analytics to my account",
   "settings.analytics.description":
-    "On: usage and reliability metadata goes to Pokebots’s self-hosted analytics with your account ID and email, with the websites that you and your agents visit, tool use and a daily summary of your setup. Off: only basic usage, such as turns and token counts, goes with a random install ID. Chats, files and prompts are never sent.",
+    "On: usage and reliability metadata goes to Pokebots’s analytics with your account ID and email, with the websites that you and your agents visit, tool use and a daily summary of your setup. Off: only basic usage, such as turns and token counts, goes with a random install ID. Chats, files and prompts are never sent.",
   "settings.analytics.webDescription":
-    "On: usage and reliability metadata goes to Pokebots’s self-hosted analytics with your account ID and email. Off: the same metadata goes with a random install ID only. Chats, files and prompts are never sent. This setting applies to this browser.",
+    "On: usage and reliability metadata goes to Pokebots’s analytics with your account ID and email. Off: the same metadata goes with a random install ID only. Chats, files and prompts are never sent. This setting applies to this browser.",
   "settings.localAccess.title": "Let Bot OS on this computer manage my bots",
   "settings.localAccess.description":
     "On: programs on this computer that run as you can read the chats and files of your bots. They can also read and change the bots, their instructions, memories, skills and routines. They need no account. Your bots can be such programs too, also some bots with “Workspace only” access. Off: programs cannot do this.",

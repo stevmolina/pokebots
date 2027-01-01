@@ -12,6 +12,7 @@ import { sourceText } from "@pokebots/i18n/source";
 import { Schema } from "effect";
 import { initializeAgentMemorySelection } from "./agent-memory-selection";
 import { databaseRows, requiredNumberColumn, requiredStringColumn } from "./database/database-rows";
+import { type SearchConcept, searchConcepts, searchTerms, topicKeys } from "./memory-search-terms";
 import { MemoryStore, type MemoryTables, memorySitesForHost, type SaveMemoryInput } from "./memory-store";
 import type { OpenBotDatabase } from "./openbot-database";
 
@@ -54,6 +55,26 @@ export interface AgentMemorySearchResult {
 
 export interface AgentMemoryListPage extends AgentMemorySearchResult {
   nextCursor: string | null;
+}
+
+/** How much a related word counts, against 1 for a word of the query. */
+const RELATED_WORD_WEIGHT = 0.6;
+/** How much more a concept counts in the first words of a memory, which say what it is about. */
+const TITLE_WEIGHT = 2;
+const TITLE_CHARS = 60;
+/** How much a word such as "app" or "people" counts, against 1 for a topic. */
+const GENERAL_WORD_WEIGHT = 0.5;
+
+export interface RankedAgentMemory {
+  memoryId: string;
+  score: number;
+  /** The concepts that this memory matches, each with how many memories of the agent match it that way. */
+  matches: { concept: SearchConcept; direct: boolean; inTitle: boolean; memories: number }[];
+}
+
+/** FTS5 words and prefixes, each in quotes. */
+function matchExpression(words: readonly string[], prefixes: readonly string[] = []): string {
+  return [...words.map((word) => `"${word}"`), ...prefixes.map((prefix) => `"${prefix}"*`)].join(" OR ");
 }
 
 /** How many site memories a page shows. Each one has at most 500 characters. */
@@ -267,50 +288,13 @@ export class AgentMemoryStore extends MemoryStore {
   }
 
   search(agentId: string, query: string, limit = 5): AgentMemorySearchResult {
-    const terms = query.match(/[\p{L}\p{N}\p{M}]+/gu) ?? [];
-    if (query.length > 256 || terms.length === 0 || !Number.isInteger(limit) || limit < 1 || limit > 10) {
+    if (query.length > 256 || searchTerms(query).length === 0 || !Number.isInteger(limit) || limit < 1 || limit > 10) {
       throw new AgentMemorySelectionError({ code: "query", message: sourceText("error.backend.memorySearchQuery") });
     }
-    // unicode61 has no stemming: a long word also matches by its stem prefix, so "closing" finds "closes".
-    const expression = [
-      ...new Set(
-        terms.flatMap((term) => {
-          const letters = [...term];
-          return letters.length < 6
-            ? [`"${term}"`]
-            : [`"${term}"`, `"${letters.slice(0, Math.max(4, letters.length - 3)).join("")}"*`];
-        }),
-      ),
-    ].join(" OR ");
-    const indexed = databaseRows(
-      this.database.connection
-        .prepare(
-          `SELECT m.memory_id FROM agent_memory_search JOIN projection_agent_memories m ON m.rowid = agent_memory_search.rowid
-       WHERE agent_memory_search MATCH ? AND m.agent_id = ?
-       ORDER BY bm25(agent_memory_search), m.updated_at DESC, m.memory_id LIMIT ?`,
-        )
-        .all(expression, agentId, limit + 1),
-    ).map((row) => requiredStringColumn(row, "memory_id"));
-    // A word inside a run of unspaced text is not an index word, so match it as a substring of this
-    // agent's few memories. Terms hold only letters, numbers and marks: LIKE needs no escape.
-    const unspaced = [...new Set(terms.filter((term) => UNSPACED_SCRIPT.test(term)))];
-    const ids =
-      unspaced.length === 0 || indexed.length > limit
-        ? indexed
-        : [
-            ...new Set([
-              ...indexed,
-              ...databaseRows(
-                this.database.connection
-                  .prepare(
-                    `SELECT memory_id FROM projection_agent_memories
-       WHERE agent_id = ? AND (${unspaced.map(() => "text LIKE ?").join(" OR ")})
-       ORDER BY updated_at DESC, memory_id LIMIT ?`,
-                  )
-                  .all(agentId, ...unspaced.map((term) => `%${term}%`), limit + 1),
-              ).map((row) => requiredStringColumn(row, "memory_id")),
-            ]),
-          ].slice(0, limit + 1);
+    const concepts = searchConcepts(query);
+    // A query of filler words only is searched as it is.
+    const ranked = this.rank(agentId, concepts.length > 0 ? concepts : searchConcepts(query, true));
+    const ids = ranked.memories.slice(0, limit + 1).map((match) => match.memoryId);
     const result: AgentMemorySearchResult = { memories: [], hasMore: ids.length > limit };
     for (const id of ids.slice(0, limit)) {
       const memory = this.#retrieved(agentId, id);
@@ -324,6 +308,96 @@ export class AgentMemoryStore extends MemoryStore {
       result.memories.push(memory);
     }
     return result;
+  }
+
+  /**
+   * The memories of an agent that match at least one concept, best first. A rare concept counts more
+   * than a common one, a word of the query counts more than a related word, and equal scores keep the
+   * order of the full-text rank. `total` is how many memories the agent has.
+   */
+  rank(agentId: string, concepts: readonly SearchConcept[]): { total: number; memories: RankedAgentMemory[] } {
+    const total = requiredNumberColumn(
+      databaseRows(
+        this.database.connection
+          .prepare("SELECT COUNT(*) AS total FROM projection_agent_memories WHERE agent_id = ?")
+          .all(agentId),
+      )[0] ?? {},
+      "total",
+    );
+    if (total === 0 || concepts.length === 0) return { total, memories: [] };
+    const indexed = this.database.connection.prepare(
+      `SELECT m.memory_id FROM agent_memory_search JOIN projection_agent_memories m ON m.rowid = agent_memory_search.rowid
+     WHERE agent_memory_search MATCH ? AND m.agent_id = ?
+     ORDER BY bm25(agent_memory_search), m.updated_at DESC, m.memory_id`,
+    );
+    const matching = (words: readonly string[], prefixes: readonly string[] = []) =>
+      words.length + prefixes.length === 0
+        ? []
+        : databaseRows(indexed.all(matchExpression(words, prefixes), agentId)).map((row) =>
+            requiredStringColumn(row, "memory_id"),
+          );
+    // A word inside a run of unspaced text is not an index word, so match it as a substring of this
+    // agent's few memories. Terms hold only letters, numbers and marks: LIKE needs no escape.
+    const substrings = (terms: readonly string[]) => {
+      const unspaced = terms.filter((term) => UNSPACED_SCRIPT.test(term));
+      if (unspaced.length === 0) return [];
+      return databaseRows(
+        this.database.connection
+          .prepare(
+            `SELECT memory_id FROM projection_agent_memories
+     WHERE agent_id = ? AND (${unspaced.map(() => "text LIKE ?").join(" OR ")})
+     ORDER BY updated_at DESC, memory_id`,
+          )
+          .all(agentId, ...unspaced.map((term) => `%${term}%`)),
+      ).map((row) => requiredStringColumn(row, "memory_id"));
+    };
+    const found = new Map<string, RankedAgentMemory>();
+    // The order of this map breaks ties, so fill it in the order of the full-text rank first.
+    const enter = (memoryId: string) => {
+      const match = found.get(memoryId) ?? { memoryId, score: 0, matches: [] };
+      found.set(memoryId, match);
+      return match;
+    };
+    const titles = new Map(
+      databaseRows(
+        this.database.connection
+          .prepare(
+            `SELECT memory_id, substr(text, 1, ${TITLE_CHARS}) AS title FROM projection_agent_memories WHERE agent_id = ?`,
+          )
+          .all(agentId),
+      ).map((row) => [requiredStringColumn(row, "memory_id"), topicKeys(requiredStringColumn(row, "title"))]),
+    );
+    const words = concepts.flatMap((concept) => [...concept.direct, ...concept.related]);
+    for (const id of matching(
+      words,
+      concepts.flatMap((concept) => concept.stems),
+    ))
+      enter(id);
+    for (const concept of concepts) {
+      const direct = new Set([...matching(concept.direct), ...substrings(concept.typed)]);
+      const all = new Set([...direct, ...matching(concept.related, concept.stems)]);
+      // A word of the query can be rare when its group is common: "android" says more than "phone". Take
+      // the middle of both, so that one memory with the exact word does not hide the rest of the group.
+      const rarity = (memories: number) =>
+        Math.log(1 + total / Math.max(1, memories)) * (concept.general ? GENERAL_WORD_WEIGHT : 1);
+      const directScore = (rarity(direct.size) + rarity(all.size)) / 2;
+      const relatedScore = rarity(all.size) * RELATED_WORD_WEIGHT;
+      for (const id of all) {
+        const match = enter(id);
+        const inTitle = titles.get(id)?.has(concept.key) === true;
+        match.score += (direct.has(id) ? directScore : relatedScore) * (inTitle ? TITLE_WEIGHT : 1);
+        match.matches.push({
+          concept,
+          direct: direct.has(id),
+          inTitle,
+          memories: direct.has(id) ? direct.size : all.size,
+        });
+      }
+    }
+    return {
+      total,
+      memories: [...found.values()].filter((match) => match.score > 0).sort((a, b) => b.score - a.score),
+    };
   }
 
   listPage(agentId: string, after: string | null = null): AgentMemoryListPage {

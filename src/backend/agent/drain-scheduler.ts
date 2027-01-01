@@ -44,9 +44,10 @@ import { RunnerFullError } from "../session-runner/remote-session-client";
 import type { AutoPlacement } from "../session-runner/session-runner-port";
 import {
   BRAIN_START_CONTEXT_WAIT_MS,
+  BRAIN_TOPIC_CONTEXT_WAIT_MS,
   type BrainStartContextSource,
+  brainLookupFor,
   brainStartContextBlock,
-  wantsBrainStartContext,
 } from "./brain-start-context";
 import type { ContextCompaction } from "./context-compaction";
 import type { ConversationRuntime } from "./conversation-runtime";
@@ -65,6 +66,7 @@ import type { DuplicationGate } from "./duplication-gate";
 import { handoffHasHistory } from "./handoff-history";
 import type { MailboxSync } from "./mailbox-sync";
 import type { MemoryHold } from "./memory-hold";
+import type { MemoryRecall } from "./memory-recall";
 import type { PlanContinuation } from "./plan-continuation";
 import type { ProfileSave } from "./profile-save";
 import { isPlanLimitDiagnostic } from "./provider-diagnostics";
@@ -209,7 +211,8 @@ export interface DrainHooks {
   /** Drops that request: a turn in the agent's own chat starts first, so the agent's notes do not cover it. */
   dropRequestedNewChat(agentId: string): void;
   /**
-   * The Second Brain context for the first message of a chat (`brain-start-context.ts`), or null.
+   * The Second Brain context for the first message of a chat or of a new topic
+   * (`brain-start-context.ts`), or null.
    * Never fails, and waits at most a few seconds. Optional: without it, no turn gets brain context.
    */
   brainStartContext?: BrainStartContextSource;
@@ -286,6 +289,8 @@ export interface DrainSchedulerOptions {
   duplication: DuplicationGate;
   profileSave: ProfileSave;
   compaction: ContextCompaction;
+  /** The saved memories that go in front of a person's message. */
+  memoryRecall: MemoryRecall;
   routines: RoutineScheduler;
   threads: ThreadLifecycle;
   memory: MemoryHold;
@@ -319,6 +324,7 @@ export class DrainScheduler {
   readonly #duplication: DuplicationGate;
   readonly #profileSave: ProfileSave;
   readonly #compaction: ContextCompaction;
+  readonly #memoryRecall: MemoryRecall;
   readonly #routines: RoutineScheduler;
   readonly #threads: ThreadLifecycle;
   readonly #memory: MemoryHold;
@@ -390,6 +396,7 @@ export class DrainScheduler {
     this.#duplication = options.duplication;
     this.#profileSave = options.profileSave;
     this.#compaction = options.compaction;
+    this.#memoryRecall = options.memoryRecall;
     this.#routines = options.routines;
     this.#threads = options.threads;
     this.#memory = options.memory;
@@ -1485,33 +1492,39 @@ export class DrainScheduler {
         return;
       }
 
-      // Brain context for the first message of a chat, or the first after a long pause, in front of the
-      // prompt for every provider. Only for a person's own message in a chat: a teammate, a routine, a
-      // channel and a continuation bring their own context. Read before this turn's messages join the
-      // snapshot below (side-thread messages already published carry this turn's IDs and "starting"
-      // status, so `wantsBrainStartContext` ignores them).
+      // What the host looks up for a person's own message in a chat, in front of the prompt for every
+      // provider: the saved memories (below, for each provider session) and the Second Brain, at the start
+      // of a chat or of a new topic. A teammate, a routine, a channel and a continuation bring their own
+      // context. Read before this turn's messages join the snapshot below (side-thread messages already
+      // published carry this turn's IDs and "starting" status, so `brainLookupFor` ignores them).
       const brainStartContext = this.#hooks.brainStartContext;
       const opening = batch[0]?.delivery;
-      const asksBrain =
-        brainStartContext !== undefined &&
+      const personAsks =
         opening?.sender.kind === "user" &&
         !opening.text.trimStart().startsWith("/") &&
         !this.#mailbox.isWelcomeDelivery(opening.id) &&
         planNote === undefined &&
         !context.resumeAfterUsageLimit &&
         !channelDelivery &&
-        !messagingDelivery &&
-        wantsBrainStartContext(snapshot.messages, new Set(batch.map((item) => item.delivery.id)));
+        !messagingDelivery;
+      const question = batch.map((item) => item.delivery.text).join("\n\n");
+      const lookup =
+        brainStartContext !== undefined && personAsks
+          ? brainLookupFor(snapshot.messages, new Set(batch.map((item) => item.delivery.id)), question)
+          : null;
+      const asksBrain = lookup !== null;
       // Never fails and never waits longer than the source allows: a defect or a slow source starts the
       // turn without context.
-      const brainContext = asksBrain
-        ? yield* Effect.suspend(() =>
-            brainStartContext({ agent, question: batch.map((item) => item.delivery.text).join("\n\n") }),
-          ).pipe(
-            Effect.timeoutOrElse({ duration: BRAIN_START_CONTEXT_WAIT_MS, orElse: () => Effect.succeed(null) }),
-            Effect.catchCause(() => Effect.succeed(null)),
-          )
-        : null;
+      const brainContext =
+        brainStartContext !== undefined && lookup !== null
+          ? yield* Effect.suspend(() => brainStartContext({ agent, question, lookup })).pipe(
+              Effect.timeoutOrElse({
+                duration: lookup === "new-topic" ? BRAIN_TOPIC_CONTEXT_WAIT_MS : BRAIN_START_CONTEXT_WAIT_MS,
+                orElse: () => Effect.succeed(null),
+              }),
+              Effect.catchCause(() => Effect.succeed(null)),
+            )
+          : null;
       // The brain wait can last seconds, and the conversation publishes a new snapshot when it changes:
       // read it again, and hold this delivery back when a turn started meanwhile, as the check above does.
       if (asksBrain) snapshot = this.#conversation.ensureSnapshot(agent.id, threadId);
@@ -1583,6 +1596,8 @@ export class DrainScheduler {
       // The handoff that each start sent: the cleanup after the turn removes only that part.
       const sentHandoffs = new Map<string, string>();
       const codingBlocks = new Map<string, CodingTurnBlock>();
+      // The saved memories that each provider session got with this turn. Kept once it takes the turn.
+      const recalled = new Map<string, readonly string[]>();
       const inputForThread = (providerThreadId: string) => {
         const input = chatInputForThread(providerThreadId);
         codingBlocks.delete(providerThreadId);
@@ -1609,10 +1624,16 @@ export class DrainScheduler {
                 ((handoff && handoffHasHistory(handoff)) || ownSession || channelDelivery || messagingDelivery)
               ? restatedContinuationInput(promptInput(execution?.text), planNote)
               : completeInput;
-        const input = brainBlock
+        // A clear or a compaction on request: the session loses what it was given.
+        if (/^\/(?:clear|compact)\b/.test(delivery.text.trimStart())) this.#memoryRecall.forget(providerThreadId);
+        const memories = personAsks ? this.#memoryRecall.recall(agent.id, providerThreadId, question) : null;
+        if (memories) recalled.set(providerThreadId, memories.keys);
+        else recalled.delete(providerThreadId);
+        const blocks = [brainBlock, memories?.text].filter(Boolean).join("\n\n");
+        const input = blocks
           ? chosen.map((item, index) =>
               index === 0 && item.type === "text"
-                ? { ...item, text: `${brainBlock}${CURRENT_MESSAGE_SEPARATOR}${item.text}` }
+                ? { ...item, text: `${blocks}${CURRENT_MESSAGE_SEPARATOR}${item.text}` }
                 : item,
             )
           : chosen;
@@ -1723,6 +1744,11 @@ export class DrainScheduler {
       if (!this.#hooks.turnEnded(response.turn.id)) snapshot.activeTurnId = response.turn.id;
       confirmedTurnId = response.turn.id;
       codingBlocks.get(threadId)?.sent();
+      const memoryKeys = recalled.get(threadId);
+      if (memoryKeys) {
+        this.#memoryRecall.given(threadId, memoryKeys);
+        logger.info("The turn starts with saved memories.", { agentId: agent.id, count: memoryKeys.length });
+      }
       this.#busyRetries.delete(agent.id);
       this.#turnModels.set(laneKey({ agentId: agent.id, taskId: laneId }), {
         turnId: response.turn.id,

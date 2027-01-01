@@ -3041,11 +3041,11 @@ export async function createApplicationServices({
     // built-in default.
     developmentDefaults: appVariant === "dev",
     homeAgentRules: homeAgentRules.preference,
-    // Read at the start of each turn: a new chat of an agent with a Second Brain connection starts
-    // with what the brain knows about its first message.
+    // Read at the start of each turn: a new chat or a new topic of an agent with a Second Brain
+    // connection starts with what the brain knows about the message.
     // The Pokebots account first, so the agent needs no Second Brain app; then the OAuth sign-in of
     // the agent's own Second Brain row.
-    brainStartContext: ({ agent, question }) => {
+    brainStartContext: ({ agent, question, lookup }) => {
       if (!brainContext.get().enabled) return Effect.succeed(null);
       const connection =
         service
@@ -3065,7 +3065,7 @@ export async function createApplicationServices({
             ? { report: (outcome: BrainSkipReason | "ok") => reportBrainOutcome(nativeIntegrations, outcome) }
             : {}),
         },
-        { question, cwd: agent.workspacePath },
+        { question, cwd: agent.workspacePath, midChat: lookup === "new-topic" },
       );
     },
     credentials: {
