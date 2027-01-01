@@ -1030,6 +1030,7 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
     serverWorkspacePhase({
       hostedSleep: workspace.state.hostedSleep,
       updating: hostUpdating(),
+      offline: workspace.state.hostOffline === true,
       blocked: workspace.state.recovery?.phase === "suspended",
       loading: workspace.state.status === "connecting",
       hasContent: workspace.state.workspaceLoaded && !frameFirstLoad(),
@@ -3956,6 +3957,7 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
           ),
           agentMoods: sidebarAgentMoods(),
           layout: workspace.state.sidebarLayout,
+          offline: workspace.state.hostOffline === true,
         };
       }
       const liveAgents = workspace.state.hostAgents[srv.id];
@@ -3978,6 +3980,8 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
           backgroundWork: workspace.state.hostBackgroundWork[srv.id],
         }),
         reconnecting: machineState === "connecting" || machineState === "reconnecting",
+        // Only a host that reported itself as offline: `hostMachineState` also says so without a status connection.
+        offline: workspace.state.hostStates[srv.id] === "offline",
         layout: liveLayout ?? frame?.sidebarLayout ?? null,
       };
     });

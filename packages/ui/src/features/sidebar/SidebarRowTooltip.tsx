@@ -13,6 +13,8 @@ type SidebarRowTooltipProps = {
   openDelay: number;
   /** The row's context menu is open. */
   menuOpen?: boolean | undefined;
+  /** Open it too when the keyboard moves to the row. */
+  openOnFocus?: boolean | undefined;
   class: string;
   content: JSX.Element;
   children: JSX.Element;
@@ -39,7 +41,18 @@ function SidebarRowTooltipRoot(props: SidebarRowTooltipProps) {
       closeDelay={0}
       skipDelayDuration={300}
     >
-      <Tooltip.Trigger as="div" class="sidebar-agent-tooltip-trigger">
+      <Tooltip.Trigger
+        as="div"
+        class="sidebar-agent-tooltip-trigger"
+        // The row's button takes the focus, and a focus event does not reach this wrapper.
+        onFocusIn={(event: FocusEvent) => {
+          if (props.openOnFocus && event.target instanceof Element && event.target.matches(":focus-visible"))
+            setOpen(true);
+        }}
+        onFocusOut={() => {
+          if (props.openOnFocus) setOpen(false);
+        }}
+      >
         {props.children}
       </Tooltip.Trigger>
       <Tooltip.Portal>

@@ -26,6 +26,7 @@ import { prefersReducedMotion } from "../../utils";
 import { AgentAvatar } from "./AgentAvatar";
 import { InstructionsLimit, instructionsTooLong } from "./InstructionsLimit";
 import { MascotPicker } from "./MascotPicker";
+import { type NewAgentMachineChoice, NewAgentMachineRow } from "./NewAgentMachineRow";
 import { DEFAULT_MASCOT } from "./pokebots-mascots";
 
 export interface FirstAgentDraft {
@@ -59,6 +60,8 @@ export interface FirstAgentSuggestion {
 }
 
 export interface FirstAgentSetupProps {
+  /** With several computers, the one of the new agent. */
+  machine?: NewAgentMachineChoice | undefined;
   value: FirstAgentDraft;
   suggestions: FirstAgentSuggestion[];
   mode?: "first" | "additional";
@@ -215,7 +218,10 @@ export function FirstAgentSetup(props: FirstAgentSetupProps) {
   const [canScrollSuggestionsForward, setCanScrollSuggestionsForward] = createSignal(false);
   const [draggingSuggestions, setDraggingSuggestions] = createSignal(false);
   const canSubmit = () =>
-    Boolean(props.value.name.trim()) && !instructionsTooLong(props.value.purpose) && !props.submitting;
+    Boolean(props.value.name.trim()) &&
+    !instructionsTooLong(props.value.purpose) &&
+    !props.submitting &&
+    props.machine?.selectedId !== null;
   const displayName = () => props.value.name.trim() || t("agent.setup.nameFallback");
 
   function updateSuggestionFades(): void {
@@ -518,6 +524,10 @@ export function FirstAgentSetup(props: FirstAgentSetupProps) {
                 {sourceText(error())}
               </p>
             )}
+          </Show>
+
+          <Show when={props.machine}>
+            {(choice) => <NewAgentMachineRow choice={choice()} disabled={props.submitting} />}
           </Show>
 
           <div class="first-agent-submit-actions">

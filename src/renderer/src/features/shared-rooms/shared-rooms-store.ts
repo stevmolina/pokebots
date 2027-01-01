@@ -8,6 +8,8 @@ import type {
 } from "@pokebots/contracts/shared-rooms";
 import { currentText } from "@pokebots/ui/text";
 import { createEffect, createStore, onCleanup, onSettled, untrack } from "solid-js";
+import type { RoomBot } from "./RoomBotPicker";
+import type { RoomMachine } from "./room-machine-bots";
 import { watchRoomRefresh } from "./room-refresh";
 
 /** Keep the open server current while the user works here. */
@@ -23,7 +25,15 @@ export interface SharedRoomsEnvironment {
   /** The open server, as `targets` names it. */
   activeServerId?: () => string;
   /** The bots of another server than the open one. */
-  agentsOf?: (serverId: string) => Promise<Array<{ id: string; name: string }>>;
+  agentsOf?: (serverId: string) => Promise<RoomBot[]>;
+  /**
+   * The person's own machines, for the bots of a room. Only a client that holds several servers has it.
+   */
+  machines?: () => RoomMachine[];
+  /** The bots of a machine from the last time it answered, for one that does not answer now. */
+  savedAgentsOf?: (serverId: string) => RoomBot[];
+  /** Connects to a machine that is not connected. */
+  connect?: (serverId: string) => void;
   /** A request changed something on a server, so other views of the rooms read again. */
   changed?: (request: SharedRoomsRequest) => void;
   /**
@@ -162,6 +172,9 @@ export function createSharedRoomsStore(options: {
     targets: () => options.env?.targets?.() ?? [],
     activeServerId: () => options.env?.activeServerId?.() ?? "",
     agentsOf: (serverId: string) => options.env?.agentsOf?.(serverId) ?? Promise.resolve([]),
+    machines: () => options.env?.machines?.() ?? [],
+    savedAgentsOf: (serverId: string) => options.env?.savedAgentsOf?.(serverId) ?? [],
+    connect: (serverId: string) => options.env?.connect?.(serverId),
     /**
      * Closes the dialog and shows the chat that the host made. A chat on another server stays there, unless
      * the environment can open it: then the result is true, and `failed` goes with it.

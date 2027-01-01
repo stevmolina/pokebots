@@ -34,6 +34,7 @@ import { createRoutineTimezonePrompt, desktopRoutineZoneTargets } from "./featur
 import { useAllMachines } from "./features/servers/all-machines-context";
 import { createHostedUpsellOffline } from "./features/servers/hosted-server-upsell-controller";
 import { useOpenMachineAgent } from "./features/servers/machine-agent-open";
+import { machineState } from "./features/servers/machines-store";
 import { createRemoteSyncMarks } from "./features/servers/remote-sync-marks";
 import { serverCanAdminister } from "./features/servers/server-capabilities";
 import { useServerScope } from "./features/servers/server-scope";
@@ -239,6 +240,12 @@ export function WorkspaceShell(props: {
   const offlineUpsell = createHostedUpsellOffline(
     () => remote() && activeServer()?.issue?.reference === "signal/host_unavailable",
   );
+  const activeServerOffline = () => {
+    const server = activeServer();
+    return (
+      server?.kind === "remote" && machineState(server) === "offline" && server.hostRestart?.state !== "restarting"
+    );
+  };
   // The transport failure comes first: a workspace load fails when the transport fails. Signal and
   // the host send English source text, so show the issue in the reader's language. The scope failure
   // is already translated.
@@ -298,6 +305,7 @@ export function WorkspaceShell(props: {
     serverWorkspacePhase({
       hostedSleep: activeServer()?.hostedSleep,
       updating: activeServer()?.hostRestart?.state === "restarting" && !connectionFailure(),
+      offline: activeServerOffline(),
       blocked: serversLoadFailed(),
       waiting: scope.connection.failed,
       loading: activeServer()?.state === "online",

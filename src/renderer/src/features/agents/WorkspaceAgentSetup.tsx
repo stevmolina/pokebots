@@ -1,4 +1,8 @@
-import { TEAM_AGENT_CREATE_MODEL_CAPABILITY } from "@pokebots/contracts/team-protocol/current";
+import type { ServerSummary } from "@pokebots/contracts/ipc";
+import {
+  AGENT_WELCOME_CAPABILITY,
+  TEAM_AGENT_CREATE_MODEL_CAPABILITY,
+} from "@pokebots/contracts/team-protocol/current";
 import { PROVIDER_ACCOUNTS_CAPABILITY } from "@pokebots/contracts/team-protocol/provider-accounts-v1";
 import {
   FIRST_AGENT_SUGGESTIONS,
@@ -6,18 +10,24 @@ import {
   FirstAgentSetup,
 } from "@pokebots/ui/features/agents/FirstAgentSetup";
 import { NewAgentDialog } from "@pokebots/ui/features/agents/NewAgentDialog";
-import { createEffect, createMemo, createSignal, Show, untrack } from "solid-js";
+import { currentText } from "@pokebots/ui/text";
+import { createEffect, createMemo, createSignal, flush, Show, untrack } from "solid-js";
+import { desktopAnalytics } from "../../analytics";
 import { useProviders } from "../../providers";
 import { useAuth } from "../account/account-context";
 import { useCustomAgents } from "../custom-agents/custom-agents-context";
 import { useSetup } from "../onboarding/onboarding-context";
-import { serverCanAdminister } from "../servers/server-capabilities";
+import { useOpenMachineAgent } from "../servers/machine-agent-open";
+import { serverCanAdminister, serverSupportsCapability } from "../servers/server-capabilities";
 import { useServerSettings } from "../servers/server-settings";
 import { useServers } from "../servers/servers-context";
 import { useAgentActions } from "./agent-actions";
+import { newAgentInput } from "./agent-create-input";
 import { resolveCreationModel } from "./agent-creation-model";
 import { useAgents } from "./agents-context";
+import { agentsPort } from "./agents-port";
 import { withHostAccountUsage } from "./host-provider-accounts";
+import { createNewAgentMachine } from "./new-agent-machine";
 
 /**
  * The create-an-agent form. The first agent of a server takes over the conversation pane, with suggestions
@@ -33,6 +43,8 @@ export function WorkspaceAgentSetup() {
     agentSetupError,
     creatingAgent,
     cancelAgentSetup,
+    setAgentSetupError,
+    setCreatingAgent,
     modelOptions,
     agentStatus,
     serverSetupChoice,
@@ -43,6 +55,7 @@ export function WorkspaceAgentSetup() {
   const { setupState } = useSetup();
   const { customAgents } = useCustomAgents();
   const { activeServer, activeServerSupportsCapability } = useServers();
+  const { openAgent } = useOpenMachineAgent();
   const {
     providerRuntimeStatuses,
     providerRuntimeDownloadsAvailable,
@@ -118,6 +131,45 @@ export function WorkspaceAgentSetup() {
    * form must not change from the page to the dialog while it saves.
    */
   const first = untrack(() => agentList().length === 0);
+  const machine = createNewAgentMachine(first);
+  const otherMachine = () => {
+    const server = machine?.server();
+    return server && server.id !== activeServer()?.id ? server : undefined;
+  };
+
+  /**
+   * Makes the agent on another computer and opens it there. The draft's model and account are of the
+   * open computer, so the other one starts its own default.
+   */
+  async function createOnOtherMachine(server: ServerSummary, draft: FirstAgentDraft): Promise<void> {
+    if (creatingAgent()) return;
+    const analytics = desktopAnalytics.scope();
+    setCreatingAgent(true);
+    setAgentSetupError(null);
+    try {
+      const welcomeSupported = server.kind === "local" || serverSupportsCapability(server, AGENT_WELCOME_CAPABILITY);
+      const agent = await agentsPort().agent.createAgent(newAgentInput(draft, false, welcomeSupported), server.id);
+      analytics.track("agent_action", { action: "create", result: "succeeded" });
+      // The form holds the window on this computer while it saves, so it lets go before the switch.
+      setCreatingAgent(false);
+      flush();
+      cancelAgentSetup();
+      flush();
+      await openAgent(server.id, agent.id);
+    } catch (error) {
+      analytics.track("agent_action", { action: "create", result: "failed", failure_code: "create_failed" });
+      const { t, errorMessage } = currentText();
+      setAgentSetupError(errorMessage(error, t("agent.error.createFailed")));
+      setCreatingAgent(false);
+    }
+  }
+
+  function submit(draft: FirstAgentDraft): void {
+    machine?.remember();
+    const other = otherMachine();
+    if (other) void createOnOtherMachine(other, draft);
+    else void createAgent(draft);
+  }
 
   /** A change of the model or the account means the user chose it, so the saved setup stops resolving it. */
   function changeDraft(next: FirstAgentDraft): void {
@@ -140,8 +192,9 @@ export function WorkspaceAgentSetup() {
           value={agentSetupDraft()}
           submitting={creatingAgent()}
           error={agentSetupError()}
+          machine={machine?.choice}
           onChange={changeDraft}
-          onSubmit={createAgent}
+          onSubmit={submit}
           onCancel={cancelAgentSetup}
         />
       }
@@ -152,7 +205,9 @@ export function WorkspaceAgentSetup() {
         mode={agentList().length === 0 ? "first" : "additional"}
         submitting={creatingAgent()}
         error={agentSetupError()}
-        modelOptions={createModelSupported() ? modelOptions() : undefined}
+        machine={machine?.choice}
+        // The models are of the open computer: another computer starts its own default.
+        modelOptions={createModelSupported() && !otherMachine() ? modelOptions() : undefined}
         agentStatus={agentStatus()}
         accountChoice={accountChoice()}
         accountUsage={accountChoice() ? withHostAccountUsage(auth.accountUsage(), hostAccountLimits()) : undefined}
@@ -166,7 +221,7 @@ export function WorkspaceAgentSetup() {
         onAddCustomProvider={manageProviders() ? openProviderSettings : undefined}
         onManageProviders={manageProviders() ? openProviderSettings : undefined}
         onChange={changeDraft}
-        onSubmit={createAgent}
+        onSubmit={submit}
         onCancel={agentList().length > 0 ? cancelAgentSetup : undefined}
       />
     </Show>

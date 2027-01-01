@@ -238,5 +238,6 @@ export const messages = {
   "error.team.sharedRoomGuestToolsOff":
     "Anderen kunnen je bots in deze ruimte niet meer met tools gebruiken. Sta dit toe voordat je deze taak hervat.",
   "error.team.sharedRoomAliasTaken": "Die alias is al bezet.",
+  "error.team.sharedRoomBotsFull": "In een ruimte passen maximaal 24 van je bots.",
   "error.team.sharedRoomFeatureMissing": "Rooms kan dit nog niet.",
 } as const satisfies PartialTranslation<typeof source>;

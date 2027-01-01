@@ -8,6 +8,7 @@ import { channelBridgeView, isBridgedAuthorId } from "./channel-bridge";
 import type { Channel, ChannelMessage, ChannelSharedAuthor } from "./ipc-chat-channels";
 import { isDynamicRecord } from "./runtime-values";
 import type {
+  SharedRoomAgent,
   SharedRoomConnection,
   SharedRoomFeature,
   SharedRoomPerson,
@@ -28,6 +29,11 @@ export interface StoredSharedRoom {
   features: SharedRoomFeature[];
   /** Room messages up to this id came before I joined. They show, and they start nothing. */
   joinedThrough: number;
+  /**
+   * The ids of my bots that this server put in the room list. The list is one for my account, so this
+   * tells the bots that this server can take out from those of my other machines.
+   */
+  listed?: string[];
 }
 
 /** A coordinator note with this id prefix says that the bots stopped at the limit. */
@@ -46,6 +52,21 @@ function isStoredSharedRoom(value: unknown): value is StoredSharedRoom {
     typeof value.connection === "string" &&
     typeof value.joinedThrough === "number"
   );
+}
+
+/**
+ * The bots in my room list that my other machines put there. This server can take out only the bots that
+ * are in its chat or that it listed before. An entry without an id comes from an older host, so its name
+ * tells whether it is one of mine.
+ */
+export function sharedRoomBotsElsewhere(
+  listed: readonly SharedRoomAgent[],
+  room: Pick<StoredSharedRoom, "listed">,
+  members: readonly { id: string; name: string }[],
+): SharedRoomAgent[] {
+  const ids = new Set([...members.map((member) => member.id), ...(room.listed ?? [])]);
+  const names = new Set(members.map((member) => member.name.trim().slice(0, 60).toLowerCase()));
+  return listed.filter((bot) => (bot.id ? !ids.has(bot.id) : !names.has(bot.name.toLowerCase())));
 }
 
 /** Takes a channel record or a summary, stored or projected. */

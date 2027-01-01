@@ -23,6 +23,8 @@ export const messages = {
   "server.connection.loading": "{name} laden",
   "server.connection.connecting": "Verbinden met {name}",
   "server.connection.reconnecting": "Opnieuw verbinden met {name}",
+  "server.connection.offline": "{name} is offline",
+  "server.connection.offlineHint": "De agents antwoorden weer zodra hij terug is.",
   "server.connection.blocked": "{name} heeft je aandacht nodig",
   "server.connection.nextRetry": "Volgende poging over {seconds} seconden.",
   "server.connection.wakeHint": "Gebruik deze werkruimte of kies Opnieuw om de server te starten.",

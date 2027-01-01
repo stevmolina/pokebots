@@ -226,5 +226,6 @@ export const messages = {
   "error.team.sharedRoomGuestToolsOff":
     "Другие люди больше не могут использовать инструменты ваших ботов в этой комнате. Разрешите это, прежде чем продолжить задачу.",
   "error.team.sharedRoomAliasTaken": "Этот псевдоним занят.",
+  "error.team.sharedRoomBotsFull": "В комнате может быть не больше 24 ваших ботов.",
   "error.team.sharedRoomFeatureMissing": "Rooms пока не умеет это делать.",
 } as const satisfies PartialTranslation<typeof source>;

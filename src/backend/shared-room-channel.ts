@@ -5,7 +5,7 @@
  * of the channel hold the counts, so a restart does not reset them.
  */
 import { randomUUID } from "node:crypto";
-import { storedBridge } from "@pokebots/contracts/channel-bridge";
+import { bridgedAuthorOrigin, ROOMS_SERVER_KEY, storedBridge } from "@pokebots/contracts/channel-bridge";
 import { expandChatTagReferences } from "@pokebots/contracts/chat-tag-references";
 import {
   type AgentSummary,
@@ -22,6 +22,7 @@ import {
   SHARED_ROOM_STOP_PREFIX,
   type StoredSharedRoom,
   sharedAuthor,
+  sharedRoomBotsElsewhere,
   sharedRoomStopped,
   storedSharedRoom,
 } from "@pokebots/contracts/shared-rooms-stored";
@@ -205,7 +206,11 @@ export class SharedRoomChannel {
       );
     const me = room.people.find((person) => person.you);
     const own = entry.author.kind === "agent" ? entry.author.id : null;
+    const elsewhere = sharedRoomBotsElsewhere(me?.agents ?? [], room, mine);
+    const writtenOn = entry.author.shared ? bridgedAuthorOrigin(entry.author)?.serverKey : undefined;
     return sharedRoomStarts({
+      elsewhere,
+      origin: !entry.author.shared ? "here" : writtenOn === ROOMS_SERVER_KEY ? "rooms" : "host",
       text,
       author: {
         kind: author.kind,

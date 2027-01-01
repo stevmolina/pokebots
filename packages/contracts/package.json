@@ -4,6 +4,7 @@
   "private": true,
   "type": "module",
   "exports": {
+    "./machine-pressure": "./src/machine-pressure.ts",
     "./live-activity-relay": "./src/live-activity-relay.ts",
     "./notification-relay": "./src/notification-relay.ts",
     "./web-push": "./src/web-push.ts",
@@ -420,6 +421,7 @@
     "./team-protocol/channel-bridge-v1": "./src/team-protocol/channel-bridge-v1.ts",
     "./team-protocol/shared-rooms-v1": "./src/team-protocol/shared-rooms-v1.ts",
     "./team-protocol/shared-room-bot-permissions-v1": "./src/team-protocol/shared-room-bot-permissions-v1.ts",
+    "./team-protocol/shared-room-machines-v1": "./src/team-protocol/shared-room-machines-v1.ts",
     "./team-protocol/agent-tasks-summary-v1": "./src/team-protocol/agent-tasks-summary-v1.ts",
     "./team-protocol/agent-tasks-summaries-v1": "./src/team-protocol/agent-tasks-summaries-v1.ts",
     "./team-protocol/workspace-bootstrap-v1": "./src/team-protocol/workspace-bootstrap-v1.ts",

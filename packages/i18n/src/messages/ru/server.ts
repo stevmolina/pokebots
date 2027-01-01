@@ -23,6 +23,8 @@ export const messages = {
   "server.connection.loading": "Загрузка {name}",
   "server.connection.connecting": "Подключение к {name}",
   "server.connection.reconnecting": "Повторное подключение к {name}",
+  "server.connection.offline": "{name} не в сети",
+  "server.connection.offlineHint": "Его агенты снова ответят, когда он вернётся.",
   "server.connection.blocked": "{name} требует вашего внимания",
   "server.connection.nextRetry": "Следующая попытка через {seconds} с.",
   "server.connection.wakeHint":

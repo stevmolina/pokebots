@@ -6,6 +6,7 @@ import { AgentAvatar } from "./AgentAvatar";
 import type { FirstAgentDraft } from "./FirstAgentSetup";
 import { instructionsTooLong } from "./InstructionsLimit";
 import { MascotPicker } from "./MascotPicker";
+import { type NewAgentMachineChoice, NewAgentMachineRow } from "./NewAgentMachineRow";
 
 // A fast save can replace the dialog with a chat between the clicks of a double-click.
 // The new target can start its own click count, so compare pointer positions instead.
@@ -25,6 +26,8 @@ export interface NewAgentDialogProps {
   value: FirstAgentDraft;
   submitting?: boolean;
   error?: string | null;
+  /** With several computers, the one of the new agent. */
+  machine?: NewAgentMachineChoice | undefined;
   onChange: (value: FirstAgentDraft) => void;
   onSubmit: (value: FirstAgentDraft) => void | Promise<void>;
   onCancel: () => void;
@@ -38,7 +41,10 @@ export interface NewAgentDialogProps {
 export function NewAgentDialog(props: NewAgentDialogProps) {
   const { t, sourceText } = useText();
   const canSubmit = () =>
-    Boolean(props.value.name.trim()) && !instructionsTooLong(props.value.purpose) && !props.submitting;
+    Boolean(props.value.name.trim()) &&
+    !instructionsTooLong(props.value.purpose) &&
+    !props.submitting &&
+    props.machine?.selectedId !== null;
 
   function updateDraft(updates: Partial<FirstAgentDraft>): void {
     if (props.submitting) return;
@@ -94,6 +100,10 @@ export function NewAgentDialog(props: NewAgentDialogProps) {
                 onValueChange={(name) => updateDraft({ name })}
               />
             </Field>
+
+            <Show when={props.machine}>
+              {(choice) => <NewAgentMachineRow choice={choice()} disabled={props.submitting} />}
+            </Show>
 
             <Show when={props.error}>
               {(error) => (

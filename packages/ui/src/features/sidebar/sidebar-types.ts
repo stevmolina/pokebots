@@ -100,6 +100,8 @@ export interface SidebarMachineAgentRef {
   agentId: string;
   /** The row still shows the last state received from the server. */
   reconnecting?: boolean | undefined;
+  /** The server is offline: the row shows grey and says so. */
+  offline?: boolean | undefined;
 }
 
 /** What a machine of the "All machines" view holds for the user: a chat that waits, or one that is unread. */
@@ -152,7 +154,8 @@ export interface SidebarAllMachines {
   /** Connects to a server again, or reads its agents again. */
   onRetry: (serverId: string) => void;
   /** Opens the new agent form of a server. New asks for the server, as no server is the one open in the view. */
-  onCreateAgent: (serverId: string) => void;
+  /** The web client asks for the computer of a new agent in New. Without it, New opens the form at once. */
+  onCreateAgent?: ((serverId: string) => void) | undefined;
 }
 
 /** True when the order sorts the chats of each section itself, so a chat cannot keep a dropped place. */
