@@ -80,8 +80,7 @@ export const COMPUTER_LIVE_VIEW_ELSEWHERE =
 export const AGENT_COMPUTER_TOOL_DEFINITIONS = [
   {
     name: "computer_list",
-    description:
-      "List this server's cloud computers: id, context, size, status, deadline_at, updated_at. With a Pokebots account it also gives allowance: the time left today and resets_at. Read it before computer_start. Read-only.",
+    description: "List this server's cloud computers and a Pokebots account's time left (allowance). Read-only.",
     shape: {},
   },
   {
