@@ -63,7 +63,7 @@ export const DIRECT_BROWSER_TOOL_DEFINITIONS = BROWSER_TOOL_DEFINITIONS.filter((
 
 const DIRECT_BROWSER_DYNAMIC_TOOLS = BROWSER_DYNAMIC_TOOLS.map((namespace) => ({
   ...namespace,
-  description: "Pokebots' private, persistent browser. Run the other pokebots_browser tools with pokebots.tool_call.",
+  description: "The private, persistent browser. Run the other pokebots_browser tools with pokebots.tool_call.",
   tools: namespace.tools.filter((tool) => DIRECT_BROWSER_NAMES.has(tool.name)),
 }));
 
@@ -227,7 +227,7 @@ function dynamicTools(definitions: ReturnType<typeof toolDefinitions>) {
     {
       type: "namespace" as const,
       name: TOOL_NAMESPACE,
-      description: "Pokebots tools. Search, then call other built-in and browser tools.",
+      description: "App tools. Search, then call other built-in and browser tools.",
       tools: definitions.map((definition) => ({
         type: "function" as const,
         name: definition.name,

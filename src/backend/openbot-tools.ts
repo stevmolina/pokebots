@@ -374,7 +374,7 @@ export const OPENBOT_TOOL_DEFINITIONS: readonly OpenBotToolDefinition[] = [
   },
   {
     name: "set_backdrop",
-    description: `Put a full-screen HTML scene behind the user's whole Pokebots window. Use it only when the user asks to set or change the backdrop. Each call replaces your last page, so send the whole new page. It runs in the html_render sandbox with no clicks or keys: build no controls. Fill the frame and follow resize. Keep the center plain because the chat shows over it, and draw no text. Animate with requestAnimationFrame and stop for prefers-reduced-motion. The user can undo it. Do not repeat the page in your reply.`,
+    description: `Put a full-screen HTML scene behind the user's whole window. Use it only when the user asks to set or change the backdrop. Each call replaces your last page, so send the whole new page. It runs in the html_render sandbox with no clicks or keys: build no controls. Fill the frame and follow resize. Keep the center plain because the chat shows over it, and draw no text. Animate with requestAnimationFrame and stop for prefers-reduced-motion. The user can undo it. Do not repeat the page in your reply.`,
     shape: setBackdropToolSchema.shape,
   },
   {
@@ -625,7 +625,7 @@ export const OPENBOT_TOOL_DEFINITIONS: readonly OpenBotToolDefinition[] = [
   {
     name: ROUTINE_NO_UPDATE_TOOL,
     description:
-      "Only when nothing is for the user: a scheduled, script or webhook routine run with nothing to report, or a teammate's update that wants no answer. Pokebots collapses your answer and sends no notification. A requested reminder or message is a report, unless the task's conditions say to send nothing. A manual Test run shows your answer.",
+      "Only when nothing is for the user: a scheduled, script or webhook routine run with nothing to report, or a teammate's update that wants no answer. The app collapses your answer and sends no notification. A requested reminder or message is a report, unless the task's conditions say to send nothing. A manual Test run shows your answer.",
     shape: {},
   },
   {
@@ -867,7 +867,7 @@ export const OPENBOT_TOOL_DEFINITIONS: readonly OpenBotToolDefinition[] = [
       repository: z
         .string()
         .optional()
-        .describe("The exact owner/name from the report's GitHub link. Required for Pokebots reports."),
+        .describe("The exact owner/name from the report's GitHub link. Required for app reports."),
     },
   },
   {
@@ -926,7 +926,7 @@ export const OPENBOT_DYNAMIC_TOOLS = {
   type: "namespace",
   name: TOOL_NAMESPACE,
   description:
-    "Attach files to the current response, keep structured data in the shared SQLite database, and work with persistent Pokebots teammates.",
+    "Attach files to the current response, keep structured data in the shared SQLite database, and work with persistent teammates.",
   tools: OPENBOT_TOOL_DEFINITIONS.filter(
     ({ name }) =>
       (AGENT_FEEDBACK_ON || name !== "send_feedback") && (CODING_COMPLETION_ON || name !== CODING_WORK_TOOL),

@@ -50,7 +50,7 @@ const mcp = async (server, method, params) => {
   return JSON.parse(data ? data.slice(5) : text);
 };
 const callTool = async (sessionId, tool, input) => {
-  const server = sessions.get(sessionId).find((each) => each.name === "openbot");
+  const server = sessions.get(sessionId).find((each) => each.name === "pokebots");
   const reply = await mcp(server, "tools/call", { name: "tool_call", arguments: { name: "openbot_browser." + tool, arguments: input } });
   const result = reply.result || {};
   return { success: result.isError !== true, contentItems: (result.content || []).map((part) => ({ text: part.text })) };
