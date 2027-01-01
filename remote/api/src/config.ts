@@ -31,16 +31,16 @@ export interface RemoteApiConfig {
   // The repository commit of this build, from the image. `/health/live` shows it, so a deploy can be
   // compared with a release tag. `unknown` for a build without it.
   sourceCommit: string;
-  // The signing secret of each OpenBot Slack app, production and development, which share this
+  // The signing secret of each Pokebots Slack app, production and development, which share this
   // Signal. A request must name the app whose secret signed it. Without one, the Slack route answers 503.
   slackSigningSecrets: SlackSigningSecret[];
-  // The webhook secret of the OpenBot GitHub App (`GITHUB_WEBHOOK_SECRET`). Without it, or with a weak
+  // The webhook secret of the Pokebots GitHub App (`GITHUB_WEBHOOK_SECRET`). Without it, or with a weak
   // one, the GitHub route answers 503.
   githubWebhookSecret: string | null;
-  // The OpenBot Telegram bots, production and development, which share this Signal. Without them,
+  // The Pokebots Telegram bots, production and development, which share this Signal. Without them,
   // the Telegram routes answer 404 and `ready` names no `telegram` capability.
   telegram: TelegramConfig | null;
-  // The OpenBot Discord bot. Without it, Signal keeps no Gateway connection and the Discord API route
+  // The Pokebots Discord bot. Without it, Signal keeps no Gateway connection and the Discord API route
   // answers 503.
   discord: DiscordBotConfig | null;
   // The ID of this Signal machine (`SIGNAL_ID`). Signal refuses a ticket whose `signal` claim names

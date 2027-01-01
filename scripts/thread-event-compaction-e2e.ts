@@ -19,7 +19,7 @@ import type { DynamicRecord } from "@pokebots/contracts/runtime-values";
 import { AgentStore } from "../src/backend/agent-store";
 import { databaseRows } from "../src/backend/database/database-rows";
 import { runCauseEffect } from "../src/backend/effect-boundary";
-import { OpenBotDatabase } from "../src/backend/openbot-database";
+import { PokebotsDatabase } from "../src/backend/pokebots-database";
 
 const OUT = resolve(import.meta.dirname, "../.openbot-build/thread-event-compaction-e2e");
 const UPDATED = "conversation.snapshot-updated";
@@ -278,14 +278,14 @@ const cases: Case[] = [
 ];
 
 interface Side {
-  database: OpenBotDatabase;
+  database: PokebotsDatabase;
   agentId: string;
   threadId: string;
   totals: { rewritten: number; bytesBefore: number; bytesAfter: number };
 }
 
 async function openSide(root: string): Promise<Side> {
-  const database = new OpenBotDatabase(join(root, "state"));
+  const database = new PokebotsDatabase(join(root, "state"));
   const store = new AgentStore(join(root, "state"), join(root, "home"), database);
   await runCauseEffect(store.initialize());
   const agent = await runCauseEffect(

@@ -29,7 +29,7 @@ import {
   withOlderPage,
 } from "../apps/mobile/src/features/direct/model/member-conversation";
 import { runCauseEffect } from "../src/backend/effect-boundary";
-import { OpenBotDatabase } from "../src/backend/openbot-database";
+import { PokebotsDatabase } from "../src/backend/pokebots-database";
 import { TeamChatStore } from "../src/backend/team-chat-store";
 
 const OUT = resolve(import.meta.dirname, "../.openbot-build/mobile-member-conversation-e2e");
@@ -38,7 +38,7 @@ const OTHER = "member-other";
 const STRANGER = "member-stranger";
 
 const root = mkdtempSync(join(tmpdir(), "pokebots-member-conversation-"));
-const database = new OpenBotDatabase(root);
+const database = new PokebotsDatabase(root);
 let passed = false;
 
 try {

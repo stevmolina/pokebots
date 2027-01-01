@@ -75,7 +75,7 @@ render(
   () => (
     <div class="conversation" style={{ height: "100vh", display: "flex", "flex-direction": "column" }}>
       <RunOnStage current={null} />
-      <IndependentAccess transport={window.openbot?.independent?.request} />
+      <IndependentAccess transport={window.pokebots?.independent?.request} />
     </div>
   ),
   root,

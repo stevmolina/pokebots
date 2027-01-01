@@ -1,4 +1,4 @@
-// Moves a whole setup between two OpenBot profiles with the real transfer service and checks what
+// Moves a whole setup between two Pokebots profiles with the real transfer service and checks what
 // arrives. Two real agent services run on temporary profiles with a fake Codex app-server.
 //
 // The source has two agents with memories, routines, a chat with a file, a side thread made by a
@@ -58,7 +58,7 @@ const { AgentService } = await import("../src/backend/agent-service");
 const { AgentStore } = await import("../src/backend/agent-store");
 const { runCauseEffect } = await import("../src/backend/effect-boundary");
 const { MailboxStore } = await import("../src/backend/mailbox-store");
-const { OpenBotDatabase } = await import("../src/backend/openbot-database");
+const { PokebotsDatabase } = await import("../src/backend/pokebots-database");
 const { HISTORY_IMPORTED_EVENT } = await import("../src/backend/agent-history-transfer");
 const { InstanceTransferService } = await import("../src/main/instance-transfer-service");
 type MemberPreferences<Id> = import("../src/main/instance-transfer-service").MemberPreferences<Id>;
@@ -196,12 +196,12 @@ function codexLog(): Array<{ method: string; params: unknown }> {
   }
 }
 
-/** One OpenBot profile: its database, stores, agent service and transfer service. */
+/** One Pokebots profile: its database, stores, agent service and transfer service. */
 function profile(name: string) {
   const userData = join(root, name, "user-data");
   const profileHome = join(root, name, "home");
   mkdirSync(profileHome, { recursive: true });
-  const database = new OpenBotDatabase(userData);
+  const database = new PokebotsDatabase(userData);
   const store = new AgentStore(userData, profileHome, database);
   const mailbox = new MailboxStore(userData, store.sharedRoot, store.database);
   const agents = new AgentService({

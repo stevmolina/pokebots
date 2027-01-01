@@ -16,11 +16,11 @@ import {
   type RunnerProgramOffer,
   type SessionRunnerProgram,
 } from "@pokebots/contracts/team-protocol/session-runner-v2";
-import { createOpenBotLogger, toLogValue } from "@pokebots/logging";
+import { createPokebotsLogger, toLogValue } from "@pokebots/logging";
 import { runnerProgramRevision } from "./runner-program-file";
 import type { RunnerDialOut, RunnerPairingStore } from "./session-runner-pairing";
 
-const logger = createOpenBotLogger("runner-programs");
+const logger = createPokebotsLogger("runner-programs");
 
 /** A runner that says nothing about its update for this long did not take it. A restart fits in it. */
 const NO_ANSWER_MS = 3 * 60_000;

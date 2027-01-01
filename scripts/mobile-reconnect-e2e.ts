@@ -24,7 +24,7 @@ import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { mkdirSync, renameSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
-import { createOpenBotLogger } from "@pokebots/logging";
+import { createPokebotsLogger } from "@pokebots/logging";
 import { chromium } from "playwright-core";
 import { argument } from "./channel-e2e-support";
 import type { Mode, RunResult, Scenario, StepTimes } from "./mobile-reconnect-page";
@@ -34,7 +34,7 @@ const ROOT = resolve(import.meta.dirname, "..");
 const OUT = resolve(ROOT, ".openbot-build", NAME);
 const ENTRY = resolve(import.meta.dirname, "mobile-reconnect-page.ts");
 const PAGE_URL = "https://mobile-reconnect.test/";
-const logger = createOpenBotLogger(NAME);
+const logger = createPokebotsLogger(NAME);
 
 const latencyMs = Number(argument("latency") ?? "260");
 assert.ok(Number.isInteger(latencyMs) && latencyMs > 0, "--latency takes a whole number of milliseconds.");

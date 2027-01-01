@@ -39,7 +39,7 @@ const { AgentService } = await import("../src/backend/agent-service");
 const { AgentStore } = await import("../src/backend/agent-store");
 const { runCauseEffect } = await import("../src/backend/effect-boundary");
 const { MailboxStore } = await import("../src/backend/mailbox-store");
-const { OpenBotDatabase } = await import("../src/backend/openbot-database");
+const { PokebotsDatabase } = await import("../src/backend/pokebots-database");
 
 /** A Codex app-server with the methods that a start and a usage read call. Each reading has a new percent. */
 const FAKE_CODEX = `#!/usr/bin/env node
@@ -146,7 +146,7 @@ function reads(): { pid: number; failed: boolean }[] {
 }
 
 await writeFile(fakeCodex, FAKE_CODEX, { mode: 0o755 });
-const database = new OpenBotDatabase(userData);
+const database = new PokebotsDatabase(userData);
 const store = new AgentStore(userData, home, database);
 const mailbox = new MailboxStore(userData, store.sharedRoot, store.database);
 const agents = new AgentService({

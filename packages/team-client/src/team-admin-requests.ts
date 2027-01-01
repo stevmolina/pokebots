@@ -137,7 +137,7 @@ import { WHATSAPP_CONNECTOR_ROUTES } from "@pokebots/contracts/team-protocol/wha
 import { WHATSAPP_STATUS_REACTIONS_ROUTES } from "@pokebots/contracts/team-protocol/whatsapp-status-reactions-v1";
 import { WHATSAPP_WORKING_MESSAGE_ROUTES } from "@pokebots/contracts/team-protocol/whatsapp-working-message-v1";
 // Admin requests to one host: agent settings and skills, shared tables, agent share links, the server name and logo,
-// the server timezone, the browser profiles, the server key, the agent memory limit, the memory review, the prompt cache time, the default provider, the Discord roles that can use OpenBot, the app update, MCP servers, storage, hosted sites and providers.
+// the server timezone, the browser profiles, the server key, the agent memory limit, the memory review, the prompt cache time, the default provider, the Discord roles that can use Pokebots, the app update, MCP servers, storage, hosted sites and providers.
 //
 // The desktop sends the same routes from the main process. The web client and the mobile app send
 // them through their own transport, so the path, body and decoding of each request are here once.
@@ -2556,7 +2556,7 @@ function decodeDiscordAccess(value: unknown): DiscordAccess {
   return value;
 }
 
-/** Which roles can use OpenBot in one Discord server of the host (`discord-access-v1`). */
+/** Which roles can use Pokebots in one Discord server of the host (`discord-access-v1`). */
 export function discordAccess(
   request: TeamApiRequest,
   input: HostDiscordAccessInput,

@@ -167,7 +167,7 @@ export function RoutineCalendarCreateCard(props: {
         value.instruction = "";
         value.schedule = schedule;
         value.limitPolicy = "wait";
-        // As in the routine settings: a one-time run that came due while OpenBot was closed still runs.
+        // As in the routine settings: a one-time run that came due while Pokebots was closed still runs.
         value.missedPolicy = schedule.kind === "once" ? "run-once" : "skip";
         value.runInThread = false;
         value.showErrors = false;

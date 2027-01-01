@@ -208,7 +208,7 @@ export const messages = {
   "sitePage.marketplace.emptySkillsQuery": "Nenhuma habilidade corresponde a “{query}”.",
   "sitePage.marketplace.emptyApps": "Nenhum app corresponde.",
   "sitePage.marketplace.breadcrumb": "Navegação estrutural",
-  "sitePage.marketplace.addToOpenBot": "Adicionar ao Pokebots",
+  "sitePage.marketplace.addToPokebots": "Adicionar ao Pokebots",
   "sitePage.marketplace.addFromApp": "{name} é adicionado de dentro do Pokebots. Baixe o app e abra este link de novo.",
   "sitePage.marketplace.downloadFor": "Baixar para {platform}",
   "sitePage.marketplace.copyLink": "Copiar link",
@@ -439,7 +439,7 @@ export const messages = {
   "sitePage.site.cta.title": "Conheça seu primeiro colega",
   "sitePage.site.cta.description":
     "Execute Codex, Claude, Gemini, Grok ou seu próprio modelo com os planos que você já paga, cada um com seu próprio espaço de trabalho e contexto. Seu trabalho fica no seu computador.",
-  "sitePage.site.downloadOpenBot": "Baixar o Pokebots",
+  "sitePage.site.downloadPokebots": "Baixar o Pokebots",
   "sitePage.site.contact": "Contato",
   "sitePage.site.footer.description":
     "Colegas de IA persistentes no seu próprio computador. Execute Codex, Claude, Gemini, Grok, Muse Code, Pi ou seu próprio modelo com os planos que você já paga.",

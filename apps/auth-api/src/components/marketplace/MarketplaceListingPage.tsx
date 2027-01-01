@@ -1,7 +1,7 @@
 import type { MarketplaceAgentSkill, MarketplaceSkillSummary } from "@pokebots/contracts/ipc";
 import type { SkillCategory } from "@pokebots/contracts/ipc-skills";
 import {
-  createOpenBotMarketplaceUrl,
+  createPokebotsMarketplaceUrl,
   createWebAppMarketplacePath,
   type MarketplaceListingLink,
 } from "@pokebots/contracts/marketplace-links";
@@ -20,7 +20,7 @@ import { PluginOpenButtons, type PluginOpenButtonsText } from "../plugins/Plugin
 import { AgentMark, CopyLinkButton, ListingLink, MarketplaceFrame, SkillIcon, VerifiedMark } from "./MarketplaceParts";
 
 /**
- * How far OpenBot checked a listing. Every listing in a list was reviewed before it went live; an
+ * How far Pokebots checked a listing. Every listing in a list was reviewed before it went live; an
  * agent that waits for its first review is reached only through the link its creator shared.
  */
 type Trust = "verified" | "reviewed" | "pending";
@@ -161,7 +161,7 @@ function listingFacts(
 }
 
 /**
- * Add to OpenBot opens the app at the listing, which shows what it brings and asks before it adds
+ * Add to Pokebots opens the app at the listing, which shows what it brings and asks before it adds
  * anything; the browser button opens the web app at the same place. Both links come from the shared
  * helpers, never from listing data.
  */
@@ -176,9 +176,9 @@ function ListingActions(props: { link: MarketplaceListingLink; name: string }) {
   return (
     <div class="marketplace-site-actions">
       <PluginOpenButtons
-        href={createOpenBotMarketplaceUrl(props.link)}
+        href={createPokebotsMarketplaceUrl(props.link)}
         browserHref={createWebAppMarketplacePath(props.link)}
-        label={t("sitePage.marketplace.addToOpenBot")}
+        label={t("sitePage.marketplace.addToPokebots")}
         downloadCopy={t("sitePage.marketplace.addFromApp", { name: props.name })}
         text={buttonText()}
       />

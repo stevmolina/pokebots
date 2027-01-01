@@ -13,6 +13,7 @@ import {
   vaultExpiryText,
 } from "@pokebots/contracts/ipc";
 import { type DynamicRecord, isString } from "@pokebots/contracts/runtime-values";
+import { withoutMcpServerPrefix } from "@pokebots/contracts/tool-names";
 import {
   normalizeUiBlockSpec,
   UI_API_KEY_SCOPE_FIELD_ID,
@@ -206,13 +207,13 @@ function mcpSignInPageQuestion(params: unknown, serverName: string | null): Agen
 }
 
 /**
- * The server that asks, with the name the user gave it. Codex names an OpenBot server by its key,
- * which has `openbot_` in front (`codexMcpServerKey`). OpenBot's own browser server keeps its name,
+ * The server that asks, with the name the user gave it. Codex names a Pokebots server by its key,
+ * which has `pokebots_` in front (`openbot_` on an earlier runner) (`codexMcpServerKey`). Pokebots's own browser server keeps its name,
  * and so does a user's server that would then pass as Codex's own `codex_apps`.
  */
 function elicitationServerName(params: unknown): string | null {
   const name = getString(params, "serverName")?.trim() || null;
-  const shown = name?.startsWith("openbot_") ? name.slice("openbot_".length) : name;
+  const shown = (name && withoutMcpServerPrefix(name)) ?? name;
   return shown && name && !isReservedMcpServerName(name) && shown !== CODEX_APPS_MCP_SERVER_NAME ? shown : name;
 }
 
@@ -238,7 +239,7 @@ export function mcpElicitationQuestions(params: unknown): AgentPromptQuestion[] 
 const CODEX_APPS_MCP_SERVER_NAME = "codex_apps";
 
 /**
- * The notice for a request that OpenBot declines. It names the server, and for a sign-in it says
+ * The notice for a request that Pokebots declines. It names the server, and for a sign-in it says
  * where to sign in. Codex asks to reconnect a ChatGPT app with a link, and puts the app name in
  * `_meta._codex_apps.connector_auth_failure.connector_name`.
  */
@@ -400,21 +401,59 @@ export function promptResolution(
   };
 }
 
+/** A skip refuses the question or the step, not the task. Only the model reads it. */
+const SKIPPED_NEXT =
+  "The user skipped this. Hold that step: do not do it another way and do not ask again. Go on with the task by another approach.";
+
+const answeredNothing = (answers: Record<string, string[]>) =>
+  Object.values(answers).every((values) => values.length === 0);
+
+/** The answers of `ask_user`, or a skip when the user gave none. */
 export function dynamicPromptResult(answers: Record<string, string[]>): DynamicToolResult {
+  const value = answeredNothing(answers) ? { status: "skipped", next: SKIPPED_NEXT } : answers;
   return {
     success: true,
-    contentItems: [{ type: "inputText", text: JSON.stringify(answers) }],
+    contentItems: [{ type: "inputText", text: JSON.stringify(value) }],
   };
 }
 
+/** The result of an `item/tool/requestUserInput` request. `note` as in `AgentClient.userInputNote`. */
+interface UserInputResult {
+  answers: Record<string, { answers: string[] }>;
+  note?: string;
+}
+
+/** The answers in the shape of `item/tool/requestUserInput`. A client that can pass a note gets one for a skip. */
+export function userInputPromptResult(answers: Record<string, string[]>, userInputNote = false): UserInputResult {
+  return {
+    answers: Object.fromEntries(Object.entries(answers).map(([id, values]) => [id, { answers: values }])),
+    ...(userInputNote && answeredNothing(answers) ? { note: SKIPPED_NEXT } : {}),
+  };
+}
+
+const UNANSWERED_NEXT =
+  "Nobody answered yet. The question stays open, and a later answer arrives as the user's message, which quotes it. Continue now, and do not ask it again. For a preference or a step that you can undo, use your best option, say later that you assumed it, and adjust when the answer comes. Hold only a step that needs the user's approval: no answer is not approval. Do all other work: test, prepare, draft.";
+
+const UNAPPROVED_NEXT =
+  "Not approved: nobody answered yet, and no answer is not approval. Hold only this step, and do not do it another way. The card stays open, and a later decision arrives as the user's message, which quotes it. Do not show it again, and ask nothing new for now: a new question closes this card. Do all other work: test, prepare, draft.";
+
 /**
- * The answer for a question that the provider cannot wait for: its call would time out (#6230). The
- * card stays open, and the user's answer reaches the agent as a new message. Only the model reads it.
+ * The answer for a question that nobody answered in time (`PERSON_WAIT_MS`, or the shorter limit of the
+ * provider, #6230). The card stays open, and the user's answer reaches the agent as a new message. Only the
+ * model reads it. `approval`: the card asks to approve an action, so the result says that it is not
+ * approved. A `user-input` client without `userInputNote` has no field for the text: it gets no answers, as for a
+ * skip, and the developer instructions say what that means. Pokebots never makes up an answer.
  */
-export function detachedPromptResult(): DynamicToolResult {
+export function detachedPromptResult(
+  responseKind: "dynamic-tool" | "mcp-elicitation" | "user-input" | "ui-block",
+  approval = false,
+  userInputNote = false,
+): DynamicToolResult | UserInputResult {
+  if (responseKind === "user-input") return userInputNote ? { answers: {}, note: UNANSWERED_NEXT } : { answers: {} };
   const value = {
     status: "waiting",
-    next: "The user has not answered yet. The question stays open in the chat, and the answer arrives as the user's next message, which quotes the question. Do not ask it again. End your turn unless other work does not need the answer.",
+    ...(approval ? { approved: false } : {}),
+    next: approval ? UNAPPROVED_NEXT : UNANSWERED_NEXT,
   };
   return { success: true, contentItems: [{ type: "inputText", text: JSON.stringify(value) }] };
 }
@@ -440,6 +479,16 @@ export function lateAnswerText(questions: AgentPromptQuestion[], answers: Record
 export function vaultLateAnswerText(title: string, savedName: string | null): string {
   if (savedName === null) return "";
   return [title ? quoted(title) : "", savedName].filter(Boolean).join("\n\n");
+}
+
+/**
+ * The message for a takeover that the user finished after its call: the site as a quote, and the words of
+ * the button that the user selected. No page address or title goes in it: both can hold a code, and the page
+ * writes the title.
+ */
+export function lateTakeoverText(url: string | undefined, done: string): string {
+  const host = url && URL.canParse(url) ? new URL(url).host : "";
+  return [host ? quoted(host) : "", done].filter(Boolean).join("\n\n");
 }
 
 function quoted(text: string): string {
@@ -487,7 +536,9 @@ export function userMessagePromptResult(
 /** What a blocking UI block (`ask_ui`) ended with. */
 export type UiBlockPromptOutcome =
   | { status: "answered"; blockId: string; response: UiBlockResponse; preview?: string | undefined }
-  | { status: "skipped" | "expired"; blockId: string };
+  | { status: "expired"; blockId: string }
+  /** `holdsWork`: the plan card, whose skip means that the work does not start. */
+  | { status: "skipped"; blockId: string; holdsWork?: boolean | undefined };
 
 /**
  * The `ask_ui` result. Only the model reads it: the ids it gave, the values, and the user's words when
@@ -516,7 +567,7 @@ export function uiBlockPromptResult(outcome: UiBlockPromptOutcome): DynamicToolR
             blockId: outcome.blockId,
             next: "The block closed before the user answered. Ask again only if you still need the answer.",
           }
-        : { status: outcome.status, blockId: outcome.blockId };
+        : { status: outcome.status, blockId: outcome.blockId, ...(outcome.holdsWork ? {} : { next: SKIPPED_NEXT }) };
   return { success: outcome.status !== "expired", contentItems: [{ type: "inputText", text: JSON.stringify(value) }] };
 }
 
@@ -585,7 +636,7 @@ export function apiKeyPromptResult(blockId: string, saved: SavedApiKey | null): 
         path: saved.path,
         ...(saved.source ? { source: saved.source } : {}),
       }
-    : { status: "skipped", blockId };
+    : { status: "skipped", blockId, next: SKIPPED_NEXT };
   return { success: true, contentItems: [{ type: "inputText", text: JSON.stringify(value) }] };
 }
 
@@ -667,7 +718,7 @@ export function vaultPromptResult(
 ): DynamicToolResult {
   const value = saved
     ? { status: "saved", blockId, id: saved.id, kind: saved.kind, name: saved.name }
-    : { status: "skipped", blockId };
+    : { status: "skipped", blockId, next: SKIPPED_NEXT };
   return { success: true, contentItems: [{ type: "inputText", text: JSON.stringify(value) }] };
 }
 
@@ -680,12 +731,12 @@ const TAKEOVER_SIGN_IN_MISSING_NEXT =
  * tells the agent that the user said no; without it the agent asked again (#10452).
  */
 const TAKEOVER_USER_CANCELLED_NEXT =
-  "The user selected Cancel. Do not call submit_secret or request_takeover again for this step, and do not try to get the same result another way. Say in your reply that the user cancelled it, and wait for the user before you try again.";
+  "The user selected Cancel. Hold this step: do not call submit_secret or request_takeover again for it, and do not do it another way. Go on with the task by an approach that does not need this step, and say in your reply that the user cancelled it.";
 
 /**
  * `vault` says what happened to a password that the user asked to keep in the Vault. `signInMissing`:
  * the person selected Done on a sign-in-blocked takeover, but no sign-in came from their device.
- * `userCancelled`: the person selected Cancel, not a turn end or a closed tab. `secureInputFailed`: OpenBot
+ * `userCancelled`: the person selected Cancel, not a turn end or a closed tab. `secureInputFailed`: Pokebots
  * could not finish the secure fill, so the user got the page; the fixed reason, or "" when it is unknown.
  */
 export function browserTakeoverResult(
@@ -723,14 +774,17 @@ export function browserTakeoverResult(
 }
 
 /**
- * The answer for a takeover call that the provider cannot wait for: it stops each tool call after a
- * fixed time (#9689). The card stays open, and the next call for the same tab waits on it again. Only
- * the model reads it.
+ * The answer for a takeover call that ends before the user finished: after `PERSON_WAIT_MS`, or earlier
+ * when the provider stops each tool call after a fixed time (#9689). The card stays open. With `late`, the
+ * chat gets a message when the user finishes, so the agent does other work. Else the next call for the same
+ * tab waits on the card again. Only the model reads it.
  */
-export function browserTakeoverWaitingResult(tool: string, tabId: string): DynamicToolResult {
+export function browserTakeoverWaitingResult(tool: string, tabId: string, late = false): DynamicToolResult {
   const value = {
     status: "waiting",
-    next: `The user has not finished yet. The card stays open. Call ${tool} again now with tabId "${tabId}" to keep waiting for it; that call does not show a new card. Do not end your turn: the card closes when the turn ends.`,
+    next: late
+      ? `The user has not finished yet. The card stays open, also after your turn, and this tab and its popups stay with the user until then. Do not call ${tool} again for it: do all other work now, also in other tabs. When the user finishes, their message names the site: take a fresh snapshot of tab "${tabId}" and continue. When no other work is left, end your turn and say what you need.`
+      : `The user has not finished yet. The card stays open. Call ${tool} again now with tabId "${tabId}" to keep waiting for it; that call does not show a new card. Do not end your turn: the card closes when the turn ends.`,
   };
   return { success: true, contentItems: [{ type: "inputText", text: JSON.stringify(value) }] };
 }

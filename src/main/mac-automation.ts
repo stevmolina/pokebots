@@ -2,10 +2,10 @@
 
 import { execFile } from "node:child_process";
 import type { MacAutomationResult, MacAutomationTarget } from "@pokebots/contracts/ipc";
-import { createOpenBotLogger, toLogValue } from "@pokebots/logging";
+import { createPokebotsLogger, toLogValue } from "@pokebots/logging";
 import { Effect } from "effect";
 
-const logger = createOpenBotLogger("mac-automation");
+const logger = createPokebotsLogger("mac-automation");
 
 /** Kept here, so the renderer names an app and never a bundle or a script. */
 const BUNDLE_IDS: Record<MacAutomationTarget, string> = {

@@ -1,5 +1,5 @@
 // Runs issues #2897 and #4468 end to end on the real `codex app-server`: a code-mode-only model, as
-// Codex describes GPT-6, and an OpenBot MCP server. Codex defers such a model's MCP tools into its
+// Codex describes GPT-6, and a Pokebots MCP server. Codex defers such a model's MCP tools into its
 // `exec` cell. #2897 made each MCP namespace direct-only, so each request carried the schema of every
 // MCP tool. Since #4468 only Computer Use stays direct; the model finds another server's tools in
 // `ALL_TOOLS` inside `exec`, as the developer instructions tell it. The payload is the one
@@ -370,11 +370,11 @@ async function run(test: Case): Promise<Outcome> {
       codexDisabledServers(() => readCodexMcpConfig(session.client, keyed).pipe(toMcpShapeFailed)),
     );
     const servers = keyed(own.transports);
-    const openbot = visibleDynamicTools("codex").map((namespace) => namespace.name);
-    const current = [...openbot, ...codexDirectMcpNamespaces(servers)];
+    const pokebots = visibleDynamicTools("codex").map((namespace) => namespace.name);
+    const current = [...pokebots, ...codexDirectMcpNamespaces(servers)];
     // The list from #2897 to #4468: Codex's name for each server key.
     const everyServer = [
-      ...openbot,
+      ...pokebots,
       ...Object.keys(servers).map((key) => `mcp__${key.replace(/[^A-Za-z0-9_]/gu, "_")}`),
     ];
     const params = (directOnly: string[]) => ({

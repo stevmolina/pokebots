@@ -11,7 +11,7 @@ import {
   type ThreadSettlementState,
   threadSettlementKey,
 } from "@pokebots/contracts/ipc";
-import { createOpenBotLogger } from "@pokebots/logging";
+import { createPokebotsLogger } from "@pokebots/logging";
 import { Effect, Fiber } from "effect";
 import {
   type PullRequestClosure,
@@ -21,7 +21,7 @@ import {
 import type { PullRequestDetails } from "./thread-auto-archive";
 import type { ThreadSettlementStore, ThreadSettlementWrite } from "./thread-settlement-store";
 
-const logger = createOpenBotLogger("thread-settlement");
+const logger = createPokebotsLogger("thread-settlement");
 
 /** The sweep that catches what no event announced, such as the end of the idle time. */
 const SWEEP_INTERVAL_MS = 60_000;

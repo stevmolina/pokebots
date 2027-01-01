@@ -11,10 +11,10 @@ import {
   type RunnerProgramStep,
   type SessionRunnerProgram,
 } from "@pokebots/contracts/team-protocol/session-runner-v2";
-import { createOpenBotLogger, toLogValue } from "@pokebots/logging";
+import { createPokebotsLogger, toLogValue } from "@pokebots/logging";
 import { type RunnerProgram, runnerProgramRevision } from "./runner-program-file";
 
-const logger = createOpenBotLogger("runner-updater");
+const logger = createPokebotsLogger("runner-updater");
 
 const IDLE_CHECK_MS = 1_000;
 

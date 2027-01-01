@@ -3,7 +3,7 @@
 
 import { createRequire } from "node:module";
 import { dirname, join } from "node:path";
-import { createOpenBotLogger } from "@pokebots/logging";
+import { createPokebotsLogger } from "@pokebots/logging";
 import {
   attachDirectHostSocket,
   DIRECT_RESUME_LEASE_MS,
@@ -17,7 +17,7 @@ import type * as Ws from "ws";
 
 const requireModule = createRequire(import.meta.url);
 const webSockets: typeof Ws = requireModule(join(dirname(requireModule.resolve("ws/package.json")), "index.js"));
-const logger = createOpenBotLogger("direct-phone");
+const logger = createPokebotsLogger("direct-phone");
 
 export interface DirectPhoneListener {
   readonly ready: Promise<void>;

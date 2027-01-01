@@ -2867,7 +2867,7 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
   };
   /**
    * A server with no agents shows the provider step before the first-agent form, for an account that
-   * can sign its host in. OpenBot includes no AI subscription, so an agent made first could not
+   * can sign its host in. Pokebots includes no AI subscription, so an agent made first could not
    * answer. A member and an older host open the form as before.
    */
   const serverOnboarding = () =>

@@ -18,7 +18,7 @@ async function makeTempRoot(prefix: string): Promise<string> {
   return root;
 }
 
-/** Creates a synthetic profile matching released OpenBot SQLite + sidecar + file structure. */
+/** Creates a synthetic profile matching released Pokebots SQLite + sidecar + file structure. */
 async function createReleasedFixtureProfile(
   profileDir: string,
   options: { leaveWalPending?: boolean; externalLinkTarget?: string } = {},

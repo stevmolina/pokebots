@@ -9,7 +9,7 @@ import assert from "node:assert/strict";
 import { existsSync, mkdirSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { translateFor } from "@pokebots/i18n";
-import { createOpenBotLogger } from "@pokebots/logging";
+import { createPokebotsLogger } from "@pokebots/logging";
 import solid from "@solidjs/vite-plugin";
 import tailwindcss from "@tailwindcss/vite";
 import { type BrowserContext, chromium, type Page } from "playwright-core";
@@ -22,7 +22,7 @@ const NAME = argument("out") ?? "web-client-chat-cache-e2e";
 assert.match(NAME, /^[\w-]+$/u, "--out takes a folder name.");
 const OUT = resolve(import.meta.dirname, "../.openbot-build", NAME);
 const SITE = join(OUT, "site");
-const logger = createOpenBotLogger("web-client-chat-cache-e2e");
+const logger = createPokebotsLogger("web-client-chat-cache-e2e");
 const english = translateFor("en");
 /** A key and a text that an older web client left in this browser. */
 const OLD_KEY = "pokebots:conv-page:v1:account-1:alpha:alpha-1";

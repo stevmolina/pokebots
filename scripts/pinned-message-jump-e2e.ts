@@ -51,10 +51,10 @@ async function seed(): Promise<void> {
   assert.ok(profile && existsSync(profile), "Pass --profile=<userData of this worktree's dev profile>.");
   const { isDevelopmentProfileActive } = await import("./seed-dev-state");
   assert.equal(await isDevelopmentProfileActive(profile), false, "Stop the app first: bun run dev:stop");
-  const { OpenBotDatabase } = await import("../src/backend/openbot-database");
+  const { PokebotsDatabase } = await import("../src/backend/pokebots-database");
   const { AgentThreadStore } = await import("../src/backend/agent-threads/agent-thread-store");
   const { runCauseEffect } = await import("../src/backend/effect-boundary");
-  const database = new OpenBotDatabase(profile);
+  const database = new PokebotsDatabase(profile);
   await runCauseEffect(database.initialize());
   try {
     const agent = database.listAgents()[0];
@@ -126,14 +126,14 @@ async function measure(): Promise<void> {
     // The pins: unpin old ones of this thread, then pin each case.
     await page.evaluate(
       async ({ agentId, taskId, ids }) => {
-        const snapshot = await window.openbot.agent.listPinnedMessages(agentId);
+        const snapshot = await window.pokebots.agent.listPinnedMessages(agentId);
         for (const pin of snapshot.pins) {
           if (pin.taskId === taskId && !ids.includes(pin.messageId)) {
-            await window.openbot.agent.setMessagePinned({ agentId, taskId, messageId: pin.messageId, pinned: false });
+            await window.pokebots.agent.setMessagePinned({ agentId, taskId, messageId: pin.messageId, pinned: false });
           }
         }
         for (const id of ids) {
-          await window.openbot.agent.setMessagePinned({ agentId, taskId, messageId: id, pinned: true });
+          await window.pokebots.agent.setMessagePinned({ agentId, taskId, messageId: id, pinned: true });
         }
       },
       { agentId: seedData.agentId, taskId: seedData.taskId, ids: CASES.map((item) => messageId(item.index)) },
@@ -211,7 +211,7 @@ async function measure(): Promise<void> {
       const screenshot = resolve(OUT, `${item.name.replace(/[^a-z0-9]+/gi, "-")}.png`);
       await page.screenshot({ path: screenshot });
       // The jump ends after the row shows. The next reads of the pin list wait for it.
-      await page.evaluate(() => window.openbot.agent.listAgents());
+      await page.evaluate(() => window.pokebots.agent.listAgents());
       const shown = await toasts();
       results.push({ ...item, messageId: id, timing, toasts: shown, screenshot });
       print(`${item.name}: ${JSON.stringify(timing)} toasts=${JSON.stringify(shown)}`);

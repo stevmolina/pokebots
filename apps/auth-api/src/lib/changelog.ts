@@ -10,15 +10,15 @@
 // under a heading, and inline `**bold**`, `code` and [links](url).
 
 import { isDynamicRecord } from "@pokebots/contracts/runtime-values";
-import { OPENBOT_SITE_URL, OPENBOT_X_HANDLE, type PageSocialImage, pageSocialImageMeta } from "./site-metadata";
+import { OPENBOT_X_HANDLE, type PageSocialImage, POKEBOTS_SITE_URL, pageSocialImageMeta } from "./site-metadata";
 
 export const CHANGELOG_ROUTE = "/changelog";
-const CHANGELOG_TITLE = "OpenBot Changelog: Release Notes for Every Version";
+const CHANGELOG_TITLE = "Pokebots Changelog: Release Notes for Every Version";
 export const CHANGELOG_DESCRIPTION =
-  "Every OpenBot release, newest first: new features, improvements and fixes, with what to do after you upgrade.";
+  "Every Pokebots release, newest first: new features, improvements and fixes, with what to do after you upgrade.";
 const CHANGELOG_SOCIAL_IMAGE: PageSocialImage = {
   path: "/social/changelog.jpg",
-  alt: "Good things in the making. OpenBot agents around a paper sun",
+  alt: "Good things in the making. Pokebots agents around a paper sun",
 };
 
 /** The app a changelog covers. The web client ships with the desktop app, so it has no own list. */
@@ -257,7 +257,7 @@ export function parseInline(text: string): InlineSegment[] {
   return segments;
 }
 
-export function changelogUrl(siteUrl: string = OPENBOT_SITE_URL, platform: ChangelogPlatform = "desktop"): string {
+export function changelogUrl(siteUrl: string = POKEBOTS_SITE_URL, platform: ChangelogPlatform = "desktop"): string {
   const url = new URL(CHANGELOG_ROUTE, siteUrl);
   if (platform === "mobile") url.searchParams.set("platform", platform);
   return url.toString();
@@ -272,7 +272,7 @@ export function changelogHead(siteUrl: string, platform: ChangelogPlatform = "de
       { title: CHANGELOG_TITLE },
       { name: "description", content: CHANGELOG_DESCRIPTION },
       { property: "og:type", content: "website" },
-      { property: "og:site_name", content: "OpenBot" },
+      { property: "og:site_name", content: "Pokebots" },
       { property: "og:locale", content: "en_US" },
       { property: "og:url", content: url },
       { property: "og:title", content: CHANGELOG_TITLE },

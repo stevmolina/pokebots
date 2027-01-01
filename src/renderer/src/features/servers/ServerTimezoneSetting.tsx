@@ -1,13 +1,13 @@
-import type { HostTimezoneSettings, OpenBotDesktopApi } from "@pokebots/contracts/ipc";
+import type { HostTimezoneSettings, PokebotsDesktopApi } from "@pokebots/contracts/ipc";
 import { Item, ItemActions, ItemContent, ItemDescription, ItemTitle, SearchSelect } from "@pokebots/ui";
 import { useText } from "@pokebots/ui/text";
 import { createEffect, createSignal, Show, untrack } from "solid-js";
 
 /** The timezone calls of one server's host. The desktop reaches them through main. */
-export type HostTimezoneCalls = Pick<OpenBotDesktopApi["hostAdmin"], "getTimezone" | "setTimezone">;
+export type HostTimezoneCalls = Pick<PokebotsDesktopApi["hostAdmin"], "getTimezone" | "setTimezone">;
 
 export interface ServerTimezoneOptions {
-  /** The calls of a client with no `window.openbot`, such as the web client. */
+  /** The calls of a client with no `window.pokebots`, such as the web client. */
   calls?: HostTimezoneCalls;
 }
 
@@ -58,7 +58,7 @@ export function ServerTimezoneSetting(
   },
 ) {
   const { t, errorMessage, locale } = useText();
-  const calls = (): HostTimezoneCalls => props.calls ?? window.openbot.hostAdmin;
+  const calls = (): HostTimezoneCalls => props.calls ?? window.pokebots.hostAdmin;
   const [settings, setSettings] = createSignal<HostTimezoneSettings | null>(null);
   const [loadError, setLoadError] = createSignal<string | null>(null);
   /** Bumped for each server and each change, so an earlier answer is dropped. */

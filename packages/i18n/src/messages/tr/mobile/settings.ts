@@ -344,7 +344,7 @@ export const messages = {
   "mobile.settings.profile.shareTitle": "Etkinliğinizi paylaşın",
   "mobile.settings.profile.share.caption": "Pokebots ile son altı ayım",
   "mobile.settings.profile.share.createFailed": "Görüntü oluşturulamadı.",
-  "mobile.settings.profile.share.fileName": "openbot-activity.png",
+  "mobile.settings.profile.share.fileName": "pokebots-activity.png",
   "mobile.settings.voice.title": "Ses",
   "mobile.settings.voice.sample": "Merhaba. Yanıtlarımı sana böyle okuyacağım.",
   "mobile.settings.voice.voice": "Ses",

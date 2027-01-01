@@ -10,7 +10,7 @@ import { AgentSkillsModal } from "../src/features/conversation/AgentSkillsModal"
 const agents: AgentProfile[] = [
   agent("research", "Research"),
   agent("sales", "Sales"),
-  agent("social", "OpenBot SM manager for very long names"),
+  agent("social", "Pokebots SM manager for very long names"),
 ];
 const onSelectAgent = fn();
 const onOpenRoutine = fn();
@@ -238,7 +238,7 @@ function FeedbackSentStory(props: { withdrawn: boolean; result?: WithdrawFeedbac
 }
 
 /**
- * After `openbot.send_feedback` opens the issue: the thank-you card with the issue link. Fix or remove
+ * After `pokebots.send_feedback` opens the issue: the thank-you card with the issue link. Fix or remove
  * offers a corrected report, which the composer asks the agent for, or Remove, which asks in the card,
  * then takes the report off GitHub.
  */

@@ -1,11 +1,11 @@
-// Measures what the Hermes features that OpenBot agents do not use cost in each request. Runs the real
-// Hermes CLI through `AcpAgentClient`, with the OpenBot tools, on a free Nous Portal model, in a
+// Measures what the Hermes features that Pokebots agents do not use cost in each request. Runs the real
+// Hermes CLI through `AcpAgentClient`, with the Pokebots tools, on a free Nous Portal model, in a
 // temporary git workspace that Hermes reads as code. Each variant runs these turns, each in a new
 // session:
 //   1. a one-word reply: the request prompt is the fixed prefix of every request (system prompt,
 //      tools, skills) plus a short message,
 //   2. a small task with tools, which makes several requests.
-// `current` is what `hermes-settings.ts` gives an OpenBot agent. `without-openbot-settings` is Hermes
+// `current` is what `hermes-settings.ts` gives a Pokebots agent. `without-openbot-settings` is Hermes
 // as it is. The other variants put one setting in the user's `config.yaml` instead. `user-keys-win`
 // sets both keys to the Hermes defaults in the user's `config.yaml`: it must cost what
 // `without-openbot-settings` costs.
@@ -60,27 +60,27 @@ const TURN_TIMEOUT_MS = 240_000;
 
 interface Variant {
   name: string;
-  /** Whether OpenBot gives its settings (a provider state folder). */
-  openbotSettings: boolean;
+  /** Whether Pokebots gives its settings (a provider state folder). */
+  pokebotsSettings: boolean;
   /** The `agent` keys of the user's `config.yaml`. */
   userAgent?: HermesAgentSettings;
 }
 
 /**
- * Toolsets that OpenBot agents keep, measured as references on top of `current`. Each one takes away
- * a feature that OpenBot has no replacement for.
+ * Toolsets that Pokebots agents keep, measured as references on top of `current`. Each one takes away
+ * a feature that Pokebots has no replacement for.
  */
 const REFERENCE_TOOLSETS = ["web", "code_execution", "delegation", "memory", "skills"] as const;
 
 const VARIANTS: Variant[] = [
-  { name: "current", openbotSettings: true },
-  { name: "without-openbot-settings", openbotSettings: false },
-  { name: "coding-context-focus", openbotSettings: false, userAgent: { coding_context: "focus" } },
-  { name: "browser-off", openbotSettings: false, userAgent: { disabled_toolsets: ["browser"] } },
-  { name: "user-keys-win", openbotSettings: true, userAgent: { coding_context: "auto", disabled_toolsets: [] } },
+  { name: "current", pokebotsSettings: true },
+  { name: "without-openbot-settings", pokebotsSettings: false },
+  { name: "coding-context-focus", pokebotsSettings: false, userAgent: { coding_context: "focus" } },
+  { name: "browser-off", pokebotsSettings: false, userAgent: { disabled_toolsets: ["browser"] } },
+  { name: "user-keys-win", pokebotsSettings: true, userAgent: { coding_context: "auto", disabled_toolsets: [] } },
   ...REFERENCE_TOOLSETS.map((toolset) => ({
     name: `without-${toolset.replaceAll("_", "-")}`,
-    openbotSettings: true,
+    pokebotsSettings: true,
     userAgent: { disabled_toolsets: ["browser", toolset] },
   })),
 ];
@@ -236,7 +236,7 @@ async function measureTurn(
     const match = API_CALL.exec(line);
     return match ? [{ input: Number(match[1]), output: Number(match[2]), cacheRead: Number(match[3] ?? 0) }] : [];
   });
-  // Hermes logs the tools again when the OpenBot MCP tools arrive, but only in the first session of a
+  // Hermes logs the tools again when the Pokebots MCP tools arrive, but only in the first session of a
   // process. The summary takes the most tools that a turn of the variant logged.
   const search = lines
     .flatMap((line) => {
@@ -292,7 +292,7 @@ const report = {
   hermesVersion: cli.version,
   model,
   runs,
-  openbotSettings: HERMES_AGENT_SETTINGS,
+  pokebotsSettings: HERMES_AGENT_SETTINGS,
   variants: variantReports,
 };
 
@@ -358,7 +358,7 @@ try {
     );
     const client = driver.createClient(cli, 120_000, {
       ...NO_PROVIDER_CREDENTIALS,
-      ...(variant.openbotSettings ? { providerStateDirectory: join(scratch, "provider-state") } : {}),
+      ...(variant.pokebotsSettings ? { providerStateDirectory: join(scratch, "provider-state") } : {}),
     });
     const diagnostics: string[] = [];
     client.on("diagnostic", (message: string) => {

@@ -39,7 +39,7 @@ export interface NotificationMatrixAgent extends Pick<AgentProfile, "avatarSeed"
 
 /**
  * The agents of a server. `unsupported`: the server cannot keep a level for each agent, so the user
- * must update OpenBot on it first.
+ * must update Pokebots on it first.
  */
 export type NotificationMatrixAgents =
   | { status: "loading" }

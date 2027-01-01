@@ -11,7 +11,7 @@ import { WebWorkspace } from "../src/renderer/src/features/web-client/WebWorkspa
 import type { WebRuntimeFactory } from "../src/renderer/src/features/web-client/web-client-context";
 import type { WebHostConnections } from "../src/renderer/src/features/web-client/web-host-connections";
 import { mockAccountCatalogFetch } from "../src/renderer/src/preview/mock-account-catalog";
-import { createMockOpenBot } from "../src/renderer/src/preview/mock-openbot";
+import { createMockPokebots } from "../src/renderer/src/preview/mock-pokebots";
 import { mockWebRuntimeFor } from "../src/renderer/src/preview/mock-web-runtime";
 import "../src/renderer/src/styles.css";
 import "../src/renderer/src/features/web-client/web-client.css";
@@ -51,7 +51,7 @@ function requests(serverId: string): TeamApiRequest {
   };
 }
 
-const mock = createMockOpenBot();
+const mock = createMockPokebots();
 const createRuntime: WebRuntimeFactory = (_accountId, events) => {
   const base = mockWebRuntimeFor(mock, { ...events, event: () => {} });
   const push = async (server: ServerSummary) => {

@@ -381,6 +381,66 @@ export function isPlanContinuationMarker(message: ConversationMessage): boolean 
  */
 export const SIGN_IN_FAILURE_ITEM_TYPE_PREFIX = "sign-in-failure:";
 
+/**
+ * A dead provider account sign-in, as a value. The provider client decides it from what its CLI
+ * reports, never a reader of the error sentence. `runner` is the computer of `machineId`, so a
+ * sign-in of this server does not fix it.
+ */
+export interface ProviderSignInFailure {
+  kind: "sign-in-expired";
+  provider: AgentProviderId;
+  scope: "home" | "runner";
+  machineId?: string;
+}
+
+/**
+ * The param that a provider client sets to `true` on its "error" notification when the account
+ * sign-in of that provider is dead. It goes through `session-runner` inside the notification, so a
+ * home that does not know it ignores it.
+ */
+export const SIGN_IN_EXPIRED_PARAM = "signInExpired";
+
+const SIGN_IN_NOTE_ID = ":sign-in-failure";
+const RUNNER_NOTE_ID = /:sign-in-failure:runner(?::(.+))?$/u;
+
+/**
+ * The stored note of a sign-in failure. The item type is the released one, so an older client shows
+ * the note as before. The id holds the computer, because every Team API protocol keeps the id.
+ * `key` is the turn, or the delivery that did not start.
+ */
+export function signInFailureNote(
+  key: string,
+  failure: ProviderSignInFailure,
+  text: string,
+  createdAt: string,
+): ConversationMessage {
+  let suffix = SIGN_IN_NOTE_ID;
+  if (failure.scope === "runner") {
+    suffix += ":runner";
+    const machine = `:${failure.machineId}`;
+    if (failure.machineId && suffix.length + machine.length < INPUT_LIMITS.identifier) suffix += machine;
+  }
+  return {
+    id: `${key.slice(0, INPUT_LIMITS.identifier - suffix.length)}${suffix}`,
+    author: "system",
+    source: "system",
+    status: "completed",
+    createdAt,
+    itemType: `${SIGN_IN_FAILURE_ITEM_TYPE_PREFIX}${failure.provider}`,
+    text,
+  };
+}
+
+/** The sign-in failure that a stored note states, or null for another message. */
+export function providerSignInFailure(message: ConversationMessage): ProviderSignInFailure | null {
+  const provider = signInFailureProvider(message);
+  if (!provider) return null;
+  const runner = RUNNER_NOTE_ID.exec(message.id);
+  if (!runner) return { kind: "sign-in-expired", provider, scope: "home" };
+  const machineId = runner[1];
+  return { kind: "sign-in-expired", provider, scope: "runner", ...(machineId ? { machineId } : {}) };
+}
+
 /** The provider whose expired sign-in failed the turn of this note, or null for another message. */
 export function signInFailureProvider(message: ConversationMessage): AgentProviderId | null {
   if (message.author !== "system" || message.source !== "system" || message.status !== "completed") return null;

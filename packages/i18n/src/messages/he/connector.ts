@@ -86,11 +86,11 @@ export const messages = {
   "connector.statusUnknown": "לא ידוע",
   "connector.readFailed": "Pokebots לא הצליח לקרוא את מצב החיבור הזה.",
 
-  // Marketplace > Apps > Slack: a workspace installs the one OpenBot app, and the Slack
+  // Marketplace > Apps > Slack: a workspace installs the one Pokebots app, and the Slack
   // Orchestrator agent receives each request, asks the team and answers.
   "connector.slack.title": "Slack",
   "connector.slack.description":
-    "אפשר לתייג את @OpenBot ב-Slack או לשלוח לו הודעה ישירה. מתזמר Slack פונה לסוכן המתאים ועונה.",
+    "אפשר לתייג את @{botName} ב-Slack או לשלוח לו הודעה ישירה. מתזמר Slack פונה לסוכן המתאים ועונה.",
   "connector.slack.statusConnected": "מחובר",
   "connector.slack.statusAttention": "דורש תשומת לב",
   // {workspace} is the Slack workspace name.
@@ -106,10 +106,10 @@ export const messages = {
   "connector.slack.addAgent": "הוספת סוכן",
   "connector.slack.actionFailed": "Slack לא קיבל את השינוי",
   "connector.slack.workspaceTitle": "סביבות עבודה",
-  "connector.slack.workspaceDescription": "אפשר לתייג את @OpenBot או לשלוח לו הודעה ישירה.",
+  "connector.slack.workspaceDescription": "אפשר לתייג את @{botName} או לשלוח לו הודעה ישירה.",
   "connector.slack.disconnectWorkspace": "ניתוק",
   "connector.slack.disconnectAllTitle": "ניתוק Slack",
-  "connector.slack.disconnectAllSummary": "כל סביבות העבודה מתנתקות. אי אפשר עוד להגיע לסוכנים שלך דרך @OpenBot.",
+  "connector.slack.disconnectAllSummary": "כל סביבות העבודה מתנתקות. אי אפשר עוד להגיע לסוכנים שלך דרך @{botName}.",
   "connector.slack.disconnectAllSummaryOrchestrator":
     "כל סביבות העבודה מתנתקות. מתזמר Slack והשיחות שלו נמחקים מ-Pokebots.",
   "connector.slack.missingScopes":
@@ -126,13 +126,13 @@ export const messages = {
   "connector.slack.orchestratorNone": "אין עדיין סוכן שעונה",
   "connector.slack.orchestratorNoneDescription": "יש להוסיף את מתזמר Slack, אחרת Slack לא יקבל תשובה.",
   "connector.slack.inviteNote":
-    "Pokebots מצטרף בעצמו לכל ערוץ ציבורי, וגם לכל ערוץ חדש. לערוץ פרטי יש להזמין אותו: /invite @OpenBot.",
+    "Pokebots מצטרף בעצמו לכל ערוץ ציבורי, וגם לכל ערוץ חדש. לערוץ פרטי יש להזמין אותו: /invite @{botName}.",
   // The connect dialog. The steps show as numbers; screen readers read the names.
   "connector.slack.stepWorkspace": "סביבת עבודה",
   "connector.slack.stepAgent": "סוכן",
   "connector.slack.connectTitle": "חיבור סביבת עבודה של Slack",
   "connector.slack.connectDescription":
-    "Pokebots מתקין אפליקציה אחת בסביבת העבודה, בשם “OpenBot”, והיא מצטרפת לכל ערוץ ציבורי.",
+    "Pokebots מתקין אפליקציה אחת בסביבת העבודה, בשם “{botName}”, והיא מצטרפת לכל ערוץ ציבורי.",
   "connector.slack.connectStepBrowser": "Slack נפתח בדפדפן",
   "connector.slack.connectStepAllow": "יש לבחור את סביבת העבודה בפינה הימנית העליונה ואז באפשר (Allow)",
   "connector.slack.connectStepReturn": "החלון הזה ממשיך כש-Slack מסיים",
@@ -140,7 +140,7 @@ export const messages = {
   "connector.slack.connectWaiting": "ממתין ל-Slack. יש לסיים את ההתקנה בדפדפן.",
   "connector.slack.agentStepTitle": "הוספת מתזמר Slack",
   // {workspace} is the Slack workspace name.
-  "connector.slack.agentStepDescription": "הסוכן החדש הזה עונה על כל מה שנשלח אל @OpenBot ב-{workspace}.",
+  "connector.slack.agentStepDescription": "הסוכן החדש הזה עונה על כל מה שנשלח אל @{botName} ב-{workspace}.",
   "connector.slack.orchestratorName": "מתזמר Slack",
   "connector.slack.orchestratorRole": "עונה ב-Slack ופונה לצוות",
   "connector.slack.orchestratorDoesReceive": "מקבל קודם כל בקשה מ-Slack",
@@ -148,12 +148,12 @@ export const messages = {
   "connector.slack.orchestratorDoesAnswer": "מפרסם את התשובה בשרשור ב-Slack",
   "connector.slack.orchestratorModel": "מודל",
   "connector.slack.doneTitle": "Pokebots נמצא ב-{workspace}",
-  "connector.slack.doneDescription": "אפשר לתייג את @OpenBot בכל ערוץ ציבורי או לשלוח לו הודעה ישירה.",
+  "connector.slack.doneDescription": "אפשר לתייג את @{botName} בכל ערוץ ציבורי או לשלוח לו הודעה ישירה.",
   "connector.slack.done": "סיום",
   "connector.slack.disconnectTitle": "לנתק את {workspace}?",
   "connector.slack.disconnectDescription": "Pokebots מפסיק לענות ב-{workspace} ומסיר את אסימון Slack שלו מהמחשב הזה.",
   "connector.slack.disconnectDescriptionHost": "Pokebots מפסיק לענות ב-{workspace} ומסיר את אסימון Slack שלו מ-{host}.",
-  "connector.slack.disconnectEffect": "אנשים ב-{workspace} לא יוכלו עוד להגיע לסוכנים שלך דרך @OpenBot.",
+  "connector.slack.disconnectEffect": "אנשים ב-{workspace} לא יוכלו עוד להגיע לסוכנים שלך דרך @{botName}.",
   "connector.slack.removeEffectKept": "השיחות ומתזמר Slack נשארים ב-Pokebots.",
   "connector.slack.removeEffectDeleted": "מתזמר Slack והשיחות שלו נמחקים מ-Pokebots.",
   "connector.slack.keep": "השארת החיבור",
@@ -172,12 +172,12 @@ export const messages = {
     other: "{count} סביבות עבודה · מתזמר Slack עונה",
   },
 
-  // Marketplace > Apps > Discord: a Discord server (a guild) adds the one OpenBot bot, and
+  // Marketplace > Apps > Discord: a Discord server (a guild) adds the one Pokebots bot, and
   // the Discord Orchestrator agent receives each request, asks the team and answers. Always write
-  // "Discord server": "server" alone is an OpenBot server.
+  // "Discord server": "server" alone is a Pokebots server.
   "connector.discord.title": "Discord",
   "connector.discord.description":
-    "אפשר לתייג את @OpenBot בערוץ של שרת Discord. מתזמר Discord פונה לסוכן המתאים ועונה.",
+    "אפשר לתייג את @{botName} בערוץ של שרת Discord. מתזמר Discord פונה לסוכן המתאים ועונה.",
   "connector.discord.statusConnected": "מחובר",
   "connector.discord.statusAttention": "דורש תשומת לב",
   // {workspace} is the Discord server name.
@@ -193,10 +193,10 @@ export const messages = {
   "connector.discord.addAgent": "הוספת סוכן",
   "connector.discord.actionFailed": "Discord לא קיבל את השינוי",
   "connector.discord.workspaceTitle": "שרתי Discord",
-  "connector.discord.workspaceDescription": "אפשר לתייג את @OpenBot בערוץ. כדי להמשיך יש להשיב ל-“OpenBot”.",
+  "connector.discord.workspaceDescription": "אפשר לתייג את @{botName} בערוץ. כדי להמשיך יש להשיב ל-“{botName}”.",
   "connector.discord.disconnectWorkspace": "ניתוק",
   "connector.discord.disconnectAllTitle": "ניתוק Discord",
-  "connector.discord.disconnectAllSummary": "כל השרתים מתנתקים. אי אפשר עוד להגיע לסוכנים שלך דרך @OpenBot.",
+  "connector.discord.disconnectAllSummary": "כל השרתים מתנתקים. אי אפשר עוד להגיע לסוכנים שלך דרך @{botName}.",
   "connector.discord.disconnectAllSummaryOrchestrator":
     "כל השרתים מתנתקים. מתזמר Discord והשיחות שלו נמחקים מ-Pokebots.",
   "connector.discord.missingScopes":
@@ -217,7 +217,7 @@ export const messages = {
   "connector.discord.stepWorkspace": "שרת Discord",
   "connector.discord.stepAgent": "סוכן",
   "connector.discord.connectTitle": "חיבור שרת Discord",
-  "connector.discord.connectDescription": "Pokebots מוסיף בוט אחד, בשם “OpenBot”, לשרת Discord.",
+  "connector.discord.connectDescription": "Pokebots מוסיף בוט אחד, בשם “{botName}”, לשרת Discord.",
   "connector.discord.connectStepBrowser": "Discord נפתח בדפדפן",
   "connector.discord.connectStepAllow": "יש לבחור את השרת ואז באישור (Authorize)",
   "connector.discord.connectStepReturn": "החלון הזה ממשיך כש-Discord מסיים",
@@ -225,7 +225,7 @@ export const messages = {
   "connector.discord.connectWaiting": "ממתין ל-Discord. יש לסיים את האישור בדפדפן.",
   "connector.discord.agentStepTitle": "הוספת מתזמר Discord",
   // {workspace} is the Discord server name.
-  "connector.discord.agentStepDescription": "הסוכן החדש הזה עונה על כל מה שנשלח אל @OpenBot ב-{workspace}.",
+  "connector.discord.agentStepDescription": "הסוכן החדש הזה עונה על כל מה שנשלח אל @{botName} ב-{workspace}.",
   "connector.discord.orchestratorName": "מתזמר Discord",
   "connector.discord.orchestratorRole": "עונה ב-Discord ופונה לצוות",
   "connector.discord.orchestratorDoesReceive": "מקבל קודם כל בקשה מ-Discord",
@@ -233,13 +233,13 @@ export const messages = {
   "connector.discord.orchestratorDoesAnswer": "משיב עם התשובה בערוץ ב-Discord",
   "connector.discord.orchestratorModel": "מודל",
   "connector.discord.doneTitle": "Pokebots נמצא ב-{workspace}",
-  "connector.discord.doneDescription": "אפשר לתייג את @OpenBot בערוץ. כדי להמשיך יש להשיב ל-“OpenBot”.",
+  "connector.discord.doneDescription": "אפשר לתייג את @{botName} בערוץ. כדי להמשיך יש להשיב ל-“{botName}”.",
   "connector.discord.done": "סיום",
   "connector.discord.disconnectTitle": "לנתק את {workspace}?",
   "connector.discord.disconnectDescription": "Pokebots מפסיק לענות ב-{workspace} ומסיר את החיבור ל-Discord מהמחשב הזה.",
   "connector.discord.disconnectDescriptionHost":
     "Pokebots מפסיק לענות ב-{workspace} ומסיר את החיבור ל-Discord מ-{host}.",
-  "connector.discord.disconnectEffect": "אנשים ב-{workspace} לא יוכלו עוד להגיע לסוכנים שלך דרך @OpenBot.",
+  "connector.discord.disconnectEffect": "אנשים ב-{workspace} לא יוכלו עוד להגיע לסוכנים שלך דרך @{botName}.",
   "connector.discord.removeEffectKept": "השיחות ומתזמר Discord נשארים ב-Pokebots.",
   "connector.discord.removeEffectDeleted": "מתזמר Discord והשיחות שלו נמחקים מ-Pokebots.",
   "connector.discord.keep": "השארת החיבור",
@@ -256,7 +256,7 @@ export const messages = {
     two: "שני שרתי Discord · מתזמר Discord עונה",
     other: "{count} שרתי Discord · מתזמר Discord עונה",
   },
-  // Who can use OpenBot in one Discord server: the members with one of the chosen Discord roles.
+  // Who can use Pokebots in one Discord server: the members with one of the chosen Discord roles.
   "connector.discord.accessTitle": "מי יכול להשתמש ב-Pokebots",
   "connector.discord.accessDescription": "Pokebots עונה רק לאנשים האלה. הוא מתעלם מתיוגים של אחרים.",
   "connector.discord.accessEveryone": "כל אחד בשרת",
@@ -276,7 +276,7 @@ export const messages = {
   // {host} is the joined server's name.
   "connector.discord.accessHostUpdate": "יש לעדכן את Pokebots ב-{host} כדי לבחור תפקידים.",
 
-  // Marketplace > Apps > Telegram: each chat adds the one OpenBot bot, and the Telegram
+  // Marketplace > Apps > Telegram: each chat adds the one Pokebots bot, and the Telegram
   // Orchestrator agent receives the messages of all chats, asks the team and answers.
   "connector.telegram.title": "Telegram",
   "connector.telegram.description":
@@ -508,7 +508,7 @@ export const messages = {
   "connector.whatsapp.groupsEmpty": "המספר הזה לא נמצא באף קבוצה.",
   "connector.whatsapp.groupsNoMatch": "אין קבוצה בשם הזה.",
   "connector.whatsapp.groupAdded": "נוספה",
-  // People who wrote to a number only for OpenBot and got a code to give the owner.
+  // People who wrote to a number only for Pokebots and got a code to give the owner.
   "connector.whatsapp.requestsTitle": "בקשות עבור {number}",
   "connector.whatsapp.requestsDescription": "האנשים האלה כתבו למספר וקיבלו קוד. יש לאשר אדם רק אם מסר לך את אותו קוד.",
   "connector.whatsapp.requestsEmpty": "אין בקשות.",
@@ -641,7 +641,7 @@ export const messages = {
   "connector.bitwarden.folderTitle": "תיקייה משותפת",
   "connector.bitwarden.folderDescription":
     "כדי לאפשר לסוכנים להתחבר עם פרטי כניסה, יש להעביר אותם לתיקייה הזו ב-Bitwarden. כדי להפסיק, יש להסיר אותם.",
-  // The exact folder name that OpenBot looks for in the vault. Keep it in English.
+  // The exact folder name that Pokebots looks for in the vault. Keep it in English.
   "connector.bitwarden.folderName": "Pokebots",
   "connector.bitwarden.folderKind": "תיקייה ב-Bitwarden",
   "connector.bitwarden.clientId": "client_id של מפתח ה-API",

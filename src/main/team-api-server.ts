@@ -365,7 +365,7 @@ import { TEAM_PROTOCOL_V10, type TeamProtocolSupportV10 } from "@pokebots/contra
 import { VOICE_DICTIONARY_CAPABILITY } from "@pokebots/contracts/team-protocol/voice-dictionary-v1";
 import { WORKSPACE_ONLY_PROCESS_LIMIT_CAPABILITY } from "@pokebots/contracts/team-protocol/workspace-only-process-limit-v1";
 import { isFixedSourceText, sourceText } from "@pokebots/i18n/source";
-import { createOpenBotLogger, toLogValue } from "@pokebots/logging";
+import { createPokebotsLogger, toLogValue } from "@pokebots/logging";
 import { evaluateServerSlowRpc, toServerSlowRpcLogData } from "@pokebots/team-client/slow-call-timing";
 import { Deferred, Effect, Exit, Scope } from "effect";
 import type * as Ws from "ws";
@@ -616,9 +616,9 @@ const TEST_LEGACY_SNAPSHOT_PROTOCOL = "openbot-events-v2";
 const requireModule = createRequire(import.meta.url);
 const webSockets: typeof Ws = requireModule(join(dirname(requireModule.resolve("ws/package.json")), "index.js"));
 
-const logger = createOpenBotLogger("team-api-server");
-const deviceLogger = createOpenBotLogger("device-peer");
-const slowCallLogger = createOpenBotLogger("slow-call");
+const logger = createPokebotsLogger("team-api-server");
+const deviceLogger = createPokebotsLogger("device-peer");
+const slowCallLogger = createPokebotsLogger("slow-call");
 
 type AccessMember = Pick<TeamMemberSummary, "id" | "role">;
 

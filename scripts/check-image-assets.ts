@@ -1,5 +1,5 @@
 import { spawnSync } from "node:child_process";
-import { createOpenBotLogger } from "@pokebots/logging";
+import { createPokebotsLogger } from "@pokebots/logging";
 
 // Pull request screenshots and recordings go in the pull request body, not in the repository
 // (AGENTS.md, "Pull requests"). Only the product owns image files, in these directories.
@@ -31,7 +31,7 @@ const SERVER_RAIL_ICON = "packages/ui/src/features/servers/assets/pokebots-icon.
 
 const IMAGE_FILE = /\.(avif|bmp|gif|heic|icns|ico|jpe?g|mov|mp4|png|svg|tiff?|webm|webp)$/i;
 
-const logger = createOpenBotLogger("check-image-assets");
+const logger = createPokebotsLogger("check-image-assets");
 
 const result = spawnSync("git", ["ls-files", "-z"], { encoding: "utf8" });
 if (result.status !== 0) {

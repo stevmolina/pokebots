@@ -8,6 +8,7 @@ import {
   DEFAULT_PROVIDER_ACCOUNT_ID,
 } from "@pokebots/contracts/ipc";
 import { type DynamicRecord, isString } from "@pokebots/contracts/runtime-values";
+import { canonicalMcpToolName, canonicalToolNamespace, TOOL_NAMESPACE } from "@pokebots/contracts/tool-names";
 import { sourceText } from "@pokebots/i18n/source";
 import { redactText } from "@pokebots/logging";
 import {
@@ -17,7 +18,7 @@ import {
   RequestTimeoutError,
 } from "../agent-client";
 import { AppServerError } from "../app-server-client";
-import { OPENBOT_BROWSER_NAMESPACE } from "../browser-tools";
+import { POKEBOTS_BROWSER_NAMESPACE } from "../browser-tools";
 import {
   bridgedToolName,
   type DynamicToolCallParams,
@@ -60,12 +61,12 @@ export function isNonActionableCodexWarning(message: string): boolean {
     // "Provider error" toast (#6976). The text covers `marketplace `name`:` and `marketplaces:`.
     message.startsWith("Codex could not update marketplace") ||
     // Codex sends this on `thread/resume` when the last turn of the thread used another model
-    // (`codex-rs/core/src/session/mod.rs`). OpenBot changes the model on purpose: the user picked a
+    // (`codex-rs/core/src/session/mod.rs`). Pokebots changes the model on purpose: the user picked a
     // new one, or a backup model ran. The turn continues, but the red banner looked like a failure and
     // told the user to switch back (#8135).
     message.startsWith("This session was recorded with model ") ||
     // Codex sends this on each session start when the user's own or a project's `config.toml` sets
-    // `features.multi_agent` (`codex-rs/config/src/loader/mod.rs`). A session setting from OpenBot
+    // `features.multi_agent` (`codex-rs/config/src/loader/mod.rs`). A session setting from Pokebots
     // does not stop it, because Codex reads only those two layers. The chat works, but a red banner
     // asked the user to edit the Codex file (#8763).
     message.startsWith("`[features].multi_agent` is deprecated.")
@@ -140,7 +141,7 @@ export function isCodexThreadInUse(error: unknown): boolean {
  * The provider refused the session's own history. Grok keeps the `encrypted_content` of each
  * reasoning item in its session and sends it back on every request, and xAI accepts it only from
  * the caller it was issued to. After a sign-in to another account or a new API key, each turn of
- * that session fails the same way, so only a new session, given the OpenBot transcript, recovers.
+ * that session fails the same way, so only a new session, given the Pokebots transcript, recovers.
  */
 function isForeignReasoningError(message: string): boolean {
   return /\bencrypted_content\b.*\bnot issued to this caller\b/i.test(message);
@@ -151,7 +152,7 @@ function isForeignReasoningError(message: string): boolean {
  * provider session can keep such a block, such as an assistant turn with only a tool call that a
  * converter for Anthropic sends as an empty text. The session sends it again on each turn, so each
  * later turn failed the same way and the chat showed the raw error (#12527). Only a new session,
- * given the OpenBot transcript, recovers.
+ * given the Pokebots transcript, recovers.
  */
 function isBlankHistoryText(message: string): boolean {
   return /\btext content blocks must (?:contain non-whitespace text|be non-empty)\b/i.test(message);
@@ -161,7 +162,7 @@ function isBlankHistoryText(message: string): boolean {
  * Codex sends the Responses API `store: false` and an item ID for each history item. When the
  * history refers to an item that OpenAI did not keep, OpenAI answers 404 "Item with id ... not found.
  * Items are not persisted when `store` is set to false". Codex sends that history again on each turn,
- * so each later turn failed the same way (#9809). Only a new session, given the OpenBot transcript,
+ * so each later turn failed the same way (#9809). Only a new session, given the Pokebots transcript,
  * recovers. The text can come without the backticks.
  */
 function isCodexUnstoredItem(provider: AgentProvider, message: string): boolean {
@@ -173,7 +174,7 @@ function isCodexUnstoredItem(provider: AgentProvider, message: string): boolean 
  * `{"detail":"Bad Request"}`. Codex compresses the request with zstd, and the backend refuses some
  * compressed requests, often in a long chat with many images (openai/codex#60594). Codex sends the
  * same history on each turn, so each later turn failed the same way, in about 2 seconds, until a new
- * chat (#9915). A new session, given the OpenBot transcript, sends different bytes. Only the bare
+ * chat (#9915). A new session, given the Pokebots transcript, sends different bytes. Only the bare
  * body matches: a `detail` that names a cause, such as "Instructions are not valid", does not.
  * Codex sends a 400 of a turn as the body only. Its other form is `unexpected status 400 Bad
  * Request: <body>, url: …`, with the cf-ray and request id after the url.
@@ -190,7 +191,7 @@ function isCodexBareBadRequest(provider: AgentProvider, message: string): boolea
  * GPT-6.2 Sol does not take it, and OpenAI answers 400 "Audio input is not available." or "Audio
  * input is not supported for this request." Codex keeps the item in the session and sends it on each
  * turn, so each later turn failed the same way, a text-only one too (#11728, openai/codex#62212). A
- * new session, given the OpenBot transcript, has no audio.
+ * new session, given the Pokebots transcript, has no audio.
  */
 function isCodexRefusedAudio(provider: AgentProvider, message: string): boolean {
   return provider === "codex" && /\bAudio input is not (?:available|supported)\b/i.test(message);
@@ -202,7 +203,7 @@ function isCodexRefusedAudio(provider: AgentProvider, message: string): boolean 
  * another model on the same session, fails each turn this way, and OpenCode does not compact it
  * (#2351). Venice answers "Invalid request parameters", and OpenCode keeps only that text of its
  * reply, also when the session holds more images than Venice accepts (#6702). Only a new session,
- * given the OpenBot transcript, recovers.
+ * given the Pokebots transcript, recovers.
  */
 function isRejectedOpenCodeRequest(provider: AgentProvider, message: string): boolean {
   return (
@@ -217,7 +218,7 @@ function isRejectedOpenCodeRequest(provider: AgentProvider, message: string): bo
  * 400 until a new chat (#9593). An image that the agent's own tool opened gives this text, not
  * "Unable to process input image". Gemini CLI's reports show the same text for other items in the
  * history: an SVG in tool output, and a tool answer that does not match its call. A new session,
- * given the OpenBot transcript, recovers. A cause outside the history, such as a tool schema, fails
+ * given the Pokebots transcript, recovers. A cause outside the history, such as a tool schema, fails
  * the one retry too, and the text then tells the user to choose another model (#7116).
  */
 function isRejectedAntigravityRequest(provider: AgentProvider, message: string): boolean {
@@ -227,7 +228,7 @@ function isRejectedAntigravityRequest(provider: AgentProvider, message: string):
 /**
  * Antigravity summarizes a session's history before each prompt. When the saved history has no
  * steps that it can read, the summary fails, and so does each later prompt of that session, before
- * the model runs (#10237). A new session, given the OpenBot transcript, recovers.
+ * the model runs (#10237). A new session, given the Pokebots transcript, recovers.
  */
 function isClearedAntigravityHistory(provider: AgentProvider, message: string): boolean {
   return (
@@ -239,7 +240,7 @@ function isClearedAntigravityHistory(provider: AgentProvider, message: string): 
  * OpenCode 2.2.5 to 2.3.0 compacts a chat near its model's window with a summary from the model. A
  * weak local model can answer with a tool call or with no summary headings, and OpenCode then fails
  * the turn. The session stays too long, so each later turn compacts and fails again (#6006). Only a
- * new session, given the OpenBot transcript, recovers.
+ * new session, given the Pokebots transcript, recovers.
  */
 function isFailedOpenCodeCompaction(provider: AgentProvider, message: string): boolean {
   return (
@@ -254,7 +255,7 @@ function isFailedOpenCodeCompaction(provider: AgentProvider, message: string): b
  * OpenCode 2.2.5 to 2.3.0 can keep a media part of the chat as a local file or as text that is not
  * image data, and then refuses to build each later request of the session, its compaction too. Each
  * later turn failed in milliseconds, and a channel showed thousands of failures (#9994). Only a new
- * session, given the OpenBot transcript, recovers.
+ * session, given the Pokebots transcript, recovers.
  */
 function isUnsendableOpenCodeMedia(provider: AgentProvider, message: string): boolean {
   return (
@@ -266,7 +267,7 @@ function isUnsendableOpenCodeMedia(provider: AgentProvider, message: string): bo
 /**
  * Muse stores a failed MCP startup audit in the session, and `session/resume` cannot clear it. Each
  * later turn of that session fails in milliseconds, even after the failed server is removed
- * (#2369). Only a new session, given the OpenBot transcript, recovers.
+ * (#2369). Only a new session, given the Pokebots transcript, recovers.
  */
 function isMuseMcpStartupFault(provider: AgentProvider, message: string): boolean {
   return provider === "muse" && /\bMCP startup audit failed\b/i.test(message);
@@ -400,7 +401,7 @@ type ToolUsageKind =
 
 /**
  * One finished tool step. `server` and `tool` are the provider's raw names, not yet safe to send:
- * the main process keeps them only for OpenBot's own servers and catalog plugins.
+ * the main process keeps them only for Pokebots's own servers and catalog plugins.
  */
 export interface ToolUsage {
   kind: ToolUsageKind;
@@ -488,7 +489,7 @@ export function toolUsage(item: ThreadItem): ToolUsage | null {
   if (claudeKind) return { kind: claudeKind, failed };
   const mcp = /^mcp__(.+?)__(.+)$/u.exec(name);
   if (!mcp?.[1] || !mcp[2]) return { kind: "other", failed };
-  // A server name can contain `__`, so `mcp__openbot__acme__list` does not show where the server
+  // A server name can contain `__`, so `mcp__pokebots__acme__list` does not show where the server
   // name stops. Such a step keeps no names: a user's server must never pass as a built-in one.
   if (mcp[2].includes("__")) return { kind: "mcp", failed };
   return { kind: "mcp", server: mcp[1], tool: mcp[2], failed };
@@ -503,30 +504,34 @@ function bridgedTool(item: ThreadItem) {
 const TOOL_RESULT_PROGRESS = sourceText("status.agent.toolResultReviewing");
 
 /**
- * The OpenBot tool that an item calls, or null for any other tool: a Codex, Pi or Muse item names
- * it, a Claude item names it `mcp__openbot__<tool>`, and a `tool_call` bridge item names it in its
- * arguments. A tool of another MCP server with the same name is not OpenBot's.
+ * The Pokebots tool that an item calls, or null for any other tool: a Codex, Pi or Muse item names
+ * it, a Claude item names it `mcp__pokebots__<tool>`, and a `tool_call` bridge item names it in its
+ * arguments. A tool of another MCP server with the same name is not Pokebots's.
  */
-export function openBotTool(item: ThreadItem): string | null {
+export function pokebotsTool(item: ThreadItem): string | null {
   const bridged = bridgedToolName(item);
-  if (bridged) return bridged.startsWith("openbot.") ? bridged.slice("openbot.".length) : null;
-  if (item.type === "toolCall") return /^mcp__openbot__(.+)$/u.exec(getString(item, "name") ?? "")?.[1] ?? null;
-  if (item.type === "mcpToolCall" && getString(item, "server") !== "openbot") return null;
+  if (bridged) return bridged.startsWith(`${TOOL_NAMESPACE}.`) ? bridged.slice(TOOL_NAMESPACE.length + 1) : null;
+  if (item.type === "toolCall") {
+    return /^mcp__pokebots__(.+)$/u.exec(canonicalMcpToolName(getString(item, "name") ?? ""))?.[1] ?? null;
+  }
+  if (item.type === "mcpToolCall" && canonicalToolNamespace(getString(item, "server") ?? "") !== TOOL_NAMESPACE)
+    return null;
   return item.type === "dynamicToolCall" || item.type === "mcpToolCall" ? getString(item, "tool") : null;
 }
 
 /**
- * The OpenBot browser tool that an item calls, or null for any other tool: a `tool_call` bridge item
+ * The Pokebots browser tool that an item calls, or null for any other tool: a `tool_call` bridge item
  * names it in its arguments, a Codex item names its namespace, and a Claude item names it
- * `mcp__openbot_browser__<tool>` (`claudeBridgedToolName`).
+ * `mcp__pokebots_browser__<tool>` (`claudeBridgedToolName`).
  */
 function browserTool(item: ThreadItem): string | null {
   const bridged = bridgedTool(item);
-  if (bridged) return bridged.namespace === OPENBOT_BROWSER_NAMESPACE ? bridged.tool : null;
+  if (bridged) return bridged.namespace === POKEBOTS_BROWSER_NAMESPACE ? bridged.tool : null;
   if (item.type === "toolCall") {
-    return /^mcp__openbot_browser__(.+)$/u.exec(getString(item, "name") ?? "")?.[1] ?? null;
+    return /^mcp__pokebots_browser__(.+)$/u.exec(canonicalMcpToolName(getString(item, "name") ?? ""))?.[1] ?? null;
   }
-  if (item.type !== "dynamicToolCall" || getString(item, "namespace") !== OPENBOT_BROWSER_NAMESPACE) return null;
+  if (item.type !== "dynamicToolCall") return null;
+  if (canonicalToolNamespace(getString(item, "namespace") ?? "") !== POKEBOTS_BROWSER_NAMESPACE) return null;
   return getString(item, "tool");
 }
 
@@ -572,10 +577,10 @@ function messageRecipients(item: ThreadItem): string[] {
     .slice(0, INPUT_LIMITS.messageRecipients);
 }
 
-/** What the trace keeps of a tool step: its shell command, and the agents that an OpenBot message went to. */
+/** What the trace keeps of a tool step: its shell command, and the agents that a Pokebots message went to. */
 export function toolTraceDetail(item: ThreadItem): { command: string | null; recipientAgentIds: string[] | null } {
   const command = getString(item, "command");
-  const recipients = openBotTool(item) === "send_message" ? messageRecipients(item) : [];
+  const recipients = pokebotsTool(item) === "send_message" ? messageRecipients(item) : [];
   return { command, recipientAgentIds: recipients.length > 0 ? recipients : null };
 }
 
@@ -677,21 +682,23 @@ export function toolProgressText(item: ThreadItem, completed: boolean): string |
   if (getString(item, "server") === COMPUTER_USE_MCP_SERVER_NAME || descriptor.includes(COMPUTER_USE_MCP_SERVER_NAME)) {
     return sourceText(completed ? "status.computerUse.progressDeciding" : "status.computerUse.progressActing");
   }
-  // OpenBot's own memory and skill tools, before the generic words too. A memory search reports what
+  // Pokebots's own memory and skill tools, before the generic words too. A memory search reports what
   // it found itself, while it runs, so its end adds no line.
-  const openBot = openBotTool(item);
-  if (openBot === "search_memories" || openBot === "list_memories") {
+  const pokebots = pokebotsTool(item);
+  if (pokebots === "search_memories" || pokebots === "list_memories") {
     return completed ? null : sourceText("status.agent.memoriesSearching");
   }
-  if (openBot === "remember" || openBot === "forget_memory" || openBot === "set_memory_inclusion") {
+  if (pokebots === "remember" || pokebots === "forget_memory" || pokebots === "set_memory_inclusion") {
     return completed ? TOOL_RESULT_PROGRESS : sourceText("status.agent.memoriesUpdating");
   }
   // Its name has `set`, and the page reads as a change of the window, not of a file.
-  if (openBot === "set_backdrop") return completed ? TOOL_RESULT_PROGRESS : sourceText("status.agent.backdropSetting");
-  if (openBot === "read_local_skill") return completed ? TOOL_RESULT_PROGRESS : sourceText("status.agent.skillReading");
+  if (pokebots === "set_backdrop") return completed ? TOOL_RESULT_PROGRESS : sourceText("status.agent.backdropSetting");
+  if (pokebots === "read_local_skill")
+    return completed ? TOOL_RESULT_PROGRESS : sourceText("status.agent.skillReading");
   // Its name has `send`, a word of the agent words below.
-  if (openBot === "send_feedback") return completed ? TOOL_RESULT_PROGRESS : sourceText("status.agent.feedbackSending");
-  if (openBot === "withdraw_feedback")
+  if (pokebots === "send_feedback")
+    return completed ? TOOL_RESULT_PROGRESS : sourceText("status.agent.feedbackSending");
+  if (pokebots === "withdraw_feedback")
     return completed ? TOOL_RESULT_PROGRESS : sourceText("status.agent.feedbackWithdrawing");
   const skill = getString(item, "name") === "Skill" ? getString(item, "skill") : null;
   if (skill) return completed ? TOOL_RESULT_PROGRESS : sourceText("status.agent.skillUsing", { name: skill });
@@ -748,8 +755,8 @@ const TOOL_USAGE_ACTIVITIES: Readonly<Record<ToolUsageKind, AgentStepActivity>> 
   other: "working",
 };
 
-/** OpenBot tools that only read: memories, skills and chat history. */
-const READING_OPENBOT_TOOLS = new Set([
+/** Pokebots tools that only read: memories, skills and chat history. */
+const READING_POKEBOTS_TOOLS = new Set([
   "search_memories",
   "list_memories",
   "read_local_skill",
@@ -766,10 +773,10 @@ export function toolActivity(item: ThreadItem, completed: boolean): AgentStepAct
   if (completed) return "reviewing";
   if (browserTool(item) !== null) return "browsing";
   if (isShellCommand(item)) return shellStepActivity(item);
-  const openBot = openBotTool(item);
-  if (openBot === "send_message") return "delegating";
-  if (openBot === "web_search") return "searching";
-  if (READING_OPENBOT_TOOLS.has(openBot ?? "")) return "reading";
+  const pokebots = pokebotsTool(item);
+  if (pokebots === "send_message") return "delegating";
+  if (pokebots === "web_search") return "searching";
+  if (READING_POKEBOTS_TOOLS.has(pokebots ?? "")) return "reading";
   const toolKind = getString(item, "toolKind");
   if (toolKind === "search") return "searching";
   if (item.type === "toolCall" && toolKind === null) {

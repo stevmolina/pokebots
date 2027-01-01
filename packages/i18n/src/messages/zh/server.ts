@@ -601,7 +601,7 @@ export const messages = {
   "server.settings.providersDescription": "管理运行该服务器那台电脑的 AI 服务商。",
   "server.settings.providersSwitchNote": "切换到 {name} 以管理它的 AI 服务商。",
   "server.settings.providersSwitch": "切换到该服务器",
-  // Server Settings > Updates: the OpenBot update of a joined server's host. {name} is the server.
+  // Server Settings > Updates: the Pokebots update of a joined server's host. {name} is the server.
   "server.settings.updatesTitle": "更新",
   "server.settings.updatesDescription": "更新运行该服务器那台电脑上的 Pokebots。",
   "server.update.hostTitle": "{name} 上的 Pokebots",
@@ -736,7 +736,7 @@ export const messages = {
   "server.settings.brainContext": "大脑上下文",
   "server.settings.brainContextEnable": "用大脑上下文开始聊天",
   "server.settings.brainContextDescription":
-    "在新聊天的第一条消息之前，以及安静 6 小时之后，连接了 Second Brain 的智能体会收到大脑对这条消息所知道的内容。如果大脑在 4.5 秒内没有回应，聊天会在没有它的情况下开始。",
+    "在新聊天的第一条消息之前，以及安静 6 小时之后，连接了 Second Brain 的智能体会收到大脑对这条消息所知道的内容。如果大脑在 4.5 秒内没有回应，聊天会在没有它的情况下开始。在聊天中途，当一条消息开始新话题时也是如此，时限为 2 秒。",
   "server.settings.brainContextLoadFailed": "无法加载大脑上下文设置。",
   "server.settings.roomsListening": "Rooms 监听",
   "server.settings.roomsListeningDescription":

@@ -1,7 +1,7 @@
 /**
- * Whether the agents of this computer start a new chat with context from the Second Brain: before
- * the first turn of a chat, the host asks the brain what it knows about the person's first message
- * and adds the answer to that turn's prompt, for every provider. It does nothing while no Second
+ * Whether the agents of this computer get context from the Second Brain: before the first turn of a
+ * chat and before a message that starts a new topic, the host asks the brain what it knows about the
+ * person's message and adds the answer to that turn's prompt, for every provider. It does nothing while no Second
  * Brain connection is on for the agent.
  */
 

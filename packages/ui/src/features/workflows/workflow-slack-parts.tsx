@@ -1,6 +1,6 @@
 /**
  * The Slack settings of a trigger and of an output card. A Slack trigger starts a run when a person
- * mentions OpenBot in a workspace and a channel that match it. A Slack output replies in that message's
+ * mentions Pokebots in a workspace and a channel that match it. A Slack output replies in that message's
  * thread, adds a reaction to it, or posts in a channel. The labels that name no service are the Discord
  * ones.
  */

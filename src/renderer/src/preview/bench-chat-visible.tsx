@@ -1,7 +1,7 @@
 // The page of the `chat` phase of `bun run perf:web` (`scripts/web-client-perf-chat.ts`). It shows the web
 // client (`?surface=web`) or the desktop app with a joined server open (`?surface=desktop`) over the host of
 // `bench-chat-host.ts`. The script reads the driver from `globalThis.pokebotsChatBench`.
-import type { ConversationPage, OpenBotDesktopApi, ResponseStyle, ServerSummary } from "@pokebots/contracts/ipc";
+import type { ConversationPage, PokebotsDesktopApi, ResponseStyle, ServerSummary } from "@pokebots/contracts/ipc";
 import { previewBytes } from "@pokebots/team-client/conversation-preview";
 import { Toaster } from "@pokebots/ui";
 import { render } from "@solidjs/web";
@@ -84,7 +84,7 @@ async function renderDesktop(container: HTMLElement): Promise<string> {
   const { api } = host.mock;
   const serverId = "team";
   const linked = host.overLink(api.agent);
-  const agent: OpenBotDesktopApi["agent"] = {
+  const agent: PokebotsDesktopApi["agent"] = {
     ...linked,
     onEvent: (listener) => api.agent.onEvent((event) => host.deliverEvent(event, () => listener(event))),
     readSavedConversationPage: async (input) => structuredClone(host.servedPages.get(input.agentId) ?? null),
@@ -94,8 +94,8 @@ async function renderDesktop(container: HTMLElement): Promise<string> {
     readConversationPage: (input, id) =>
       noted(input.agentId, !input.anchor || input.anchor.type === "latest", linked.readConversationPage(input, id)),
   };
-  window.openbot = { ...api, agent };
-  await window.openbot.servers.select(serverId);
+  window.pokebots = { ...api, agent };
+  await window.pokebots.servers.select(serverId);
   const { App } = await import("../App");
   render(() => <App />, container);
   return serverId;

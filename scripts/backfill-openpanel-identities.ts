@@ -2,11 +2,11 @@ import { readFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import { isDynamicRecord, isString } from "@pokebots/contracts/runtime-values";
 import { normalizeEmailAddress } from "@pokebots/contracts/validation";
-import { createOpenBotLogger, toLogValue } from "@pokebots/logging";
+import { createPokebotsLogger, toLogValue } from "@pokebots/logging";
 
-const logger = createOpenBotLogger("backfill-openpanel-identities");
+const logger = createPokebotsLogger("backfill-openpanel-identities");
 
-const DEFAULT_OPENPANEL_API_URL = "https://analytics.openbot.run/api";
+const DEFAULT_OPENPANEL_API_URL = "https://api.openpanel.dev";
 const MAX_RETRIES = 3;
 const INITIAL_RETRY_DELAY_MS = 250;
 const DEFAULT_REQUEST_TIMEOUT_MS = 10_000;

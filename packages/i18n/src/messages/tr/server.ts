@@ -565,7 +565,7 @@ export const messages = {
   "server.settings.providersDescription": "Bu sunucuyu çalıştıran bilgisayarın yapay zeka sağlayıcılarını yönetin.",
   "server.settings.providersSwitchNote": "Yapay zeka sağlayıcılarını yönetmek için {name} sunucusuna geçin.",
   "server.settings.providersSwitch": "Bu sunucuya geç",
-  // Sunucu Ayarları > Güncellemeler: Katılınan bir sunucunun ana makinesinin OpenBot güncellemesi. {name} sunucudur.
+  // Sunucu Ayarları > Güncellemeler: Katılınan bir sunucunun ana makinesinin Pokebots güncellemesi. {name} sunucudur.
   "server.settings.updatesTitle": "Güncellemeler",
   "server.settings.updatesDescription": "Bu sunucuyu çalıştıran bilgisayardaki Pokebots'u güncelleyin.",
   "server.update.hostTitle": "{name} üzerinde Pokebots",
@@ -709,7 +709,7 @@ export const messages = {
   "server.settings.brainContext": "Beyin bağlamı",
   "server.settings.brainContextEnable": "Sohbetleri beyin bağlamıyla başlat",
   "server.settings.brainContextDescription":
-    "Yeni bir sohbetin ilk mesajından önce ve 6 saatlik sessizlikten sonra, Second Brain bağlantısı olan ajanlar beynin o mesaj hakkında bildiklerini alır. Beyin 4,5 saniye içinde yanıt vermezse sohbet onsuz başlar.",
+    "Yeni bir sohbetin ilk mesajından önce ve 6 saatlik sessizlikten sonra, Second Brain bağlantısı olan ajanlar beynin o mesaj hakkında bildiklerini alır. Beyin 4,5 saniye içinde yanıt vermezse sohbet onsuz başlar. Sohbetin ortasında bir mesaj yeni bir konu açtığında da aynısı olur; süre sınırı 2 saniyedir.",
   "server.settings.brainContextLoadFailed": "Beyin bağlamı ayarı yüklenemedi.",
   "server.settings.roomsListening": "Rooms dinleme",
   "server.settings.roomsListeningDescription":

@@ -20,7 +20,7 @@ import { type DynamicRecord, isOneOf } from "@pokebots/contracts/runtime-values"
 import { sourceText } from "@pokebots/i18n/source";
 import { databaseRow, databaseRows, placeholders } from "../database/database-rows";
 import { withTransaction } from "../database/sqlite-transaction";
-import type { OpenBotDatabase } from "../openbot-database";
+import type { PokebotsDatabase } from "../pokebots-database";
 import { routineFlowConnectProblem, routineFlowDepths } from "./routine-flow-graph";
 
 /** A refusal the user reads: the text is already a sentence for them. */
@@ -41,7 +41,7 @@ export interface RoutineFlowRun extends Pick<RoutineRun, "kind" | "source"> {
 }
 
 export interface RoutineFlowStoreOptions {
-  database: OpenBotDatabase;
+  database: PokebotsDatabase;
   createId?: () => string;
 }
 
@@ -62,7 +62,7 @@ const RUN_STATUSES = [
 ] as const satisfies readonly RoutineRunStatus[];
 
 export class RoutineFlowStore {
-  readonly #database: OpenBotDatabase;
+  readonly #database: PokebotsDatabase;
   readonly #createId: () => string;
 
   constructor(options: RoutineFlowStoreOptions) {

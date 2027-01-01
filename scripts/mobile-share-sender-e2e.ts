@@ -16,7 +16,7 @@ import { mkdirSync, statSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { isDynamicRecord, isString } from "@pokebots/contracts/runtime-values";
-import { createOpenBotLogger } from "@pokebots/logging";
+import { createPokebotsLogger } from "@pokebots/logging";
 import { chromium } from "playwright-core";
 
 const ROOT = resolve(import.meta.dirname, "..");
@@ -29,7 +29,7 @@ const SESSION_ID = "share-e2e-session";
 const PAGE_SIZE_LIMIT = 1_500_000;
 const SIGNAL_WAIT_MS = 20_000;
 
-const logger = createOpenBotLogger("mobile-share-sender-e2e");
+const logger = createPokebotsLogger("mobile-share-sender-e2e");
 const checks: { name: string; passed: boolean; detail?: unknown }[] = [];
 function check(name: string, passed: boolean, detail?: unknown) {
   checks.push({ name, passed, ...(detail === undefined ? {} : { detail }) });

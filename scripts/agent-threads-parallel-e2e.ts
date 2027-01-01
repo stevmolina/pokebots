@@ -96,12 +96,12 @@ function waitForApproval(label: string, accept: (approval: AgentApproval) => boo
 }
 
 async function readTask(): Promise<AgentTask | undefined> {
-  const snapshot = await page.evaluate((id) => window.openbot.agent.listTasks(id), agentId);
+  const snapshot = await page.evaluate((id) => window.pokebots.agent.listTasks(id), agentId);
   return snapshot.tasks.find((task) => task.id === taskId);
 }
 
 const before = await page.evaluate(async (id) => {
-  const found = (await window.openbot.agent.listAgents()).find((candidate) => candidate.id === id);
+  const found = (await window.pokebots.agent.listAgents()).find((candidate) => candidate.id === id);
   if (!found) throw new Error(`Unknown agent: ${id}`);
   return found;
 }, agentId);
@@ -131,10 +131,10 @@ try {
     await whatsNew.getByRole("button", { name: english("update.whatsNew.done") }).click();
     await whatsNew.waitFor({ state: "detached", timeout: UI_WAIT_MS });
   }
-  await page.evaluate((id) => window.openbot.agent.updateAgent({ agentId: id, access: "workspace" }), agentId);
+  await page.evaluate((id) => window.pokebots.agent.updateAgent({ agentId: id, access: "workspace" }), agentId);
   await page.evaluate(() => {
     window.parallelApprovalE2e = [];
-    window.openbot.agent.onEvent((event) => {
+    window.pokebots.agent.onEvent((event) => {
       if (event.type === "approval") window.parallelApprovalE2e?.push(event.approval);
     });
   });
@@ -151,8 +151,8 @@ try {
   // 1. The agent's own chat asks first.
   const mainThreadId = await page.evaluate(
     async ({ id, text }) => {
-      await window.openbot.agent.sendMessage({ agentId: id, text, clientMessageId: crypto.randomUUID() });
-      return (await window.openbot.agent.readConversation(id)).threadId;
+      await window.pokebots.agent.sendMessage({ agentId: id, text, clientMessageId: crypto.randomUUID() });
+      return (await window.pokebots.agent.readConversation(id)).threadId;
     },
     { id: agentId, text: writePrompt() },
   );
@@ -166,7 +166,7 @@ try {
 
   // 2. Then the side thread asks.
   const task = await page.evaluate(
-    (input) => window.openbot.agent.startTask({ ...input, clientMessageId: crypto.randomUUID() }),
+    (input) => window.pokebots.agent.startTask({ ...input, clientMessageId: crypto.randomUUID() }),
     { agentId, text: writePrompt() },
   );
   taskId = task.id;
@@ -237,15 +237,15 @@ try {
   if (taskId) {
     const id = taskId;
     await page
-      .evaluate((input) => window.openbot.agent.stopTask(input), { agentId, taskId: id })
+      .evaluate((input) => window.pokebots.agent.stopTask(input), { agentId, taskId: id })
       .catch(() => undefined);
     await waitFor(page, "the cleanup stop", readTask, (latest) => latest?.state !== "running").catch(() => undefined);
     await page
-      .evaluate((input) => window.openbot.agent.deleteTask(input), { agentId, taskId: id })
+      .evaluate((input) => window.pokebots.agent.deleteTask(input), { agentId, taskId: id })
       .catch(() => undefined);
   }
   for (const file of files) rmSync(file, { force: true });
-  const restored = await page.evaluate(({ id, access }) => window.openbot.agent.updateAgent({ agentId: id, access }), {
+  const restored = await page.evaluate(({ id, access }) => window.pokebots.agent.updateAgent({ agentId: id, access }), {
     id: agentId,
     access: originalAccess,
   });

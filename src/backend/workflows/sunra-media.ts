@@ -4,8 +4,8 @@
  *
  * Running a step with a Sunra model is the user's request to spend Sunra credits, so the create call
  * confirms at once (`auto_confirm`). The account that pays is the one Sunra has selected for this
- * sign-in; OpenBot never selects another one. The result goes to an "OpenBot" project in that account,
- * and OpenBot keeps a copy in Storage, as it does for the other media models.
+ * sign-in; Pokebots never selects another one. The result goes to an "OpenBot" project in that account,
+ * and Pokebots keeps a copy in Storage, as it does for the other media models.
  */
 
 import { randomUUID } from "node:crypto";
@@ -39,10 +39,10 @@ import type { MediaImageRole } from "./workflow-walk";
 /** The host of Sunra's MCP server. An enabled http MCP row with this host is the Sunra connection. */
 export const SUNRA_MCP_HOST = "mcp.sunra.ai";
 
-/** The hosts that Sunra serves results from. OpenBot downloads a result from these hosts only. */
+/** The hosts that Sunra serves results from. Pokebots downloads a result from these hosts only. */
 const SUNRA_MEDIA_HOSTS: ReadonlySet<string> = new Set(["cdn.sunra.ai", "cdn.ponpon.ai", "assets.sunra.ai"]);
 
-/** The project in the Sunra account that keeps the files of OpenBot's canvas. */
+/** The project in the Sunra account that keeps the files of Pokebots's canvas. */
 const SUNRA_PROJECT_NAME = "OpenBot";
 
 /** How long a step waits for Sunra, from the create call to the finished file. */
@@ -100,7 +100,7 @@ const selectedTeam = Effect.fnUntraced(function* (client: Client) {
 });
 
 /** The "OpenBot" project of the paying account, made on first use. */
-const openBotProject = Effect.fnUntraced(function* (client: Client, team: string | null) {
+const pokebotsProject = Effect.fnUntraced(function* (client: Client, team: string | null) {
   const listed = yield* callTool(client, "list_projects", { limit: 100 });
   const projects = Array.isArray(listed.projects) ? listed.projects.filter(isDynamicRecord) : [];
   const found = text(projects.find((project) => project.name === SUNRA_PROJECT_NAME)?.project_id);
@@ -219,10 +219,10 @@ export const generateSunraMedia = Effect.fn("generateSunraMedia")(function* (
     Effect.gen(function* () {
       const client = yield* connectSignedIn(signIn, notSignedIn);
       const team = yield* selectedTeam(client);
-      // A Team upload needs a published workspace asset. Until OpenBot does that, a Team makes files
+      // A Team upload needs a published workspace asset. Until Pokebots does that, a Team makes files
       // from the description alone.
       if (team && files.length > 0) return yield* mediaFail(sourceText("error.workflow.sunraTeamInputs"));
-      const project = yield* openBotProject(client, team);
+      const project = yield* pokebotsProject(client, team);
       // One upload for each file, also when a picture is both frames.
       const uploaded = new Map<string, string>();
       for (const file of files) {

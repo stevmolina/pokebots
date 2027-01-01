@@ -123,7 +123,7 @@ export interface ProviderConnectionOptions {
    */
   connectInMainlandChina?: (provider: AgentProviderId) => Promise<void>;
   openVerificationUrl: (url: string) => void;
-  /** Opens the page that downloads the OpenBot app, for a provider that only the app can sign in. */
+  /** Opens the page that downloads the Pokebots app, for a provider that only the app can sign in. */
   openAppDownload?: () => void;
   /**
    * A connect attempt, for analytics: begun when a sign-in starts, failed through the function it

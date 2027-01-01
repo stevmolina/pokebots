@@ -100,7 +100,7 @@ async function selectRoute(route: RemoteNetworkRoute): Promise<void> {
   await waitFor(
     desktop,
     `main saves the ${route} route`,
-    () => desktop.evaluate(() => window.openbot.getRemoteNetworkRoute()),
+    () => desktop.evaluate(() => window.pokebots.getRemoteNetworkRoute()),
     (state) => state.route === route,
     UI_WAIT_MS,
   );
@@ -158,7 +158,7 @@ async function connectedPeer(page: Page, fromIndex: number): Promise<PeerState> 
 }
 
 try {
-  report.routeBefore = (await desktop.evaluate(() => window.openbot.getRemoteNetworkRoute())).route;
+  report.routeBefore = (await desktop.evaluate(() => window.pokebots.getRemoteNetworkRoute())).route;
   await openRoutes();
   await selectRoute("openbot");
 
@@ -225,7 +225,7 @@ try {
   await browser?.close().catch(() => undefined);
   const before = report.routeBefore;
   if (before)
-    await desktop.evaluate((route) => window.openbot.setRemoteNetworkRoute({ route }), before).catch(() => undefined);
+    await desktop.evaluate((route) => window.pokebots.setRemoteNetworkRoute({ route }), before).catch(() => undefined);
   writeReport(NAME, report);
   await session.close();
 }

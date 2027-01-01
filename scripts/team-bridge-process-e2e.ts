@@ -18,7 +18,7 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { REMOTE_TICKET_PROTOCOL_VERSION, type RemoteTicketClaims } from "@pokebots/contracts/signal-protocol/ticket";
-import { createOpenBotLogger } from "@pokebots/logging";
+import { createPokebotsLogger } from "@pokebots/logging";
 import { build, serve } from "bun";
 import { Effect, type Layer } from "effect";
 
@@ -56,7 +56,7 @@ function checkPorts(mode: "window" | "process") {
   );
   return ports;
 }
-const logger = createOpenBotLogger("team-bridge-process-e2e");
+const logger = createPokebotsLogger("team-bridge-process-e2e");
 
 // The part of Signal that this script uses. Signal has its own TypeScript project, so the script loads
 // it by path: an import would check the files of Signal with the options of this project.

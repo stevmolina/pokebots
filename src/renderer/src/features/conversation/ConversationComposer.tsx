@@ -940,7 +940,7 @@ export function ConversationComposer() {
               multiple
               hidden
               tabindex={-1}
-              data-openbot-attachment-picker={props.runtime ? undefined : "true"}
+              data-pokebots-attachment-picker={props.runtime ? undefined : "true"}
               onChange={(event) => {
                 if (props.runtime?.importFiles)
                   void props.runtime.importFiles(Array.from(event.currentTarget.files ?? []));

@@ -1,4 +1,4 @@
-// A Google token that stops working while Gemini runs (Discord report, OpenBot 0.58.0): each new chat
+// A Google token that stops working while Gemini runs (Discord report, Pokebots 0.58.0): each new chat
 // waited five minutes and then failed. Since #3944 each Gemini session has a process of its own. That
 // process refreshes the token when it opens the session. Antigravity CLI 1.5.4 then answers
 // `session/new` with ACP's `authRequired` error. The client reports the sign-out, and

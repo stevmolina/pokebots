@@ -1,13 +1,16 @@
 // The entry of the main process. `index.ts` imports its packages statically, so a program file that
-// is damaged or missing stops the load before any OpenBot code runs, and Electron shows only
+// is damaged or missing stops the load before any Pokebots code runs, and Electron shows only
 // "A JavaScript error occurred in the main process" (#7783, #6150). This file loads `index.ts` and
-// tells the user to install OpenBot again when the load fails for that reason.
+// tells the user to install Pokebots again when the load fails for that reason.
 //
 // It must import only `electron` and code that the build puts in `out/main`. An installed package
 // here, such as `effect`, would fail in the same way and with no message.
 import { resolveLocale, translateFor } from "@pokebots/i18n";
 import { app, dialog, shell } from "electron";
 import { DOWNLOAD_URL } from "./download-url";
+import { adoptEnvironmentNames } from "./environment-names";
+
+adoptEnvironmentNames(process.env);
 
 /**
  * True when `error` shows that a file of the installed app cannot load: a package manifest that is

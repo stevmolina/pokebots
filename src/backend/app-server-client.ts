@@ -4,10 +4,10 @@ import { EventEmitter } from "node:events";
 import { access } from "node:fs/promises";
 import { homedir } from "node:os";
 import { join } from "node:path";
-import { agentProviderName } from "@pokebots/contracts/ipc";
+import { agentProviderName, SIGN_IN_EXPIRED_PARAM } from "@pokebots/contracts/ipc";
 import { type DynamicRecord, isNumber, isString } from "@pokebots/contracts/runtime-values";
 import { sourceText } from "@pokebots/i18n/source";
-import { createOpenBotLogger } from "@pokebots/logging";
+import { createPokebotsLogger } from "@pokebots/logging";
 import { Deferred, Effect, Fiber, Result, Schema } from "effect";
 import { isTurnContextBlock } from "./agent/developer-instructions";
 import { LOG_TIMESTAMP_PREFIX } from "./agent/provider-diagnostics";
@@ -93,17 +93,17 @@ const LINUX_SANDBOX_FAILURE =
 /**
  * Selects the sandbox path of the installed Codex Windows app (Codex 0.169.0,
  * `windows-sandbox-rs/src/app_package.rs`). Codex keeps it in the commands that it runs, so an
- * OpenBot that a Codex app command started has it too. The Codex that OpenBot starts is not that app,
+ * Pokebots that a Codex app command started has it too. The Codex that Pokebots starts is not that app,
  * so with it each command of a Workspace only agent failed with `registered Core launch requires an
  * installed app` (#9548). Without it, Codex uses its usual Windows sandbox.
  */
 const CODEX_APP_SANDBOX_ENV = "CODEX_WINDOWS_REGISTERED_CORE";
-/** The page of `thread/backgroundTerminals/list`. Only the count matters to OpenBot. */
+/** The page of `thread/backgroundTerminals/list`. Only the count matters to Pokebots. */
 const decodeBackgroundTerminals = Schema.decodeUnknownSync(Schema.Struct({ data: Schema.Array(Schema.Unknown) }));
 /** The `collabAgentToolCall` tools whose receivers are subagents of the calling thread. */
 const SUBAGENT_OWNER_TOOLS: ReadonlySet<unknown> = new Set(["spawnAgent", "resumeAgent", "sendInput"]);
 /**
- * How long Codex may take to end a stopped turn before OpenBot ends it, as for ACP and Claude. Codex
+ * How long Codex may take to end a stopped turn before Pokebots ends it, as for ACP and Claude. Codex
  * answers `turn/interrupt` only when the turn ends, and a command that hangs keeps it from ending
  * (#11100).
  */
@@ -114,7 +114,7 @@ const CODEX_STOP_GRACE_MS = 10_000;
  */
 const ABANDONED_PROCESS_BACKGROUND_HOLD_MS = 10 * 60_000;
 /**
- * How long a turn may send nothing before OpenBot ends it, as for Claude, Pi and ACP. Codex retries a
+ * How long a turn may send nothing before Pokebots ends it, as for Claude, Pi and ACP. Codex retries a
  * stopped model stream after 5 minutes and reports each retry, so a turn that works sends something
  * sooner. A turn that stopped held the agent on "working" and its queue until a Stop (#12315).
  */
@@ -129,7 +129,7 @@ const CODEX_STALL_CHECK_MS = 60_000;
 /** Items that show model output. An open one does not raise the stall limit as a tool does. */
 const OUTPUT_ITEM_TYPES: ReadonlySet<unknown> = new Set(["agentMessage", "reasoning", "userMessage", "plan"]);
 
-const logger = createOpenBotLogger("codex-app-server");
+const logger = createPokebotsLogger("codex-app-server");
 
 /** The clock of a turn that the stall limits watch. */
 interface TurnClock {
@@ -212,7 +212,7 @@ export class CodexAppServerClient extends EventEmitter<ClientEvents> {
   readonly #pending = new Map<RequestId, PendingRequest>();
   readonly #toolRequests = new Map<RequestId, { threadId: string; turnId: string; controller: AbortController }>();
   /**
-   * The Codex id of each server request, by the id OpenBot gives it. Each process numbers its requests
+   * The Codex id of each server request, by the id Pokebots gives it. Each process numbers its requests
    * from 0, so its ids are not unique among the processes of other accounts or after a restart (#5465).
    */
   readonly #serverRequestIds = new Map<string, RequestId>();
@@ -228,7 +228,7 @@ export class CodexAppServerClient extends EventEmitter<ClientEvents> {
   /** The stop deadline of each stopped turn, and the `turn/interrupt` requests that wait for its end. */
   readonly #stopWatches = new Map<string, { timer: ReturnType<typeof setTimeout>; requests: RequestId[] }>();
   /**
-   * The thread of each stopped turn that OpenBot ended after `CODEX_STOP_GRACE_MS`, by thread and turn.
+   * The thread of each stopped turn that Pokebots ended after `CODEX_STOP_GRACE_MS`, by thread and turn.
    * This process still runs the turn, and Codex adds a new turn of that thread to it.
    */
   readonly #abandonedTurns = new Map<string, { threadId: string; at: number }>();
@@ -249,7 +249,7 @@ export class CodexAppServerClient extends EventEmitter<ClientEvents> {
    */
   readonly #turnClocks = new Map<string, TurnClock>();
   /**
-   * The requests of Codex that OpenBot answers, such as an OpenBot tool, an approval or a question to the
+   * The requests of Codex that Pokebots answers, such as a Pokebots tool, an approval or a question to the
    * user, with their thread and turn. The stall limit waits for them, also for those of a subagent.
    */
   readonly #hostRequests = new Map<string, { threadId: string; turnKey: string }>();
@@ -463,7 +463,7 @@ export class CodexAppServerClient extends EventEmitter<ClientEvents> {
   });
 
   /**
-   * True when this process still runs a stopped turn that OpenBot ended (#11100), and nothing else
+   * True when this process still runs a stopped turn that Pokebots ended (#11100), and nothing else
    * uses it: no other turn, no session start, and no background command in `threadIds` other than in
    * the threads of those turns. The runtime then replaces the process before the next turn. A failed
    * check keeps the process, and background commands keep it for `ABANDONED_PROCESS_BACKGROUND_HOLD_MS`
@@ -502,7 +502,7 @@ export class CodexAppServerClient extends EventEmitter<ClientEvents> {
 
   /**
    * Moves a replaced thread out of the list that the Codex app and ChatGPT show. Without this, each
-   * replacement session adds a row that starts with the OpenBot handoff to the user's own Codex
+   * replacement session adds a row that starts with the Pokebots handoff to the user's own Codex
    * history.
    *
    * `thread/archive` moves the rollout to `archived_sessions` and unloads the thread when it is
@@ -520,7 +520,7 @@ export class CodexAppServerClient extends EventEmitter<ClientEvents> {
 
   /**
    * Sets the title that the Codex app and ChatGPT show for the thread. Without a name they show the
-   * first text of the first turn, which is an OpenBot turn context block.
+   * first text of the first turn, which is a Pokebots turn context block.
    */
   readonly nameThread = Effect.fn("CodexAppServer.nameThread")(function* (
     this: CodexAppServerClient,
@@ -725,7 +725,7 @@ export class CodexAppServerClient extends EventEmitter<ClientEvents> {
       if ("id" in message) {
         const requestTurn = notificationTurnKey(message.params);
         if (requestTurn !== null && this.#abandonedTurns.has(requestTurn)) {
-          // OpenBot ended this turn: nobody answers its approvals or tool calls any more.
+          // Pokebots ended this turn: nobody answers its approvals or tool calls any more.
           this.#write({ id: message.id, error: { code: -32_000, message: "Pokebots stopped this turn." } });
           return;
         }
@@ -765,7 +765,7 @@ export class CodexAppServerClient extends EventEmitter<ClientEvents> {
         }
         const turnKey = notificationTurnKey(message.params);
         if (turnKey !== null && this.#abandonedTurns.has(turnKey)) {
-          // OpenBot already ended this turn; its late end only shows that it no longer runs.
+          // Pokebots already ended this turn; its late end only shows that it no longer runs.
           if (message.method === "turn/completed") this.#abandonedTurns.delete(turnKey);
           return;
         }
@@ -784,7 +784,20 @@ export class CodexAppServerClient extends EventEmitter<ClientEvents> {
           this.#interruptedTurns.delete(JSON.stringify([message.params.threadId, message.params.turn.id]));
         }
         this.#observeTurnContext(message.method, message.params);
-        this.emit("notification", { method: message.method, params: message.params });
+        // Codex gives `unauthorized` on a turn error only when it cannot refresh the ChatGPT sign-in; a
+        // 401 of a request, as with an API key or a custom endpoint, is a connection error there.
+        const signedOut =
+          message.method === "error" &&
+          isRecord(message.params) &&
+          isRecord(message.params.error) &&
+          message.params.error.codexErrorInfo === "unauthorized";
+        this.emit("notification", {
+          method: message.method,
+          params:
+            signedOut && isRecord(message.params)
+              ? { ...message.params, [SIGN_IN_EXPIRED_PARAM]: true }
+              : message.params,
+        });
         this.#warnSandboxFailure(message.method, message.params);
       }
       return;
@@ -828,7 +841,7 @@ export class CodexAppServerClient extends EventEmitter<ClientEvents> {
   /**
    * Ends a stopped turn that Codex did not end in `CODEX_STOP_GRACE_MS`, as a Stop that Codex
    * confirmed does: the Stop succeeds, and the turn completes as interrupted. Without this, the chat
-   * stayed busy and the agent's queue waited until OpenBot restarted (#11100).
+   * stayed busy and the agent's queue waited until Pokebots restarted (#11100).
    */
   #abandonStoppedTurn(
     threadId: string,
@@ -906,7 +919,7 @@ export class CodexAppServerClient extends EventEmitter<ClientEvents> {
   }
 
   /**
-   * Ends each turn that sent nothing past its stall limit. A wait for OpenBot, such as an OpenBot tool or
+   * Ends each turn that sent nothing past its stall limit. A wait for Pokebots, such as a Pokebots tool or
    * a question to the user, does not count, nor does the time the computer sleeps. A subagent's turn
    * ends with the turn that started it.
    */

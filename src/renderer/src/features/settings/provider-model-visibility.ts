@@ -1,7 +1,7 @@
 import type {
   AgentModelId,
   AgentProviderId,
-  OpenBotDesktopApi,
+  PokebotsDesktopApi,
   ProviderModelVisibility,
 } from "@pokebots/contracts/ipc";
 import type { ProviderModelVisibilityControl } from "@pokebots/ui/features/settings/ProviderSettingsPage";
@@ -10,12 +10,12 @@ import { createEffect, createStore, untrack } from "solid-js";
 
 /** The model list calls of one server's host. The desktop reaches them through main. */
 export type HostModelVisibilityCalls = Pick<
-  OpenBotDesktopApi["hostAdmin"],
+  PokebotsDesktopApi["hostAdmin"],
   "getModelVisibility" | "setModelVisibility"
 >;
 
 export interface HostModelVisibilityOptions {
-  /** The calls of a client with no `window.openbot`, such as the web client. */
+  /** The calls of a client with no `window.pokebots`, such as the web client. */
   calls?: HostModelVisibilityCalls;
 }
 
@@ -36,7 +36,7 @@ export function createProviderModelVisibility(
   status: () => unknown,
 ): () => ((provider: AgentProviderId) => ProviderModelVisibilityControl) | undefined {
   const { t, errorMessage } = useText();
-  const calls = (): HostModelVisibilityCalls => source()?.calls ?? window.openbot.hostAdmin;
+  const calls = (): HostModelVisibilityCalls => source()?.calls ?? window.pokebots.hostAdmin;
 
   /** Runs when a provider page opens, so its effect ends when the page closes. */
   function open(provider: AgentProviderId): ProviderModelVisibilityControl {

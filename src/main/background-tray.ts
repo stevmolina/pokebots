@@ -7,7 +7,7 @@ interface TrayQuickChat {
 }
 
 export interface BackgroundTray {
-  /** Shows the icon when OpenBot keeps running after its window closes. Quick Chat also needs it. */
+  /** Shows the icon when Pokebots keeps running after its window closes. Quick Chat also needs it. */
   sync: (keepRunningInBackground: boolean) => void;
   /** Builds the menu again: a native label cannot be changed in place. */
   relabel: () => void;
@@ -20,13 +20,13 @@ export interface BackgroundTray {
   setIcon: (icon: NativeImage) => void;
   /**
    * The names of the members who control this computer now, one per remote desktop session. While
-   * there is one, the icon shows also when OpenBot does not run in the background, and its menu names
+   * there is one, the icon shows also when Pokebots does not run in the background, and its menu names
    * them and can stop all remote control.
    */
   setRemoteControl: (memberNames: readonly string[]) => void;
   /**
-   * The main window is hidden because the user kept OpenBot running at a close while agents worked.
-   * The icon then shows also when OpenBot does not run in the background, as the way back.
+   * The main window is hidden because the user kept Pokebots running at a close while agents worked.
+   * The icon then shows also when Pokebots does not run in the background, as the way back.
    */
   setHiddenWhileWorking: (hidden: boolean) => void;
   destroy: () => void;
@@ -39,7 +39,7 @@ export interface BackgroundTray {
  *
  * Linux desktops show the menu on a click and do not report the click, so the menu also opens the
  * window. A desktop with no tray, such as GNOME without an extension, shows nothing: a second
- * launch of OpenBot then shows the window.
+ * launch of Pokebots then shows the window.
  */
 export function createBackgroundTray(options: {
   icon: NativeImage;
@@ -107,7 +107,7 @@ export function createBackgroundTray(options: {
   }
 
   /**
-   * The icon shows while OpenBot runs in the background, while its window is hidden for agents that
+   * The icon shows while Pokebots runs in the background, while its window is hidden for agents that
    * work, while a member controls this computer, or while Quick Chat is on: the icon opens it.
    */
   function update(): void {

@@ -78,7 +78,7 @@
       --overlay: var(--pokebots-bg-surface-raised);
     }
 
-    /* HeroUI consumes these aliases; OpenBot tokens remain the source of truth. */
+    /* HeroUI consumes these aliases; Pokebots tokens remain the source of truth. */
     --foreground: var(--pokebots-text-primary);
     --surface: var(--pokebots-bg-surface);
     --surface-foreground: var(--pokebots-text-primary);

@@ -1,6 +1,6 @@
 import { chmod, copyFile, stat } from "node:fs/promises";
 import { extname } from "node:path";
-import { parseWhatsAppPhoneNumber } from "@pokebots/contracts/ipc";
+import { DEFAULT_MESSAGING_BOT_NAME, parseWhatsAppPhoneNumber } from "@pokebots/contracts/ipc";
 import { sourceText } from "@pokebots/i18n/source";
 import { WhatsAppStoreUnreadable } from "@pokebots/whatsapp/auth-store";
 import {
@@ -418,7 +418,7 @@ class WhatsAppAdapter implements MessagingAdapter {
     });
   }
 
-  /** The owner's own chat and the allowed chats. OpenBot posts nowhere else. */
+  /** The owner's own chat and the allowed chats. Pokebots posts nowhere else. */
   places(): Effect.Effect<MessagingPlaces, MessagingAdapterError> {
     return Effect.gen({ self: this }, function* () {
       const identity = whatsAppIdentity(this.#handle);
@@ -506,7 +506,7 @@ class WhatsAppAdapter implements MessagingAdapter {
       threadKey: this.#threadKey(target, postId),
       // The linked number sent it: an edit or a delete from the owner's phone matches.
       authorId: whatsAppIdentity(this.#handle)?.number ?? "",
-      authorName: "OpenBot",
+      authorName: DEFAULT_MESSAGING_BOT_NAME,
       text,
       sentAt: new Date().toISOString(),
     });
@@ -526,7 +526,7 @@ class WhatsAppAdapter implements MessagingAdapter {
     });
   }
 
-  /** The message to quote. WhatsApp needs its key and some content; the text is what OpenBot saw of it. */
+  /** The message to quote. WhatsApp needs its key and some content; the text is what Pokebots saw of it. */
   #quoted(target: MessageTarget, messageId: string): WAMessage {
     const facts = this.#handle.chats.keyOf(messageId);
     return {

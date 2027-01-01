@@ -23,7 +23,7 @@ import {
 } from "@pokebots/contracts/signal-protocol/messages";
 import { STANDARD_WEBHOOKS_FORMAT, WEBHOOK_ROUTES_LIMIT } from "@pokebots/contracts/signal-protocol/webhook-route";
 import { sourceText } from "@pokebots/i18n/source";
-import { createOpenBotLogger, registerSecretValue } from "@pokebots/logging";
+import { createPokebotsLogger, registerSecretValue } from "@pokebots/logging";
 import { RoutineInputError } from "@pokebots/team-client/routine-schedule";
 import { Effect, Semaphore } from "effect";
 import { RoutineOperationFailed } from "../backend/agent/routine-scheduler";
@@ -49,7 +49,7 @@ import type { SecretCipher } from "./provider-credential-store";
 import type { WebhookIngressDelivery } from "./signal-ingress";
 import { signWebhookBody, verifyStandardWebhookSignature, verifyWebhookSignature } from "./webhook-security";
 
-const logger = createOpenBotLogger("host-events");
+const logger = createPokebotsLogger("host-events");
 const DEFAULT_ACTIVITY_LIMIT = 50;
 const DEFAULT_RUN_LIMIT = 10;
 /** The type of a test event for a routine that accepts every type. */
@@ -292,7 +292,7 @@ function decodeWebhookBody(body: Uint8Array): DecodedWebhookBody | null {
 /**
  * A Standard Webhooks body: `type`, an optional `timestamp`, and fields that each sender names, such as
  * Composio's `metadata.trigger_slug`. The whole body is the event data, so filters and the agent read
- * every field. A `timestamp` that is not an ISO 8601 date is ignored: the sender defines it, not OpenBot.
+ * every field. A `timestamp` that is not an ISO 8601 date is ignored: the sender defines it, not Pokebots.
  */
 const ISO_DATE_PREFIX = /^\d{4}-\d{2}-\d{2}T/u;
 

@@ -220,8 +220,8 @@ const TARGET_DEFAULTS = {
 } as const;
 
 /**
- * Where an output sends its result. The phone does not choose a messaging place, an OpenBot channel or a
- * Discord server: only the computer that runs OpenBot chooses them. An owner or admin adds a GitHub
+ * Where an output sends its result. The phone does not choose a messaging place, a Pokebots channel or a
+ * Discord server: only the computer that runs Pokebots chooses them. An owner or admin adds a GitHub
  * output on a host that runs it, and a Telegram or Slack output on a host that has a linked chat or
  * workspace, as on desktop.
  */

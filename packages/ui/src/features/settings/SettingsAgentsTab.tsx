@@ -139,7 +139,7 @@ export interface SettingsAgentsTabProps {
   onPlanStartChange: (value: number | null) => void;
   /** Sets how many messages and routine runs local scripts can send each agent in one hour. */
   onAutomationLimitChange: (value: number) => void;
-  /** Turns the OpenBot co-author line of the agents' git commits on or off, for all agents. */
+  /** Turns the Pokebots co-author line of the agents' git commits on or off, for all agents. */
   onCommitCoAuthorChange: (on: boolean) => void;
   /** Gives `choice` to each agent of `agentIds`. */
   onChoiceChange: (agentIds: readonly string[], setting: AgentDefaultSetting, choice: AgentDefaultChoice) => void;

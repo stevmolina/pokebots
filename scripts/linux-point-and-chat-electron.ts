@@ -23,7 +23,7 @@ import { AgentService } from "../src/backend/agent-service";
 import { AgentStore } from "../src/backend/agent-store";
 import { runCauseEffect } from "../src/backend/effect-boundary";
 import { MailboxStore } from "../src/backend/mailbox-store";
-import { OpenBotDatabase } from "../src/backend/openbot-database";
+import { PokebotsDatabase } from "../src/backend/pokebots-database";
 import { SidebarLayoutStore } from "../src/backend/sidebar-layout-store";
 import { performDynamicIslandCriticalAction } from "../src/main/dynamic-island-actions";
 import { registerIpcGroup } from "../src/main/ipc/define-ipc-group";
@@ -226,9 +226,9 @@ app.on("browser-window-created", (_event, window) => {
 });
 
 /** This computer: the agent service with its stores on the profile of the test, and a fake provider. */
-async function startAgents(): Promise<OpenBotDatabase> {
+async function startAgents(): Promise<PokebotsDatabase> {
   const userData = app.getPath("userData");
-  const database = new OpenBotDatabase(userData);
+  const database = new PokebotsDatabase(userData);
   const store = new AgentStore(userData, process.env.HOME ?? userData, database);
   const mailbox = new MailboxStore(userData, store.sharedRoot, store.database);
   const sidebarLayout = new SidebarLayoutStore(join(userData, "sidebar-layout.json"));

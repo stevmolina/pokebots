@@ -12,7 +12,7 @@ type SwitchAccessibilityProps = {
   "aria-describedby"?: string | undefined;
 };
 
-type OpenBotSwitchProps = SwitchAccessibilityProps & {
+type PokebotsSwitchProps = SwitchAccessibilityProps & {
   class?: JSX.HTMLAttributes<HTMLElement>["class"];
   size?: SwitchSize;
   /**
@@ -28,7 +28,7 @@ function isThenable(value: unknown): value is PromiseLike<unknown> {
 }
 
 export type SwitchProps<T extends ValidComponent = "div"> = PolymorphicProps<T, SwitchPrimitive.SwitchRootProps<T>> &
-  OpenBotSwitchProps &
+  PokebotsSwitchProps &
   Partial<Pick<ComponentProps<T>, "class">>;
 
 const SWITCH_DRAG_THRESHOLD_PX = 3;

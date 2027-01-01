@@ -1,6 +1,6 @@
 import {
   EMPTY_VAULT,
-  type OpenBotDesktopApi,
+  type PokebotsDesktopApi,
   type VaultItemSummary,
   type VaultSaveInput,
   type VaultSecretField,
@@ -27,7 +27,7 @@ function brandOf(number: string): "visa" | "mastercard" | "amex" | "discover" | 
  * An empty Vault kept in memory. The import adds one login, as if the user chose a CSV file. The
  * preview has one host, so the `host*` calls of every server use the same items.
  */
-export function createMockVault(): OpenBotDesktopApi["vault"] {
+export function createMockVault(): PokebotsDesktopApi["vault"] {
   let state: VaultState = { ...EMPTY_VAULT, agentScope: true };
   const secrets = new Map<string, Partial<Record<VaultSecretField, string>>>();
   const twoStepKeys = new Map<string, string>();

@@ -108,7 +108,7 @@ export const BROWSER_TAKEOVER_REASONS = ["sign-in-blocked"] as const;
 export type BrowserTakeoverReason = (typeof BROWSER_TAKEOVER_REASONS)[number];
 
 /**
- * Why OpenBot did not fill a saved login, so a password or code card asks the user:
+ * Why Pokebots did not fill a saved login, so a password or code card asks the user:
  * - `agent-script`: a script that the agent ran can still run in a page of this site.
  * - `field-kind`: the agent's target is not a password field, or not a code field.
  * - `login-choice`: several logins fit and the agent named none, or it named one that this site does not have.
@@ -132,7 +132,7 @@ export interface BrowserTakeoverRequest {
   tabId: string;
   secret?: BrowserSecretRequest;
   reason?: BrowserTakeoverReason;
-  /** Set on a secret card when OpenBot did not fill a saved login, or could not read a password manager. */
+  /** Set on a secret card when Pokebots did not fill a saved login, or could not read a password manager. */
   vaultSkip?: BrowserVaultSkipReason;
 }
 

@@ -1,12 +1,12 @@
 import { Deferred, Effect, Exit, Fiber, Result, Scope } from "effect";
 import { McpOperationError, mcpCall, mcpFailure, mcpSync, toMcpOperationError } from "./mcp-effects";
 /**
- * The OAuth client OpenBot is, for an http MCP server that asks its users to sign in.
+ * The OAuth client Pokebots is, for an http MCP server that asks its users to sign in.
  *
  * Every one of the six sign-in listings used to reach its server through `npx -y mcp-remote`, a
- * third-party program that kept the refresh token in a file of its own. A token OpenBot cannot see
+ * third-party program that kept the refresh token in a file of its own. A token Pokebots cannot see
  * is a token it cannot redact, and redaction is not optional here - so the grant, the registration
- * and the token set move into OpenBot's own encrypted store, and the bridge goes away.
+ * and the token set move into Pokebots's own encrypted store, and the bridge goes away.
  *
  * Almost none of the protocol is written here. `@modelcontextprotocol/sdk` already does RFC 9728
  * discovery, RFC 7591 registration, PKCE and the refresh; what it asks for is one object that says
@@ -76,7 +76,7 @@ import { withTimeout } from "./with-timeout";
  */
 const MCP_CLIENT_METADATA_URL = "https://openbot.run/oauth/mcp-client.json";
 
-/** The `client_name` that OpenBot registers with. */
+/** The `client_name` that Pokebots registers with. */
 const MCP_CLIENT_NAME = "Pokebots";
 
 /**
@@ -86,7 +86,7 @@ const MCP_CLIENT_NAME = "Pokebots";
  */
 export const MCP_OAUTH_RELAY_URL = "https://openbot.run/oauth/mcp-callback";
 
-/** A public OAuth client that OpenBot registered with one authorization server itself. */
+/** A public OAuth client that Pokebots registered with one authorization server itself. */
 interface BuiltInMcpClient {
   /**
    * The MCP server that this client signs in to. Any server can name this issuer in its
@@ -101,11 +101,11 @@ interface BuiltInMcpClient {
 
 /**
  * The authorization servers that register only the MCP clients they approved, and that approved
- * OpenBot's own app. Such a server needs no sign-in app from the user.
+ * Pokebots's own app. Such a server needs no sign-in app from the user.
  *
  * Meta's ads MCP server answers its registration endpoint with "Dynamic registration is not available
  * for this client", and refuses every `http` redirect, loopback too: the app settings save none, and
- * the sign-in page says "isn't using a secure connection" for `127.0.0.1`. So the OpenBot app
+ * the sign-in page says "isn't using a secure connection" for `127.0.0.1`. So the Pokebots app
  * (1479376854168579) registers the openbot.run relay. The app ID is public; the client has no secret,
  * and PKCE protects the grant.
  */
@@ -147,7 +147,7 @@ export const MCP_OAUTH_CALLBACK_PATH = "/callback";
 export const mcpOAuthRecordSchema = z.object({
   /**
    * An OAuth app the administrator registered with the authorization server themselves, for a
-   * server that does not offer RFC 7591 registration. When it is set, OpenBot never registers.
+   * server that does not offer RFC 7591 registration. When it is set, Pokebots never registers.
    * The secret is optional: a public client has none.
    */
   app: z
@@ -288,7 +288,7 @@ const MCP_REVOCATION_TIMEOUT_MS = 5_000;
 
 /**
  * What Sign in would do for a server that answered without one: nothing, open a page, or end at
- * once because the authorization server cannot take OpenBot as a client.
+ * once because the authorization server cannot take Pokebots as a client.
  */
 export type McpSignInOffer = "none" | "offered" | "refused";
 
@@ -427,13 +427,13 @@ export class McpOAuth implements McpOAuthAuthority {
   readonly #attempts = new Map<string, () => void>();
   /**
    * The provider of the sign-in still running for each server, which knows the page it opened. A
-   * browser can start and show nothing, which OpenBot cannot see, so the user can copy the page.
+   * browser can start and show nothing, which Pokebots cannot see, so the user can copy the page.
    */
   readonly #pages = new Map<string, McpOAuthClientProvider>();
   /**
    * For each server, the redirect address its last sign-in opened the browser with and got no grant
    * back on. The next sign-in registers the other name of the same listener: a firewall can refuse
-   * a request that names `127.0.0.1` on the authorization page, where OpenBot cannot see it (#6149).
+   * a request that names `127.0.0.1` on the authorization page, where Pokebots cannot see it (#6149).
    * After `localhost`, a sign-in in this computer's browser registers the deep link (#7230).
    */
   readonly #unanswered = new Map<string, string>();
@@ -593,7 +593,7 @@ export class McpOAuth implements McpOAuthAuthority {
 
   /**
    * A sign-in the user asked for, or `null` when the URL is not one this can sign in to. With `open`,
-   * `deepLinkRedirectUrl` is the link that the computer where the page opens returns to OpenBot on
+   * `deepLinkRedirectUrl` is the link that the computer where the page opens returns to Pokebots on
    * (`sign-in-relay-deep-link-v1`).
    */
   signIn(url: string, open?: McpSignInOpener, deepLinkRedirectUrl?: string): McpSignIn | null {
@@ -807,7 +807,7 @@ export class McpOAuth implements McpOAuthAuthority {
   /**
    * What Sign in would do for a server that answered without one. `offered`: no token is on file,
    * and its metadata names an authorization server. Some servers list their tools to anyone and want
-   * a token only to run one. `refused`: that authorization server cannot take OpenBot as a new client,
+   * a token only to run one. `refused`: that authorization server cannot take Pokebots as a new client,
    * so Sign in would end at once with the refused-registration sentence (#8827). Public documents
    * only; a read that fails is `none`, because nobody pressed Sign in to see its error.
    */
@@ -1189,7 +1189,7 @@ class McpOAuthClientProvider implements OAuthClientProvider {
   }
 
   /**
-   * What OpenBot registers itself as. `redirect_uris` holds the one address this run receives on,
+   * What Pokebots registers itself as. `redirect_uris` holds the one address this run receives on,
    * so an authorization server will not send a grant anywhere else.
    *
    * No `scope` unless a sign-in app names one: the SDK takes the scope the server's own
@@ -1386,13 +1386,13 @@ class McpOAuthClientProvider implements OAuthClientProvider {
    *
    * A server that refuses a loopback registration with 401 or 403 gets one more with the `/callback`
    * form of the address it refused, which the listener also answers. Dropbox accepts only the paths
-   * of the MCP clients it knows (#8025). A server that refuses OpenBot itself refuses that one too,
+   * of the MCP clients it knows (#8025). A server that refuses Pokebots itself refuses that one too,
    * and the first refusal is kept.
    *
    * A server that refuses each address with `invalid_redirect_uri` registers only the MCP clients it
    * approved: YNAB answers "Redirect URI is not an allowed MCP client" (#8417). The client metadata
    * document does not take its place: YNAB also refuses the document, on its own sign-in page, where
-   * OpenBot cannot see the refusal (#12367). The probe shows the plain refusal sentence instead.
+   * Pokebots cannot see the refusal (#12367). The probe shows the plain refusal sentence instead.
    */
   watchRegistration(fetch: FetchLike): FetchLike {
     return async (input, init) => {
@@ -1441,7 +1441,7 @@ class McpOAuthClientProvider implements OAuthClientProvider {
    * Whether the client metadata document takes the place of a registration that the authorization
    * server refused. Railway lists a registration endpoint, answers each registration with 403
    * ("Dynamic client registration is disabled"), and accepts the document (#7855). A server that
-   * registers OpenBot keeps that registration: only a refusal changes the client. The document has
+   * registers Pokebots keeps that registration: only a refusal changes the client. The document has
    * no secret, so the server must list `none`.
    */
   #documentReplacesRefusal(status: number): boolean {
@@ -1684,7 +1684,7 @@ class McpOAuthClientProvider implements OAuthClientProvider {
   /**
    * The user's own browser, not a window of this app.
    *
-   * An embedded window would be OpenBot standing between the user and their password manager, their
+   * An embedded window would be Pokebots standing between the user and their password manager, their
    * existing session and the address bar that proves which site is asking - which is the whole
    * reason RFC 8252 says a native app must not do it. The one other opener is a sign-in an
    * administrator started from another computer: nobody is at this one, and only a browser here
@@ -1920,7 +1920,7 @@ export const namesAuthorizationServer = Effect.fnUntraced(function* (resource: s
 });
 
 /**
- * Whether an authorization server can take a client that OpenBot does not have yet, as the SDK
+ * Whether an authorization server can take a client that Pokebots does not have yet, as the SDK
  * decides it: a registration endpoint, or the client metadata document. Google's has neither, so
  * Sign in to Gmail or Drive always ends in the refused-registration sentence (#8827). Metadata that
  * cannot be read is a yes: the SDK then registers at `/register`, and Sign in says what went wrong.
@@ -1992,7 +1992,7 @@ export function isLoopback(hostname: string): boolean {
  * Checked where the address is configured rather than where it is spent, because the failure it
  * prevents is otherwise invisible from here: the authorization server refuses the address on its
  * own page, in its own words, after the browser has already left. Canva answers `Invalid redirect
- * URI.` there and OpenBot never learns of it.
+ * URI.` there and Pokebots never learns of it.
  *
  * Two kinds are allowed, and they are the two RFC 8252 gives a native application: loopback http,
  * which is what this app listens on, and a private-use scheme such as `openbot://mcp-auth`, which
@@ -2467,7 +2467,7 @@ function tokenEndpointAuthMethod(
 
 /**
  * A new registration as the token endpoint must receive it. Enrich (#11426) registers the public
- * client (`none`) that OpenBot asks for, but also issues a secret and refuses a token request without
+ * client (`none`) that Pokebots asks for, but also issues a secret and refuses a token request without
  * it. The SDK follows the registered `none` and sends no secret, so each sign-in failed. A secret
  * that the server issued is sent in a way that the server lists: in the body first, as Make wants.
  * A server that lists no secret method, or issues no secret, keeps `none`.

@@ -1,3 +1,4 @@
+import { APP_LINK_SCHEME } from "@pokebots/contracts/link-schemes";
 import { isString } from "@pokebots/contracts/runtime-values";
 import { createFileRoute } from "@tanstack/solid-router";
 import { Effect } from "effect";
@@ -5,7 +6,7 @@ import { runApiResponse } from "../../../server/effect-runtime";
 import { readJsonObject } from "../../../server/json-body";
 import { apiError, json, requestSlackApp, requestUser, slackAppErrorResponse } from "../../../server/request-auth";
 
-// Starts the OpenBot Slack app's install for one connect of one host. The host sends a one-use
+// Starts the Pokebots Slack app's install for one connect of one host. The host sends a one-use
 // public key, and the bot token comes back sealed to it.
 export const Route = createFileRoute("/v2/slack/authorize")({
   server: {
@@ -30,6 +31,7 @@ export const Route = createFileRoute("/v2/slack/authorize")({
               redirectUri: slack.redirectUri(request.url),
               ...(body.appId ? { appId: body.appId } : {}),
               ...(body.returnUrl ? { returnUrl: body.returnUrl } : {}),
+              ...(body.appScheme === APP_LINK_SCHEME ? { appScheme: APP_LINK_SCHEME } : {}),
             });
             return json({ authorizeUrl });
           }),

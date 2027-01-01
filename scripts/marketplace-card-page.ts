@@ -4,7 +4,7 @@
 //
 // It draws the "A Dark" card of the prototype in
 // apps/auth-api/src/components/marketplace/MarketplaceShareCardPrototype.{tsx,css}: on the flat
-// canvas colour, the avatar large on the left, and in the column on the right the OpenBot mark and
+// canvas colour, the avatar large on the left, and in the column on the right the Pokebots mark and
 // wordmark, the name with the verified shield after its last word, the role, and "by <creator>".
 // The numbers below are the prototype's CSS lengths, in pixels of the 1200-wide card.
 
@@ -30,7 +30,7 @@ export interface MarketplaceCardJob {
 
 declare global {
   interface Window {
-    openBotMarketplaceCard?: { render: (job: MarketplaceCardJob) => Promise<string> };
+    pokebotsMarketplaceCard?: { render: (job: MarketplaceCardJob) => Promise<string> };
   }
 }
 
@@ -69,7 +69,7 @@ const BLOCKS_PATHS = [
   "M15 2h6a1 1 0 0 1 1 1v6a1 1 0 0 1-1 1h-6a1 1 0 0 1-1-1V3a1 1 0 0 1 1-1z",
 ];
 
-window.openBotMarketplaceCard = { render: renderMarketplaceCard };
+window.pokebotsMarketplaceCard = { render: renderMarketplaceCard };
 
 async function renderMarketplaceCard(job: MarketplaceCardJob): Promise<string> {
   await Promise.all([
@@ -181,7 +181,7 @@ function drawBrand(context: CanvasRenderingContext2D): void {
   context.fillText("OpenBot", BRAND.x + BRAND.logo + BRAND.gap, baseline);
 }
 
-/** The OpenBot mark, from the same shape data as `AppLogo`. */
+/** The Pokebots mark, from the same shape data as `AppLogo`. */
 function drawLogo(context: CanvasRenderingContext2D, x: number, y: number, size: number): void {
   context.save();
   context.translate(x, y);

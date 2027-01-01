@@ -1,9 +1,9 @@
 // Runs one real Grok agent session through `GrokAgentClient` with the settings that `grok-client.ts`
-// sends, to check that an OpenBot agent can still do its work: a skill, the file and terminal
+// sends, to check that a Pokebots agent can still do its work: a skill, the file and terminal
 // tools, a subagent and a git commit. It uses a copy of the user's Grok login (see
 // `grok-live-harness.ts`), Grok Build Fast and a temporary git workspace, and it checks that each
-// request leaves out the features that OpenBot turns off. A second session sets
-// `features.turn_summary = true` in `config.toml`, and checks that OpenBot keeps the user's value.
+// request leaves out the features that Pokebots turns off. A second session sets
+// `features.turn_summary = true` in `config.toml`, and checks that Pokebots keeps the user's value.
 // Each session has a second short turn, so that a late turn summary falls in its session.
 // Costs two Grok Build Fast sessions. `bun run smoke:grok-agent`; `--model=<id>` replaces Grok
 // Build Fast. Writes .openbot-build/grok-agent-smoke/report.json.
@@ -41,7 +41,7 @@ const TASK = [
   "Then reply with one line: the garden word, the number and the title of notes.md.",
 ].join("\n");
 const FOLLOW_UP = "Reply with the single word DONE.";
-/** Tools that OpenBot turns off. */
+/** Tools that Pokebots turns off. */
 const REMOVED = ["send_feedback", "workflow"];
 
 interface SessionReport {
@@ -52,7 +52,7 @@ interface SessionReport {
   followUpStatus: string | null;
   requests: GrokRequest[];
   calls: string[];
-  /** The methods of the requests that the agent sent to OpenBot, such as tool approvals. */
+  /** The methods of the requests that the agent sent to Pokebots, such as tool approvals. */
   serverRequests: string[];
   result?: string;
   commits?: string[];
@@ -148,7 +148,7 @@ try {
     for (const tool of REMOVED) assert.ok(!request.tools.includes(tool), `A request declares ${tool}.`);
   assert.ok(!work.requests.some((request) => request.kind === "summary"), "Grok wrote a turn summary.");
 
-  // The user's own `config.toml` value wins over OpenBot's setting.
+  // The user's own `config.toml` value wins over Pokebots's setting.
   const kept = await session("user-config", { "features.turn_summary": true }, "Reply with the single word OK.");
   assert.equal(kept.status, "completed", `The turn ended ${kept.status}: ${kept.error ?? ""}`);
   assert.equal(kept.followUpStatus, "completed", `The second turn ended ${kept.followUpStatus}.`);

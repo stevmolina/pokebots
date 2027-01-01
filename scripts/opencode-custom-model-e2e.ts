@@ -10,7 +10,7 @@
 // One more model saves its efforts (#4154): OpenCode must list exactly those efforts, and a turn at
 // `max` must send `reasoning_effort: "max"`. A model with no saved efforts keeps OpenCode's own set.
 // A model that the server reports as not able to reason (#8381): the real probe must find it through
-// `/api/show`, OpenBot must offer no effort choice for it, and a turn at `high` must send no effort.
+// `/api/show`, Pokebots must offer no effort choice for it, and a turn at `high` must send no effort.
 // Input kinds (#5332): a model with none saved keeps OpenCode's default and gets an attached image;
 // a model saved as text-only does not. The read tool gives a PDF to a model saved with PDF input,
 // and refuses it for the others.
@@ -94,7 +94,7 @@ interface Report {
   passed: boolean;
   openCodeVersion?: string;
   models?: string[];
-  /** The efforts that OpenBot listed for each model. */
+  /** The efforts that Pokebots listed for each model. */
   efforts?: Record<string, string[]>;
   requests: Request[];
   /** The paths of Ollama's own API that the reasoning probe asked. */
@@ -227,7 +227,7 @@ const server = createServer((request: IncomingMessage, response: ServerResponse)
   });
 });
 
-/** A free TCP port for OpenCode's managed service, so the test does not meet a running OpenBot's. */
+/** A free TCP port for OpenCode's managed service, so the test does not meet a running Pokebots's. */
 async function freePort(): Promise<number> {
   const probe = createTcpServer();
   await new Promise<void>((listening) => probe.listen(0, "127.0.0.1", listening));
@@ -257,7 +257,7 @@ try {
     await mkdir(join(root, folder), { recursive: true });
   }
   // The user's own OpenCode config names a default and a small model of the same server, as a
-  // llama-swap user's can. OpenCode asks the small model for a title unless OpenBot turns titles off.
+  // llama-swap user's can. OpenCode asks the small model for a title unless Pokebots turns titles off.
   await mkdir(join(root, "config", "opencode"), { recursive: true });
   await writeFile(
     join(root, "config", "opencode", "opencode.json"),
@@ -350,7 +350,7 @@ try {
     "A model with no saved efforts must keep OpenCode's own efforts.",
   );
 
-  // OpenBot lists a model with no effort as one fixed effort that the user cannot change.
+  // Pokebots lists a model with no effort as one fixed effort that the user cannot change.
   const plain = getArray(listed, "data").find((model) => getString(model, "model") === `${ENDPOINT}/${PLAIN_MODEL}`);
   assert.equal(
     isRecord(plain) && plain.reasoningEffortConfigurable,

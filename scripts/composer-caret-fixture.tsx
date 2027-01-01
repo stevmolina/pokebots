@@ -5,14 +5,14 @@ import { render } from "@solidjs/web";
 import { WebWorkspace } from "../src/renderer/src/features/web-client/WebWorkspace";
 import { StaticI18nProvider } from "../src/renderer/src/i18n-context";
 import { createMockWebRuntime } from "../src/renderer/src/preview/mock-web-runtime";
-import { OpenBotPlayground } from "../src/renderer/src/preview/OpenBotPlayground";
+import { PokebotsPlayground } from "../src/renderer/src/preview/PokebotsPlayground";
 import "../src/renderer/src/styles.css";
 import "../src/renderer/src/features/web-client/web-client.css";
 
 const root = document.querySelector<HTMLElement>("#root");
 if (!root) throw new Error("The page has no root.");
 const web = new URLSearchParams(location.search).get("surface") === "web";
-document.documentElement.dataset.openbotColorScheme = "dark";
+document.documentElement.dataset.pokebotsColorScheme = "dark";
 installPointerFocusGuard();
 
 render(
@@ -34,7 +34,7 @@ render(
           />
         </div>
       ) : (
-        <OpenBotPlayground />
+        <PokebotsPlayground />
       )}
     </StaticI18nProvider>
   ),

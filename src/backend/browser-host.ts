@@ -36,7 +36,7 @@ import {
   type BrowserViewViewport,
 } from "@pokebots/contracts/team-protocol/browser-view-v1";
 import { sourceText } from "@pokebots/i18n/source";
-import { createOpenBotLogger, redactText, toLogValue } from "@pokebots/logging";
+import { createPokebotsLogger, redactText, toLogValue } from "@pokebots/logging";
 import { Deferred, Effect, Exit, Fiber, Option, Result, Scope, Semaphore } from "effect";
 import {
   app,
@@ -255,7 +255,7 @@ const OPEN_REDIRECT_WAIT_MS = 5_000;
 /** A page dialog holds a script. The sign-in then loads the page again with the cookies only. */
 const SIGN_IN_STORAGE_WRITE_TIMEOUT_MS = 5_000;
 /**
- * How long OpenBot waits for the loads of a site after an agent script there ends, before it deletes
+ * How long Pokebots waits for the loads of a site after an agent script there ends, before it deletes
  * the site's service workers. A fill does not wait for this.
  */
 const SERVICE_WORKER_CLEAR_WAIT_MS = 10_000;
@@ -419,7 +419,7 @@ interface BrowserConsoleMessageDetails {
   sourceId: string;
 }
 
-const logger = createOpenBotLogger("browser-host");
+const logger = createPokebotsLogger("browser-host");
 const BROWSER_WEB_PREFERENCES = {
   sandbox: true,
   contextIsolation: true,
@@ -700,6 +700,8 @@ export class BrowserHost {
   /** True while `#syncAttachedView` shows `#attachedView`. On Linux the views in the background window are all shown. */
   #attachedViewShown = false;
   readonly #takeoverTabIds = new Set<string>();
+  /** A popup that opened during a takeover, and its source tab. A `noopener` popup has no `openerTabId`. */
+  readonly #takeoverPopups = new Map<string, string>();
   /** The takeover tabs that got a sign-in from a member's own device, so the agent learns whether one came. */
   readonly #takeoverSignInTabIds = new Set<string>();
   /** The tabs that a person controls, with who took each one, so a closed session releases its own. */
@@ -1261,7 +1263,8 @@ export class BrowserHost {
 
     this.#tabs.set(tab.id, tab);
     this.#bindTabEvents(tab);
-    this.#activeTabId = tab.id;
+    // An agent that goes on beside a takeover must not move the person away from the page they type in.
+    if (!this.#agentLeavesView(closeOnFailure ? ownerAgentId : null)) this.#activeTabId = tab.id;
     tab.focusOnVisible = focus;
     // A view without a document cannot hold focus, so the first commit gives it.
     tab.focusOnCommit = focus;
@@ -2176,9 +2179,9 @@ export class BrowserHost {
   }
 
   /**
-   * Whether agent code can read what OpenBot fills into the tab's fields of these origins. A page that
+   * Whether agent code can read what Pokebots fills into the tab's fields of these origins. A page that
    * a service worker served could run code that a script put in Cache Storage, so that page must
-   * reload after OpenBot clears the origin's Cache Storage and service workers. When no other page of
+   * reload after Pokebots clears the origin's Cache Storage and service workers. When no other page of
    * the origin is open in the session, nothing can write that cache again and the origin is clean.
    */
   readonly #agentCodeCanRead = Effect.fn("BrowserHost.agentCodeCanRead")(function* (
@@ -2308,6 +2311,8 @@ export class BrowserHost {
       if (completed && tab.checkOrigin) tab.checkAfterTakeover = tab.checkOrigin;
     }
     this.#takeoverTabIds.delete(tabId);
+    for (const [popupId, source] of this.#takeoverPopups)
+      if (!this.#inTakeover(source)) this.#takeoverPopups.delete(popupId);
     this.#takeoverSignInTabIds.delete(tabId);
     this.#syncAttachedView();
     this.#emitChanged();
@@ -2730,6 +2735,26 @@ export class BrowserHost {
     }
     yield* tab.engine.dispatchViewportInput(input);
   }).bind(this);
+
+  /**
+   * Whether the person has this tab, or a popup or opener of it, in a takeover. A sign-in often goes on in a
+   * popup, and a page can write to its popup or opener, so the whole group stays with the person. The
+   * agent can use its other tabs when a takeover outlived its call.
+   */
+  #inTakeover(tabId: string): boolean {
+    if (this.#takeoverTabIds.size === 0) return false;
+    const tab = this.#tabs.get(tabId);
+    if (!tab) return false;
+    return [...this.#connectedTabs(tab)].some(({ id }) => {
+      const source = this.#takeoverPopups.get(id);
+      return this.#takeoverTabIds.has(id) || (source !== undefined && this.#inTakeover(source));
+    });
+  }
+
+  /** Whether a new tab of this agent stays behind the page that a person has in a takeover. */
+  #agentLeavesView(ownerAgentId: string | null): boolean {
+    return ownerAgentId !== null && this.#activeTabId !== null && this.#inTakeover(this.#activeTabId);
+  }
 
   /** A live view's copy. A protected tab refuses it as it refuses input: its fields hold a secret. */
   readonly copyViewSelection = Effect.fn("BrowserHost.copyViewSelection")(function* (
@@ -3184,6 +3209,14 @@ export class BrowserHost {
     const tabs = this.listTabs()
       .filter((tab) => this.#canUseToolTab(params, tab))
       .map((tab) => {
+        // The address and title of a page in the middle of a sign-in can hold a code.
+        if (this.#inTakeover(tab.id))
+          return {
+            ...tab,
+            title: "",
+            url: URL.canParse(tab.url) ? new URL(tab.url).origin : "",
+            userControl: true as const,
+          };
         const hosted = this.#tabs.get(tab.id);
         // A tab with no view has no page that could show a typed value.
         const engine = hosted?.opened ? hosted.engine : undefined;
@@ -4455,7 +4488,9 @@ export class BrowserHost {
           this.#tabs.set(popup.id, popup);
           this.#bindTabEvents(popup);
           tab.popupFailure = undefined;
-          this.#activeTabId = popup.id;
+          const fromTakeover = this.#inTakeover(tab.id);
+          if (fromTakeover) this.#takeoverPopups.set(popup.id, tab.id);
+          if (fromTakeover || !this.#agentLeavesView(tab.ownerAgentId)) this.#activeTabId = popup.id;
           // An agent click also opens popups. Focus follows only a person who uses the page.
           popup.focusOnVisible = this.#tabHasFocus();
           this.#syncAttachedView();
@@ -4747,7 +4782,7 @@ export class BrowserHost {
       : window;
   }
 
-  /** On macOS, focusing a page also focuses its window, which would bring OpenBot to the front. */
+  /** On macOS, focusing a page also focuses its window, which would bring Pokebots to the front. */
   #inBackgroundWindow(view: WebContentsView): boolean {
     const window = this.#mountedViews.get(view);
     return window !== undefined && this.#nativeParent(window) !== window;
@@ -4756,7 +4791,7 @@ export class BrowserHost {
   /** Moves the main window's views to the background window or back. True when they moved. */
   #syncBackgroundWindow(): boolean {
     const window = this.#window;
-    // Hide OpenBot (⌘H) also hides the background window. Showing it then would show OpenBot again.
+    // Hide Pokebots (⌘H) also hides the background window. Showing it then would show Pokebots again.
     if (
       !USES_BACKGROUND_WINDOW ||
       window.isDestroyed() ||
@@ -4893,7 +4928,7 @@ export class BrowserHost {
     const secret = this.#tabs.get(tabId)?.secret;
     if (secret && !(closing && secret.submitted && !secret.running))
       throw new Error("Browser inspection is protected during authentication. Use takeover.");
-    if (this.#takeoverTabIds.has(tabId)) throw new Error(`Browser tab is under user takeover: ${tabId}`);
+    if (this.#inTakeover(tabId)) throw new Error(`Browser tab is under user takeover: ${tabId}`);
     if (this.#heldByUser(tabId)) throw new BrowserUserControlHeld(tabId);
     const hosted = this.#tabs.get(tabId);
     const engine = hosted?.opened ? hosted.engine : undefined;

@@ -22,14 +22,15 @@ import { isBoolean, isDynamicRecord, isNumber, isOneOf, isString } from "./runti
 export const MCP_SERVERS_CAPABILITY = "mcp-servers-v1";
 
 /**
- * The names OpenBot gives its own in-process bridge servers (`claude-client.ts`). A user
- * configuration may not take either one: on Claude the record key would collide, and on the other
- * providers the agent would be offered two servers with one name.
+ * The names Pokebots gives its own in-process bridge servers (`claude-client.ts`). A user
+ * configuration may not take one: on Claude the record key would collide, and on the other
+ * providers the agent would be offered two servers with one name. The `openbot` names stay reserved,
+ * because old sessions and hosts still use them (`tool-names.ts`).
  */
-export const RESERVED_MCP_SERVER_NAMES = ["openbot", "openbot_browser"] as const;
+export const RESERVED_MCP_SERVER_NAMES = ["pokebots", "pokebots_browser", "openbot", "openbot_browser"] as const;
 
 /**
- * The name and id OpenBot gives the Computer Use driver when it hands it to a provider.
+ * The name and id Pokebots gives the Computer Use driver when it hands it to a provider.
  *
  * Deliberately not in `RESERVED_MCP_SERVER_NAMES`. That list means "OpenBot's own in-process
  * bridges, which never leave this process", and `usableMcpServers` uses it as a drop filter. This
@@ -84,7 +85,7 @@ export interface McpServerConfig {
  * What one test connection found: the tools the server offered, or the sentence that says why it
  * did not answer.
  *
- * Nothing stores this. OpenBot connects only when the user asks it to, because a connection is not
+ * Nothing stores this. Pokebots connects only when the user asks it to, because a connection is not
  * free - an http server can want an OAuth sign-in, a cold `npx` can take a minute, and a server can
  * do real work at startup. A stored result would also be a claim about right now that nothing keeps
  * true. The providers make their own connections when an agent starts.

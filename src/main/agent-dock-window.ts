@@ -15,7 +15,7 @@ import type {
 } from "@pokebots/contracts/ipc";
 import { AGENT_DOCK_LIMITS, AGENT_DOCK_SIZE_LIMITS, IPC_ENDPOINTS } from "@pokebots/contracts/ipc";
 import { sourceText } from "@pokebots/i18n/source";
-import { createOpenBotLogger, type Logger, toLogValue } from "@pokebots/logging";
+import { createPokebotsLogger, type Logger, toLogValue } from "@pokebots/logging";
 import { Effect, Schema, Semaphore } from "effect";
 import type { BrowserWindow, Display, Rectangle, Screen } from "electron";
 import { causeHelpers } from "../backend/effect-boundary";
@@ -24,7 +24,7 @@ import { sendToRenderer } from "./renderer-ipc";
 import { SendOnce } from "./send-once";
 import type { WindowsTopmostKeeper } from "./windows-topmost-keeper";
 
-const logger = createOpenBotLogger("agent-dock-window");
+const logger = createPokebotsLogger("agent-dock-window");
 
 /**
  * The open chat panel, the neck and the dock (462 × 560), and the 40px of liquid that the goo filter

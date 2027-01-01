@@ -6,10 +6,10 @@ import {
   type AppThemePalette,
   isAppThemePaletteId,
 } from "@pokebots/contracts/app-appearance";
-import { createOpenBotLogger, toLogValue } from "@pokebots/logging";
+import { createPokebotsLogger, toLogValue } from "@pokebots/logging";
 import { Effect, Option, Schema } from "effect";
 
-const logger = createOpenBotLogger("theme-palette-files");
+const logger = createPokebotsLogger("theme-palette-files");
 
 /** The folder in `userData` where other programs, such as Omarchy, write palette files. */
 export const THEME_PALETTE_DIRECTORY = "themes";

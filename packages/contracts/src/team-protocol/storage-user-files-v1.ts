@@ -3,7 +3,7 @@
 //
 // What it grants, recorded here because freezing it makes it permanent: every signed-in member of a
 // server can read the free and total bytes of the disk that holds the host data, as `storage-disk-v1`
-// gives, and the bytes that the files of the user who runs OpenBot use on that disk. It carries no
+// gives, and the bytes that the files of the user who runs Pokebots use on that disk. It carries no
 // path and changes nothing on the host. `userBytes` is null when the host does not measure it: a host
 // that is not a hosted server, or a machine with Docker, whose images are not in the home folder.
 // Bounds and meaning do not follow IPC changes; widening any of it needs a second capability string.

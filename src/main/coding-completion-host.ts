@@ -1,6 +1,6 @@
 import { join } from "node:path";
 import type { AppTranslate } from "@pokebots/i18n";
-import { createOpenBotLogger } from "@pokebots/logging";
+import { createPokebotsLogger } from "@pokebots/logging";
 import { Effect, Fiber } from "effect";
 import type { AgentService } from "../backend/agent-service";
 import { CodingCompletion } from "../backend/coding-completion/coding-completion";
@@ -8,7 +8,7 @@ import type { CodingPersonText } from "../backend/coding-completion/person-text"
 import type { CodingGitHub, CodingHost } from "../backend/coding-completion/types";
 import { homeSkillRoot } from "../backend/home-skills";
 
-const logger = createOpenBotLogger("coding-completion");
+const logger = createPokebotsLogger("coding-completion");
 
 const SWEEP_MS = 60_000;
 const EVENT_DELAY_MS = 500;

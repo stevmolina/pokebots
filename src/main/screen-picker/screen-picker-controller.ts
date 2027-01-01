@@ -19,7 +19,7 @@ import {
   type ScreenPickerView,
 } from "@pokebots/contracts/ipc";
 import type { ScreenPickContext } from "@pokebots/contracts/screen-context";
-import { createOpenBotLogger, toLogValue } from "@pokebots/logging";
+import { createPokebotsLogger, toLogValue } from "@pokebots/logging";
 import { Deferred, Effect, Semaphore } from "effect";
 import type { BrowserWindow, Display, Rectangle, Screen } from "electron";
 import { sendToRenderer } from "../renderer-ipc";
@@ -34,7 +34,7 @@ import {
 } from "./native-target-finder";
 import { type PickCapturer, type PickPicture, pictureFailed, type ScreenPickerFailed } from "./pick-capture";
 
-const logger = createOpenBotLogger("screen-picker");
+const logger = createPokebotsLogger("screen-picker");
 
 /** Windows can move or close under a pointer that stays still. */
 const REFRESH_MS = 250;

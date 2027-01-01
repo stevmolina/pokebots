@@ -81,7 +81,7 @@ function toolModel(model: AgentModelOption): ToolModel {
 export type ProviderStatusRow = Pick<AgentProviderStatus, "id" | "off" | "state" | "message" | "lastError">;
 
 /**
- * Whether an agent can run on the provider now or soon: it runs, OpenBot checks it, or it is not
+ * Whether an agent can run on the provider now or soon: it runs, Pokebots checks it, or it is not
  * started yet. `workflowProvider` uses the same rule. A row has its accounts only while it is available, so a
  * provider whose own sign-in is out cannot run. The catalogue keeps a built-in list of some
  * providers' models when they are signed out or missing, so a listed model is no proof (#7866). A
@@ -177,7 +177,7 @@ interface CustomEndpointModels {
 
 /**
  * The saved endpoints with their first model ids. Agents did not find these models among the many
- * models of OpenCode, and told the user that OpenBot cannot use an OpenAI-compatible service (#6471).
+ * models of OpenCode, and told the user that Pokebots cannot use an OpenAI-compatible service (#6471).
  */
 function customEndpointModels(
   endpoints: readonly ListedCustomEndpoint[],

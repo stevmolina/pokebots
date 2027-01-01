@@ -1,7 +1,7 @@
 // Frozen optional instance-transfer-chunks-v1 wire contract.
 //
 // What it grants, recorded here because freezing it makes it permanent: an owner or admin of a
-// server, never a member, can send an OpenBot transfer file to the host, or get one from it, in
+// server, never a member, can send a Pokebots transfer file to the host, or get one from it, in
 // parts, so the file can be larger than the 100 MB of `instance-transfer-v1`. The whole file is at
 // most 2 GiB - 1 byte, the limit of a transfer file on the host's own computer. Each id is the
 // caller's own: another member's id reads as an id that does not exist.

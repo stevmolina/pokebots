@@ -1,9 +1,9 @@
 import { execFile } from "node:child_process";
 import { isAppFontFamily } from "@pokebots/contracts/app-appearance";
-import { createOpenBotLogger, toLogValue } from "@pokebots/logging";
+import { createPokebotsLogger, toLogValue } from "@pokebots/logging";
 import { Effect, Result, Schema } from "effect";
 
-const logger = createOpenBotLogger("installed-fonts");
+const logger = createPokebotsLogger("installed-fonts");
 
 const LIST_TIMEOUT_MS = 10_000;
 const LIST_MAX_BUFFER = 8 * 1024 * 1024;

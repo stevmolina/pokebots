@@ -88,7 +88,7 @@ import { AgentService } from "../src/backend/agent-service";
 import { AgentStore } from "../src/backend/agent-store";
 import { runCauseEffect } from "../src/backend/effect-boundary";
 import { MailboxStore } from "../src/backend/mailbox-store";
-import { OpenBotDatabase } from "../src/backend/openbot-database";
+import { PokebotsDatabase } from "../src/backend/pokebots-database";
 import { SidebarLayoutStore } from "../src/backend/sidebar-layout-store";
 import { applyDevicePeerNotice } from "../src/main/device-peer-log";
 import { decodeConversationPageFromHost } from "../src/main/remote-conversation-decoding";
@@ -352,7 +352,7 @@ function startProtocol9Host(): Promise<{ server: Server; port: number; protocols
 const root = await mkdtemp(join(tmpdir(), "openbot-team-protocol-v10-"));
 const userData = join(root, "user-data");
 const home = join(root, "home");
-const database = new OpenBotDatabase(userData);
+const database = new PokebotsDatabase(userData);
 const agentStore = new AgentStore(userData, home, database);
 const mailbox = new MailboxStore(userData, agentStore.sharedRoot, agentStore.database);
 const sidebar = new SidebarLayoutStore(join(userData, "sidebar-layout.json"));

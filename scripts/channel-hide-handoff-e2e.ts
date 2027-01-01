@@ -37,7 +37,7 @@ try {
   assert.ok(lead && b && c);
 
   const isHidden = async (agentId: string) =>
-    (await page.evaluate(() => window.openbot.agent.listHiddenAgents())).agents.some(
+    (await page.evaluate(() => window.pokebots.agent.listHiddenAgents())).agents.some(
       (agent) => agent.agentId === agentId,
     );
 
@@ -84,7 +84,7 @@ try {
 
   // 3. After a provider switch the owner answers in the channel on the new provider.
   const providerId = argument("provider");
-  const models = await page.evaluate(() => window.openbot.agent.listModels());
+  const models = await page.evaluate(() => window.pokebots.agent.listModels());
   const target = models
     .flatMap((model) => (isAgentProvider(model.provider) ? [{ ...model, provider: model.provider }] : []))
     .find((model) => (providerId ? model.provider === providerId : model.provider !== c.provider));

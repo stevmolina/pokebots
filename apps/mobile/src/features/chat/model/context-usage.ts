@@ -54,7 +54,7 @@ export function contextMeterLevel(usage: ContextUsageView): ContextMeterLevel {
   return share < 0.5 ? "quiet" : "normal";
 }
 
-/** Compact now acts only on a chat that OpenBot compacts, as on the desktop. */
+/** Compact now acts only on a chat that Pokebots compacts, as on the desktop. */
 export function canCompact(usage: ContextUsageView): boolean {
   return usage.autoCompactAt !== null;
 }

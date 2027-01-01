@@ -14,7 +14,7 @@ export const DEFAULT_DEV_AUTOMATION_PORT = 9_333;
 export const MIN_DEV_AUTOMATION_PORT = 1_024;
 export const MAX_DEV_AUTOMATION_PORT = 65_535;
 
-// Thrown when the port answers but the browser behind it is not OpenBot.
+// Thrown when the port answers but the browser behind it is not Pokebots.
 // A class instead of a message prefix: the reconnect hint below must not
 // swallow this one, and matching on wording breaks the moment it is reworded.
 export class ForeignBrowserError extends Error {}
@@ -188,7 +188,7 @@ export async function verifyBrowserOwnership(browser: BrowserOwnershipProbe, own
 // `BrowserHost.open` accepts any http(s) address, so a visited local
 // development server can present the same loopback origin and bare path. Only
 // the app window carries the preload bridge, which `contextBridge` exposes as
-// `window.openbot` and no visited page can fake, so the bridge is the identity
+// `window.pokebots` and no visited page can fake, so the bridge is the identity
 // check a click or a keystroke is gated on.
 export interface RendererCandidate {
   url: () => string;
@@ -197,7 +197,7 @@ export interface RendererCandidate {
 
 // Evaluated inside the page, so it is a string rather than a closure: this
 // file is typechecked against Node's globals and knows nothing about `window`.
-const BRIDGE_PROBE = "typeof window.openbot";
+const BRIDGE_PROBE = "typeof window.pokebots";
 
 export async function findRendererPages<T extends RendererCandidate>(
   pages: T[],
@@ -268,7 +268,7 @@ export async function readTargetId(page: Page): Promise<string> {
   const session = await page.context().newCDPSession(page);
   try {
     // Playwright types this reply against the CDP protocol, so the id needs no
-    // validation: it comes from the browser we already confirmed is OpenBot,
+    // validation: it comes from the browser we already confirmed is Pokebots,
     // not from a file another account could write.
     const { targetInfo } = await session.send("Target.getTargetInfo");
     return targetInfo.targetId;
@@ -314,7 +314,7 @@ export async function matchPages<T extends { url: () => string }>(
 export interface OpenDevBrowserOptions {
   // The pid of the live registry record that owns the port, if any. An Electron
   // browser with an app window that has the preload bridge proves itself without
-  // further checks; a page in another Chromium can define `window.openbot`, but
+  // further checks; a page in another Chromium can define `window.pokebots`, but
   // that browser does not report `Electron/`. The `OpenBot/` token cannot prove
   // it: the embedded browser removes both product tokens for site compatibility.
   // A browser without the Electron token must prove its process descends from

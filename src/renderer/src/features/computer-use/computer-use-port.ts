@@ -1,4 +1,4 @@
-import type { OpenBotDesktopApi } from "@pokebots/contracts/ipc";
+import type { PokebotsDesktopApi } from "@pokebots/contracts/ipc";
 
 /**
  * What Computer Use reaches in main: the driver state, the macOS permission panes and helper, the
@@ -6,12 +6,12 @@ import type { OpenBotDesktopApi } from "@pokebots/contracts/ipc";
  * highlight windows have no provider tree, so this is a module.
  */
 export interface ComputerUsePort {
-  computerUse: OpenBotDesktopApi["computerUse"];
-  remoteDesktop: Pick<OpenBotDesktopApi["remoteDesktop"], "checkSetup">;
-  update: Pick<OpenBotDesktopApi["update"], "getStatus" | "restartWhenIdle">;
+  computerUse: PokebotsDesktopApi["computerUse"];
+  remoteDesktop: Pick<PokebotsDesktopApi["remoteDesktop"], "checkSetup">;
+  update: Pick<PokebotsDesktopApi["update"], "getStatus" | "restartWhenIdle">;
 }
 
-/** Read on each call: tests and stories replace `window.openbot` per case. */
+/** Read on each call: tests and stories replace `window.pokebots` per case. */
 export function computerUsePort(): ComputerUsePort {
-  return window.openbot;
+  return window.pokebots;
 }

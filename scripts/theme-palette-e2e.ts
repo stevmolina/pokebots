@@ -9,9 +9,9 @@ import assert from "node:assert/strict";
 import { mkdirSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import type { AppThemePaletteColor } from "@pokebots/contracts/app-appearance";
-import type { OpenBotDesktopApi } from "@pokebots/contracts/ipc";
+import type { PokebotsDesktopApi } from "@pokebots/contracts/ipc";
 import { en } from "@pokebots/i18n";
-import { createOpenBotLogger } from "@pokebots/logging";
+import { createPokebotsLogger } from "@pokebots/logging";
 import type { Page } from "playwright-core";
 import { assertMutationAllowed, connectToDevApp } from "./dev-automation/cdp-client";
 import { readDevInstanceRecords } from "./dev-automation/instance-registry";
@@ -20,7 +20,7 @@ import { resolveDevelopmentAppDataRoot } from "./development-state-paths";
 // The page functions below run in the app window, where the preload bridge sets this.
 declare global {
   interface Window {
-    openbot: OpenBotDesktopApi;
+    pokebots: PokebotsDesktopApi;
   }
 }
 
@@ -74,7 +74,7 @@ assertMutationAllowed({
   instanceNamed: true,
   target: instance.instanceId,
 });
-const logger = createOpenBotLogger("theme-palette-e2e");
+const logger = createPokebotsLogger("theme-palette-e2e");
 const session = await connectToDevApp(instance.remoteDebuggingPort, logger, {
   expectedRendererPort: instance.rendererPort,
   ownerPid: instance.pid,
@@ -130,7 +130,7 @@ async function chooseTheme(page: Page, label: string) {
 async function waitForListed(page: Page, listed: boolean) {
   await page.waitForFunction(
     async ([id, expected]) =>
-      (await window.openbot.getAppAppearancePreference()).palettes.some((palette) => palette.id === id) === expected,
+      (await window.pokebots.getAppAppearancePreference()).palettes.some((palette) => palette.id === id) === expected,
     [PALETTE_ID, listed] as const,
   );
 }
@@ -141,7 +141,7 @@ function shownColors(page: Page) {
     const root = document.documentElement;
     const style = getComputedStyle(root);
     return {
-      attribute: root.dataset.openbotColorScheme ?? null,
+      attribute: root.dataset.pokebotsColorScheme ?? null,
       canvas: style.getPropertyValue("--pokebots-bg-canvas").trim(),
       accent: style.getPropertyValue("--pokebots-accent").trim(),
       inlineCanvas: root.style.getPropertyValue("--pokebots-bg-canvas"),
@@ -161,12 +161,12 @@ async function waitForCanvas(page: Page, canvas: string) {
 
 mkdirSync(OUT, { recursive: true });
 const page = session.page;
-const original = await page.evaluate(() => window.openbot.getAppAppearancePreference());
+const original = await page.evaluate(() => window.pokebots.getAppAppearancePreference());
 type ShownColors = Awaited<ReturnType<typeof shownColors>>;
 const steps: Partial<Record<"chosen" | "rewritten" | "refused" | "restored" | "cleared", ShownColors>> = {};
 try {
   // The checks below name the base under a refused palette, so the saved base must be known.
-  await page.evaluate(() => window.openbot.setAppAppearancePreference({ appearance: "dark", palette: null }));
+  await page.evaluate(() => window.pokebots.setAppAppearancePreference({ appearance: "dark", palette: null }));
 
   // 1. A new file reaches main with no restart.
   publishPalette("dark", TOKYO_NIGHT);
@@ -175,7 +175,7 @@ try {
   // 2. Settings lists it by name, and choosing it gives the window its colors over the dark base.
   await chooseTheme(page, PALETTE_NAME);
   await page.waitForFunction(
-    async (id) => (await window.openbot.getAppAppearancePreference()).palette === id,
+    async (id) => (await window.pokebots.getAppAppearancePreference()).palette === id,
     PALETTE_ID,
   );
   let shown = await waitForCanvas(page, TOKYO_NIGHT.canvas);
@@ -190,7 +190,7 @@ try {
   // 3. A theme switch rewrites the file. The window follows, the light base included.
   publishPalette("light", CATPPUCCIN_LATTE);
   shown = await waitForCanvas(page, CATPPUCCIN_LATTE.canvas);
-  await page.waitForFunction(() => document.documentElement.dataset.openbotColorScheme === "light");
+  await page.waitForFunction(() => document.documentElement.dataset.pokebotsColorScheme === "light");
   shown = await shownColors(page);
   assert.equal(shown.accent, CATPPUCCIN_LATTE.accent, "The rewritten accent is not on the window.");
   await page.screenshot({ path: resolve(OUT, "workspace-catppuccin-latte.png") });
@@ -215,7 +215,7 @@ try {
   await chooseTheme(page, en["settings.appearance.theme.dark"]);
   shown = await waitForCanvas(page, DARK_CANVAS);
   assert.equal(shown.inlineCanvas, "", "Dark left the palette colors on the window.");
-  assert.equal((await page.evaluate(() => window.openbot.getAppAppearancePreference())).palette, null);
+  assert.equal((await page.evaluate(() => window.pokebots.getAppAppearancePreference())).palette, null);
   await closeSettings(page);
   await page.screenshot({ path: resolve(OUT, "workspace-dark.png") });
   steps.cleared = shown;
@@ -223,7 +223,7 @@ try {
   rmSync(paletteFile, { force: true });
   rmSync(`${paletteFile}.tmp`, { force: true });
   const { appearance, transparentWindow, palette } = original;
-  await page.evaluate((preference) => window.openbot.setAppAppearancePreference(preference), {
+  await page.evaluate((preference) => window.pokebots.setAppAppearancePreference(preference), {
     appearance,
     transparentWindow,
     palette,

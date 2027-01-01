@@ -20,7 +20,7 @@ import { Effect } from "effect";
 import { runCauseEffect } from "../src/backend/effect-boundary";
 import type { MessagingDiscordMention } from "../src/backend/messaging/messaging-threads";
 import { type InboundFile, MessagingAdapterError } from "../src/backend/messaging/messaging-types";
-import { OpenBotDatabase } from "../src/backend/openbot-database";
+import { PokebotsDatabase } from "../src/backend/pokebots-database";
 import { WorkflowGitHubStore } from "../src/backend/workflows/workflow-github-store";
 import { WorkflowRunStore } from "../src/backend/workflows/workflow-run-store";
 import { WorkflowStore } from "../src/backend/workflows/workflow-store";
@@ -214,7 +214,7 @@ const mentionOf = (text: string, files: InboundFile[]): MessagingDiscordMention 
 };
 
 const directory = await mkdtemp(join(tmpdir(), "openbot-discord-github-files-"));
-const database = new OpenBotDatabase(directory);
+const database = new PokebotsDatabase(directory);
 let service: WorkflowsHandle | null = null;
 
 /** Waits for the newest run of a workflow to end. */

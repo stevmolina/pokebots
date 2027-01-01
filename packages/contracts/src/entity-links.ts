@@ -21,6 +21,8 @@
  * Universal Links entitlements.
  */
 
+import { isAppLinkProtocol, WEB_BUTTON_LINK_SCHEME } from "./link-schemes";
+
 export const POKEBOTS_WEB_APP_ORIGIN = "https://app.pokebots.xyz";
 export const OPENBOT_WEB_APP_ORIGIN = "https://openbot.run";
 export const ENTITY_LINK_WEB_PATH = "/app";
@@ -35,7 +37,7 @@ export const ENTITY_LINK_PARAMS = {
 
 export const ENTITY_LINK_PARAM_LIST: readonly string[] = Object.values(ENTITY_LINK_PARAMS);
 
-/** Alternate query names accepted on `openbot://open?...` links for ergonomics. */
+/** Alternate query names accepted on app-scheme `open?...` links for ergonomics. */
 const CUSTOM_SCHEME_PARAM_ALIASES = {
   server: ["host", "server"],
   agent: ["bot", "agent"],
@@ -136,9 +138,9 @@ export function createEntityShareUrl(
 }
 
 /** The custom-scheme link (`openbot://open?...`) for desktop and iOS/Android native app handoff. */
-export function createOpenBotEntityUrl(target: EntityLinkTarget): string {
+export function createPokebotsEntityUrl(target: EntityLinkTarget): string {
   const normalized = normalizeEntityLinkTarget(target);
-  const url = new URL(`openbot://${ENTITY_LINK_SCHEME_HOST}`);
+  const url = new URL(`${WEB_BUTTON_LINK_SCHEME}://${ENTITY_LINK_SCHEME_HOST}`);
   writeEntityParams(url.searchParams, normalized);
   return url.toString();
 }
@@ -184,7 +186,7 @@ export function parseEntityLinkUrl(value: string, options: EntityLinkOptions = {
   }
 
   const isCustomScheme =
-    (url.protocol === "openbot:" || url.protocol === "pokebots:") &&
+    isAppLinkProtocol(url.protocol) &&
     url.hostname === ENTITY_LINK_SCHEME_HOST &&
     (url.pathname === "" || url.pathname === "/");
   const isWebLink =

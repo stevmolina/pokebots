@@ -33,7 +33,7 @@ import { statusAlertsShown } from "../updates/status-alerts";
 import type { HostUpdateCalls } from "./ServerUpdatePanel";
 
 /**
- * The OpenBot update of a joined server (`host-update-v1`), from the offer to the server back online.
+ * The Pokebots update of a joined server (`host-update-v1`), from the offer to the server back online.
  * The host sends no progress event, so the status is read again while the update runs. Starting or
  * restarting an update hides the dialog automatically into a live notice that opens it again. The
  * update outlives Server Settings and the dialog.

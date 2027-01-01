@@ -24,8 +24,8 @@ import {
   previewType as type,
 } from "../model/preview-tokens";
 
-/** The product name, as the About page shows it: the brand of a Pokebots build, OpenBot otherwise. */
-const PRODUCT_NAME = APP_BRAND === "pokebots" ? "Pokebots" : "OpenBot";
+/** The product name, as the About page shows it. */
+const PRODUCT_NAME = "Pokebots";
 
 /**
  * The Settings sheet of the preview, opened by the profile circle: the reference's calm grouped list,

@@ -12,13 +12,14 @@ import { ComposerSignInNotice, type ConnectCardAfter } from "@pokebots/ui/featur
 import { useText } from "@pokebots/ui/text";
 import { createEffect, createMemo, createSignal, Show, untrack } from "solid-js";
 import {
+  legacySignInFailure,
   type ResendInput,
   type ResendSubject,
   resendClientMessageId,
   resendSubject,
   type SignInFailure,
-  signInFailure,
   signInName,
+  statedSignInFailure,
 } from "./connect-card-model";
 import type { ConversationProps, ThreadPlacement, ThreadSendResult } from "./conversation-types";
 import { type PendingSendStore, pendingSendRetrySafe } from "./stores/pending-send-store";
@@ -111,10 +112,15 @@ export function createConnectCard(source: () => ConnectCardChat | undefined) {
     const none: string[] = [];
     if (!current) return { value: null, signals: none };
     const last = current.messages.at(-1);
-    const marker = last?.actionMarker;
+    const note = last?.actionMarker?.kind === "sign-in-failure" ? last.actionMarker : null;
+    // The host's note states the failure as a value. It wins over each sentence that says the same.
+    const stated =
+      note?.failure && note.failure.provider === current.provider
+        ? statedSignInFailure(note.failure, note.text, current.placement?.machines ?? [], localize)
+        : null;
     const reports = [
       { id: current.error, text: current.error },
-      { id: last?.id, text: marker?.kind === "sign-in-failure" ? marker.text : null },
+      { id: last?.id, text: note?.text },
       ...current.pending.map((send) => ({
         id: send.clientMessageId,
         text: send.state === "failed" ? send.error : null,
@@ -123,7 +129,8 @@ export function createConnectCard(source: () => ConnectCardChat | undefined) {
     let value: SignInFailure | null = null;
     const signals: string[] = [];
     for (const report of reports) {
-      const found = signInFailure(report.text, current.provider, localize);
+      const found =
+        stated && report.text === note?.text ? stated : legacySignInFailure(report.text, current.provider, localize);
       if (!found || !report.id) continue;
       // The machine of a session is the narrower answer: the home sign-in does not fix it.
       if (!value || found.kind === "runner") value = found;
@@ -316,7 +323,10 @@ export function createConnectCard(source: () => ConnectCardChat | undefined) {
 
   const handles = (error: string | null | undefined) => {
     const current = chat();
-    return Boolean(current && view().handled && signInFailure(error, current.provider, localize));
+    if (!current || !view().handled) return false;
+    const last = current.messages.at(-1)?.actionMarker;
+    if (last?.kind === "sign-in-failure" && error === last.text) return true;
+    return Boolean(legacySignInFailure(error, current.provider, localize));
   };
 
   return { handles, shown: () => view().card !== null, Card };

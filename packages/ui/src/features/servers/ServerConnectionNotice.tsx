@@ -70,7 +70,7 @@ export interface ServerConnectionNoticeProps {
   detail?: string | null;
   /** The code of the failure in `detail`, for a user to copy into a report. */
   reference?: string | null;
-  /** The OpenBot version that the server restarts into, while it updates. */
+  /** The Pokebots version that the server restarts into, while it updates. */
   updateVersion?: string | null;
   /** The first load ended: the full-window screen hops its crew out. Remove the notice in `onExited`. */
   ready?: boolean | undefined;

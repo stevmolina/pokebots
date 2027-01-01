@@ -1,10 +1,10 @@
-import { OPENBOT_COMMIT_TRAILER } from "@pokebots/contracts/ipc";
+import { POKEBOTS_COMMIT_TRAILER } from "@pokebots/contracts/ipc";
 import { sourceText } from "@pokebots/i18n/source";
 import { Effect } from "effect";
 import { z } from "zod";
 import type { DynamicToolCallParams } from "../protocol";
 import type { ToolApprovalDecision } from "./attention-registry";
-import { type OpenBotToolResponse, openBotToolFailure, openBotToolResult } from "./routine-tools";
+import { type PokebotsToolResponse, pokebotsToolFailure, pokebotsToolResult } from "./routine-tools";
 import { ToolOperationFailed, toToolOperationFailed } from "./tool-operation";
 
 export const setCommitCoAuthorToolSchema = z.strictObject({
@@ -29,42 +29,42 @@ export interface SetCommitCoAuthorToolOptions {
 
 /**
  * `set_commit_co_author`: turns the Pokebots co-author trailer of agent commits off or on (#7579). The
- * setting applies to every agent of this OpenBot, also on a server that other members use, so only the
+ * setting applies to every agent of this Pokebots, also on a server that other members use, so only the
  * owner approves it, and only for a person's request.
  */
 export const handleSetCommitCoAuthorTool = Effect.fn("SetCommitCoAuthorTool.handle")(
   function* (
     params: DynamicToolCallParams,
     options: SetCommitCoAuthorToolOptions,
-  ): Effect.fn.Return<OpenBotToolResponse, ToolOperationFailed> {
+  ): Effect.fn.Return<PokebotsToolResponse, ToolOperationFailed> {
     const { enabled } = setCommitCoAuthorToolSchema.parse(params.arguments, { reportInput: true });
-    if (options.current() === enabled) return openBotToolResult({ status: "unchanged", enabled });
+    if (options.current() === enabled) return pokebotsToolResult({ status: "unchanged", enabled });
     // A routine, a channel task, an external chat, another agent or a web page must not change a
     // setting of every agent.
     if (!options.requestedByPerson)
-      return openBotToolFailure(
+      return pokebotsToolFailure(
         `Only a message from the owner of this Pokebots, in your chat or a thread they opened, can change this setting. When a person asked for it, tell them that the owner can change it in ${SETTING_PLACE}.`,
       );
     const decision = yield* options.approve(
       sourceText(enabled ? "status.agent.commitCoAuthorOn" : "status.agent.commitCoAuthorOff"),
     );
     if (decision === "cancel")
-      return openBotToolResult({
+      return pokebotsToolResult({
         status: "cancelled",
         next: "Nobody answered the card, so the setting did not change.",
       });
     if (decision !== "accept")
-      return openBotToolResult({
+      return pokebotsToolResult({
         status: "declined",
         next: "The user selected Deny, so the setting did not change. Do not ask again for this request.",
       });
     yield* options.set(enabled).pipe(toToolOperationFailed);
-    return openBotToolResult({
+    return pokebotsToolResult({
       status: "changed",
       enabled,
       next: enabled
         ? `Agents add the trailer to the commits that they make from their next turn. The user can change it in ${SETTING_PLACE}.`
-        : `Agents no longer add the trailer. Do not add it in this turn either: "${OPENBOT_COMMIT_TRAILER}". The commits made before keep it; change them only when the user asks. The user can change it in ${SETTING_PLACE}.`,
+        : `Agents no longer add the trailer. Do not add it in this turn either: "${POKEBOTS_COMMIT_TRAILER}". The commits made before keep it; change them only when the user asks. The user can change it in ${SETTING_PLACE}.`,
     });
   },
   Effect.catchDefect((cause) => Effect.fail(new ToolOperationFailed({ cause }))),

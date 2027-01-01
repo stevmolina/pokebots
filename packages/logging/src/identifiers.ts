@@ -2,7 +2,7 @@
 // their network or their server. `redactText` masks secrets and email addresses. `maskIdentifiers`
 // masks the values that are not secret but point to one user. A second run gives the same text.
 
-/** A host of an OpenBot service says nothing about the user. Each other host can be the user's own. */
+/** A host of a Pokebots service says nothing about the user. Each other host can be the user's own. */
 function serviceHost(host: string): boolean {
   const name = host.toLowerCase();
   return name === "localhost" || name === "openbot.run" || name.endsWith(".openbot.run");
@@ -42,7 +42,7 @@ function addressKind(first: number, second: number) {
 
 /**
  * Masks what can point to one user in text that becomes public: network addresses, host names that
- * are not an OpenBot service, record IDs and hashes, and the name of a user folder. It does not mask
+ * are not a Pokebots service, record IDs and hashes, and the name of a user folder. It does not mask
  * secrets or email addresses: run `redactText` first. Free text, such as the message of an error,
  * can still hold a name, so show the text to the user before it is sent.
  */

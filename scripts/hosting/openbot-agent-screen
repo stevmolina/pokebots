@@ -4,13 +4,13 @@
 # `assign` reserves a display number and prints it. `ensure` starts Xvfb and the computer-use
 # driver on that display. `mcp` is the Computer Use command a provider runs: it ensures the screen,
 # then replaces itself with the driver's MCP proxy. `reap` stops screens that nobody has used for
-# OPENBOT_SCREEN_IDLE_SECONDS (default 180). The display number is kept, so the next use opens the
+# POKEBOTS_SCREEN_IDLE_SECONDS (default 180). The display number is kept, so the next use opens the
 # same screen and the provider session fingerprint does not change.
 set -euo pipefail
 
-STATE=${OPENBOT_AGENT_SCREEN_STATE:-${HOME:-/tmp}/.config/openbot-container/agent-screens}
-RUNTIME=${OPENBOT_AGENT_SCREEN_RUNTIME:-${XDG_RUNTIME_DIR:-/tmp}/openbot-agent-screens}
-IDLE=${OPENBOT_SCREEN_IDLE_SECONDS:-180}
+STATE=${POKEBOTS_AGENT_SCREEN_STATE:-${OPENBOT_AGENT_SCREEN_STATE:-${HOME:-/tmp}/.config/openbot-container/agent-screens}}
+RUNTIME=${POKEBOTS_AGENT_SCREEN_RUNTIME:-${OPENBOT_AGENT_SCREEN_RUNTIME:-${XDG_RUNTIME_DIR:-/tmp}/openbot-agent-screens}}
+IDLE=${POKEBOTS_SCREEN_IDLE_SECONDS:-${OPENBOT_SCREEN_IDLE_SECONDS:-180}}
 
 fail() {
   echo "$*" >&2
@@ -130,7 +130,7 @@ socket_ready() {
 
 start_xvfb() {
   local display=$1 dir=$2 size
-  size=${OPENBOT_DISPLAY_SIZE:-1280x800}
+  size=${POKEBOTS_DISPLAY_SIZE:-${OPENBOT_DISPLAY_SIZE:-1280x800}}
   # A white root (`-wr`): remote desktop shows it, and the default black root looks like no video.
   nohup Xvfb "$display" -screen 0 "${size}x24" -nolisten tcp -wr 9>&- >/dev/null 2>&1 &
   echo $! >"$dir/xvfb.pid"

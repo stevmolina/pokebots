@@ -33,7 +33,7 @@ const { ConversationRuntime } = await import("../src/backend/agent/conversation-
 const { ProviderRuntime } = await import("../src/backend/agent/provider-runtime");
 const { AgentStore } = await import("../src/backend/agent-store");
 const { runCauseEffect } = await import("../src/backend/effect-boundary");
-const { OpenBotDatabase } = await import("../src/backend/openbot-database");
+const { PokebotsDatabase } = await import("../src/backend/pokebots-database");
 const { BUILT_IN_PROVIDER_DRIVERS, NO_PROVIDER_CREDENTIALS } = await import("../src/backend/provider-drivers");
 
 // The version is high, so the managed copy runs and not a Codex on this computer. Codex 0.160.1 and
@@ -115,7 +115,7 @@ async function installFakeCodex(directory: string): Promise<string> {
 
 const executable = await installFakeCodex(join(root, "codex", "1"));
 const updatedExecutable = await installFakeCodex(join(root, "codex", "2"));
-const store = new AgentStore(join(root, "profile"), home, new OpenBotDatabase(join(root, "profile")));
+const store = new AgentStore(join(root, "profile"), home, new PokebotsDatabase(join(root, "profile")));
 /** The Codex row state of each status event that changed it, in order. */
 const codexStates: (AgentProviderState | undefined)[] = [];
 let onStatus = () => {};

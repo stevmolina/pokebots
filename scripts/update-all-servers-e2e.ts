@@ -315,7 +315,7 @@ async function views(target: Page, name: string, widths: readonly number[]): Pro
       await target.setViewportSize({ width, height: width < 500 ? 844 : 800 });
       // The attribute that the app sets for its light palette.
       await target.evaluate(
-        (value) => document.documentElement.setAttribute("data-openbot-color-scheme", value),
+        (value) => document.documentElement.setAttribute("data-pokebots-color-scheme", value),
         scheme,
       );
       await target.emulateMedia({ colorScheme: scheme, reducedMotion: "reduce" });
@@ -324,7 +324,7 @@ async function views(target: Page, name: string, widths: readonly number[]): Pro
       await target.screenshot({ path: join(out, `${name}-${width}-${scheme}.png`) });
     }
   await target.setViewportSize(size);
-  await target.evaluate(() => document.documentElement.setAttribute("data-openbot-color-scheme", "dark"));
+  await target.evaluate(() => document.documentElement.setAttribute("data-pokebots-color-scheme", "dark"));
   await target.emulateMedia({ colorScheme: "dark", reducedMotion: null });
   await showList(target);
 }

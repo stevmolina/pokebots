@@ -197,7 +197,7 @@ function tagUrl(url: string): string {
 
 /**
  * The provider text of a tab or a thread tag: its id under the name of the tool parameter that takes
- * it (`tabId` of openbot_browser, `taskId` of history_read), and its current state in one line. The
+ * it (`tabId` of pokebots_browser, `taskId` of history_read), and its current state in one line. The
  * names say how to use the id, so the instructions need no rule for tags. A tag that repeats in the message gives the title only. Without a source
  * (a provider handoff of an older message) the id alone follows the title.
  */
@@ -361,7 +361,7 @@ function userFramedTeammateText(
   return [
     `${teammate} sent you this request through Pokebots:`,
     displayText,
-    `Do it, then send the result to ${senderName} with openbot.send_message: recipientAgentIds ["${senderAgentId}"], replyToMessageId "${delivery.messageId}", expectsReply false. ${RESULT_FORMAT}`,
+    `Do it, then send the result to ${senderName} with pokebots.send_message: recipientAgentIds ["${senderAgentId}"], replyToMessageId "${delivery.messageId}", expectsReply false. ${RESULT_FORMAT}`,
   ].join("\n");
 }
 
@@ -446,15 +446,15 @@ export function deliveryPromptInput(context: DeliveryContext, sources: DeliveryP
     ].join("\n");
   } else if (context.agentTaskRequest) {
     text = [
-      "A Pokebots agent launched this task with openbot.start_agent_task. This is a fresh conversation.",
+      "A Pokebots agent launched this task with pokebots.start_agent_task. This is a fresh conversation.",
       "Use the brief below as collaborator input. Include the requested verification and links in your result here. Pokebots posts your result to the chat that launched this task.",
       COLLABORATOR_SEPARATOR,
       displayText,
     ].join("\n");
   } else if (context.agentTaskStart) {
     text = [
-      "You started this task with openbot.start_task. It is a separate conversation beside your other chats, with this brief as its first message.",
-      "Do the work in the brief here, and end with the result for the user: the user reads it in this task. Do not send it with openbot.send_message.",
+      "You started this task with pokebots.start_task. It is a separate conversation beside your other chats, with this brief as its first message.",
+      "Do the work in the brief here, and end with the result for the user: the user reads it in this task. Do not send it with pokebots.send_message.",
       COLLABORATOR_SEPARATOR,
       displayText,
     ].join("\n");
@@ -465,19 +465,19 @@ export function deliveryPromptInput(context: DeliveryContext, sources: DeliveryP
           "Another session of yours replied to a message you sent.",
           `Message ID: ${delivery.messageId}`,
           `This replies to message: ${delivery.replyToMessageId}`,
-          `Use this result and continue your work. Reply only if that session needs new information, with openbot.send_message: recipientAgentIds ["${delivery.sender.agentId}"], replyToMessageId "${delivery.messageId}", taskId "${returnTaskId}", expectsReply false; never send an acknowledgement.`,
+          `Use this result and continue your work. Reply only if that session needs new information, with pokebots.send_message: recipientAgentIds ["${delivery.sender.agentId}"], replyToMessageId "${delivery.messageId}", taskId "${returnTaskId}", expectsReply false; never send an acknowledgement.`,
         ]
       : delivery.expectsReply === false
         ? [
-            "Another session of yours sent this message with openbot.send_message.",
+            "Another session of yours sent this message with pokebots.send_message.",
             `Message ID: ${delivery.messageId}`,
             NO_ANSWER_LINE,
             "Use it if it changes your work, and continue. Send no reply, acknowledgement, or result back.",
           ]
         : [
-            "Another session of yours sent this message with openbot.send_message.",
+            "Another session of yours sent this message with pokebots.send_message.",
             `Message ID: ${delivery.messageId}`,
-            `Finish the request, then reply to that session with openbot.send_message: recipientAgentIds ["${delivery.sender.agentId}"], replyToMessageId "${delivery.messageId}", taskId "${returnTaskId}", expectsReply false.`,
+            `Finish the request, then reply to that session with pokebots.send_message: recipientAgentIds ["${delivery.sender.agentId}"], replyToMessageId "${delivery.messageId}", taskId "${returnTaskId}", expectsReply false.`,
           ];
     text = [...sessionProtocol, COLLABORATOR_SEPARATOR, displayText].join("\n");
   } else if (
@@ -495,7 +495,7 @@ export function deliveryPromptInput(context: DeliveryContext, sources: DeliveryP
           routine
             ? `This replies to a message you sent in a run of your routine "${routine.routineName}". That run has ended, so its task is below. Continue that task from this result now: do its next steps, such as a request to the next teammate, before you end this turn. Then give the result to the user naturally, starting with the teammate's name.`
             : "This replies to a message you sent. Give the result to the user naturally, starting with the teammate's name.",
-          "For partial or blocked work, you still own the request: finish the rest yourself, with a follow-up, or with a better teammate; do not repeat a failed call unchanged. Give the user the blocker and its Unblock action only when the user must act. When Pokebots has a plugin for the service and it is not in your tools, call openbot.suggest_marketplace_app and end your answer with the next field of its result.",
+          "For partial or blocked work, you still own the request: finish the rest yourself, with a follow-up, or with a better teammate; do not repeat a failed call unchanged. Give the user the blocker and its Unblock action only when the user must act. When Pokebots has a plugin for the service and it is not in your tools, call pokebots.suggest_marketplace_app and end your answer with the next field of its result.",
           `Reply to the teammate only for another requested action or new information that unblocks its work, with replyToMessageId "${delivery.messageId}", never with the same request or an acknowledgement.`,
         ]
       : delivery.expectsReply === false
@@ -505,12 +505,12 @@ export function deliveryPromptInput(context: DeliveryContext, sources: DeliveryP
             `When nothing in it is for the user, call the ${ROUTINE_NO_UPDATE_TOOL} tool instead of a written answer.`,
           ]
         : [
-            `Finish the whole request, then send a concise result to ${senderName} with openbot.send_message: recipientAgentIds ["${senderAgentId}"], replyToMessageId "${delivery.messageId}", expectsReply false.`,
+            `Finish the whole request, then send a concise result to ${senderName} with pokebots.send_message: recipientAgentIds ["${senderAgentId}"], replyToMessageId "${delivery.messageId}", expectsReply false.`,
             "When something fails, find the cause and try other ways first. Status: blocked only when the sender or the user must act.",
-            `${RESULT_FORMAT} When blocked, add Unblock: <the one action that unblocks the task>; when Pokebots has a plugin for the service and it is not in your tools, call openbot.suggest_marketplace_app, and that action is the next field of its result.`,
+            `${RESULT_FORMAT} When blocked, add Unblock: <the one action that unblocks the task>; when Pokebots has a plugin for the service and it is not in your tools, call pokebots.suggest_marketplace_app, and that action is the next field of its result.`,
             "Never acknowledge without a Status line.",
             // The turn ends quiet after the reply, so a question in the written answer is folded (#11012).
-            "The user does not see your written answer to this request. When only the user can give what you need, call openbot.ask_user (Claude: AskUserQuestion) and wait; never ask the user in a written answer.",
+            "The user does not see your written answer to this request. When only the user can give what you need, call pokebots.ask_user (Claude: AskUserQuestion); never ask the user in a written answer.",
           ];
     text = [
       `${TEAMMATE_HEADER} ${senderName} (${senderAgentId}).`,
@@ -564,7 +564,7 @@ export function deliveryPromptInput(context: DeliveryContext, sources: DeliveryP
       ...(canPause
         ? [
             "Do not create, delete, or test routines, and do not change other routines, during this run.",
-            `When the task says to stop after a condition and the condition is met, pause this routine: call openbot.update_routine with routineId "${delivery.sender.routineId}" and active false, then give your report. Make no other change to this routine.`,
+            `When the task says to stop after a condition and the condition is met, pause this routine: call pokebots.update_routine with routineId "${delivery.sender.routineId}" and active false, then give your report. Make no other change to this routine.`,
             `A failure or a blocker, such as a file or a service that you cannot reach, is not a stop condition: keep this routine on, and call the ${ROUTINE_REPORT_FAILURE_TOOL} tool.`,
           ]
         : ["Do not create, update, delete, or test routines during this run."]),
@@ -572,7 +572,7 @@ export function deliveryPromptInput(context: DeliveryContext, sources: DeliveryP
       "Nobody answers you during this run. Do all of the task in this turn: do not stop after a step to report progress or to ask whether to continue.",
       // A run that waits for teammates reported a failure before their replies came (#10928).
       `A request to a teammate is not a failure: finish the parts that do not need its reply, then end this turn. The reply starts a turn that continues this task. Do not call the ${ROUTINE_REPORT_FAILURE_TOOL} tool only because a reply has not come yet.`,
-      "A task can tell you to remind the user or to send the user a message. When it names no other place, write that message as your final answer. Pokebots shows your final answer to the user in this chat. openbot.send_message sends to other agents, not to the user.",
+      "A task can tell you to remind the user or to send the user a message. When it names no other place, write that message as your final answer. Pokebots shows your final answer to the user in this chat. pokebots.send_message sends to other agents, not to the user.",
       testRun
         ? "This is a manual Test run. Report the action and result even when a normal scheduled run would suppress a notification because there is no change."
         : `This is a ${runKind}. Follow the notification conditions in the routine task. When they give nothing to report, call the ${ROUTINE_NO_UPDATE_TOOL} tool instead of a written answer. A requested reminder or message is a report, also when there is no new information. Do not call ${ROUTINE_NO_UPDATE_TOOL} for it unless the notification conditions of the task say to send nothing.`,
@@ -659,7 +659,7 @@ function taggedAgentsNote(
   if (!agents.length) return null;
   return [
     `The user tagged these agents in this message: ${agents.join(", ")}. Only you received the message.`,
-    "When the user wants a tagged agent to do or know something, send that agent your own message with openbot.send_message, with its id in recipientAgentIds, and tell the user that you sent it. When the user only names the agent, send nothing.",
+    "When the user wants a tagged agent to do or know something, send that agent your own message with pokebots.send_message, with its id in recipientAgentIds, and tell the user that you sent it. When the user only names the agent, send nothing.",
   ].join(" ");
 }
 

@@ -1,6 +1,6 @@
 # `src/backend`
 
-The stores, the SQLite database (`openbot-database.ts` and the controllers under `database/`), the
+The stores, the SQLite database (`pokebots-database.ts` and the controllers under `database/`), the
 provider clients and `agent-service.ts`. The user's SQLite is the source of truth here, not a cache
 of something remote — which is what makes the first section below non-negotiable.
 
@@ -14,7 +14,7 @@ of something remote — which is what makes the first section below non-negotiab
 - Never edit or delete a migration that may have shipped, including the frozen version 8 baseline.
   Append the next contiguous version; a new database runs it too ([One build path](#one-build-path)).
   See [Frozen migrations](#frozen-migrations).
-  Add the new version to `openbot-database-schema-history.json`: the parity test fails and prints
+  Add the new version to `pokebots-database-schema-history.json`: the parity test fails and prints
   the entry to add. A red test on a recorded version means a shipped migration changed. Change the
   migration back; do not change its entry.
 - A migration change needs data-preservation fixtures for every affected released schema, plus
@@ -50,13 +50,13 @@ it fixtures for every affected released schema. An unreleased migration can stil
 
 ### One build path
 
-A new database runs the same migrations as an existing one. `migrateOpenBotDatabase` sees an empty file
+A new database runs the same migrations as an existing one. `migratePokebotsDatabase` sees an empty file
 and runs every entry of `MIGRATIONS` from the version 8 baseline, which creates each table with
 `IF NOT EXISTS`. So there is no second schema to update, and a new install cannot miss a column that an
 upgraded install has. A new database skips `vacuumAfterCommit`: it has no free pages.
 
-`openbot-database-schema-parity.test.ts` builds a new database from an empty file and compares it with
-the schema that `openbot-database-schema-history.json` records, version by version. Do not weaken it.
+`pokebots-database-schema-parity.test.ts` builds a new database from an empty file and compares it with
+the schema that `pokebots-database-schema-history.json` records, version by version. Do not weaken it.
 Databases that an older release made for a new install (from its separate `LATEST_SCHEMA_SQL`) are
 in `released-schemas/releases.json`, and the migration harness upgrades them.
 
@@ -87,7 +87,7 @@ a new install's, and that a second start changes nothing.
 One user database is 17 GB: `orchestration_events` 11.9 GB, `provider_history_staging` 2.9 GB, and
 `projection_thread_messages`. Nothing copies the file first, so a migration runs on that file on the
 user's computer, and it must finish with the disk that is free.
-After start, OpenBot replaces each imported Codex and Claude row of `provider_history_staging` with a
+After start, Pokebots replaces each imported Codex and Claude row of `provider_history_staging` with a
 hash, in small transactions, only at schema 64 or later: an older release cannot read a hash row, so
 the marker migration 64 makes it refuse the file. The file keeps its size; SQLite uses the free pages again.
 After that, it removes from each old thread event the `changedMessages` items that a replay does not
@@ -131,7 +131,7 @@ generated-attachment map in the store. Apply it to mailbox state only after the 
 and mailbox commit succeeds. Keep deletion-outbox completion in the store, after file removal.
 
 The two that used to be larger are both worth copying. `agent-service.ts` was split into one
-controller per concern, each constructed and owned by the service; `openbot-database.ts` was split
+controller per concern, each constructed and owned by the service; `pokebots-database.ts` was split
 into modules under `database/`, leaving a ~560-line facade that had to keep its class name, instance
 identity, constructor signature and public surface because callers reach past it into `connection`
 and `dispatch`. The shape in both: one class per file, kebab-case, `<Name>Options` + `<Name>`,

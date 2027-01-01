@@ -26,6 +26,7 @@ import type {
   McpServerConfig,
   MessageReaction,
   ModelSwitchReason,
+  ProviderSignInFailure,
   QueueDeliveryStatus,
   RoutineConversationEvent,
   RoutineRunConversationEvent,
@@ -219,7 +220,7 @@ export type ChatActionMarkerModel =
    * server. `name` is the name that the command gives it; `expiresAt` is in milliseconds since the epoch.
    */
   | { kind: "server-install"; name: string | null; expiresAt: number; timestamp: string }
-  /** The OpenBot team got the user's feedback. The chat shows a thank-you card with the issue link. */
+  /** The Pokebots team got the user's feedback. The chat shows a thank-you card with the issue link. */
   | {
       kind: "feedback-sent";
       /** The thank-you card, for its Remove action. */
@@ -241,7 +242,14 @@ export type ChatActionMarkerModel =
   /** The agent continues by itself, because its plan still has open steps. `text` is the host's note. */
   | { kind: "plan-continuation"; text: string; timestamp: string }
   /** A turn failed because the provider's sign-in expired. `text` is the host's note of the reason. */
-  | { kind: "sign-in-failure"; provider: AgentProviderId; text: string; timestamp: string }
+  | {
+      kind: "sign-in-failure";
+      provider: AgentProviderId;
+      /** Where the sign-in expired. Absent only in a preview. */
+      failure?: ProviderSignInFailure | undefined;
+      text: string;
+      timestamp: string;
+    }
   /**
    * The agent changed its instruction file in a turn. `text` is the host's note. `change` is absent on a
    * remote client and for a text longer than the editor saves: then the line has no Undo.

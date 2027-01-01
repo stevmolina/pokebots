@@ -17,7 +17,7 @@ import {
 import { AgentStore } from "../src/backend/agent-store";
 import { runCauseEffect } from "../src/backend/effect-boundary";
 import { MailboxStore } from "../src/backend/mailbox-store";
-import { OpenBotDatabase } from "../src/backend/openbot-database";
+import { PokebotsDatabase } from "../src/backend/pokebots-database";
 
 // Load the renderer modules at runtime to keep their JSX dependencies out of the Node type checker.
 const rendererUrl = (path: string) =>
@@ -74,7 +74,7 @@ const mainMessages = [
 const output = resolve(import.meta.dirname, "../.openbot-build/sidebar-active-duplicate-working-e2e");
 const root = await mkdtemp(join(tmpdir(), "sidebar-duplicate-working-"));
 const userData = join(root, "user-data");
-const database = new OpenBotDatabase(userData);
+const database = new PokebotsDatabase(userData);
 const store = new AgentStore(userData, join(root, "home"), database);
 const mailbox = new MailboxStore(userData, store.sharedRoot, database);
 const report: { passed: boolean; placement?: Record<string, string[]>; mainElapsedMinutes?: number | null } = {

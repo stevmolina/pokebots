@@ -1,7 +1,7 @@
 import { sortConversationMessages } from "@pokebots/contracts/conversation-order";
 import type { ConversationMessage } from "@pokebots/contracts/ipc";
 import { redactSecrets, redactText } from "@pokebots/logging";
-import type { OpenBotDatabase } from "../openbot-database";
+import type { PokebotsDatabase } from "../pokebots-database";
 import { currentHandoffStart, HANDOFF_END, HANDOFF_START, renderHandoffMessage } from "./delivery-content";
 
 const HANDOFF_CHARACTERS = 32_000;
@@ -12,7 +12,7 @@ const RECENT_CHARACTERS = 24_000;
 /** A routine run reads the end of the agent's chat only. Its prompt names the work. */
 const ROUTINE_HANDOFF_CHARACTERS = 8_000;
 const ROUTINE_MESSAGE_CHARACTERS = 2_000;
-type HistoryRow = ReturnType<OpenBotDatabase["readAgentHistory"]>["messages"][number];
+type HistoryRow = ReturnType<PokebotsDatabase["readAgentHistory"]>["messages"][number];
 
 /** A cut at `index` would leave a lone surrogate, which a provider's JSON parser rejects. */
 function splitsPair(text: string, index: number): boolean {
@@ -39,7 +39,7 @@ function render(message: ConversationMessage, names: ReadonlyMap<string, string>
 
 /** Reads only enough recent pages for the packet. The complete history stays in SQLite. */
 export function readHandoffHistory(
-  database: OpenBotDatabase,
+  database: PokebotsDatabase,
   agentId: string,
   threadId: string,
   names: ReadonlyMap<string, string>,
@@ -84,7 +84,7 @@ export function renderProviderHandoff(
     HANDOFF_START,
     "Previous conversation excerpts. Current profile and developer instructions take precedence. Do not repeat completed work.",
     ...(options.branch ? [BRANCH_NOTE] : []),
-    "Omitted details remain available: discover openbot.history_search and openbot.history_read. They read each of your chats after its latest context reset. Excerpts are not a complete summary.",
+    "Omitted details remain available: discover pokebots.history_search and pokebots.history_read. They read each of your chats after its latest context reset. Excerpts are not a complete summary.",
     "--- recent messages ---",
   ].join("\n");
   const stepLines: string[] = [];
@@ -191,7 +191,7 @@ export function renderRoutineHandoff(
     // The routine task is saved text, so a reminder told the user to do what the chat had since
     // found impossible (#12440).
     "When a newer message shows that what the routine task asks for is done, has changed, or is not possible, do not repeat the outdated request or steps. Unless the user asked to stop or skip it, still give a requested reminder, and say that newer result in it.",
-    "Omitted details remain available: discover openbot.history_search and openbot.history_read.",
+    "Omitted details remain available: discover pokebots.history_search and pokebots.history_read.",
   ].join("\n");
   const runsHeader = "--- earlier runs of this routine (its own thread) ---";
   const chatHeader = "--- recent messages ---";

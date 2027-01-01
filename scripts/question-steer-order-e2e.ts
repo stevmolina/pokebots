@@ -10,6 +10,8 @@
 //    as a turn of its own below the turn's last answer: the chat moved it under that answer.
 // 2. The message stays in the waiting turn, and the chat shows it under the question and above the
 //    answer, live and from the stored page. Before this change, it showed above the question.
+// 3. Nobody answers a second question. After `personWaitMs` the CLI gets a result that says so, and its
+//    turn goes on and ends while the card stays open. The person's late answer then starts one turn.
 // `bun run test:question-steer-order`. Writes .openbot-build/question-steer-order-e2e/report.json.
 import assert from "node:assert/strict";
 import { EventEmitter } from "node:events";
@@ -40,6 +42,10 @@ const QUESTION = "Which pet do you like?";
 const MESSAGE = "Please list three launch risks.";
 const ANSWER = "Here are three launch risks.";
 const NO_MESSAGE_ANSWER = "You did not pick a pet. I wait for your new message.";
+const UNANSWERED = "Nobody answered yet";
+const ASSUMED_ANSWER = "I assumed a cat and did the rest.";
+/** Longer than the first question waits for its message, and short enough for the second question. */
+const PERSON_WAIT_MS = 4_000;
 /** The question, then the message sent while it waited, then the answer that read the message. */
 const SHOWN_ORDER = [`Question: ${QUESTION}`, MESSAGE, ANSWER];
 
@@ -47,6 +53,8 @@ const SHOWN_ORDER = [`Question: ${QUESTION}`, MESSAGE, ANSWER];
 process.env.HOME = home;
 process.env.OPENBOT_CLAUDE_PATH = claudeExecutable;
 process.env.CLAUDE_CONFIG_DIR = claudeConfig;
+// On a Pokebots server, a run must not reserve one of the screens of its real agents.
+delete process.env.OPENBOT_AGENT_SCREEN_BIN;
 mkdirSync(claudeConfig, { recursive: true });
 
 const { AgentService } = await import("../src/backend/agent-service");
@@ -54,7 +62,7 @@ const { AgentStore } = await import("../src/backend/agent-store");
 const { ClaudeAgentClient } = await import("../src/backend/claude-client");
 const { runCauseEffect } = await import("../src/backend/effect-boundary");
 const { MailboxStore } = await import("../src/backend/mailbox-store");
-const { OpenBotDatabase } = await import("../src/backend/openbot-database");
+const { PokebotsDatabase } = await import("../src/backend/pokebots-database");
 
 // The stand-in for the Claude CLI. It speaks enough of the stream-json protocol for a turn to end. The
 // `ask` file starts a turn of its own that asks one question. It logs each message it reads during the
@@ -94,10 +102,9 @@ const answerMessage = (message, text) => {
 /** The question's request id while the question waits, and the messages that came during it. */
 let question = null;
 let queued = [];
-let asked = false;
 setInterval(() => {
-  if (asked || !fs.existsSync(${JSON.stringify(askTrigger)})) return;
-  asked = true;
+  if (!fs.existsSync(${JSON.stringify(askTrigger)})) return;
+  fs.unlinkSync(${JSON.stringify(askTrigger)});
   // The background work ended: the CLI starts a turn of its own, which asks.
   const toolUseId = "toolu_" + randomUUID().replaceAll("-", "");
   const input = { questions: [{ question: ${JSON.stringify(QUESTION)}, header: "Pet", multiSelect: false,
@@ -125,7 +132,9 @@ process.stdin.on("data", (chunk) => {
       log("question-result");
       question = null;
       // The next request carries the question's result and each message that came during it.
-      const text = queued.length > 0 ? ${JSON.stringify(ANSWER)} : ${JSON.stringify(NO_MESSAGE_ANSWER)};
+      const unanswered = line.includes(${JSON.stringify(UNANSWERED)});
+      if (unanswered) log("result-without-answer");
+      const text = unanswered ? ${JSON.stringify(ASSUMED_ANSWER)} : queued.length > 0 ? ${JSON.stringify(ANSWER)} : ${JSON.stringify(NO_MESSAGE_ANSWER)};
       assistant([{ type: "text", text }]);
       result(text);
       queued = [];
@@ -137,7 +146,10 @@ process.stdin.on("data", (chunk) => {
         // After the turn's last request, the message runs as a turn of its own.
         log("message-after-question");
         answerMessage(message, ${JSON.stringify(ANSWER)});
-      } else answerMessage(message, "Started.");
+      } else {
+        if (JSON.stringify(message.message).includes(${JSON.stringify(`> ${QUESTION}`)})) log("late-answer");
+        answerMessage(message, "Started.");
+      }
     }
   }
 });
@@ -158,6 +170,8 @@ interface ClientEvents {
 class ClaudeStandIn extends EventEmitter<ClientEvents> implements AgentClient {
   readonly provider = "claude";
   readonly contextCompaction = "native";
+  /** As the real client: a question that nobody answered can carry a note. */
+  readonly userInputNote = true;
   readonly #real: InstanceType<typeof ClaudeAgentClient>;
   readonly readHistory: ReadProviderHistory;
 
@@ -275,7 +289,7 @@ const standInEvents = () =>
     : [];
 
 await writeFile(claudeExecutable, STAND_IN_CLAUDE, { mode: 0o755 });
-const database = new OpenBotDatabase(userData);
+const database = new PokebotsDatabase(userData);
 const store = new AgentStore(userData, home, database);
 const mailbox = new MailboxStore(userData, store.sharedRoot, store.database);
 const agents = new AgentService({
@@ -285,6 +299,7 @@ const agents = new AgentService({
   preferredProvider: "claude",
   offProviders: AGENT_PROVIDERS.filter((provider) => provider !== "claude"),
   busyMessageMode: () => "steer",
+  personWaitMs: PERSON_WAIT_MS,
   clientFactory: (_provider, cli) => new ClaudeStandIn(cli),
 });
 const checked = (text: string) => SHOWN_ORDER.find((shown) => text.startsWith(shown));
@@ -343,6 +358,29 @@ try {
     .readConversationPage(agent.id, threadId, { type: "latest" }, 100)
     .messages.flatMap((message) => checked(message.text) ?? []);
   assert.deepEqual(report.shownStored, SHOWN_ORDER, "The stored page shows the message under the question.");
+
+  // Nobody answers the second question: the agent goes on, and the late answer still reaches it.
+  writeFileSync(askTrigger, "");
+  const openQuestion = await waitFor(
+    "the second question card",
+    () => agents.getRuntimeSnapshot().pendingPrompts[0]?.requestId,
+  );
+  await waitFor(
+    "the agent to go on without the person",
+    async () => (await live()).messages.some((message) => message.text === ASSUMED_ANSWER) && (await idle()),
+  );
+  assert.deepEqual(standInEvents().slice(2), ["question-result", "result-without-answer"]);
+  assert.equal(
+    agents.getRuntimeSnapshot().pendingPrompts[0]?.requestId,
+    openQuestion,
+    "The card stays open after the turn.",
+  );
+  const lateAnswer = { requestId: openQuestion, answers: { "question-0": ["Dog"] } };
+  await runCauseEffect(agents.respondToPrompt(lateAnswer));
+  await waitFor("the late answer", async () => standInEvents().includes("late-answer") && (await idle()));
+  await assert.rejects(runCauseEffect(agents.respondToPrompt(lateAnswer)), "A second answer is refused.");
+  report.standInEvents = standInEvents();
+  assert.equal(report.standInEvents.filter((event) => event === "late-answer").length, 1, "It arrives once.");
   report.passed = true;
 } catch (error) {
   report.standInEvents ??= standInEvents();

@@ -67,7 +67,7 @@ const { AgentStore } = await import("../src/backend/agent-store");
 const { ClaudeAgentClient } = await import("../src/backend/claude-client");
 const { runCauseEffect } = await import("../src/backend/effect-boundary");
 const { MailboxStore, QUEUE_EDIT_HOLD_MS } = await import("../src/backend/mailbox-store");
-const { OpenBotDatabase } = await import("../src/backend/openbot-database");
+const { PokebotsDatabase } = await import("../src/backend/pokebots-database");
 holdWakeDelay = QUEUE_EDIT_HOLD_MS + 1_000;
 
 const STAND_IN_CLAUDE = `#!${process.execPath}
@@ -261,7 +261,7 @@ const report: Report = { steps: [], passed: false };
 const step = (name: string, detail?: unknown) => report.steps.push({ name, detail });
 
 function open() {
-  const database = new OpenBotDatabase(userData);
+  const database = new PokebotsDatabase(userData);
   const store = new AgentStore(userData, home, database);
   const mailbox = new MailboxStore(userData, store.sharedRoot, store.database);
   const agents = new AgentService({

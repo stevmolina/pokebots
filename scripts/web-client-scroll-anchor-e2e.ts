@@ -18,10 +18,10 @@ const output = resolve(import.meta.dirname, "../.openbot-build/web-client-scroll
 try {
   const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
   await page.goto(`${storybook}/iframe.html?id=web-workspace--long-conversation&viewMode=story`);
-  await page.waitForFunction("globalThis.openbotWebBench !== undefined");
-  await page.evaluate("globalThis.openbotWebBench.ready");
+  await page.waitForFunction("globalThis.pokebotsWebBench !== undefined");
+  await page.evaluate("globalThis.pokebotsWebBench.ready");
   await page.getByText("Question 158:").first().waitFor();
-  await page.evaluate("globalThis.openbotWebBench.idle()");
+  await page.evaluate("globalThis.pokebotsWebBench.idle()");
   const scroll = page.locator(".conversation-scroll").first();
   const box = await scroll.boundingBox();
   assert.ok(box);
@@ -30,14 +30,14 @@ try {
     [1, 110],
     [2, 60],
   ] as const) {
-    await page.evaluate("globalThis.openbotWebBench.resetCalls(); globalThis.openbotWebBench.holdOlder()");
+    await page.evaluate("globalThis.pokebotsWebBench.resetCalls(); globalThis.pokebotsWebBench.holdOlder()");
     await scroll.evaluate((element) => {
       Object.assign(globalThis, { scrollEnded: false });
       element.addEventListener("scrollend", () => Object.assign(globalThis, { scrollEnded: true }), { once: true });
     });
     await page.mouse.wheel(0, -10000);
     await page.waitForFunction("globalThis.scrollEnded === true");
-    await page.waitForFunction("globalThis.openbotWebBench.calls.conversationOlder >= 1");
+    await page.waitForFunction("globalThis.pokebotsWebBench.calls.conversationOlder >= 1");
     if (round === 1) {
       await page.mouse.down();
       await scroll.evaluate((element) => {
@@ -65,8 +65,8 @@ try {
         return element.getBoundingClientRect().top - scrollElement.getBoundingClientRect().top;
       });
     const before = await position();
-    await page.evaluate("globalThis.openbotWebBench.releaseOlder()");
-    await page.evaluate("globalThis.openbotWebBench.idle()");
+    await page.evaluate("globalThis.pokebotsWebBench.releaseOlder()");
+    await page.evaluate("globalThis.pokebotsWebBench.idle()");
     await page.evaluate(
       () => new Promise<void>((done) => requestAnimationFrame(() => requestAnimationFrame(() => done()))),
     );
@@ -75,25 +75,25 @@ try {
     assert.ok(Math.abs(after - before) <= 3, `Page ${round}: message moved from ${before} to ${after}`);
   }
   await page.reload();
-  await page.waitForFunction("globalThis.openbotWebBench !== undefined");
-  await page.evaluate("globalThis.openbotWebBench.ready");
+  await page.waitForFunction("globalThis.pokebotsWebBench !== undefined");
+  await page.evaluate("globalThis.pokebotsWebBench.ready");
   await page.getByText("Question 158:").first().waitFor();
-  await page.evaluate("globalThis.openbotWebBench.idle()");
-  await page.evaluate("globalThis.openbotWebBench.resetCalls(); globalThis.openbotWebBench.holdOlder()");
+  await page.evaluate("globalThis.pokebotsWebBench.idle()");
+  await page.evaluate("globalThis.pokebotsWebBench.resetCalls(); globalThis.pokebotsWebBench.holdOlder()");
   await scroll.evaluate((element) => {
     Object.assign(globalThis, { scrollEnded: false });
     element.addEventListener("scrollend", () => Object.assign(globalThis, { scrollEnded: true }), { once: true });
   });
   await page.mouse.wheel(0, -10000);
   await page.waitForFunction(
-    "globalThis.scrollEnded === true && globalThis.openbotWebBench.calls.conversationOlder >= 1",
+    "globalThis.scrollEnded === true && globalThis.pokebotsWebBench.calls.conversationOlder >= 1",
   );
   await page.mouse.down();
   await scroll.evaluate((element) => {
     element.scrollTop = 300;
   });
-  await page.evaluate("globalThis.openbotWebBench.releaseOlder()");
-  await page.evaluate("globalThis.openbotWebBench.idle()");
+  await page.evaluate("globalThis.pokebotsWebBench.releaseOlder()");
+  await page.evaluate("globalThis.pokebotsWebBench.idle()");
   await page.evaluate(
     () => new Promise<void>((done) => requestAnimationFrame(() => requestAnimationFrame(() => done()))),
   );

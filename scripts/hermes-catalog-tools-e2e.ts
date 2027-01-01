@@ -1,6 +1,6 @@
 // Runs the real LocalMcpBridge with the tools that a Hermes Agent session gets, lists them with the MCP SDK
 // client, and gives them to the tool search of a Hermes Agent checkout. Hermes hides all MCP tools behind
-// its own tool_search, tool_describe, and tool_call. Its tool_call refused `openbot.channel_result`, and a
+// its own tool_search, tool_describe, and tool_call. Its tool_call refused `pokebots.channel_result`, and a
 // channel member could not send its result (#9312). Each catalog tool must now be a Hermes tool that its
 // search finds, its describe gives with the guidance, and its tool_call runs through the bridge.
 // HERMES_REPO=<hermes-agent checkout> HERMES_PYTHON=<python 3.11+ with its dependencies>
@@ -182,12 +182,12 @@ try {
     tools[server] = (await client.listTools()).tools;
   }
   report.listed = Object.fromEntries(Object.entries(tools).map(([server, list]) => [server, list.length]));
-  const openbotNames = (tools.openbot ?? []).map((tool) => tool.name);
+  const pokebotsNames = (tools.openbot ?? []).map((tool) => tool.name);
   for (const name of ["channel_result", "channel_reply", "edit_workflow", "tool_call"])
-    assert.ok(openbotNames.includes(name), `The openbot server lists ${name}.`);
+    assert.ok(pokebotsNames.includes(name), `The openbot server lists ${name}.`);
   for (const name of ["tool_search", "tool_describe"])
-    assert.ok(!openbotNames.includes(name), `Hermes searches with its own tool, not with OpenBot's ${name}.`);
-  assert.ok(!openbotNames.includes("web_search"), "Hermes keeps its own web search.");
+    assert.ok(!pokebotsNames.includes(name), `Hermes searches with its own tool, not with Pokebots's ${name}.`);
+  assert.ok(!pokebotsNames.includes("web_search"), "Hermes keeps its own web search.");
 
   await mkdir(OUT, { recursive: true });
   const toolsPath = join(OUT, "listed-tools.json");
@@ -217,7 +217,7 @@ try {
     /Read a workflow before a change/,
     "Describe gives the guidance.",
   );
-  // send_message is a direct tool of every agent, and OpenBot's tool_describe is not listed for Hermes.
+  // send_message is a direct tool of every agent, and Pokebots's tool_describe is not listed for Hermes.
   const message = describedTools.find(([name]) => name.endsWith("__send_message"))?.[1];
   assert.match(message?.parameters.description ?? "", /Choose recipients/, "A direct tool gives its guidance too.");
 

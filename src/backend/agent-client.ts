@@ -10,7 +10,7 @@ export type AgentProvider = AgentProviderId;
 /** Where a diagnostic came from. See `AgentClient.on("diagnostic")`. */
 export interface DiagnosticOrigin {
   readonly duringStop: boolean;
-  /** Set when the text is a record of the agent process's stderr, not a report that OpenBot wrote. */
+  /** Set when the text is a record of the agent process's stderr, not a report that Pokebots wrote. */
   readonly stderr?: boolean;
 }
 
@@ -28,12 +28,12 @@ export interface AgentClient {
   readonly provider: AgentProvider;
   /**
    * Explicit completion contract; missing capability means unsupported. `handoff`: the provider
-   * cannot compact on request, so OpenBot replaces the session with one that starts from the history
+   * cannot compact on request, so Pokebots replaces the session with one that starts from the history
    * handoff.
    */
   readonly contextCompaction?: "events" | "request" | "native" | "handoff" | "unsupported";
   /**
-   * True when the provider compacts its own context, although OpenBot cannot ask it to. The context
+   * True when the provider compacts its own context, although Pokebots cannot ask it to. The context
    * meter shows that the provider manages compaction, as for `native`.
    */
   readonly compactsItself?: boolean;
@@ -68,7 +68,7 @@ export interface AgentClient {
   /** Rendered steps of an open remote session for the history handoff. */
   readonly captureWorkSteps?: (externalThreadId: string) => Effect.Effect<string | null, ProviderClientOperationError>;
   /**
-   * True when the user's MCP tools in this thread wait for the provider's own `tool_search`. OpenBot's
+   * True when the user's MCP tools in this thread wait for the provider's own `tool_search`. Pokebots's
    * tool search knows only the built-in tools, so it then sends the model to that tool. Optional,
    * because the other providers declare the MCP tools or load them on their own.
    */
@@ -80,15 +80,15 @@ export interface AgentClient {
    */
   readonly mcpToolsFixedAtStart?: (externalThreadId: string) => boolean;
   /**
-   * True when the agent of `model` gets each OpenBot catalog tool as an MCP tool of its own (`AcpFlavor`
-   * `catalogAsMcpTools`). Optional, because the other providers do not hide OpenBot's tools.
+   * True when the agent of `model` gets each Pokebots catalog tool as an MCP tool of its own (`AcpFlavor`
+   * `catalogAsMcpTools`). Optional, because the other providers do not hide Pokebots's tools.
    */
   readonly catalogAsMcpTools?: (model: string) => boolean;
   /** False when stopping this client would lose a live provider session with no recovery path. */
   readonly canReleaseProcess?: () => boolean;
   /**
    * True when the process must be replaced before the next turn, and nothing that uses it is lost:
-   * it still runs a stopped turn that OpenBot ended. `threadIds` are the threads loaded on it.
+   * it still runs a stopped turn that Pokebots ended. `threadIds` are the threads loaded on it.
    */
   readonly replaceForNextTurn?: (threadIds: readonly string[]) => Effect.Effect<boolean>;
   start(): void;
@@ -178,7 +178,7 @@ export interface AgentClient {
   on(event: "request", listener: (request: AppServerRequest) => void): this;
   /**
    * `origin.duringStop` marks a stderr line of a process that `stop()` ended while it still ran: the
-   * shutdown that OpenBot started, not an error for the user. A line with no `origin` is reported.
+   * shutdown that Pokebots started, not an error for the user. A line with no `origin` is reported.
    */
   on(event: "diagnostic", listener: (message: string, origin?: DiagnosticOrigin) => void): this;
   once(event: "exit", listener: (error: Error) => void): this;
@@ -212,7 +212,7 @@ export class ProviderTurnActiveError extends Error {
 }
 
 /**
- * The provider refused to open the session because a prompt that OpenBot stopped still runs in it.
+ * The provider refused to open the session because a prompt that Pokebots stopped still runs in it.
  * Nothing ran. No event tells when that prompt ends, so the caller tries the message again later.
  */
 export class ProviderSessionBusyError extends ProviderTurnActiveError {
@@ -284,7 +284,7 @@ export const PROCESSOR_FEATURE_MISSING = /\bcompiled with \S+ enabled, but this 
 const EXIT_DETAIL_LIMIT = 300;
 
 /**
- * The provider CLI ended while OpenBot waited for an answer. The message names how it ended.
+ * The provider CLI ended while Pokebots waited for an answer. The message names how it ended.
  *
  * The last line the CLI wrote to stderr is usually the only cause a user can act on: a config the
  * CLI refuses, a CPU it cannot run on, a file it cannot open. It stays private, out of the message

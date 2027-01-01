@@ -5,19 +5,19 @@ import { createSignal } from "solid-js";
  * window is drawn on the CPU. There a blur repaints all that is under it on each frame.
  * `primitives.css` then turns off each backdrop blur.
  */
-export const NO_BLUR_ATTRIBUTE = "data-openbot-no-blur";
+export const NO_BLUR_ATTRIBUTE = "data-pokebots-no-blur";
 
 /**
  * The root attribute when agent faces stay still: by the Moving agent faces setting, or by itself
  * when the window is drawn on the CPU. There each frame of an animation is a repaint on the CPU.
  */
-export const STILL_FACES_ATTRIBUTE = "data-openbot-still-faces";
+export const STILL_FACES_ATTRIBUTE = "data-pokebots-still-faces";
 
 /**
  * The root attribute when the window is unfocused or hidden. Infinite CSS animations pause under it
  * so an idle background window does not keep Chromium compositing over backdrop blurs or vibrancy.
  */
-export const WINDOW_UNFOCUSED_ATTRIBUTE = "data-openbot-window-unfocused";
+export const WINDOW_UNFOCUSED_ATTRIBUTE = "data-pokebots-window-unfocused";
 
 function read(): boolean {
   return document.documentElement.hasAttribute(STILL_FACES_ATTRIBUTE);

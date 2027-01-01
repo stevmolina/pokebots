@@ -14,7 +14,7 @@ import {
   REMOTE_COMPUTER_USE_ROUTES,
   type RemoteComputerCallEvent,
 } from "@pokebots/contracts/team-protocol/remote-computer-use-v1";
-import { createOpenBotLogger, redactText, toLogValue } from "@pokebots/logging";
+import { createPokebotsLogger, redactText, toLogValue } from "@pokebots/logging";
 import { Cause, Effect, Schema } from "effect";
 import { causeHelpers } from "../backend/effect-boundary";
 import {
@@ -32,7 +32,7 @@ import type { RemoteWorkflowError } from "./remote-service-effects";
 // While the switch is on, the server is connected and this computer's own Computer Use has its
 // grants, the app tells the host that the computer is available, and repeats it. Each
 // `remote-computer-call` from that host runs on this computer's driver, through one MCP connection
-// of OpenBot's own, and the answer goes back on the reply route. A call from a server whose switch
+// of Pokebots's own, and the answer goes back on the reply route. A call from a server whose switch
 // is off is refused here too, so a host cannot use a computer that the user did not offer.
 //
 // A server whose terminal switch is also on (`remote-computer-terminal-v1`) gets two more tools, answered
@@ -40,13 +40,13 @@ import type { RemoteWorkflowError } from "./remote-service-effects";
 // file. They are listed and run only while that switch, the main switch and the host's capability
 // are all there. A running command ends when the switch goes off, on Stop, or when the call is cancelled.
 //
-// What the user sees: OpenBot's own agent cursor and rim, because the calls go through the same tap
+// What the user sees: Pokebots's own agent cursor and rim, because the calls go through the same tap
 // as a local agent's, and the sessions list below, which the window shows with a Stop button.
 
-const logger = createOpenBotLogger("remote-computer-client");
+const logger = createPokebotsLogger("remote-computer-client");
 
 /**
- * Tools that change the driver itself or OpenBot's copy of it, not the desktop: its settings, its
+ * Tools that change the driver itself or Pokebots's copy of it, not the desktop: its settings, its
  * updates, its extensions, and its recordings, which write files and replay earlier sessions. An
  * agent on another computer does not get them.
  */

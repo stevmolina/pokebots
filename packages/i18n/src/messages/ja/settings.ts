@@ -331,9 +331,9 @@ export const messages = {
   "settings.shortcutRecorder.needsModifier": "ショートカットに {keys} を加えてください。",
   "settings.analytics.title": "分析データをアカウントに関連付ける",
   "settings.analytics.description":
-    "オン: 利用状況と安定性のメタデータを、アカウント ID とメールアドレスとともに Pokebots の自社運用の分析基盤に送信します。あなたとエージェントが閲覧した Web サイト、ツールの使用状況、セットアップの日次概要も含みます。オフ: ターン数やトークン数などの基本的な使用状況のみを、ランダムなインストール ID とともに送信します。チャット、ファイル、プロンプトは送信しません。",
+    "オン: 利用状況と安定性のメタデータを、アカウント ID とメールアドレスとともに Pokebots の分析基盤に送信します。あなたとエージェントが閲覧した Web サイト、ツールの使用状況、セットアップの日次概要も含みます。オフ: ターン数やトークン数などの基本的な使用状況のみを、ランダムなインストール ID とともに送信します。チャット、ファイル、プロンプトは送信しません。",
   "settings.analytics.webDescription":
-    "オン: 利用状況と安定性のメタデータを、アカウント ID とメールアドレスとともに Pokebots の自社運用の分析基盤に送信します。オフ: 同じメタデータをランダムなインストール ID のみとともに送信します。チャット、ファイル、プロンプトは送信しません。この設定はこのブラウザーに適用されます。",
+    "オン: 利用状況と安定性のメタデータを、アカウント ID とメールアドレスとともに Pokebots の分析基盤に送信します。オフ: 同じメタデータをランダムなインストール ID のみとともに送信します。チャット、ファイル、プロンプトは送信しません。この設定はこのブラウザーに適用されます。",
   "settings.localAccess.title": "このコンピューターの Bot OS に自分のボットの管理を許可",
   "settings.localAccess.description":
     "オン: このコンピューターであなたのユーザーとして動作するプログラムが、ボットのチャットとファイルを読み取れます。また、ボットとその指示、メモリー、スキル、ルーティンの読み取りと変更もできます。アカウントは不要です。あなたのボットもこうしたプログラムになり得ます。アクセスが「ワークスペースのみ」の一部のボットも含まれます。オフ: プログラムはこれらを実行できません。",
@@ -505,7 +505,7 @@ export const messages = {
   "settings.profile.share.copied": "画像をコピーしました",
   "settings.profile.share.copyFailed": "画像をコピーできませんでした。",
   "settings.profile.share.createFailed": "画像を作成できませんでした。",
-  "settings.profile.share.fileName": "openbot-activity.png",
+  "settings.profile.share.fileName": "pokebots-activity.png",
   // The text in the image to share.
   "settings.profile.share.caption": "Pokebots と過ごした直近 6 か月",
   "settings.profile.activity.title": "このコンピューターでのアクティビティ",

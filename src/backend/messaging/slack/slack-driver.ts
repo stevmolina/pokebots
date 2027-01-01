@@ -1,4 +1,5 @@
 import { readFile } from "node:fs/promises";
+import { DEFAULT_MESSAGING_BOT_NAME, MESSAGING_LIMITS } from "@pokebots/contracts/ipc";
 import { type DynamicRecord, isDynamicRecord, isString } from "@pokebots/contracts/runtime-values";
 import { SLACK_BOT_SCOPES } from "@pokebots/contracts/slack-app";
 import { sourceText } from "@pokebots/i18n/source";
@@ -76,6 +77,8 @@ class SlackAdapter implements MessagingAdapter {
   readonly #names = new Map<string, Deferred.Deferred<string>>();
   readonly #places = new Map<string, Deferred.Deferred<string>>();
   #botUserId = "";
+  /** The name that Slack shows for the bot, which the app's settings can change at any time. */
+  #botName: string | undefined;
 
   constructor(credentials: Record<string, string>, options: MessagingDriverOptions & { origin?: string | undefined }) {
     this.#installation = credentials;
@@ -106,15 +109,32 @@ class SlackAdapter implements MessagingAdapter {
       appId = isDynamicRecord(bot.bot) && isString(bot.bot.app_id) ? bot.bot.app_id : "";
     }
     this.#botUserId = botUserId;
+    this.#botName = yield* this.#readBotName(botUserId, payload.user);
     return {
       workspaceId,
       workspaceName: isString(payload.team) ? payload.team : workspaceId,
       botUserId,
+      ...(this.#botName ? { botName: this.#botName } : {}),
       appId,
       missingScopes: (installationId ? ["app_mentions:read", "chat:write"] : SLACK_BOT_SCOPES).filter(
         (scope) => !scopes.includes(scope),
       ),
     };
+  });
+
+  /**
+   * The bot's display name. An app without `users:read` cannot read it, so the handle of `auth.test`
+   * stands in. A failed or rate-limited read never stops the connection.
+   */
+  readonly #readBotName = Effect.fnUntraced(function* (this: SlackAdapter, botUserId: string, handle: unknown) {
+    const response = yield* this.#api
+      .call("users.info", { user: botUserId }, { rateLimitRetries: 0 })
+      .pipe(Effect.catch(() => Effect.succeed(null)));
+    const user = response && isDynamicRecord(response.user) ? response.user : {};
+    const profile = isDynamicRecord(user.profile) ? user.profile : {};
+    for (const candidate of [profile.display_name, profile.real_name, user.real_name, handle])
+      if (isString(candidate) && candidate.trim()) return candidate.trim().slice(0, MESSAGING_LIMITS.name);
+    return undefined;
   });
 
   readonly post = Effect.fnUntraced(function* (
@@ -328,7 +348,7 @@ class SlackAdapter implements MessagingAdapter {
   /**
    * A thread from its start. Slack gives replies oldest first, so the newest ones are on the last
    * page; a longer thread keeps the pages it read. Only a failed first page fails the read: until the
-   * Slack Marketplace approves OpenBot, Slack allows one thread read a minute, so a second page is
+   * Slack Marketplace approves Pokebots, Slack allows one thread read a minute, so a second page is
    * often refused.
    */
   readonly #threadReplies = Effect.fnUntraced(function* (
@@ -381,7 +401,7 @@ class SlackAdapter implements MessagingAdapter {
   });
 
   readonly #author = Effect.fnUntraced(function* (this: SlackAdapter, message: DynamicRecord) {
-    if (message.user === this.#botUserId) return "OpenBot";
+    if (message.user === this.#botUserId) return this.#botName ?? DEFAULT_MESSAGING_BOT_NAME;
     if (message.bot_id !== undefined || !isString(message.user)) {
       const profile = isDynamicRecord(message.bot_profile) ? message.bot_profile.name : undefined;
       const name = isString(message.username) ? message.username : isString(profile) ? profile : "a bot";
@@ -449,7 +469,7 @@ class SlackAdapter implements MessagingAdapter {
     return yield* Deferred.await(name);
   });
 
-  /** The public and private channels that OpenBot is a member of: `chat:write` posts only there. */
+  /** The public and private channels that Pokebots is a member of: `chat:write` posts only there. */
   readonly places = Effect.fnUntraced(function* (
     this: SlackAdapter,
   ): Effect.fn.Return<MessagingPlaces, MessagingAdapterError> {
@@ -561,7 +581,7 @@ function responseMessages(response: DynamicRecord): DynamicRecord[] {
   return Array.isArray(response.messages) ? response.messages.filter(isDynamicRecord) : [];
 }
 
-/** Each workspace installed the OpenBot app, and its events come through the ingress relay. */
+/** Each workspace installed the Pokebots app, and its events come through the ingress relay. */
 export function slackDriver(options: SlackDriverOptions = {}): MessagingDriver {
   return {
     platform: "slack",

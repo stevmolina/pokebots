@@ -6,13 +6,15 @@ import { causeHelpers } from "../../effect-boundary";
 /** How long a connect link stays usable. */
 const PENDING_TTL_MS = 15 * 60_000;
 
-/** The account service half of the OpenBot Slack app: the Worker holds its client secret. */
+/** The account service half of the Pokebots Slack app: the Worker holds its client secret. */
 export interface SlackAppPort {
   /** The Slack install URL for one connect of this host, which seals the bot token to `hostPublicKey`. */
   authorize(input: {
     hostNonce: string;
     hostPublicKey: string;
     appId?: string;
+    /** This computer opens the page, so the install returns to this app. */
+    opensPage: boolean;
   }): Effect.Effect<string, SlackConnectFailed>;
   /** Unlinks a workspace from this host in the account service, so Signal stops routing it here. */
   unlink(workspaceId: string, appId?: string): Effect.Effect<void, SlackConnectFailed>;
@@ -20,7 +22,7 @@ export interface SlackAppPort {
 }
 
 /**
- * The install of the OpenBot Slack app in a workspace, started on this computer. Each connect has a
+ * The install of the Pokebots Slack app in a workspace, started on this computer. Each connect has a
  * one-use key pair: the Worker seals the bot token to its public key, and only this run can open it.
  */
 export class SlackConnect {
@@ -42,6 +44,7 @@ export class SlackConnect {
       hostNonce: nonce,
       hostPublicKey: publicKey,
       ...(appId ? { appId } : {}),
+      opensPage,
     });
     if (opensPage) yield* connectIo(() => this.#port.openExternal(url));
     return { url, nonce };

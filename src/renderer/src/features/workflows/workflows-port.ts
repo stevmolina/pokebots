@@ -2,7 +2,7 @@ import { ATTACHMENT_LIMITS } from "@pokebots/contracts/input-limits";
 import {
   type AgentAccessLevels,
   MESSAGING_LIMITS,
-  type OpenBotDesktopApi,
+  type PokebotsDesktopApi,
   type ServerSummary,
   STORAGE_CAPABILITY,
   type StorageUsage,
@@ -29,7 +29,7 @@ import {
 } from "../connectors/github-connector-port";
 import { serverCanAdminister, serverRoleCanAdminister, serverSupportsCapability } from "../servers/server-capabilities";
 
-type WorkflowsApi = OpenBotDesktopApi["workflows"];
+type WorkflowsApi = PokebotsDesktopApi["workflows"];
 /** The methods that take only the server. */
 type NoInputMethod = "list" | "githubCatalog" | "mediaProviders" | "mediaCredits" | "mediaCatalog";
 /** Each method with its input only; the methods of `NoInputMethod` take none. */
@@ -174,11 +174,11 @@ export function keptPicture(fileId: string, file: File, previewUrl: string | nul
 }
 
 /**
- * The desktop adapter for one server. `window.openbot` and `server` are read on each call: tests and
+ * The desktop adapter for one server. `window.pokebots` and `server` are read on each call: tests and
  * stories replace them per case, and a role can change.
  */
 export function desktopWorkflowHost(serverId: string, server: () => ServerSummary | undefined): WorkflowHost {
-  const api = () => window.openbot.workflows;
+  const api = () => window.pokebots.workflows;
   /** A server that has not loaded yet is this computer, as the page reads it. */
   const local = () => server()?.kind !== "remote";
   /** A joined server lets only an owner or admin read its connections (`routine-results-v1`). */
@@ -190,9 +190,9 @@ export function desktopWorkflowHost(serverId: string, server: () => ServerSummar
    * The places, Discord servers, Telegram chats and Slack workspaces read the connections at the same
    * time, so they share one call while it runs.
    */
-  let optionsCall: ReturnType<OpenBotDesktopApi["routineResults"]["options"]> | undefined;
+  let optionsCall: ReturnType<PokebotsDesktopApi["routineResults"]["options"]> | undefined;
   const options = () => {
-    optionsCall ??= window.openbot.routineResults.options(serverId).finally(() => {
+    optionsCall ??= window.pokebots.routineResults.options(serverId).finally(() => {
       optionsCall = undefined;
     });
     return optionsCall;
@@ -251,12 +251,12 @@ export function desktopWorkflowHost(serverId: string, server: () => ServerSummar
       mediaPrice: (input) => api().mediaPrice(input, serverId),
     },
     onChanged(changed) {
-      const unsubscribe = window.openbot.agent.onScopedEvent((scoped) => {
+      const unsubscribe = window.pokebots.agent.onScopedEvent((scoped) => {
         if (scoped.serverId !== serverId) return;
         if (scoped.event.type === "workflows-changed") changed(scoped.event.workflowId, scoped.event.agentId);
         else if (scoped.event.type === "agent-access-changed") changed(null);
       });
-      const reconnect = window.openbot.servers.onEvent((servers) => {
+      const reconnect = window.pokebots.servers.onEvent((servers) => {
         if (servers.some((server) => server.id === serverId && server.state === "online")) changed(null);
       });
       return () => {
@@ -280,13 +280,13 @@ export function desktopWorkflowHost(serverId: string, server: () => ServerSummar
     },
     async channels() {
       if (!channelsSupported()) return [];
-      const channels = await window.openbot.agent.listChannels(serverId);
+      const channels = await window.pokebots.agent.listChannels(serverId);
       return channels.filter((channel) => !channel.archived).map((channel) => ({ id: channel.id, name: channel.name }));
     },
     async discordServers() {
       // Local only: the role filter needs the host's Discord roles, which no Team API route sends.
       if (!local()) return [];
-      const [connections, overview] = await Promise.all([options(), window.openbot.messaging.getDiscordOverview()]);
+      const [connections, overview] = await Promise.all([options(), window.pokebots.messaging.getDiscordOverview()]);
       const discord = connections.filter((option) => option.platform === "discord");
       return Promise.all(
         discord.map(async (option) => {
@@ -296,7 +296,7 @@ export function desktopWorkflowHost(serverId: string, server: () => ServerSummar
           );
           const guild = guilds.length === 1 ? guilds[0] : undefined;
           const roles = guild
-            ? await window.openbot.messaging.listDiscordRoles({ workspaceId: guild.workspaceId }).then(
+            ? await window.pokebots.messaging.listDiscordRoles({ workspaceId: guild.workspaceId }).then(
                 (list) => list.roles,
                 () => [],
               )
@@ -330,17 +330,17 @@ export function desktopWorkflowHost(serverId: string, server: () => ServerSummar
     },
     async agentLevels() {
       if (local() || serverRoleCanAdminister(server())) return null;
-      return (await window.openbot.hostAdmin.getAgentAccess(serverId)).mine;
+      return (await window.pokebots.hostAdmin.getAgentAccess(serverId)).mine;
     },
     async pictures() {
       if (!mediaSupported() || !(local() || serverSupportsCapability(server(), STORAGE_CAPABILITY))) return [];
-      return libraryPictures(await window.openbot.storage.getUsage({ scope: "host" }, serverId));
+      return libraryPictures(await window.pokebots.storage.getUsage({ scope: "host" }, serverId));
     },
     // The draft goes to the host as a chat attachment does; a draft that the host does not keep goes away.
     async uploadPicture(file) {
       checkPicture(file, ATTACHMENT_LIMITS.fileBytes);
       const bytes = new Uint8Array(await file.arrayBuffer());
-      const [draft] = await window.openbot.agent.importAttachmentData(
+      const [draft] = await window.pokebots.agent.importAttachmentData(
         [{ name: file.name, mimeType: file.type, bytes }],
         serverId,
       );
@@ -348,7 +348,7 @@ export function desktopWorkflowHost(serverId: string, server: () => ServerSummar
       const fileId = await api()
         .keepPicture(draft.id, serverId)
         .catch(async (error: unknown) => {
-          await window.openbot.agent.discardDraftAttachment(draft.id, serverId).catch(() => undefined);
+          await window.pokebots.agent.discardDraftAttachment(draft.id, serverId).catch(() => undefined);
           throw error;
         });
       return keptPicture(fileId, file, mediaUrl(fileId));
@@ -364,6 +364,6 @@ export function desktopWorkflowHost(serverId: string, server: () => ServerSummar
       return local() ? githubConnectorPort() : hostGitHub;
     },
     hostName: () => (local() ? undefined : server()?.name),
-    openUrl: (url) => window.openbot.openUrl(url),
+    openUrl: (url) => window.pokebots.openUrl(url),
   };
 }

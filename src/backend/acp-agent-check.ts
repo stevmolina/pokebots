@@ -8,7 +8,7 @@ import {
 // "Check agent": one trial start of a custom agent, before the user saves it.
 //
 // `initialize` is sent first. When the caller asks for models, one `session/new` follows, with no
-// MCP servers, to read the models that the session lists; the agent saves nothing for OpenBot to
+// MCP servers, to read the models that the session lists; the agent saves nothing for Pokebots to
 // keep, and a failure there gives no models but does not fail the check. The process starts in an
 // empty temporary folder, in a process group of its own on POSIX, and the whole group is stopped
 // when the check ends, however it ends.
@@ -23,7 +23,7 @@ import { CUSTOM_AGENT_LIMITS, type CustomAgentCheckResult } from "@pokebots/cont
 import { isDynamicRecord } from "@pokebots/contracts/runtime-values";
 import { sourceText } from "@pokebots/i18n/source";
 import { redactText } from "@pokebots/logging";
-import { OPENBOT_ACP_CLIENT_CAPABILITIES, OPENBOT_ACP_CLIENT_INFO } from "./acp-client";
+import { POKEBOTS_ACP_CLIENT_CAPABILITIES, POKEBOTS_ACP_CLIENT_INFO } from "./acp-client";
 import { type AcpModel, modelsFromSessionSetup } from "./acp-configuration";
 import { cliSpawnTarget } from "./cli";
 import { stopWindowsProcessTree } from "./windows-process-tree";
@@ -34,7 +34,7 @@ const AGENT_CHECK_TIMEOUT_MS = 20_000;
 const MODEL_LIST_TIMEOUT_MS = 10_000;
 const STOP_GRACE_MS = 2_000;
 const DETAIL_LIMIT = 300;
-const OPENBOT_ACP_PROTOCOL_VERSION = 1;
+const POKEBOTS_ACP_PROTOCOL_VERSION = 1;
 
 export interface AgentCheckTarget {
   /** The resolved file, from `resolveAgentCommand`. */
@@ -102,9 +102,9 @@ export const checkAcpAgent = Effect.fn("AcpAgent.check")((target: AgentCheckTarg
           );
           const initialization = yield* providerCall(() =>
             connection.initialize({
-              protocolVersion: OPENBOT_ACP_PROTOCOL_VERSION,
-              clientCapabilities: OPENBOT_ACP_CLIENT_CAPABILITIES,
-              clientInfo: OPENBOT_ACP_CLIENT_INFO,
+              protocolVersion: POKEBOTS_ACP_PROTOCOL_VERSION,
+              clientCapabilities: POKEBOTS_ACP_CLIENT_CAPABILITIES,
+              clientInfo: POKEBOTS_ACP_CLIENT_INFO,
             }),
           ).pipe(
             Effect.raceFirst(Deferred.await(ended)),
@@ -114,7 +114,7 @@ export const checkAcpAgent = Effect.fn("AcpAgent.check")((target: AgentCheckTarg
                 Effect.fail(providerFailure(new TimeoutError(sourceText("error.provider.customAgentCheckTimedOut")))),
             }),
           );
-          if (initialization.protocolVersion !== OPENBOT_ACP_PROTOCOL_VERSION) {
+          if (initialization.protocolVersion !== POKEBOTS_ACP_PROTOCOL_VERSION) {
             return yield* providerFailure(
               new CheckFailure(
                 sourceText("error.provider.customAgentProtocolVersion", {

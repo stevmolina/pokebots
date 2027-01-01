@@ -3,12 +3,12 @@ import { access, readFile } from "node:fs/promises";
 import { join, win32 } from "node:path";
 import { promisify } from "node:util";
 import { isDynamicRecord } from "@pokebots/contracts/runtime-values";
-import { createOpenBotLogger } from "@pokebots/logging";
+import { createPokebotsLogger } from "@pokebots/logging";
 import { Effect } from "effect";
 import { piAgentDirectory } from "./process-confinement";
 
 const execFileAsync = promisify(execFile);
-const logger = createOpenBotLogger("provider-runtime");
+const logger = createPokebotsLogger("provider-runtime");
 
 /** The folders where Windows puts the WSL launcher `bash.exe`, which is not a shell of its own. */
 const WSL_LAUNCHER_FOLDERS = new Set(["system32", "sysnative", "windowsapps"]);

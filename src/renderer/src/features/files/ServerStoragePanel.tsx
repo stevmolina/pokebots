@@ -23,7 +23,7 @@ export interface ServerStorageOptions {
   onShowMessage: (agentId: string, messageId: string) => void;
   /** The members of the server. An owner or admin among them gets the machine alerts. */
   members?: readonly TeamMemberSummary[];
-  /** The storage calls of a client with no `window.openbot`, such as the web client. */
+  /** The storage calls of a client with no `window.pokebots`, such as the web client. */
   calls?: FilesPort;
   /**
    * This computer, or a joined server that serves `background-processes-v1`. With `canManage`, Storage

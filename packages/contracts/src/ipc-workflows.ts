@@ -53,7 +53,7 @@ export type WorkflowTriggerType = (typeof WORKFLOW_TRIGGER_TYPES)[number];
 
 /**
  * `channel` is a place of a messaging connection, as its released name says. `chat-channel` is an
- * OpenBot channel of this computer.
+ * Pokebots channel of this computer.
  */
 export const WORKFLOW_OUTPUT_TARGETS = [
   "notify",

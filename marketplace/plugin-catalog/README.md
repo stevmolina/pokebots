@@ -37,11 +37,11 @@ Rules for a new entry:
   own link on any Composio host.
   No `workingDirectory`: the provider drops such servers.
 - A `command` can start with `~/` to name a program that a desktop app installs
-  in the home folder, as the Paper listing does. OpenBot expands `~` on the
+  in the home folder, as the Paper listing does. Pokebots expands `~` on the
   computer that runs the server, before any provider starts it.
 - Names must pass `mcpConfigErrors` and must not be reserved (`openbot`).
 - OAuth-only vendors install as a plain `http` server with a `link` flow, the
-  same shape the Canva listing uses. OpenBot signs in itself: the main process
+  same shape the Canva listing uses. Pokebots signs in itself: the main process
   holds the MCP OAuth client, keeps the tokens in encrypted storage, and adds
   the `Authorization` header at hand-off. No bridge program is installed, and
   no listing may name one.
@@ -72,7 +72,7 @@ keeps `OBSIDIAN_API_KEY`, `OBSIDIAN_BASE_URL`, and `OBSIDIAN_VERIFY_SSL=false` a
 the default. The server talks to the
 Local REST API community plugin in the Obsidian app
 (<https://github.com/coddingtonbear/obsidian-local-rest-api>). The user types the
-plugin's API key in the connect dialog, and OpenBot gives it to the server as
+plugin's API key in the connect dialog, and Pokebots gives it to the server as
 `OBSIDIAN_API_KEY`.
 
 The server uses `http://127.0.0.1:27123` by default, and the plugin keeps that
@@ -109,7 +109,7 @@ through AppleScript and needs no key. Its cloud mode needs
 The app lists `macAutomation`: the Apple apps that the server drives. On a Mac
 that runs the server, the listing page shows a switch, on by default, that asks
 macOS for each app right after the install, and later an "Ask for access"
-button. OpenBot sends one harmless Apple Event (`count windows`) to each app, so
+button. Pokebots sends one harmless Apple Event (`count windows`) to each app, so
 macOS shows its Automation prompt then and not during an agent's task. An app
 that the request opened is quit again. macOS does not ask again for an app that
 the user refused.
@@ -117,7 +117,7 @@ the user refused.
 Troubleshooting:
 
 - An error `-1743` ("not authorized to send Apple events"): the user refused
-  the Automation prompt. Turn OpenBot on for the app in System Settings ›
+  the Automation prompt. Turn Pokebots on for the app in System Settings ›
   Privacy & Security › Automation, or run `tccutil reset AppleEvents` to get
   the prompts again.
 - Mail or Calendar tools time out: AppleScript is slow on large mailboxes and
@@ -266,7 +266,7 @@ A registration with the loopback address gets the `offline_access` scope and the
 grant (checked 2026-11-13). A user whose Adobe ID is in more than one organization selects one at
 sign-in.
 
-The metadata does not list `offline_access` in `scopes_supported`, so OpenBot does not ask for it
+The metadata does not list `offline_access` in `scopes_supported`, so Pokebots does not ask for it
 (`withOfflineAccess` in `src/backend/mcp-oauth-provider.ts`). Adobe's authorize endpoint accepts the
 request with or without that scope. Not confirmed with an Adobe account: whether the token answer
 then has a refresh token. Without one, the user signs in again when the access token expires.
@@ -305,8 +305,8 @@ the server's MCP servers settings and selects Sign in.
 
 Troubleshooting:
 
-- The sign-in page refuses the redirect address: another program uses port 28417, so OpenBot
-  listens on another port that the document does not list. Close that program and restart OpenBot.
+- The sign-in page refuses the redirect address: another program uses port 28417, so Pokebots
+  listens on another port that the document does not list. Close that program and restart Pokebots.
 
 ## Sunra
 
@@ -363,7 +363,7 @@ Each user can have 10 MCP sessions at a time.
 
 To delete an application or a deployment profile, or to add a cloud, Cloud 66 sends an elicitation
 over the open session. The agent shows a one-time Cloud 66 link, and the user confirms on that page
-in the browser (with 2FA for a delete). Cloud 66 does not document the elicitation mode. OpenBot
+in the browser (with 2FA for a delete). Cloud 66 does not document the elicitation mode. Pokebots
 shows a `form` request as a question card in the chat and declines a `url` request
 (`mcpElicitationQuestions` in `src/backend/agent/prompts.ts`). Cloud 66 supports only MCP
 `2025-06-18`, which has no `url` mode, so the request is probably a `form`. Not confirmed with a
@@ -409,7 +409,7 @@ GitHub repository access decides which brains a user can read, and push access d
 files. A write opens a pull request on the brain repo, or commits to the default branch when the
 brain owner turned on direct writes.
 
-Not confirmed with a full sign-in in OpenBot: the token answer and the tool list after sign-in.
+Not confirmed with a full sign-in in Pokebots: the token answer and the tool list after sign-in.
 
 Troubleshooting:
 
@@ -428,10 +428,10 @@ The resource metadata names the issuer with a trailing `/`. The OAuth client acc
 metadata lists no scopes.
 
 Rooms asks agents to keep listening after they take part in a room. Its best mode runs a shell
-command from `listen_token` in the background. Not confirmed in OpenBot: an agent that cannot do
+command from `listen_token` in the background. Not confirmed in Pokebots: an agent that cannot do
 that calls `wait` in a loop, which keeps the turn open.
 
-Not confirmed with a full sign-in in OpenBot: the token answer and the tool list after sign-in.
+Not confirmed with a full sign-in in Pokebots: the token answer and the tool list after sign-in.
 
 Troubleshooting:
 

@@ -34,7 +34,7 @@ export interface DynamicIslandIpcDependencies {
   /** The `webContents` ids of the chat windows. Only they ask the main window to show a takeover page. */
   chatRendererIds: () => ReadonlySet<number>;
   settingsRendererIds?: () => ReadonlySet<number>;
-  /** On Wayland, starts OpenBot again on XWayland at each start, or stops that. */
+  /** On Wayland, starts Pokebots again on XWayland at each start, or stops that. */
   setXWayland: (enabled: boolean) => Effect.Effect<void, { readonly cause: unknown }>;
   /** Already on XWayland in a Wayland session: keeps that for the next start. Does not restart. */
   keepXWayland: () => Effect.Effect<void, { readonly cause: unknown }>;

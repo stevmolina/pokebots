@@ -1,4 +1,4 @@
-// Status webhooks for the tools of the OpenBot team. The public way to follow the page is the feed.
+// Status webhooks for the tools of the Pokebots team. The public way to follow the page is the feed.
 // The `notify` job of the `status-page` workflow runs it after each run that publishes the page:
 //   bun apps/status/scripts/notify.ts --status <status.json> --state <notify.json> [--bootstrap] [--test]
 // It compares `status.json` with `notify.json` (kept on the `status-notify` branch), queues one
@@ -17,7 +17,7 @@ import { createHash, createHmac } from "node:crypto";
 import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { parseArgs } from "node:util";
-import { createOpenBotLogger, registerSecretValue } from "@pokebots/logging";
+import { createPokebotsLogger, registerSecretValue } from "@pokebots/logging";
 import { Schema } from "effect";
 import {
   CheckResult,
@@ -31,7 +31,7 @@ import {
   serviceName,
 } from "../src/model";
 
-const logger = createOpenBotLogger("status-notify");
+const logger = createPokebotsLogger("status-notify");
 
 const { values: args } = parseArgs({
   options: {

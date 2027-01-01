@@ -2,8 +2,8 @@ import type { PartialTranslation } from "../../../message";
 import type { messages as source } from "../../en/status/messaging";
 
 export const messages = {
-  // Text that OpenBot posts in a Slack conversation. Slack users read it. It names no agent: in
-  // Slack, every answer comes from OpenBot.
+  // Text that Pokebots posts in a Slack conversation. Slack users read it. It names no agent: in
+  // Slack, every answer comes from Pokebots.
   "status.messaging.working": "Üzerinde çalışılıyor…",
   "status.messaging.queued": "Bekleniyor: önceki bir istek henüz bitmedi. Yanıt buraya gelecek.",
   "status.messaging.busy": "Çok fazla istek bekliyor. Daha sonra tekrar deneyin.",
@@ -27,7 +27,7 @@ export const messages = {
   "status.messaging.onlyRequester": "Bunu yalnızca {user} yapabilir. Pokebots ana makinesi de yanıt verebilir.",
   "status.messaging.hostOnly": "Bu isteği yalnızca Pokebots ana makinesi yanıtlayabilir.",
   "status.messaging.filesSkipped": "Bazı dosyalar gönderilmedi: {names}.",
-  // The name and title of the agent that OpenBot adds to answer in Slack. The user can rename it.
+  // The name and title of the agent that Pokebots adds to answer in Slack. The user can rename it.
   "status.messaging.orchestratorName": "Slack Düzenleyicisi",
   "status.messaging.orchestratorTitle": "Slack'te yanıt verir ve ekibe sorar",
   // The same texts for Discord. Discord users read the first one.
@@ -35,7 +35,7 @@ export const messages = {
     "Henüz burada yanıt verebilecek bir ajan yok. Pokebots'ta Discord Düzenleyicisini ekleyin.",
   "status.messaging.discordOrchestratorName": "Discord Düzenleyicisi",
   "status.messaging.discordOrchestratorTitle": "Discord'da yanıt verir ve ekibe sorar",
-  // The sidebar section that OpenBot puts the Slack Orchestrator in. The user can rename it.
+  // The sidebar section that Pokebots puts the Slack Orchestrator in. The user can rename it.
   "status.messaging.integrationsSection": "Entegrasyonlar",
   // The page a development Slack install ends on.
   "status.messaging.signInReceived": "Pokebots Slack kurulumunu aldı. Bu sekmeyi kapatabilirsiniz.",
@@ -58,7 +58,7 @@ export const messages = {
     "👋 *Pokebots bağlandı*\n\nAjanlarına sormak için buraya yaz. WhatsApp Orchestrator yanıtlar ya da işi doğru ajana verir.\n\nBir isteği durdurmak için *stop* gönder.",
   "status.messaging.whatsappWelcomeDedicated":
     "👋 *Pokebots bağlandı*\n\nPokebots'ta izin verdiğin kişiler artık bu numaraya yazabilir. Yeni bir kişi bir kod alır: Pokebots'ta İstekler altında onayla.\n\nBir isteği durdurmak için *stop* gönder.",
-  "status.messaging.whatsappOtherOpenBot":
+  "status.messaging.whatsappOtherPokebots":
     "Bu WhatsApp numarasına başka bir Pokebots da bağlı, bu yüzden iki yanıt alabilirsin. Düzeltmek için telefonundaki WhatsApp'ta Bağlı cihazlar'ı aç ve kullanmadığın Pokebots'tan çıkış yap.",
   "status.messaging.whatsappPaused":
     "Pokebots burada 10 dakika yanıt vermeyi durdurdu: kısa sürede çok fazla mesaj geldi. Bu numaraya başka bir Pokebots da bağlıysa telefonundaki WhatsApp'ta Bağlı cihazlar'ı aç ve kullanmadığın Pokebots'tan çıkış yap.",

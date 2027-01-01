@@ -30,8 +30,8 @@ service_user=""
 auth_api_url=""
 display_size=""
 # Set by the line before this script, which the command from the app sends. Child processes do not get it.
-claim=${OPENBOT_CLAIM:-}
-unset OPENBOT_CLAIM
+claim=${POKEBOTS_CLAIM:-${OPENBOT_CLAIM:-}}
+unset OPENBOT_CLAIM POKEBOTS_CLAIM
 server_name=""
 
 fail() {

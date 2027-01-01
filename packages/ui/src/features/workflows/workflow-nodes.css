@@ -31,7 +31,7 @@
  * The light palette puts a raised surface only a little above the canvas, so a field on a card
  * almost disappears. There the card is the light surface, and a field is one step darker.
  */
-:root[data-openbot-color-scheme="light"] :where(.wfn-stage, .wfn-menu, .wfn-popover) {
+:root[data-pokebots-color-scheme="light"] :where(.wfn-stage, .wfn-menu, .wfn-popover) {
   --wfn-card: var(--pokebots-bg-surface);
   --wfn-field: var(--pokebots-bg-control-hover);
 }
@@ -3345,12 +3345,12 @@ svg.wfn-shape-surface {
 }
 
 /* In the light theme, ink is near the darkest tone. A Default shape takes a soft fill and a thinner edge there. */
-:root[data-openbot-color-scheme="light"] span.wfn-shape-surface[data-color="ink"] {
+:root[data-pokebots-color-scheme="light"] span.wfn-shape-surface[data-color="ink"] {
   background: color-mix(in srgb, var(--wfn-shape) 5%, transparent);
   box-shadow: inset 0 0 0 1.5px var(--wfn-shape);
 }
 
-:root[data-openbot-color-scheme="light"] svg.wfn-shape-surface[data-color="ink"] {
+:root[data-pokebots-color-scheme="light"] svg.wfn-shape-surface[data-color="ink"] {
   fill: color-mix(in srgb, var(--wfn-shape) 5%, transparent);
   stroke-width: 1.5;
 }

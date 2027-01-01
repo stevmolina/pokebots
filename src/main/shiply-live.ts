@@ -4,13 +4,13 @@
 
 import { type DynamicRecord, isDynamicRecord } from "@pokebots/contracts/runtime-values";
 import type { ShiplySession } from "@pokebots/contracts/team-protocol/shiply-v1";
-import { createOpenBotLogger } from "@pokebots/logging";
+import { createPokebotsLogger } from "@pokebots/logging";
 import { Effect } from "effect";
 import { type ShiplyWait, waitFor } from "./shiply-accounts";
 import { ShiplyFailed } from "./shiply-api";
 import type { ShiplyService } from "./shiply-service";
 
-const logger = createOpenBotLogger("shiply-live");
+const logger = createPokebotsLogger("shiply-live");
 /** How long after the last use the stream of a member stays open. */
 const INTEREST_MS = 5 * 60_000;
 const FIRST_RETRY_MS = 1_000;

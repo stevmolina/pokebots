@@ -31,7 +31,7 @@ try {
   delete process.env.ZDOTDIR;
   if (process.platform !== "darwin") process.env.SHELL = "/bin/bash";
 
-  // OpenBot started from Finder, the Dock or a login item.
+  // Pokebots started from Finder, the Dock or a login item.
   process.env.PATH = "/usr/bin:/bin:/usr/sbin:/sbin";
 
   const shellPath = await runCauseEffect(runInLoginShell('printf %s "$PATH"'));

@@ -4,7 +4,7 @@ import { createServer, type IncomingMessage, type Server, type ServerResponse } 
 import { join } from "node:path";
 import type { LocalAccessStatus } from "@pokebots/contracts/ipc";
 import { TEAM_API_ROUTES } from "@pokebots/contracts/team-api-routes";
-import { createOpenBotLogger, registerSecretValue, toLogValue } from "@pokebots/logging";
+import { createPokebotsLogger, registerSecretValue, toLogValue } from "@pokebots/logging";
 import { Effect, Result, Schema, Semaphore } from "effect";
 import { writeFileAtomically } from "../backend/atomic-json-file";
 import { causeHelpers } from "../backend/effect-boundary";
@@ -14,7 +14,7 @@ import { listenLoopback } from "./listen-loopback";
 import { type LocalAccessPreferenceStore, localAccessBodyIssue, localAccessRoute } from "./local-access";
 import { attachInternalJsonBody, JSON_LIMIT } from "./team-api/request-helpers";
 
-const logger = createOpenBotLogger("local-access");
+const logger = createPokebotsLogger("local-access");
 
 const TOKEN_FILE = "token";
 const URL_FILE = "url";

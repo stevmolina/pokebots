@@ -1,20 +1,24 @@
-# OpenBot Slack app
+# Pokebots Slack app
 
-Slack CLI projects for the one OpenBot Slack app. A workspace installs it through
-`POST /v2/slack/authorize`, and the workspace is linked to the OpenBot server that connected it.
-People mention @OpenBot or send it a direct message, and the Slack Orchestrator agent on that server
+Slack CLI projects for the Pokebots Slack app. A workspace installs it through
+`POST /v2/slack/authorize`, and the workspace is linked to the Pokebots server that connected it.
+People mention the bot or send it a direct message, and the Slack Orchestrator agent on that server
 asks the right agent and answers. No code runs here: each directory holds only the manifest.
 
-| Directory | App | App ID | Home team | Redirect URL |
-| --- | --- | --- | --- | --- |
-| `production` | `OpenBot` | `A0C5H5C95NH` | `openbotdev` (`T0C5B1XG542`) | `https://api.openbot.run/v2/slack/callback` |
-| `development` | `OpenBot (dev)` | `A0C5G5XGS83` | `openbotdev` (`T0C5B1XG542`) | Test Worker (`bun run deploy:test`) |
+The owner of a Slack app can name the bot anything. A host reads the bot's display name when it
+connects a workspace, and the screens show that name. They show "Pokebots" until then.
 
-`.slack/apps.json` links each directory to its app. Run the Slack CLI from inside a directory.
+| Directory | Manifest name | Redirect URL | Events and button presses |
+| --- | --- | --- | --- |
+| `production` | `Pokebots` | `https://api.pokebots.xyz/v2/slack/callback` | `https://signal.pokebots.xyz/v1/slack/events` |
+| `development` | `Pokebots (dev)` | upstream's test Worker | upstream's Signal |
 
-Both apps send events and button presses to `https://signal.openbot.run/v1/slack/events`. For local
-work, `bun run dev:slack` prints a tunnel address: set it as the development app's request URL while
-you test.
+The `.slack/apps.json` files still link each directory to upstream's apps (`A0C5H5C95NH` and
+`A0C5G5XGS83`), which only upstream can change. Name your own app in each command with `--app`.
+There is no Pokebots development environment yet, so the development URLs are upstream's.
+
+For local work, `bun run dev:slack` prints a tunnel address: set it as the development app's request
+URL while you test.
 
 ## Apply a manifest
 
@@ -23,11 +27,11 @@ serve `/v1/slack/events` first: Slack checks the request URL.
 
 ```sh
 cd apps/slack-app/production
-slack manifest validate --app A0C5H5C95NH
-slack manifest sync --app A0C5H5C95NH
+slack manifest validate --app <app ID>
+slack manifest sync --app <app ID>
 ```
 
-Do the same in `development` with `--app A0C5G5XGS83`. Keep the bot scopes the same as
+Do the same in `development` with your development app. Keep the bot scopes the same as
 `SLACK_BOT_SCOPES` in `packages/contracts/src/slack-app.ts`.
 
 ## Manual settings
@@ -42,7 +46,7 @@ The manifest cannot set these. Use `slack app settings --app <id>`:
 - **Manage Distribution**: turn on distribution. When it is on, any workspace can install the app.
   See `LAUNCH.md` for when to do this.
 
-Do not install the app in its home team from the settings page. Workspaces install it through OpenBot.
+Do not install the app in its home team from the settings page. Workspaces install it through Pokebots.
 
 ## Additional apps on a managed host
 

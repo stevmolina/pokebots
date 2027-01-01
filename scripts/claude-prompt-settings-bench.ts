@@ -1,4 +1,4 @@
-// Measures what the Claude Code features that OpenBot agents do not use cost in each request. Runs
+// Measures what the Claude Code features that Pokebots agents do not use cost in each request. Runs
 // the real Claude CLI with the user's Claude login, on Claude Haiku, through `ClaudeAgentClient`, in
 // a temporary git workspace. `current` is the flag settings that `claude-client.ts` sends; each other
 // variant adds settings to them, or takes them away, and runs these turns, each in a new session:
@@ -48,11 +48,11 @@ const SINGLE_SETTINGS = [
 ] as const;
 
 /**
- * Features that OpenBot agents keep, measured as references on top of `current`. On 2026-11-07:
+ * Features that Pokebots agents keep, measured as references on top of `current`. On 2026-11-07:
  * `includeGitInstructions: false` saved 561 tokens, but takes away the commit and pull request rules.
  * The built-in agents saved 1,542, but take away `general-purpose`, `Explore`, `Plan` and `web-fetch`.
  * `ENABLE_TOOL_SEARCH=true` changed nothing on `claude-sonnet-5-5[1m]`: the CLI already defers the
- * OpenBot MCP tools there.
+ * Pokebots MCP tools there.
  */
 const REFERENCES: Variant[] = [
   { name: "no-git-instructions", settings: { includeGitInstructions: false } },
