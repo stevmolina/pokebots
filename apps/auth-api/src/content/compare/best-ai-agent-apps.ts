@@ -6,7 +6,9 @@ import { BENCHMARK_SOURCES, type RoundupComparison } from "./comparison";
 // official home or pricing page of each app. The benchmark numbers are read by hand
 // from the Artificial Analysis Coding Agent Index.
 
-const OPENBOT = "https://github.com/nightly-labs/openbot";
+const REPOSITORY = "https://github.com/stevmolina/pokebots";
+// The privacy notes still wait for a legal review, so they stay at the upstream address.
+const PRIVACY_NOTES = "https://github.com/nightly-labs/openbot/blob/main/PRIVACY.md";
 
 export const BEST_AI_AGENT_APPS: RoundupComparison = {
   kind: "roundup",
@@ -247,8 +249,8 @@ export const BEST_AI_AGENT_APPS: RoundupComparison = {
     { label: "Grok Bot overview", url: "https://docs.x.ai/grok-bot/overview" },
     { label: "Meta: Introducing Muse", url: "https://about.fb.com/news/2026/09/introducing-muse-personal-ai-agent/" },
     { label: "Muse subscription plans", url: "https://www.meta.com/help/subscriptions/1021145227643680/" },
-    { label: "Pokebots privacy notes", url: `${OPENBOT}/blob/main/PRIVACY.md` },
-    { label: "Pokebots source code", url: OPENBOT },
+    { label: "Pokebots privacy notes", url: PRIVACY_NOTES },
+    { label: "Pokebots source code", url: REPOSITORY },
     ...BENCHMARK_SOURCES,
   ],
   checkedAt: "2026-10-03",
