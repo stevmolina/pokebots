@@ -108,7 +108,7 @@ const args = (connections: MessagingConnection[], accounts: WhatsAppAccount[], l
 /** No number yet: the warning, and Link WhatsApp opens the dialog. */
 export const NotSetUp: Story = { args: args([], []) };
 
-/** A personal number with two allowed senders, and a number only for OpenBot with two requests. */
+/** A personal number with two allowed senders, and a number only for Pokebots with two requests. */
 export const Linked: Story = { args: args([number(), DEDICATED_NUMBER], [PERSONAL, DEDICATED]) };
 
 /** A number is linked, and no agent answers yet. */

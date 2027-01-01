@@ -171,7 +171,7 @@ const preview = (feedback: Feedback) =>
     recentErrors: sourceText("status.agent.feedbackRecentErrors"),
     sameAs: (issue) => sourceText("status.agent.feedbackSameAs", { issue: String(issue) }),
   });
-/** `openbot.send_feedback` with a bug: the agent offers to send it to the OpenBot team. */
+/** `openbot.send_feedback` with a bug: the agent offers to send it to the Pokebots team. */
 export const ReportProblem: Story = {
   args: { agentName: "Chief", approval: feedbackApproval(preview(bugReport)) },
 };
@@ -210,7 +210,7 @@ export const ReportPhoneProblem: Story = {
         area: "Phone app and pairing",
         description:
           "The phone app shows Reconnecting and never connects while my VPN is on. I expected it to connect.",
-        reproduction: "1. Turn on the VPN on the phone.\n2. Open the OpenBot app.",
+        reproduction: "1. Turn on the VPN on the phone.\n2. Open the Pokebots app.",
       }),
       sourceText("status.agent.reportPhoneProblem"),
     ),
