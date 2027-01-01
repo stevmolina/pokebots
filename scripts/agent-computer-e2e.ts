@@ -10,6 +10,8 @@ import { Effect, Redacted } from "effect";
 import { AgentComputerApi } from "../src/backend/agent-computer/agent-computer-api";
 import {
   type AgentComputerToolName,
+  COMPUTER_TIME_UP_ASK,
+  COMPUTER_TIME_UP_CONTINUES,
   handleAgentComputerTool,
 } from "../src/backend/agent-computer/agent-computer-tools";
 import { codingComputer } from "../src/backend/agent-tasks/coding-computer";
@@ -132,6 +134,32 @@ try {
     assert.ok(!JSON.stringify(result).includes("demo-human-only"));
   }
   checks.push("Pokebots allowance exhaustion shows a validated reset or a daily reset, with no billing link");
+
+  // The card of a used-up day: the reset time of the service, "saved" only when the computer exists, and
+  // the agent hears no more than the router did.
+  for (const [context, saved, continues, next] of [
+    ["daily-exhausted-saved", true, true, COMPUTER_TIME_UP_CONTINUES],
+    ["daily-exhausted", false, false, COMPUTER_TIME_UP_ASK],
+  ] as const) {
+    const reported: unknown[] = [];
+    const result = await run(
+      handleAgentComputerTool(accountApi, {
+        tool: "computer_start",
+        arguments: { context },
+        workspacePath: workspace,
+        accountScoped: true,
+        approve: () => Effect.succeed(false),
+        onTimeUp: (time) => {
+          reported.push(time);
+          return { card: true, continues };
+        },
+      }),
+    );
+    assert.equal(result.success, false);
+    assert.deepEqual(reported, [{ context, resetsAt: "2030-01-02T00:00:00.000Z", saved }]);
+    assert.equal(JSON.parse(textOf(result)).next, next);
+  }
+  checks.push("a used-up day reports the reset time and whether the computer is saved, and says what happens next");
 
   const large = JSON.parse(textOf(await tool("computer_start", { context: "render", size: "large" })));
   assert.equal(large.size, "large");

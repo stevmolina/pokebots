@@ -5,7 +5,14 @@ import { EventEmitter } from "node:events";
 import { readFileSync, writeFileSync } from "node:fs";
 import { IncomingMessage, ServerResponse } from "node:http";
 import { Socket } from "node:net";
+import { type AgentTaskRuntime, AUTO_MACHINE_ID, HOME_MACHINE_ID } from "@pokebots/contracts/ipc";
 import { isDynamicRecord } from "@pokebots/contracts/runtime-values";
+import { AGENT_THREAD_ACCOUNT_CAPABILITY } from "@pokebots/contracts/team-protocol/agent-thread-account-v1";
+import {
+  AGENT_THREAD_AUTO_CAPABILITY,
+  AGENT_THREAD_PLACEMENT_CAPABILITY,
+} from "@pokebots/contracts/team-protocol/agent-thread-placement-v1";
+import { AGENT_THREAD_RUNTIME_CAPABILITY } from "@pokebots/contracts/team-protocol/agent-thread-runtime-v1";
 import {
   encodeTeamCapabilitiesV10,
   expandTeamCapabilitiesV10,
@@ -15,6 +22,8 @@ import { GEMINI_LIVE_ROUTES, MANAGED_LIVE_TASK_CAPABILITY } from "@pokebots/cont
 import {
   LIVE_VOICE_DRAFT_CAPABILITY,
   LIVE_VOICE_DRAFT_ROUTE,
+  type VoiceDraftInput,
+  voiceDraftBody,
 } from "@pokebots/contracts/team-protocol/live-voice-draft-v1";
 import {
   LIVE_VOICE_THREAD_CAPABILITY,
@@ -22,9 +31,12 @@ import {
 } from "@pokebots/contracts/team-protocol/live-voice-thread-v1";
 import { LIVE_VOICE_CAPABILITY, LIVE_VOICE_ROUTES } from "@pokebots/contracts/team-protocol/live-voice-v1";
 import type { TeamProtocolV2Json } from "@pokebots/contracts/team-protocol/webrtc-framing";
+import { TOOL_NAMESPACE } from "@pokebots/contracts/tool-names";
+import { sourceText } from "@pokebots/i18n/source";
 import { createGeminiLiveCall, geminiLiveHostRequests } from "@pokebots/team-client/gemini-live-call";
 import { Effect } from "effect";
 import { createRoot, flush, onCleanup } from "solid-js";
+import { draftStartRunOn } from "../apps/mobile/src/features/chat/model/draft-run-on";
 import type { AgentClient } from "../src/backend/agent-client";
 import type { ResponseDecoder } from "../src/backend/protocol";
 import type { TeamApiLiveVoice } from "../src/main/team-api/dependencies";
@@ -78,7 +90,7 @@ function tool(tag: string) {
     method: "item/tool/call",
     params: {
       threadId: "relay",
-      namespace: "openbot",
+      namespace: TOOL_NAMESPACE,
       tool: "ask_agent",
       arguments: { request: `[turn:${tag}] Hello` },
     },
@@ -174,8 +186,15 @@ const voice = new LiveVoice({
 });
 h.service.on("event", (event) => voice.observe(event));
 let latestDelivery = "";
+let lastReservation: VoiceDraftInput | undefined;
+let reservationFull = false;
+const runnerId = "test-runner";
 const api: TeamApiLiveVoice = {
-  reserveVoiceThread: (...args) => h.service.reserveVoiceThread(...args),
+  reserveVoiceThread: (input, memberId) => {
+    if (reservationFull) throw new Error(sourceText("error.voice.live.disconnected"));
+    lastReservation = input;
+    return h.service.reserveVoiceThread(input, memberId);
+  },
   gemini: {
     send: (...args) =>
       h.service.sendGeminiVoiceRequest(...args).pipe(
@@ -199,7 +218,13 @@ const modern = [
   LIVE_VOICE_DRAFT_CAPABILITY,
   MANAGED_LIVE_TASK_CAPABILITY,
 ];
-async function post(path: string, body: TeamProtocolV2Json, features = modern, memberId = MEMBER) {
+async function post(
+  path: string,
+  body: TeamProtocolV2Json,
+  features = modern,
+  memberId = MEMBER,
+  role: TeamApiRequestContext["member"]["role"] = "member",
+) {
   const request = new IncomingMessage(new Socket());
   const capabilities = new Set(features);
   request.method = "POST";
@@ -219,7 +244,7 @@ async function post(path: string, body: TeamProtocolV2Json, features = modern, m
       username: "test",
       email: null,
       name: "Test",
-      role: "member",
+      role,
       createdAt: "2026-10-17T00:00:00.000Z",
       disabled: false,
     },
@@ -242,6 +267,7 @@ async function post(path: string, body: TeamProtocolV2Json, features = modern, m
       agents: h.service,
       hiddenAgentIds,
       sessions,
+      canRunOn: (memberId, _, machine) => memberId === MEMBER && machine === runnerId,
       hasEventConnection: () => true,
     });
     if (outcome === "unmatched") return { unmatched: true };
@@ -282,27 +308,91 @@ try {
   await waitFor("hello", () => turns.has("hello") && idle());
   const tasks = () => h.service.listTasks(agentId).tasks;
   const before = tasks().length;
-  const reserve = async () => {
-    const { taskId } = await post(LIVE_VOICE_DRAFT_ROUTE, { agentId });
-    assert.ok(typeof taskId === "string");
-    return taskId;
+  const placement = [...modern, AGENT_THREAD_PLACEMENT_CAPABILITY];
+  const autoPlacement = [...placement, AGENT_THREAD_AUTO_CAPABILITY];
+  const accounts = [...modern, AGENT_THREAD_RUNTIME_CAPABILITY, AGENT_THREAD_ACCOUNT_CAPABILITY];
+  const runtime = {
+    provider: "claude",
+    model: CLAUDE_MODEL,
+    reasoningEffort: "low",
+    providerAccountId: "a0123456789abcdef",
+  } satisfies AgentTaskRuntime;
+  const draftRequest = (
+    pick: string | undefined,
+    features: string[],
+    pickedRuntime?: AgentTaskRuntime,
+    expected?: string,
+  ) => {
+    const request = voiceDraftBody({
+      agentId,
+      ...(pickedRuntime ? { runtime: pickedRuntime } : {}),
+      runOn: draftStartRunOn(pick, pickedRuntime, {
+        supported: features.includes(AGENT_THREAD_PLACEMENT_CAPABILITY),
+        auto: features.includes(AGENT_THREAD_AUTO_CAPABILITY),
+      }),
+    });
+    assert.deepEqual(request, {
+      agentId,
+      ...(expected ? { runOn: expected } : {}),
+      ...(pickedRuntime ? { runtime: pickedRuntime } : {}),
+    });
+    return request;
   };
-  await assert.rejects(
-    post(LIVE_VOICE_DRAFT_ROUTE, { agentId, runOn: "another-machine" }, [...modern, "agent-thread-placement-v1"]),
+  async function reserve(body: TeamProtocolV2Json, features = modern, role: "owner" | "member" = "member") {
+    const { taskId } = await post(LIVE_VOICE_DRAFT_ROUTE, body, features, MEMBER, role);
+    assert.ok(typeof taskId === "string");
+    assert.equal(tasks().length, before);
+    return taskId;
+  }
+  const taskId = await reserve({ agentId, runOn: HOME_MACHINE_ID });
+  assert.deepEqual(lastReservation, { agentId });
+  await reserve(draftRequest(HOME_MACHINE_ID, autoPlacement), autoPlacement);
+  await reserve(draftRequest(AUTO_MACHINE_ID, placement), placement);
+  await reserve(draftRequest(runnerId, modern), modern);
+  assert.deepEqual(lastReservation, { agentId });
+  await reserve(draftRequest(undefined, autoPlacement, undefined, AUTO_MACHINE_ID), autoPlacement);
+  assert.deepEqual(lastReservation, { agentId, runOn: AUTO_MACHINE_ID });
+  await reserve(draftRequest(runnerId, placement, undefined, runnerId), placement);
+  assert.deepEqual(lastReservation, { agentId, runOn: runnerId });
+  const accountPlacement = [...accounts, ...autoPlacement];
+  await reserve(draftRequest(undefined, accountPlacement, runtime), accountPlacement, "owner");
+  assert.deepEqual(lastReservation, { agentId, runtime });
+  await reserve({ agentId, runOn: HOME_MACHINE_ID, runtime }, accounts, "owner");
+  assert.deepEqual(lastReservation, { agentId, runtime });
+  pass(
+    "New-chat voice reserves on Home for older clients, unsupported placement, and provider accounts. Auto and a chosen runner keep their placement.",
   );
+
+  const lastAccepted = lastReservation;
   await assert.rejects(
     post(
       LIVE_VOICE_DRAFT_ROUTE,
-      {
-        agentId,
-        runtime: { provider: "claude", model: CLAUDE_MODEL, reasoningEffort: "low", providerAccountId: "account" },
-      },
-      [...modern, "agent-thread-runtime-v1", "agent-thread-account-v1"],
+      { agentId, runOn: HOME_MACHINE_ID, runtime: { ...runtime, providerAccountId: "bad" } },
+      accounts,
     ),
+    { status: 400 },
   );
-  const taskId = await reserve();
-  assert.notEqual(taskId, await reserve());
-  assert.equal(tasks().length, before);
+  await assert.rejects(post(LIVE_VOICE_DRAFT_ROUTE, { agentId, runOn: runnerId }, modern), { status: 400 });
+  await assert.rejects(post(LIVE_VOICE_DRAFT_ROUTE, { agentId, runOn: "bad machine" }, placement), { status: 400 });
+  await assert.rejects(post(LIVE_VOICE_DRAFT_ROUTE, { agentId, runOn: AUTO_MACHINE_ID }, placement), { status: 400 });
+  await assert.rejects(post(LIVE_VOICE_DRAFT_ROUTE, { agentId, runOn: "unavailable" }, placement), { status: 409 });
+  await assert.rejects(post(LIVE_VOICE_DRAFT_ROUTE, { agentId, runOn: runnerId, runtime }, accountPlacement), {
+    status: 400,
+  });
+  await assert.rejects(post(LIVE_VOICE_DRAFT_ROUTE, { agentId, runOn: HOME_MACHINE_ID, runtime }, accounts), {
+    status: 403,
+  });
+  assert.equal(lastReservation, lastAccepted);
+  reservationFull = true;
+  await assert.rejects(post(LIVE_VOICE_DRAFT_ROUTE, { agentId }), {
+    status: 409,
+    message: sourceText("error.voice.live.disconnected"),
+  });
+  reservationFull = false;
+  pass(
+    "The voice route rejects invalid or unauthorized choices and returns a safe error when it cannot reserve a chat.",
+  );
+  assert.notEqual(taskId, await reserve({ agentId }));
   const old = [LIVE_VOICE_CAPABILITY];
   assert.deepEqual(await post(LIVE_VOICE_DRAFT_ROUTE, { agentId }, old), { unmatched: true });
   await assert.rejects(post(LIVE_VOICE_THREAD_ROUTES.start, { agentId, taskId, sdp: "offer" }, old));
@@ -325,7 +415,8 @@ try {
   await ask(taskId, "side");
   assert.equal(tasks().length, before + 1);
   pass("Gemini delivers the first request, main and side replies through the Team API.");
-  const second = await reserve();
+  const { taskId: second } = await post(LIVE_VOICE_DRAFT_ROUTE, { agentId });
+  assert.ok(typeof second === "string");
   const start = async (id: string | null) => {
     const result = await post(
       id ? LIVE_VOICE_THREAD_ROUTES.start : LIVE_VOICE_ROUTES.start,
