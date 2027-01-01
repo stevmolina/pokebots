@@ -225,5 +225,6 @@ export const messages = {
   "error.team.sharedRoomGuestToolsOff":
     "Inne osoby nie mogą już korzystać w tym pokoju z narzędzi Twoich botów. Zezwól na to, zanim wznowisz to zadanie.",
   "error.team.sharedRoomAliasTaken": "Ten alias jest zajęty.",
+  "error.team.sharedRoomBotsFull": "Pokój przyjmuje najwyżej 24 Twoje boty.",
   "error.team.sharedRoomFeatureMissing": "Rooms jeszcze tego nie potrafi.",
 } as const satisfies PartialTranslation<typeof source>;

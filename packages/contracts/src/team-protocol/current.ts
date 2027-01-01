@@ -239,6 +239,7 @@ import { SESSION_RUNNER_CAPABILITY } from "./session-runner-v1";
 import { SESSION_RUNNER_V2_CAPABILITY } from "./session-runner-v2";
 import { SETTING_LINK_MARKERS_CAPABILITY } from "./setting-link-markers-v1";
 import { SHARED_ROOM_BOT_PERMISSIONS_CAPABILITY } from "./shared-room-bot-permissions-v1";
+import { SHARED_ROOM_MACHINES_CAPABILITY } from "./shared-room-machines-v1";
 import { SHARED_ROOMS_CAPABILITY } from "./shared-rooms-v1";
 import { SHARED_TABLES_CAPABILITY } from "./shared-tables-v1";
 import { SHIPLY_CAPABILITY } from "./shiply-v1";
@@ -547,6 +548,7 @@ export {
   SERVER_SAFE_MODE_CAPABILITY,
   SETTING_LINK_MARKERS_CAPABILITY,
   SHARED_ROOM_BOT_PERMISSIONS_CAPABILITY,
+  SHARED_ROOM_MACHINES_CAPABILITY,
   SHARED_TABLES_CAPABILITY,
   SIDE_QUESTION_CAPABILITY,
   SIDEBAR_FOLDERS_CAPABILITY,
@@ -986,6 +988,7 @@ const TEAM_CAPABILITY_REGISTRY = [
   [LIVE_VOICE_DRAFT_CAPABILITY, V10],
   [HOST_RUNNERS_CAPABILITY, V10],
   [SHARED_ROOM_BOT_PERMISSIONS_CAPABILITY, V10],
+  [SHARED_ROOM_MACHINES_CAPABILITY, V10],
 ] as const satisfies readonly (readonly [string, TeamCapabilityPlacement])[];
 
 export const TEAM_CURRENT_CAPABILITIES = TEAM_CAPABILITY_REGISTRY.map(([capability]) => capability);

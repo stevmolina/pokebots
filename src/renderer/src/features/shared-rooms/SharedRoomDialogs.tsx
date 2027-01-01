@@ -11,7 +11,7 @@ import { useText } from "@pokebots/ui/text";
 import { createEffect, createSignal, onCleanup, Show } from "solid-js";
 import { ChannelBridgeSignIn } from "../channels/ChannelBridgeSignIn";
 import { useChannels } from "../channels/channels-context";
-import type { RoomBot } from "./RoomBotPicker";
+import type { RoomBot, RoomBotsStatus } from "./RoomBotPicker";
 import {
   CreateRoomDialogView,
   InvitePeopleDialogView,
@@ -51,17 +51,35 @@ function SharedRoomDialog(props: { dialog: OpenDialog }) {
   };
 
   const [remoteBots, setRemoteBots] = createSignal<RoomBot[]>([]);
+  const [botsRead, setBotsRead] = createSignal<"loading" | "failed" | "read">("read");
+  function readBots(id: string): void {
+    setBotsRead("loading");
+    void store.agentsOf(id).then(
+      (bots) => {
+        if (serverId() !== id) return;
+        setRemoteBots(bots);
+        setBotsRead("read");
+      },
+      () => {
+        if (serverId() === id) setBotsRead("failed");
+      },
+    );
+  }
+  const botsStatus = (): RoomBotsStatus => ({
+    status: here() ? "read" : botsRead(),
+    onRetry: () => {
+      const target = serverId();
+      store.connect(target);
+      readBots(target);
+    },
+  });
   createEffect(
     () => serverId(),
     (id) => {
       setRemoteBots([]);
+      setBotsRead("read");
       if (id === store.activeServerId()) return;
-      void store
-        .agentsOf(id)
-        .then((bots) => {
-          if (serverId() === id) setRemoteBots(bots);
-        })
-        .catch(() => undefined);
+      readBots(id);
       // Another server has its own Rooms account.
       void store.execute({ kind: "state" }, id).then(
         (result) => {
@@ -143,6 +161,7 @@ function SharedRoomDialog(props: { dialog: OpenDialog }) {
     return (
       <CreateRoomDialogView
         bots={bots()}
+        botsStatus={botsStatus()}
         server={server()}
         initialAgentIds={dialog.agentIds}
         contacts={contacts()}
@@ -173,6 +192,7 @@ function SharedRoomDialog(props: { dialog: OpenDialog }) {
           roomName={shown?.roomName ?? ""}
           from={shown?.from.name}
           bots={bots()}
+          botsStatus={botsStatus()}
           server={server()}
           signIn={signIn()}
           onJoin={(agentIds) => join({ kind: "accept", invitationId: dialog.invitationId, agentIds, guests })}
@@ -192,6 +212,7 @@ function SharedRoomDialog(props: { dialog: OpenDialog }) {
       <JoinRoomDialogView
         roomName={dialog.name}
         bots={bots()}
+        botsStatus={botsStatus()}
         server={{ ...server(), servers: [] }}
         signIn={signIn()}
         onJoin={(agentIds) => join({ kind: "open", roomId: dialog.roomId, agentIds, guests })}

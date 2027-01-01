@@ -227,5 +227,6 @@ export const messages = {
   "error.team.sharedRoomGuestToolsOff":
     "Diğer kişiler artık bu odada botlarınızı araçlarla kullanamaz. Bu göreve devam etmeden önce buna izin verin.",
   "error.team.sharedRoomAliasTaken": "Bu takma ad alınmış.",
+  "error.team.sharedRoomBotsFull": "Bir oda en fazla 24 botunuzu alır.",
   "error.team.sharedRoomFeatureMissing": "Rooms bunu henüz yapamıyor.",
 } as const satisfies PartialTranslation<typeof source>;

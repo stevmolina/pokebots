@@ -215,4 +215,21 @@ describe("who starts in a shared room", () => {
       open: false,
     });
   });
+
+  it("leaves a bot of my other machine to that machine", () => {
+    const elsewhere = [{ name: "Painter" }, { name: "Writer" }];
+    const starts = (change: Partial<SharedRoomRequest>) => sharedRoomStarts(request({ elsewhere, ...change }));
+    expect(starts({ text: "@Painter draw it", origin: "here" })).toMatchObject({ starts: [], open: false });
+    // Both machines have a Writer: the one where I write answers, and the other one stays quiet.
+    expect(starts({ text: "@Writer write it", origin: "here" }).starts).toEqual([
+      { agentId: "ana-writer", reason: "mention" },
+    ]);
+    expect(starts({ text: "@Writer write it", origin: "host" })).toMatchObject({ starts: [], open: false });
+    // Written in Rooms itself, no machine of mine saw it first.
+    expect(starts({ text: "@Writer write it", origin: "rooms" }).starts).toEqual([
+      { agentId: "ana-writer", reason: "mention" },
+    ]);
+    // Another person cannot say which of the two they mean by the name alone.
+    expect(starts({ text: "@Writer write it", author: ben }).starts).toEqual([]);
+  });
 });

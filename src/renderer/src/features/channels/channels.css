@@ -180,6 +180,43 @@
 .channel-member-options:has(:focus-visible) .channel-member-option:hover:not(:focus-visible) {
   background: transparent;
 }
+/* The bot name keeps its width; the machine or the reason takes the rest and wraps if it must. */
+.channel-member-option-name {
+  flex: none;
+  max-width: 14em;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.channel-member-option-note {
+  min-width: 0;
+  margin-inline-start: auto;
+  padding-inline-start: var(--pokebots-space-3);
+  color: var(--pokebots-text-muted);
+  font-size: var(--pokebots-text-sm);
+  line-height: var(--pokebots-leading-sm);
+  text-align: end;
+  white-space: normal;
+}
+.channel-member-option[data-disabled] {
+  background: transparent;
+  color: var(--pokebots-text-muted);
+}
+.channel-member-option[data-disabled] > :first-child {
+  opacity: 0.5;
+}
+.channel-member-menu-note {
+  display: flex;
+  flex: none;
+  max-width: 300px;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--pokebots-space-2);
+  margin: 0;
+  padding: var(--pokebots-space-1-5) var(--ui-menu-inset);
+  color: var(--pokebots-text-muted);
+  font-size: var(--pokebots-text-sm);
+  line-height: var(--pokebots-leading-sm);
+}
 .channel-member-menu-empty {
   margin: 0;
   padding: var(--pokebots-space-3) var(--ui-menu-inset);

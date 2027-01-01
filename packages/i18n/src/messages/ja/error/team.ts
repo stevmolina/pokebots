@@ -226,5 +226,6 @@ export const messages = {
   "error.team.sharedRoomGuestToolsOff":
     "このルームでは、他の人はあなたのボットのツールを使えなくなりました。このタスクを続けるには、先に許可してください。",
   "error.team.sharedRoomAliasTaken": "そのエイリアスは使われています。",
+  "error.team.sharedRoomBotsFull": "ルームに参加できるあなたのボットは24個までです。",
   "error.team.sharedRoomFeatureMissing": "Rooms はまだこの操作に対応していません。",
 } as const satisfies PartialTranslation<typeof source>;

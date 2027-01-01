@@ -1,4 +1,8 @@
-import { CHANNEL_CHATS_CAPABILITY, CHANNEL_TASK_CANCEL_CAPABILITY } from "@pokebots/contracts/ipc";
+import {
+  CHANNEL_CHATS_CAPABILITY,
+  CHANNEL_TASK_CANCEL_CAPABILITY,
+  type ClientAgentSummary,
+} from "@pokebots/contracts/ipc";
 import { CHANNEL_BRIDGE_CAPABILITY } from "@pokebots/contracts/team-protocol/channel-bridge-v1";
 import { CHANNEL_BROWSER_CAPABILITY } from "@pokebots/contracts/team-protocol/channel-browser-v1";
 import { CHANNEL_ISOLATION_CAPABILITY } from "@pokebots/contracts/team-protocol/channel-isolation-v1";
@@ -10,21 +14,27 @@ import { SHARED_ROOM_BOT_PERMISSIONS_CAPABILITY } from "@pokebots/contracts/team
 import { SHARED_ROOMS_CAPABILITY } from "@pokebots/contracts/team-protocol/shared-rooms-v1";
 import { createContext, type ParentProps, untrack, useContext } from "solid-js";
 import { noteAgentRequest } from "../../agent-requests";
+import { toAgentProfile } from "../../app-message-projection";
 import { useAuth } from "../account/account-context";
 import { useAgents } from "../agents/agents-context";
 import { useDirectMessages } from "../conversation/direct-messages-context";
 import { useAllMachines } from "../servers/all-machines-context";
-import { saveRemoteFrameChannels } from "../servers/remote-workspace-frame";
+import { readRemoteWorkspaceFrame, saveRemoteFrameChannels } from "../servers/remote-workspace-frame";
 import { remoteMcpSignIn, serverCanAdminister, serverRoleCanAdminister } from "../servers/server-capabilities";
 import { useServers } from "../servers/servers-context";
 import { useSettings } from "../settings/settings-context";
-import { ownsSharedRooms } from "../shared-rooms/all-machines-rooms";
+import { ownsSharedRooms, roomMachines } from "../shared-rooms/all-machines-rooms";
 import { useWindowPage } from "../window/window-page-context";
 import { readChannelSelection, writeChannelSelection } from "./channel-selection";
 import { type ChannelsController, createChannelsController } from "./channels-controller";
 import { type ChannelsPort, channelsPort } from "./channels-port";
 
 const ChannelsContext = createContext<ChannelsController>(undefined, { name: "Channels" });
+
+/** A bot of another machine, with the face that the picker shows. */
+function roomBot(agent: ClientAgentSummary) {
+  return { id: agent.id, name: agent.name, profile: toAgentProfile(agent) };
+}
 
 export function useChannels(): ChannelsController {
   try {
@@ -41,7 +51,7 @@ export function ChannelsControllerProvider(props: ParentProps<{ controller: Chan
 
 /** The desktop channels domain: preload is the runtime, and the app's contexts are the environment. */
 export function ChannelsProvider(props: ParentProps) {
-  const { activeServer, activeServerId, activeServerSupportsCapability, servers } = useServers();
+  const { activeServer, activeServerId, activeServerSupportsCapability, retryServerConnection, servers } = useServers();
   const { agentList, setAgentSetupOpen } = useAgents();
   const { clearDirectSelection, setDirectTyping } = useDirectMessages();
   const windowPage = useWindowPage();
@@ -144,8 +154,14 @@ export function ChannelsProvider(props: ParentProps) {
         allMachines.setPendingRoom({ serverId, channelId, failed });
         return true;
       },
-      agentsOf: async (serverId) =>
-        (await window.pokebots.agent.listAgents(serverId)).map((agent) => ({ id: agent.id, name: agent.name })),
+      agentsOf: async (serverId) => (await window.pokebots.agent.listAgents(serverId)).map(roomBot),
+      machines: () => roomMachines(servers()),
+      savedAgentsOf: (serverId) => {
+        const auth = centralAuth();
+        if (auth.status !== "signed_in") return [];
+        return (readRemoteWorkspaceFrame(auth.user.id, serverId)?.agents ?? []).map(roomBot);
+      },
+      connect: (serverId) => void retryServerConnection(serverId),
     },
     beforeOpen: () => {
       setAgentSetupOpen(false);

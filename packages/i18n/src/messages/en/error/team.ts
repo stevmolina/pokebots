@@ -235,5 +235,6 @@ export const messages = defineMessages("error.team", {
   "error.team.sharedRoomGuestToolsOff":
     "Other people can no longer use your bots with tools in this room. Allow it before you continue this task.",
   "error.team.sharedRoomAliasTaken": "That alias is taken.",
+  "error.team.sharedRoomBotsFull": "A room takes at most 24 of your bots.",
   "error.team.sharedRoomFeatureMissing": "Rooms cannot do this yet.",
 });

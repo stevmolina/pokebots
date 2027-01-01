@@ -249,5 +249,6 @@ export const messages = {
   "error.team.sharedRoomGuestToolsOff":
     "Le altre persone non possono più usare gli strumenti dei tuoi bot in questa stanza. Consentilo prima di continuare questa attività.",
   "error.team.sharedRoomAliasTaken": "Questo alias è già in uso.",
+  "error.team.sharedRoomBotsFull": "Una stanza accetta al massimo 24 dei tuoi bot.",
   "error.team.sharedRoomFeatureMissing": "Rooms non può ancora farlo.",
 } as const satisfies PartialTranslation<typeof source>;
