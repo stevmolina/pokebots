@@ -1,4 +1,4 @@
-import type { OpenBotDesktopApi, VoiceLiveEvent } from "@pokebots/contracts/ipc";
+import type { PokebotsDesktopApi, VoiceLiveEvent } from "@pokebots/contracts/ipc";
 import type { VoicePhase } from "@pokebots/ui/features/conversation/VoicePill";
 import { currentText } from "@pokebots/ui/text";
 import { createStore, onCleanup } from "solid-js";
@@ -14,11 +14,11 @@ const LEVEL_RANGE_DB = 50;
 /** The data channel that the realtime model sends its events on, and takes commands from. */
 const EVENTS_CHANNEL = "oai-events";
 
-export type CodexLivePort = Pick<OpenBotDesktopApi["voice"], "startLive" | "stopLive" | "onLiveEvent">;
+export type CodexLivePort = Pick<PokebotsDesktopApi["voice"], "startLive" | "stopLive" | "onLiveEvent">;
 
-/** Read on each call: tests and stories replace `window.openbot` per case. */
+/** Read on each call: tests and stories replace `window.pokebots` per case. */
 function codexLivePort(): CodexLivePort {
-  return window.openbot.voice;
+  return window.pokebots.voice;
 }
 
 type LiveStep = "starting" | "listening" | "thinking" | "speaking";

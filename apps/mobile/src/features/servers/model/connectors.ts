@@ -25,7 +25,7 @@ export function isMobileConnectorId(value: string | undefined): value is MobileC
   return MOBILE_CONNECTOR_IDS.some((id) => id === value);
 }
 
-/** Slack and Discord install the OpenBot app in a workspace; Telegram links chats to one bot. */
+/** Slack and Discord install the Pokebots app in a workspace; Telegram links chats to one bot. */
 export type WorkspacePlatform = Exclude<ConnectorMessagingPlatform, "telegram">;
 
 export const CONNECTOR_TITLE_KEYS = {

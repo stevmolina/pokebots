@@ -1,5 +1,5 @@
 import {
-  type OpenBotDesktopApi,
+  type PokebotsDesktopApi,
   THREAD_AUTO_ARCHIVE_IDLE_DAYS,
   type ThreadAutoArchiveIdleDays,
   type ThreadAutoArchiveSetting,
@@ -22,12 +22,12 @@ import { createEffect, createSignal, Show, untrack } from "solid-js";
 
 /** The thread archive calls of one server's host. The desktop reaches them through main. */
 export type HostThreadAutoArchiveCalls = Pick<
-  OpenBotDesktopApi["hostAdmin"],
+  PokebotsDesktopApi["hostAdmin"],
   "getThreadAutoArchive" | "setThreadAutoArchive"
 >;
 
 export interface ServerThreadAutoArchiveOptions {
-  /** The calls of a client with no `window.openbot`, such as the web client. */
+  /** The calls of a client with no `window.pokebots`, such as the web client. */
   calls?: HostThreadAutoArchiveCalls;
 }
 
@@ -54,7 +54,7 @@ export function ServerThreadAutoArchiveSetting(
   },
 ) {
   const { t, errorMessage } = useText();
-  const calls = (): HostThreadAutoArchiveCalls => props.calls ?? window.openbot.hostAdmin;
+  const calls = (): HostThreadAutoArchiveCalls => props.calls ?? window.pokebots.hostAdmin;
   const [setting, setSetting] = createSignal<ThreadAutoArchiveSetting | null>(null);
   const [loadError, setLoadError] = createSignal<string | null>(null);
   /** False until the host answers. A save sends both values, so a value from an earlier open must not overwrite a newer one. */

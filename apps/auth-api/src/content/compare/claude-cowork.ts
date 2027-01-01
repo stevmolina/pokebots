@@ -1,5 +1,5 @@
-import { OPENBOT_LINKS } from "../../lib/landing-links";
-import { type Comparison, OPENBOT_TEXT } from "./comparison";
+import { POKEBOTS_LINKS } from "../../lib/landing-links";
+import { type Comparison, POKEBOTS_TEXT } from "./comparison";
 
 // Every statement about Claude Cowork here is taken from claude.com, the Claude help
 // center, Anthropic's privacy center and its terms, and each page used is in `sources`.
@@ -13,7 +13,7 @@ export const CLAUDE_COWORK_COMPARISON: Comparison = {
   rival: { name: "Claude Cowork", mark: "claude-cowork" },
   answer:
     "Choose Pokebots if you want your agents on your own computer, with Claude and the other AI plans you already pay for, such as ChatGPT, Gemini or Grok: the app is free. Choose Claude Cowork if you use only Claude, and you want an agent in Anthropic's cloud that keeps working with no computer of yours on.",
-  chooseOpenBot: [
+  choosePokebots: [
     "You want Claude, ChatGPT, Gemini, Grok, Cursor, Cline, Muse Code and Pi agents in one team, or your own model.",
     "Your files and chats must stay on your own computer, not in Anthropic's cloud.",
     "You want a team of agents that give work to each other, each with its own job.",
@@ -30,109 +30,109 @@ export const CLAUDE_COWORK_COMPARISON: Comparison = {
     {
       icon: "cpu",
       topic: "Models and plans",
-      openbot: OPENBOT_TEXT.models,
+      pokebots: POKEBOTS_TEXT.models,
       rival:
         "Claude models only, with your paid Claude plan. Companies can also use Claude through Amazon Bedrock, Google Cloud or Microsoft Foundry.",
-      better: "openbot",
+      better: "pokebots",
     },
     {
       icon: "laptop",
       topic: "Where agents work",
-      openbot: "On the computer that runs Pokebots.",
+      pokebots: "On the computer that runs Pokebots.",
       rival:
         "In Anthropic's cloud. From 6 October 2026, new tasks on Pro and Max run only in the cloud; tasks already started on your computer stay there.",
-      better: "openbot",
+      better: "pokebots",
     },
     {
       icon: "cloud",
       topic: "When your computer is off",
-      openbot: OPENBOT_TEXT.offline,
+      pokebots: POKEBOTS_TEXT.offline,
       rival: "Cloud sessions keep working when you close your laptop, and scheduled tasks run with no device online.",
     },
     {
       icon: "phone",
       topic: "Remote access",
-      openbot: OPENBOT_TEXT.remote,
+      pokebots: POKEBOTS_TEXT.remote,
       rival:
         "Start, steer and review tasks from the Claude apps for iPhone and Android or the web, in beta. Sessions and files are saved to your Claude account.",
     },
     {
       icon: "refresh",
       topic: "Backup models",
-      openbot: OPENBOT_TEXT.backupModels,
+      pokebots: POKEBOTS_TEXT.backupModels,
       rival:
         "Claude models only. Claude changes the model only when a safety check flags a message. When you reach a limit, you wait or pay for usage credits.",
-      better: "openbot",
+      better: "pokebots",
     },
     {
       icon: "key",
       topic: "Logins and payments",
-      openbot: OPENBOT_TEXT.logins,
+      pokebots: POKEBOTS_TEXT.logins,
       rival:
         "The built-in browser can import your saved logins, site by site. Claude in Chrome cannot make purchases or handle card data.",
-      better: "openbot",
+      better: "pokebots",
     },
     {
       icon: "mic",
       topic: "Voice",
-      openbot: OPENBOT_TEXT.voice,
+      pokebots: POKEBOTS_TEXT.voice,
       rival:
         "Cowork tasks take dictation, but not voice mode. In the new Claude app, voice mode works in any conversation, and Claude speaks back. Anthropic does not say where it processes speech.",
     },
     {
       icon: "contact",
       topic: "Chat apps",
-      openbot: OPENBOT_TEXT.chatApps,
+      pokebots: POKEBOTS_TEXT.chatApps,
       rival:
         "Cowork has no chat app. Claude Tag, a separate Anthropic product for Team and Enterprise plans, works in Slack.",
-      better: "openbot",
+      better: "pokebots",
     },
     {
       icon: "users",
       topic: "Teams",
-      openbot: OPENBOT_TEXT.teams,
+      pokebots: POKEBOTS_TEXT.teams,
       rival:
         "Claude can split a task across sub-agents that work in parallel. You cannot share a session, but you can share what it makes, and Team and Enterprise plans can share projects.",
     },
     {
       icon: "lock",
       topic: "Your data",
-      openbot:
+      pokebots:
         "Workspaces, chats and files stay in a database on your computer. The provider you choose gets the requests you send. Product analytics, with no chat content, are on by default and linked to your account when you sign in; you can turn them off.",
       rival:
         "Cloud sessions and their files are saved to your Claude account; local files that a cloud session opens are processed on Anthropic's servers. On Pro and Max, you can opt out of model training.",
-      better: "openbot",
+      better: "pokebots",
     },
     {
       icon: "tag",
       topic: "Price and account",
-      openbot:
+      pokebots:
         "Free for noncommercial use; commercial use needs a license. Your agents use the plans you already pay for.",
       rival:
         "Needs a paid Claude plan: Pro from $17 a month, Max from $100, Team from $20 a seat, or Enterprise. Cowork uses your limits faster than chat.",
-      better: "openbot",
+      better: "pokebots",
     },
     {
       icon: "globe",
       topic: "Where you can use it",
-      openbot: OPENBOT_TEXT.regions,
+      pokebots: POKEBOTS_TEXT.regions,
       rival:
         "In the countries where Anthropic offers Claude, which include the US, the EU, the UK and Switzerland, but not China or Russia. The app is in 11 languages.",
     },
     {
       icon: "devices",
       topic: "Apps",
-      openbot: OPENBOT_TEXT.apps,
+      pokebots: POKEBOTS_TEXT.apps,
       rival:
         "The Claude desktop app for macOS and Windows, and Linux in beta. The Claude apps for iPhone and Android and the web, in beta.",
     },
     {
       icon: "code",
       topic: "Source code",
-      openbot: "On GitHub, under the PolyForm Noncommercial License 1.0.0.",
+      pokebots: "On GitHub, under the PolyForm Noncommercial License 1.0.0.",
       rival:
         "Closed source; the terms prohibit reverse engineering. Its plugins are on GitHub under the Apache License 2.0.",
-      better: "openbot",
+      better: "pokebots",
     },
   ],
   intro:
@@ -140,37 +140,37 @@ export const CLAUDE_COWORK_COMPARISON: Comparison = {
   sections: [
     {
       title: "Models and the plans you pay for",
-      openbot: OPENBOT_TEXT.plansSection,
+      pokebots: POKEBOTS_TEXT.plansSection,
       rival:
         "Claude Cowork runs on Claude models, and it is available on the paid Claude plans: Pro, Max, Team and Enterprise. Companies can also use it through Amazon Bedrock, Google Cloud or Microsoft Foundry. Anthropic describes no way to use models from other companies. Cowork uses your plan's limits faster than chat.",
-      better: "openbot",
+      better: "pokebots",
     },
     {
       title: "Where the work happens",
-      openbot: OPENBOT_TEXT.workSection,
+      pokebots: POKEBOTS_TEXT.workSection,
       rival:
         "Claude Cowork sessions run in the cloud by default: the agent loop and the code run on Anthropic's servers, and sessions and files are saved to your Claude account. They keep working when you close your laptop, and scheduled tasks run with no device online. Existing desktop setups can still run sessions locally, in a Linux virtual machine on your computer, but from 6 October 2026, new tasks on Pro and Max run only in the cloud. On Team plans, cloud sessions are on by default; on Enterprise, an owner turns them on.",
-      better: "openbot",
+      better: "pokebots",
     },
     {
       title: "Phones and remote access",
-      openbot: OPENBOT_TEXT.phonesSection,
+      pokebots: POKEBOTS_TEXT.phonesSection,
       rival:
         "Claude Cowork runs on the web and in the Claude apps for iPhone and Android, in beta, on Pro, Max and Team plans, and on Enterprise plans where an admin turns it on. You start a task on one device, steer it from another, and pick up the result anywhere, because the session runs in Anthropic's cloud.",
     },
     {
       title: "How agents work as a team",
-      openbot: OPENBOT_TEXT.teamSection,
+      pokebots: POKEBOTS_TEXT.teamSection,
       rival:
         "Claude Cowork is one agent that can break a complex task into smaller parts and give them to sub-agents that work at the same time. You cannot share a session with other people, but you can share the artifacts it makes. On Team and Enterprise plans, members can share projects, and owners can turn Cowork off for the organisation.",
     },
     {
       title: "Data and privacy",
-      openbot:
+      pokebots:
         "Pokebots keeps workspaces, conversations, attachments and browser data in a SQLite database on the computer that runs it. Pokebots keeps no other copy. On a hosted server, the database is on that server in the EU. An account holds your profile, team memberships, invitations, sign-in sessions, the settings that let devices find each other, and any agent templates that you publish. Product analytics, which never include chat content, are on by default and linked to your account when you sign in; you can turn them off in Settings.",
       rival:
         "Cloud sessions and their files are saved to your Claude account. Local files that a cloud session opens through the desktop app are processed on Anthropic's servers, not only on your computer. On Pro and Max, you can opt out of model training; if you allow it, Anthropic can keep your data for up to 5 years. A deleted conversation leaves Anthropic's storage within 30 days.",
-      better: "openbot",
+      better: "pokebots",
     },
   ],
   faq: [
@@ -276,8 +276,8 @@ export const CLAUDE_COWORK_COMPARISON: Comparison = {
     },
     { label: "Claude voice mode", url: "https://support.claude.com/en/articles/11101966-use-voice-mode" },
     { label: "Claude Tag overview", url: "https://claude.com/docs/claude-tag/overview" },
-    { label: "Pokebots privacy notes", url: OPENBOT_LINKS.privacy },
-    { label: "Pokebots source code", url: OPENBOT_LINKS.repository },
+    { label: "Pokebots privacy notes", url: POKEBOTS_LINKS.privacy },
+    { label: "Pokebots source code", url: POKEBOTS_LINKS.repository },
   ],
   checkedAt: "2026-10-02",
 };

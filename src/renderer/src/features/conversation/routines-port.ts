@@ -2,7 +2,7 @@
 
 import {
   LOCAL_SERVER_ID,
-  type OpenBotDesktopApi,
+  type PokebotsDesktopApi,
   type RoutineFields,
   type RoutineLimitPolicy,
   type RoutineMissedPolicy,
@@ -67,7 +67,7 @@ export interface RoutinesPort {
    */
   limitPolicy: boolean;
   /**
-   * Whether the host keeps what a routine does with a run that came due while OpenBot was closed:
+   * Whether the host keeps what a routine does with a run that came due while Pokebots was closed:
    * this computer's host, and a remote host with `routine-recovery-v1`. `events-v1` drops the field.
    */
   missedPolicy: boolean;
@@ -118,7 +118,7 @@ function agentRoutineResults(agentId: string, serverId?: string | RoutineResults
       destination: (routineId) => serverId.destination({ agentId, routineId }),
       setDestination: (routineId, destination) => serverId.setDestination({ agentId, routineId, destination }),
     };
-  const api = window.openbot.routineResults;
+  const api = window.pokebots.routineResults;
   const server = serverId ?? LOCAL_SERVER_ID;
   const destinations: RoutineResultsPort = {
     options: () => api.options(server),
@@ -135,7 +135,7 @@ function agentRoutineResults(agentId: string, serverId?: string | RoutineResults
 
 /** The host calls an agent's routines make. The desktop sends them through preload. */
 export type AgentRoutinesApi = Pick<
-  OpenBotDesktopApi["agent"],
+  PokebotsDesktopApi["agent"],
   "listRoutines" | "listRoutineRuns" | "createRoutine" | "updateRoutine" | "deleteRoutine" | "testRoutine" | "onEvent"
 >;
 
@@ -147,7 +147,7 @@ export function agentRoutinesPort(
    */
   runCommand?: (input: TestRoutineInput) => Promise<string>,
   localHost = false,
-  api: AgentRoutinesApi = window.openbot.agent,
+  api: AgentRoutinesApi = window.pokebots.agent,
   runPlace = localHost,
   /**
    * A joined server whose host serves `routine-results-v1` to this owner or admin: its id on desktop,
@@ -194,7 +194,7 @@ export function agentRoutinesPort(
 
 /** The host calls a channel's routines make. The desktop sends them through preload. */
 export type ChannelRoutinesApi = Pick<
-  OpenBotDesktopApi["agent"],
+  PokebotsDesktopApi["agent"],
   | "listChannelRoutines"
   | "listChannelRoutineRuns"
   | "createChannelRoutine"
@@ -206,7 +206,7 @@ export type ChannelRoutinesApi = Pick<
 
 export function channelRoutinesPort(
   channelId: string,
-  api: ChannelRoutinesApi = window.openbot.agent,
+  api: ChannelRoutinesApi = window.pokebots.agent,
   localHost = false,
   /** This computer's host, or a joined host with `routines-once-v1`. */
   onceSchedule = localHost,

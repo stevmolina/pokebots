@@ -1,13 +1,13 @@
 import { createFileRoute } from "@tanstack/solid-router";
 import { DpaPage } from "../components/legal/DpaPage";
 import { DPA_META, DPA_ROUTE } from "../lib/dpa";
-import { OPENBOT_LEGAL_SOCIAL_IMAGE, OPENBOT_X_HANDLE, pageSocialImageMeta } from "../lib/site-metadata";
+import { POKEBOTS_LEGAL_SOCIAL_IMAGE, OPENBOT_X_HANDLE, pageSocialImageMeta } from "../lib/site-metadata";
 
 export const Route = createFileRoute("/dpa")({
   head: ({ match }) => {
     const url = new URL(DPA_ROUTE, match.context.siteUrl).toString();
     const { title, description } = DPA_META;
-    const image = pageSocialImageMeta(OPENBOT_LEGAL_SOCIAL_IMAGE, match.context.siteUrl);
+    const image = pageSocialImageMeta(POKEBOTS_LEGAL_SOCIAL_IMAGE, match.context.siteUrl);
     return {
       meta: [
         { title },

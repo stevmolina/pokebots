@@ -1,9 +1,9 @@
 import { execFile } from "node:child_process";
 import { stat } from "node:fs/promises";
-import { createOpenBotLogger, toLogValue } from "@pokebots/logging";
+import { createPokebotsLogger, toLogValue } from "@pokebots/logging";
 import { Effect, Exit, Fiber, Option, Schema, Scope } from "effect";
 
-const logger = createOpenBotLogger("user-files-bytes");
+const logger = createPokebotsLogger("user-files-bytes");
 
 /** A new measurement at most each 10 minutes: `du` reads each file entry of the home folder. */
 const MEASURE_INTERVAL_MS = 10 * 60_000;
@@ -29,7 +29,7 @@ const statOrNull = (path: string) =>
   );
 
 /**
- * The folders that hold the files of the user who runs OpenBot, on the disk of `dataRoot`: the home
+ * The folders that hold the files of the user who runs Pokebots, on the disk of `dataRoot`: the home
  * folder and the temporary folders. Null on a machine with Docker. A folder on another disk, such as a
  * `/tmp` in memory, does not use this disk.
  */

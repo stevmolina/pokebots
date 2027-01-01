@@ -509,7 +509,7 @@ export const PROTOTYPE_AGENT_DETAILS: Record<string, MarketplaceAgentDetail> = O
 );
 
 /**
- * The agent contract has no `verified` flag yet. As in the app prototype, the agents that OpenBot
+ * The agent contract has no `verified` flag yet. As in the app prototype, the agents that Pokebots
  * made are the verified ones.
  */
 export function isVerifiedAgent(agent: MarketplaceAgentSummary): boolean {

@@ -14,7 +14,7 @@ import { initializeAgentMemorySelection } from "./agent-memory-selection";
 import { databaseRows, requiredNumberColumn, requiredStringColumn } from "./database/database-rows";
 import { type SearchConcept, searchConcepts, searchTerms, topicKeys } from "./memory-search-terms";
 import { MemoryStore, type MemoryTables, memorySitesForHost, type SaveMemoryInput } from "./memory-store";
-import type { OpenBotDatabase } from "./openbot-database";
+import type { PokebotsDatabase } from "./pokebots-database";
 
 /**
  * Scripts where a searched word is often part of a longer unicode61 word: no spaces between words,
@@ -94,7 +94,7 @@ function agentMemoryTables(limit: () => number): MemoryTables {
 
 /** Owns saved agent memories, their selection, and local recall. Channel memories remain separate. */
 export class AgentMemoryStore extends MemoryStore {
-  constructor(database: OpenBotDatabase, limit: () => number = () => DEFAULT_AGENT_MEMORY_LIMIT) {
+  constructor(database: PokebotsDatabase, limit: () => number = () => DEFAULT_AGENT_MEMORY_LIMIT) {
     super(database, agentMemoryTables(limit));
   }
 

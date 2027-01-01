@@ -1,7 +1,7 @@
 /**
  * The channel chat as the app shows it: the conversation view with a channel source. The source
  * is written out here rather than built from the channels store, which needs the account, server and
- * turns contexts and a channel-aware `window.openbot` behind it. `ChannelConversation.stories.tsx`
+ * turns contexts and a channel-aware `window.pokebots` behind it. `ChannelConversation.stories.tsx`
  * builds its variants on it, and the diagram workspace story shows it when a channel is open.
  */
 

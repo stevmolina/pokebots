@@ -5,7 +5,7 @@ import type {
   CreateChannelRoutineInput,
   UpdateChannelRoutineInput,
 } from "@pokebots/contracts/ipc";
-import type { OpenBotDatabase } from "./openbot-database";
+import type { PokebotsDatabase } from "./pokebots-database";
 import {
   type DueRoutine,
   type ImportedRoutineRun,
@@ -31,7 +31,7 @@ export interface DueChannelRoutine {
  * joins a run to the tasks it produced.
  */
 export class ChannelRoutineStore extends RoutineStore {
-  constructor(database: OpenBotDatabase) {
+  constructor(database: PokebotsDatabase) {
     super(database, ROUTINE_TABLES.channel);
   }
 

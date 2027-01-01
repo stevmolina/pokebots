@@ -13,7 +13,7 @@ export type PlushMascotFace = "idle" | "wide" | "wink" | "happy";
 const BALLS = [ballLilac, ballMint, ballPink];
 
 /**
- * The lilac OpenBot plush. Each layer moves on its own: the body breathes, the eye pair looks
+ * The lilac Pokebots plush. Each layer moves on its own: the body breathes, the eye pair looks
  * around, and each eye blinks. The eye layers cover the whole body, so they line up without offsets.
  * The parent sets the width with `--ui-plush-size`.
  */

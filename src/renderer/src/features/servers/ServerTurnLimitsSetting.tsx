@@ -4,7 +4,7 @@ import {
   type HostTurnLimit,
   type HostTurnLimits,
   type HostTurnLimitsInput,
-  type OpenBotDesktopApi,
+  type PokebotsDesktopApi,
 } from "@pokebots/contracts/ipc";
 import {
   Item,
@@ -22,10 +22,10 @@ import { useText } from "@pokebots/ui/text";
 import { createEffect, createSignal, Show, untrack } from "solid-js";
 
 /** The turn limit calls of one server's host. The desktop reaches them through main. */
-export type HostTurnLimitsCalls = Pick<OpenBotDesktopApi["hostAdmin"], "getTurnLimits" | "setTurnLimits">;
+export type HostTurnLimitsCalls = Pick<PokebotsDesktopApi["hostAdmin"], "getTurnLimits" | "setTurnLimits">;
 
 export interface ServerTurnLimitsOptions {
-  /** The calls of a client with no `window.openbot`, such as the web client. */
+  /** The calls of a client with no `window.pokebots`, such as the web client. */
   calls?: HostTurnLimitsCalls;
 }
 
@@ -85,7 +85,7 @@ export function ServerTurnLimitsSetting(
   },
 ) {
   const { t, errorMessage, format } = useText();
-  const calls = (): HostTurnLimitsCalls => props.calls ?? window.openbot.hostAdmin;
+  const calls = (): HostTurnLimitsCalls => props.calls ?? window.pokebots.hostAdmin;
   const [settings, setSettings] = createSignal<HostTurnLimits | null>(null);
   const [loadError, setLoadError] = createSignal<string | null>(null);
   /**

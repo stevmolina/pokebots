@@ -1,13 +1,13 @@
 import { createFileRoute } from "@tanstack/solid-router";
 import { TermsPage } from "../components/legal/TermsPage";
-import { OPENBOT_LEGAL_SOCIAL_IMAGE, OPENBOT_X_HANDLE, pageSocialImageMeta } from "../lib/site-metadata";
+import { POKEBOTS_LEGAL_SOCIAL_IMAGE, OPENBOT_X_HANDLE, pageSocialImageMeta } from "../lib/site-metadata";
 import { TERMS_META, TERMS_ROUTE } from "../lib/terms";
 
 export const Route = createFileRoute("/terms")({
   head: ({ match }) => {
     const url = new URL(TERMS_ROUTE, match.context.siteUrl).toString();
     const { title, description } = TERMS_META;
-    const image = pageSocialImageMeta(OPENBOT_LEGAL_SOCIAL_IMAGE, match.context.siteUrl);
+    const image = pageSocialImageMeta(POKEBOTS_LEGAL_SOCIAL_IMAGE, match.context.siteUrl);
     return {
       meta: [
         { title },

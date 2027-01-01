@@ -24,7 +24,7 @@
 //       Takes free machines out of the pool, before their Leaseweb contract ends. It also ends the
 //       offer of the machine for a new server.
 //   bun scripts/hosting/leaseweb-pool.ts sync [--apply]
-//       Stops OpenBot on each machine whose plan ended, starts it on each renewed one, and reinstalls each
+//       Stops Pokebots on each machine whose plan ended, starts it on each renewed one, and reinstalls each
 //       machine whose server is deleted. Then it writes the result in D1. A reinstall erases the disk.
 //       It also sets the reference of each machine that got the server of a new customer, and gives each
 //       free machine the reference `pool`.
@@ -53,7 +53,7 @@
 //   bun scripts/hosting/leaseweb-pool.ts custom <VPS ID> --owner=<email> --customer=<word> \
 //       --name=<server name> --keys=<file> [--apply]
 //       Sets up a VPS with no reference as the server of one customer, not in the pool
-//       (docs/hosted-servers.md#leaseweb-vps): the next `custom-<NN>` reference, the hostname, OpenBot
+//       (docs/hosted-servers.md#leaseweb-vps): the next `custom-<NN>` reference, the hostname, Pokebots
 //       signed in with a server claim for the owner, the bootstrap, a restart, and the checks. It needs
 //       `SERVER_CLAIMS_ADMIN_TOKEN` and the key of each Leaseweb account. A second run continues a run
 //       that stopped.
@@ -76,10 +76,10 @@ import { setTimeout as delay } from "node:timers/promises";
 import { BILLING_PLAN_IDS, type BillingPlanId } from "@pokebots/contracts/billing";
 import { HOSTED_PLAN_SIZE, HOSTED_SERVER_SIZE_NAMES } from "@pokebots/contracts/hosted-servers";
 import { isOneOf } from "@pokebots/contracts/runtime-values";
-import { createOpenBotLogger, toLogValue } from "@pokebots/logging";
+import { createPokebotsLogger, toLogValue } from "@pokebots/logging";
 import { z } from "zod";
 
-const logger = createOpenBotLogger("leaseweb-pool");
+const logger = createPokebotsLogger("leaseweb-pool");
 const AUTH_API = resolve(import.meta.dirname, "../../apps/auth-api");
 const LEASEWEB_API = "https://api.leaseweb.com/publicCloud/v1/vps";
 /**
@@ -143,7 +143,7 @@ const REMOTE_HOST_PATTERN = /^[A-Za-z0-9-]{8,64}$/u;
 const ONLINE_WAIT_MS = 5 * 60_000;
 // `POOL_SEEN_WITHIN_MS` and `POOL_FIRST_START_SQL` of apps/auth-api/src/server/hosted-server-service.ts.
 const POOL_SEEN_WITHIN_MS = 150_000;
-/** A new server on a pool machine, before OpenBot signed in. The Worker owns it: `sync` does not touch it. */
+/** A new server on a pool machine, before Pokebots signed in. The Worker owns it: `sync` does not touch it. */
 const POOL_FIRST_START_SQL = `(operator_host IS NOT NULL AND observed_state = 'starting' AND last_wake_reason = 'create'
   AND provider_template IS NULL AND retired_sandbox_id IS NULL AND claim_redeemed_at IS NULL)`;
 /** The base64url SHA-256 of a machine token, as `sha256` of the Worker makes it. */
@@ -245,7 +245,7 @@ const commandSchema = z.object({
 });
 
 /**
- * The state of a machine, from `MACHINE_STATE`. `user` is the service user of an install of OpenBot,
+ * The state of a machine, from `MACHINE_STATE`. `user` is the service user of an install of Pokebots,
  * and `data` tells if the machine has the data of a server.
  */
 interface MachineState {
@@ -266,7 +266,7 @@ echo "hostkey=$(cut -d' ' -f1,2 /etc/ssh/ssh_host_ed25519_key.pub)"`;
 
 /**
  * The state of a custom server, for `bash -s`. `account` is the `Account:` line of `openbot status`,
- * and `hosts` the OpenBot server IDs of the team server state. The output has the email of the
+ * and `hosts` the Pokebots server IDs of the team server state. The output has the email of the
  * owner: never write it in a log.
  */
 const CUSTOM_STATE = `export LC_ALL=C
@@ -727,7 +727,7 @@ class Pool {
     }
   }
 
-  /** Stops or starts OpenBot on the machine, then records the state that the Worker asked for. */
+  /** Stops or starts Pokebots on the machine, then records the state that the Worker asked for. */
   async #runService(row: WorkRow, state: "stopped" | "running") {
     const machine = await this.#vps(row.operator_host.replace("leaseweb:", ""));
     logger.info(`${state === "stopped" ? "Stop" : "Start"} OpenBot on VPS ${machine.id} (server ${row.server_id}).`);
@@ -912,7 +912,7 @@ class Pool {
     return machine;
   }
 
-  /** The newest release of OpenBot, with the SHA-256 that GitHub calculated for its AppImage. */
+  /** The newest release of Pokebots, with the SHA-256 that GitHub calculated for its AppImage. */
   async #release(): Promise<Release> {
     // GitHub refuses many calls with no sign-in from one address, so `gh` signs the call when it can.
     let body: unknown;
@@ -1022,7 +1022,7 @@ bash ${MACHINE_HOSTING}/leaseweb-bootstrap.sh '${keys}'
     await this.#restartMachine(machine);
   }
 
-  /** Installs a newer release on a prepared machine with no data. A disabled OpenBot does not update. */
+  /** Installs a newer release on a prepared machine with no data. A disabled Pokebots does not update. */
   #upgradeMachine(machine: Vps, release: Release) {
     const authApi = this.#testDatabase ? AUTH_API_URL.test : AUTH_API_URL.production;
     const script = `${this.#hostingCopy()}
@@ -1332,7 +1332,7 @@ bash ${MACHINE_HOSTING}/move-from-boat.sh upgrade '${release.url}' ${release.sha
     return claim;
   }
 
-  /** Checks in D1 that `owner` owns one OpenBot server of the machine, with an active owner membership. */
+  /** Checks in D1 that `owner` owns one Pokebots server of the machine, with an active owner membership. */
   #checkOwner(owner: string, hosts: string[]) {
     const [user] = this.#rows(
       `SELECT id FROM users WHERE email = ${literal(owner, EMAIL_PATTERN)}`,
@@ -1467,7 +1467,7 @@ bash ${MACHINE_HOSTING}/leaseweb-bootstrap.sh '${keys}'
 
     // `openbot login` and `openbot status` show the email, so the install output goes through sed, and
     // pipefail keeps the exit code of the install.
-    // A new bootstrap writes GRUB again, and a new hostname needs a new start of OpenBot.
+    // A new bootstrap writes GRUB again, and a new hostname needs a new start of Pokebots.
     const restart = install || !before.bootstrapped || before.hostname !== hostname;
     logger.info(`VPS ${id}: check the bootstrap${restart ? " and restart the machine" : ""}.`);
     execFileSync(
@@ -1639,9 +1639,9 @@ exit "$status"`;
     const release = await this.#release();
     let state = this.#machineState(machine);
     const before = await this.#sandbox(sandbox);
-    // boat tries a failing stop again every few minutes. Each try stops OpenBot in the sandbox, and a try
-    // during the downtime looks like a stop that ended. On 2026-11-13 a move then started OpenBot on the
-    // machine while boat cancelled the stop, and the sandbox started OpenBot again.
+    // boat tries a failing stop again every few minutes. Each try stops Pokebots in the sandbox, and a try
+    // during the downtime looks like a stop that ended. On 2026-11-13 a move then started Pokebots on the
+    // machine while boat cancelled the stop, and the sandbox started Pokebots again.
     if (before.stop?.status === "failing") {
       throw new Error(
         `boat cannot stop sandbox ${sandbox}: its stop is failing. Read stop.error of GET /sandboxes/${sandbox}, ` +
@@ -1918,9 +1918,9 @@ systemd-run --quiet --collect --unit=openbot-move-export bash ${SANDBOX_MOVE}/ru
       await this.#sandboxRun(sandbox, `rm -rf ${SANDBOX_MOVE}`);
       lap("Export and copy");
 
-      // 5. The sandbox stops while the machine imports. OpenBot starts here only when boat saved and stopped
+      // 5. The sandbox stops while the machine imports. Pokebots starts here only when boat saved and stopped
       // the sandbox. `archiving` is not enough: boat can cancel the stop after it, and the sandbox then runs
-      // and starts OpenBot again.
+      // and starts Pokebots again.
       await this.#boat("POST", `/sandboxes/${sandbox}/stop`, {});
       this.#remote(machine, `bash ${MACHINE_HOSTING}/move-from-boat.sh import ${MACHINE_ARCHIVE} ${folderArgs}`);
       lap("Import");

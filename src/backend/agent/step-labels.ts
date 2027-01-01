@@ -170,7 +170,7 @@ function integrationLabel(item: ThreadItem): string | null {
   return null;
 }
 
-/** The Agent Computer tool of a step: a direct OpenBot tool call, or one through `tool_call`. */
+/** The Agent Computer tool of a step: a direct Pokebots tool call, or one through `tool_call`. */
 function computerTool(item: ThreadItem): string | null {
   const bridged = bridgedToolName(item);
   const call = bridged ? null : mcpCall(item);

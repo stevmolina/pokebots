@@ -17,9 +17,9 @@
 import assert from "node:assert/strict";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
-import type { OpenBotDesktopApi } from "@pokebots/contracts/ipc";
+import type { PokebotsDesktopApi } from "@pokebots/contracts/ipc";
 import { translateFor } from "@pokebots/i18n";
-import { createOpenBotLogger } from "@pokebots/logging";
+import { createPokebotsLogger } from "@pokebots/logging";
 import { argument } from "./channel-e2e-support";
 import { connectToDevApp } from "./dev-automation/cdp-client";
 import { readDevInstanceRecords } from "./dev-automation/instance-registry";
@@ -27,7 +27,7 @@ import { readDevInstanceRecords } from "./dev-automation/instance-registry";
 // The page functions below run in the app window, where the preload bridge sets this.
 declare global {
   interface Window {
-    openbot: OpenBotDesktopApi;
+    pokebots: PokebotsDesktopApi;
     /** The status reads of the joined server, counted by the changed module. */
     lateStatusReads?: { failed: number; answered: number };
   }
@@ -36,7 +36,7 @@ declare global {
 const NAME = "late-status-e2e";
 const ROOT = resolve(import.meta.dirname, "..");
 const OUT = resolve(ROOT, ".openbot-build", NAME);
-const logger = createOpenBotLogger(NAME);
+const logger = createPokebotsLogger(NAME);
 const english = translateFor("en");
 const chatName = argument("chat") ?? "Chief";
 const label = argument("label") ?? "report";
@@ -171,14 +171,14 @@ export { latePort as serversPort };
   await page.screenshot({ path: resolve(OUT, `${label}-1-late.png`) });
   await page.keyboard.press("Enter");
   const agentId = await host.page.evaluate(
-    async (name) => (await window.openbot.agent.listAgents()).find((agent) => agent.name === name)?.id ?? null,
+    async (name) => (await window.pokebots.agent.listAgents()).find((agent) => agent.name === name)?.id ?? null,
     chatName,
   );
   assert.ok(agentId, `The dev host has no agent named ${chatName}.`);
   const copies = () =>
     host.page.evaluate(
       async ([id, text]) =>
-        (await window.openbot.agent.readConversation(id)).messages.filter(
+        (await window.pokebots.agent.readConversation(id)).messages.filter(
           (message) => message.author === "user" && message.text === text,
         ).length,
       [agentId, TEXT] as const,

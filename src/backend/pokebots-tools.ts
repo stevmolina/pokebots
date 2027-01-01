@@ -96,7 +96,7 @@ import {
 } from "./routine-tool-schema";
 import { WORKFLOW_TOOL_DEFINITIONS } from "./workflows/workflow-tools";
 
-interface OpenBotToolDefinition {
+interface PokebotsToolDefinition {
   name: string;
   description: string;
   shape: z.ZodRawShape;
@@ -215,7 +215,7 @@ export const acknowledgeRequestToolSchema = z.object({
 /**
  * Agents get only the confirm block: an approval, such as of a draft in its preview. A question with
  * options goes to `ask_user`, which costs less context in each request. The choice and form blocks
- * stay in the contract: OpenBot makes forms itself, and older chats show both.
+ * stay in the contract: Pokebots makes forms itself, and older chats show both.
  */
 export const askUiToolSchema = z.object({
   blockId: uiBlockIdSchema.optional().describe("Your id for this block. Omit it to get a new one."),
@@ -297,7 +297,7 @@ export const MARKETPLACE_APP_IDS: readonly string[] = [
 ];
 
 /** Shared declarations for Codex, Grok, and Claude. Service handlers enforce execution rules. */
-export const OPENBOT_TOOL_DEFINITIONS: readonly OpenBotToolDefinition[] = [
+export const POKEBOTS_TOOL_DEFINITIONS: readonly PokebotsToolDefinition[] = [
   ...CHANNEL_TOOL_DEFINITIONS,
   ...MESSAGING_TOOL_DEFINITIONS,
   ...HISTORY_TOOL_DEFINITIONS,
@@ -922,12 +922,12 @@ export const OPENBOT_TOOL_DEFINITIONS: readonly OpenBotToolDefinition[] = [
 /** `send_feedback` is off (`AGENT_FEEDBACK_ENABLED`). The E2E test of its card turns it on with the variable. */
 export const AGENT_FEEDBACK_ON = AGENT_FEEDBACK_ENABLED || process.env.OPENBOT_AGENT_FEEDBACK === "1";
 
-export const OPENBOT_DYNAMIC_TOOLS = {
+export const POKEBOTS_DYNAMIC_TOOLS = {
   type: "namespace",
   name: TOOL_NAMESPACE,
   description:
     "Attach files to the current response, keep structured data in the shared SQLite database, and work with persistent teammates.",
-  tools: OPENBOT_TOOL_DEFINITIONS.filter(
+  tools: POKEBOTS_TOOL_DEFINITIONS.filter(
     ({ name }) =>
       (AGENT_FEEDBACK_ON || name !== "send_feedback") && (CODING_COMPLETION_ON || name !== CODING_WORK_TOOL),
   ).map((definition) => ({

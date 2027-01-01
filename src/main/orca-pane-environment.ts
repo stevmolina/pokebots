@@ -1,7 +1,7 @@
 /**
  * Variables that the Orca app sets in each of its terminal panes (Orca `AGENT_PANE_HOOK_ENV_KEYS`
- * and its session caller keys). When OpenBot starts from such a pane, the app gets them, and every
- * agent inherits them from this process. Orca's global provider hooks then send each OpenBot turn to
+ * and its session caller keys). When Pokebots starts from such a pane, the app gets them, and every
+ * agent inherits them from this process. Orca's global provider hooks then send each Pokebots turn to
  * that pane, and the replies also show in an Orca AI tab (#10946). Other `ORCA_` variables stay.
  */
 const ORCA_PANE_VARIABLES = new Set([

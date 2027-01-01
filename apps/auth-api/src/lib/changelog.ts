@@ -10,7 +10,7 @@
 // under a heading, and inline `**bold**`, `code` and [links](url).
 
 import { isDynamicRecord } from "@pokebots/contracts/runtime-values";
-import { OPENBOT_SITE_URL, OPENBOT_X_HANDLE, type PageSocialImage, pageSocialImageMeta } from "./site-metadata";
+import { POKEBOTS_SITE_URL, OPENBOT_X_HANDLE, type PageSocialImage, pageSocialImageMeta } from "./site-metadata";
 
 export const CHANGELOG_ROUTE = "/changelog";
 const CHANGELOG_TITLE = "Pokebots Changelog: Release Notes for Every Version";
@@ -257,7 +257,7 @@ export function parseInline(text: string): InlineSegment[] {
   return segments;
 }
 
-export function changelogUrl(siteUrl: string = OPENBOT_SITE_URL, platform: ChangelogPlatform = "desktop"): string {
+export function changelogUrl(siteUrl: string = POKEBOTS_SITE_URL, platform: ChangelogPlatform = "desktop"): string {
   const url = new URL(CHANGELOG_ROUTE, siteUrl);
   if (platform === "mobile") url.searchParams.set("platform", platform);
   return url.toString();

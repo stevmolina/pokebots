@@ -21,7 +21,7 @@ interface SocialFollowToastProps {
 }
 
 /**
- * The request for a post about OpenBot, then for a follow on the same network. Raise it unstyled,
+ * The request for a post about Pokebots, then for a follow on the same network. Raise it unstyled,
  * with sonner's own timer and close button off (`duration: Infinity`), in the
  * `social-follow-toast-host` class. The caller holds the step: sonner renders the content more than
  * once, and each copy would get its own.

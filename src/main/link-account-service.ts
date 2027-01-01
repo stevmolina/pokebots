@@ -4,7 +4,7 @@
 import type { LinkAccountState, LinkAccountStatus } from "@pokebots/contracts/ipc";
 import { sourceText } from "@pokebots/i18n/source";
 import {
-  createOpenBotLogger,
+  createPokebotsLogger,
   redactText,
   registerSecretValue,
   registerSecretValues,
@@ -38,7 +38,7 @@ import {
 } from "./link-auth";
 import { LinkOperationError, linkCall, linkDecode } from "./link-effects";
 
-const logger = createOpenBotLogger("link-account");
+const logger = createPokebotsLogger("link-account");
 
 /** An access token this close to its end is refreshed before a call. */
 const REFRESH_MARGIN_MS = 60_000;
@@ -82,7 +82,7 @@ interface PendingSignIn {
   controller: AbortController;
 }
 
-/** A JSON body that OpenBot sends to Link: flat fields only. */
+/** A JSON body that Pokebots sends to Link: flat fields only. */
 type LinkRequestBody = Readonly<Record<string, string | number | boolean>>;
 
 interface LinkResponse {

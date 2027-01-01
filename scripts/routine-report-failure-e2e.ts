@@ -1,6 +1,6 @@
 // Checks `routine_report_failure` (#2804): an agent marks its routine run failed when the task could
 // not be done. Runs the real agent service, tool router, routine flows and routine result store on a
-// temporary profile with a fake Codex app-server. The routines run in a separate thread. The fake calls the OpenBot tools that a turn's input
+// temporary profile with a fake Codex app-server. The routines run in a separate thread. The fake calls the Pokebots tools that a turn's input
 // names in `<<CALLS[...]CALLS>>`, logs each result, and then answers. The check asserts that a called
 // run ends `failed` with the redacted reason while its delivery stays `completed` and its answer shows in its routine thread,
 // that a later queue change keeps it failed, that a run with no call succeeds, that a provider failure
@@ -8,7 +8,7 @@
 // a teammate's update that wants no answer can end quiet (#6821), that a teammate's answer to a
 // request of a quiet run can end quiet and the answer to a Test run's request cannot (#8364), that a
 // teammate's request can end quiet after the agent sent its result to that teammate (#7465) or after
-// OpenBot sent the turn's answer to it (#8021), that
+// Pokebots sent the turn's answer to it (#8021), that
 // a flow skips the agents after a failed owner or linked step, that a result destination gets the
 // answer of a reported failure but not of a provider failure, that a failed run does not pause its
 // own routine in either call order (#9856), and that a routine that its own run paused says which run
@@ -54,7 +54,7 @@ const { AgentRoutineStore } = await import("../src/backend/agent-routine-store")
 const { AgentStore } = await import("../src/backend/agent-store");
 const { runCauseEffect } = await import("../src/backend/effect-boundary");
 const { MailboxStore } = await import("../src/backend/mailbox-store");
-const { OpenBotDatabase } = await import("../src/backend/openbot-database");
+const { PokebotsDatabase } = await import("../src/backend/pokebots-database");
 const { routineFlowRoutines } = await import("../src/backend/routine-flows/routine-flow-routines");
 const { RoutineFlowStore } = await import("../src/backend/routine-flows/routine-flow-store");
 const { createRoutineFlows } = await import("../src/backend/routine-flows/routine-flows");
@@ -95,7 +95,7 @@ const replyCalls = (...items: FakeCall[]) => `<<REPLY${JSON.stringify(items)}REP
 
 /**
  * A Codex app-server with the methods that the service calls. A turn calls, one at a time, the
- * OpenBot tools that its input (the task, for a routine prompt) names in `<<CALLS[...]CALLS>>`, logs each
+ * Pokebots tools that its input (the task, for a routine prompt) names in `<<CALLS[...]CALLS>>`, logs each
  * result, then answers:
  * `FAILED_ANSWER` after a call, `Relay report <<CALLS...CALLS>>` for an input with `<<NEXT...NEXT>>`
  * (so the next agent of a flow gets the calls), and "All good." otherwise. An input with
@@ -313,7 +313,7 @@ function pass(name: string, condition: boolean, detail?: unknown) {
 }
 
 await writeFile(fakeCodex, FAKE_CODEX, { mode: 0o755 });
-const database = new OpenBotDatabase(userData);
+const database = new PokebotsDatabase(userData);
 const store = new AgentStore(userData, home, database);
 const mailbox = new MailboxStore(userData, store.sharedRoot, store.database);
 const agents = new AgentService({
@@ -658,7 +658,7 @@ try {
       latestTurnAnswer(noticeRequest.answers, noticeRequest.turn.turnId) === undefined,
     noticeRequest,
   );
-  // With no reply, OpenBot sends the turn's answer to the teammate as its result. The teammate has it,
+  // With no reply, Pokebots sends the turn's answer to the teammate as its result. The teammate has it,
   // so the turn ends quiet too, and the history import decides the same (#8021).
   const unanswered = await requestTurnOf("Check the site build. TEAMMATE-REQUEST-NOREPLY");
   const unansweredMessageId = /Message ID: (\S+)/.exec(unanswered.turn.text ?? "")?.[1];
@@ -849,7 +849,7 @@ try {
       quietEmptyRun.delivery.status === "completed",
     quietEmptyRun.run,
   );
-  // Grok tries such a reply again for minutes with no update; OpenBot ends the turn after 30 s (#8629).
+  // Grok tries such a reply again for minutes with no update; Pokebots ends the turn after 30 s (#8629).
   const quietHangRun = await settledRun(
     "Quiet hang",
     await runCauseEffect(
@@ -865,7 +865,7 @@ try {
       fakeEntries().some((entry) => entry.method === "turn/interrupt" && entry.turnId === quietHangRun.delivery.turnId),
     quietHangRun.run,
   );
-  // Kimi calls routine_no_update again every 2 s, so its turn is never silent; OpenBot ends it at the
+  // Kimi calls routine_no_update again every 2 s, so its turn is never silent; Pokebots ends it at the
   // second call, not after the 30 s of silence (#9375).
   const quietLoopStarted = Date.now();
   const quietLoopRun = await settledRun(

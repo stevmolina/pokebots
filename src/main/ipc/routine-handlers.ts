@@ -37,7 +37,7 @@ import {
   ROUTINES_ONCE_ROUTES,
 } from "@pokebots/contracts/team-protocol/routines-once-v1";
 import { sourceText } from "@pokebots/i18n/source";
-import { createOpenBotLogger } from "@pokebots/logging";
+import { createPokebotsLogger } from "@pokebots/logging";
 import { buildRoutineCalendar, type RoutineCalendarSource } from "@pokebots/team-client/routine-calendar";
 import {
   createOnceAgentRoutine,
@@ -72,7 +72,7 @@ import {
 import type { IpcGroupHandlers } from "./define-ipc-group";
 import { scopedHandler } from "./scoped-handler";
 
-const runPlaceLogger = createOpenBotLogger("routine-run-place");
+const runPlaceLogger = createPokebotsLogger("routine-run-place");
 
 interface RoutineIpcDependencies {
   service: AgentService;

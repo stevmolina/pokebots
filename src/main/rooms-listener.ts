@@ -1,7 +1,7 @@
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 import type { FetchLike } from "@modelcontextprotocol/sdk/shared/transport.js";
-import { createOpenBotLogger, redactSecrets } from "@pokebots/logging";
+import { createPokebotsLogger, redactSecrets } from "@pokebots/logging";
 import { Cause, Effect, Exit, Fiber, Result, Schema, Semaphore } from "effect";
 import { secureOAuthFetch } from "../backend/mcp-oauth-provider";
 import { forwardingTransport } from "../backend/workflows/mcp-media";
@@ -34,7 +34,7 @@ const ROOMS_TURNS_PER_HOUR = 20;
 const MESSAGE_LIMIT = 4_000;
 const PROMPT_LIMIT = 24_000;
 
-const logger = createOpenBotLogger("rooms-listener");
+const logger = createPokebotsLogger("rooms-listener");
 
 interface RoomsWaitMessage {
   id: number;

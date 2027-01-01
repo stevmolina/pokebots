@@ -18,9 +18,9 @@ import {
   type RunnerMachineKind,
   type RunnerTrust,
 } from "@pokebots/contracts/team-protocol/session-runner-v2";
-import { createOpenBotLogger, toLogValue } from "@pokebots/logging";
+import { createPokebotsLogger, toLogValue } from "@pokebots/logging";
 
-const logger = createOpenBotLogger("session-runner-pairing");
+const logger = createPokebotsLogger("session-runner-pairing");
 
 /** The default name of the store dir under the home data dir. */
 export const RUNNER_PAIRING_DIR_NAME = "session-runners";

@@ -148,9 +148,9 @@ const { AgentStore } = await import("../src/backend/agent-store");
 const { ClaudeAgentClient } = await import("../src/backend/claude-client");
 const { runCauseEffect } = await import("../src/backend/effect-boundary");
 const { MailboxStore } = await import("../src/backend/mailbox-store");
-const { OpenBotDatabase } = await import("../src/backend/openbot-database");
+const { PokebotsDatabase } = await import("../src/backend/pokebots-database");
 const { visibleDynamicTools } = await import("../src/backend/agent/tool-catalog");
-const { openBotTool } = await import("../src/backend/agent/thread-items");
+const { pokebotsTool } = await import("../src/backend/agent/thread-items");
 const { isNoUpdateToolCall } = await import("../src/backend/agent/routine-quiet-runs");
 const { readCodexMcpConfig } = await import("../src/backend/agent/codex-mcp-config");
 const { ManagedSkillService, DATA_SKILL_SLUG } = await import("../src/main/managed-skill-service");
@@ -299,7 +299,7 @@ async function runService(label: string, calls: readonly Call[], earlierRunner: 
   seen.calls = [];
   seen.items = [];
   const data = join(userData, label);
-  const database = new OpenBotDatabase(data);
+  const database = new PokebotsDatabase(data);
   const store = new AgentStore(data, home, database);
   const agents = new AgentService({
     store,
@@ -505,9 +505,9 @@ try {
     { id: "3", type: "mcpToolCall", server: "openbot", tool: "list_agents" },
     { id: "4", type: "toolCall", name: "mcp__openbot__tool_call", arguments: { name: "openbot.list_agents" } },
   ];
-  for (const item of saved) assert.equal(openBotTool(item), "list_agents", `transcript item ${item.id}`);
+  for (const item of saved) assert.equal(pokebotsTool(item), "list_agents", `transcript item ${item.id}`);
   assert.equal(isNoUpdateToolCall({ id: "5", type: "toolCall", name: "mcp__openbot__routine_no_update" }), true);
-  assert.equal(openBotTool({ id: "6", type: "mcpToolCall", server: "docs", tool: "list_agents" }), null);
+  assert.equal(pokebotsTool({ id: "6", type: "mcpToolCall", server: "docs", tool: "list_agents" }), null);
   pass("a saved transcript with the old names is read as before, and another server's tool is not taken for ours");
 
   // The app removes the old copies that it wrote, and nothing else.

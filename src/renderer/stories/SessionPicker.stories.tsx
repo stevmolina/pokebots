@@ -1,6 +1,6 @@
 import type { AgentTask, ClientAgentSummary, ConversationMessage, ConversationSnapshot } from "@pokebots/contracts/ipc";
 import type { Meta, StoryObj } from "storybook-solidjs-vite";
-import type { MockOpenBotOptions } from "../src/preview/mock-openbot";
+import type { MockPokebotsOptions } from "../src/preview/mock-pokebots";
 import { requireFixture, STORY_AGENT_SUMMARIES } from "./fixtures";
 import { PrototypeApp } from "./prototype-support";
 
@@ -88,7 +88,7 @@ function snapshot(agentId: string, threadId: string, turn: string | null, messag
   return { agentId, threadId, activeTurnId: turn, revision: 1, messages } satisfies ConversationSnapshot;
 }
 
-const OPTIONS: MockOpenBotOptions = {
+const OPTIONS: MockPokebotsOptions = {
   agents: BOTS,
   snapshots: Object.fromEntries(
     BOTS.map((agent) => [

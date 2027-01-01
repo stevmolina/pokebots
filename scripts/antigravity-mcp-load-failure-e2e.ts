@@ -122,7 +122,7 @@ try {
   });
   client.start();
 
-  // 1. The server that OpenBot gave fails: the session opens again without it, and the turn answers.
+  // 1. The server that Pokebots gave fails: the session opens again without it, and the turn answers.
   const thread = await startThread(client, { cwd: workspace });
   const first = await runTurn(client, thread, { text: "Reply with OK only.", timeoutMs: 30_000 });
   report.turns.first = first;
@@ -148,7 +148,7 @@ try {
     "Each session reports the server that it left out.",
   );
 
-  // 3. A server that OpenBot did not give is not OpenBot's to leave out: the turn fails as before.
+  // 3. A server that Pokebots did not give is not Pokebots's to leave out: the turn fails as before.
   const foreign = await runTurn(client, thread, { text: "fail cloudflare", timeoutMs: 30_000 });
   report.turns.foreign = foreign;
   assert.equal(foreign.status, "failed", "The turn fails.");
@@ -298,7 +298,7 @@ try {
   assert.ok(!refusedResume?.names?.includes("resend"), "The resumed session does not get the server.");
   assert.ok(refusedResume?.names?.includes("wiki"), "The resumed session keeps the other servers.");
 
-  // 7. A refused tool of the user's own server `wiki_extra` does not leave out OpenBot's `wiki`.
+  // 7. A refused tool of the user's own server `wiki_extra` does not leave out Pokebots's `wiki`.
   await mkdir(join(refusedWorkspace, ".agents"), { recursive: true });
   await writeFile(
     join(refusedWorkspace, ".agents", "mcp_config.json"),

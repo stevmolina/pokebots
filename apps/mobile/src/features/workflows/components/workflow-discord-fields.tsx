@@ -31,7 +31,7 @@ function ValueRow({ label, value }: { label: string; value: string }) {
 
 /**
  * The settings of a Discord trigger, read-only. The Discord servers, their channels and their roles
- * are on the computer that runs OpenBot only, so a joined device shows what the trigger keeps.
+ * are on the computer that runs Pokebots only, so a joined device shows what the trigger keeps.
  */
 export function DiscordTriggerFields({ node }: { node: WorkflowNode }) {
   const { t, format } = useText();

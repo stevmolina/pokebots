@@ -2,13 +2,13 @@
 
 import { createRequire } from "node:module";
 import { win32 } from "node:path";
-import { createOpenBotLogger, toLogValue } from "@pokebots/logging";
+import { createPokebotsLogger, toLogValue } from "@pokebots/logging";
 import { Effect } from "effect";
 import type { Rectangle } from "electron";
 import type * as Koffi from "koffi";
 import { type NativeTargetFinder, NO_DESCRIPTION, type PickWindow } from "./native-target-finder";
 
-const logger = createOpenBotLogger("screen-picker");
+const logger = createPokebotsLogger("screen-picker");
 const requireModule = createRequire(import.meta.url);
 
 const DWMWA_EXTENDED_FRAME_BOUNDS = 9;

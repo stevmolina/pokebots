@@ -1,7 +1,7 @@
 import { RequestError, type SessionUpdate } from "@agentclientprotocol/sdk";
 import { isFreeOpencodeModel } from "@pokebots/contracts/ipc";
 import { type SourceMessages, sourceText } from "@pokebots/i18n/source";
-import { createOpenBotLogger } from "@pokebots/logging";
+import { createPokebotsLogger } from "@pokebots/logging";
 import type { CauseCode } from "@pokebots/telemetry";
 import { type AcpCustomEndpoint, type AcpFlavor, type AcpRetryCause, shownFailureDetail } from "./acp-flavor";
 import {
@@ -14,7 +14,7 @@ import {
 import { isRecord } from "./protocol";
 
 // The ACP client's name, so the line also goes to the provider log (`src/main/provider-log.ts`).
-const logger = createOpenBotLogger("acp-client");
+const logger = createPokebotsLogger("acp-client");
 
 /**
  * OpenCode 2.2.5 to 2.3.0 wait 300 s for a model's response headers, the stall limit, then retry.
@@ -117,8 +117,8 @@ function isOpenCodeServerLost(error: unknown): boolean {
  * a paid or third-party model, and met that text with no next step (#2746). The model ID names the
  * provider before its first `/`.
  *
- * OpenCode 2.2.5 answers an HTTP 401 from a custom endpoint the same way, whether OpenBot sent no
- * key or the endpoint refused the key. Its key is in OpenBot's endpoint settings, so the text for an
+ * OpenCode 2.2.5 answers an HTTP 401 from a custom endpoint the same way, whether Pokebots sent no
+ * key or the endpoint refused the key. Its key is in Pokebots's endpoint settings, so the text for an
  * OpenCode sign-in sent the user to the wrong place. OpenCode 2.2.7 also answers an HTTP 403 or a
  * `permission_denied` this way, with empty data: the key can be correct while the endpoint's account
  * cannot use the model. With no status, the text names both causes (#7691).
@@ -130,12 +130,12 @@ function isOpenCodeServerLost(error: unknown): boolean {
  *
  * OpenCode 2.2.5 also answers this way for an OpenCode Go key that the service refuses, such as an
  * expired key. Only OpenCode's log has the reason, so a user with a saved key was told to add a key
- * (#9095). OpenBot sends its saved key only to OpenCode Go.
+ * (#9095). Pokebots sends its saved key only to OpenCode Go.
  *
  * OpenCode 2.3.0 also answers this way for each HTTP 403 of the provider, such as a firewall that
  * blocks a VPN address. With a key in OpenCode's own store, the provider refused the request; the
  * key is not missing (#10166). OpenCode Go keeps its text: an expired Go key is the usual cause, and
- * that text gives the fix in OpenBot's settings.
+ * that text gives the fix in Pokebots's settings.
  *
  * OpenCode Go answers a bad key with 401, and a valid key that it refuses, such as a plan that is not
  * active, with 403. OpenCode keeps that status in its database, so a 403 with a saved key does not
@@ -219,7 +219,7 @@ const OPENCODE_REQUEST_FAILURES = [
 /**
  * OpenCode retries a rate limit or a provider failure by itself. When it stops, it fails the prompt
  * with the provider's text behind `Internal error:`, so a billing refusal, a rate limit and an
- * offline computer all read as one failure of OpenBot, and the user could not tell whether
+ * offline computer all read as one failure of Pokebots, and the user could not tell whether
  * waiting helps (#1163). The kind comes first; the provider's own text follows it.
  */
 function openCodeRequestFailure(
@@ -389,10 +389,10 @@ export const OPENCODE_ACP_FLAVOR: AcpFlavor = {
   // second chat of the agent replaced the `openbot` token, and closing it left the first refused.
   mcpServersPerDirectory: true,
   // OpenCode 2.3.0 gives an MCP server 30 s to connect, and then keeps the directory
-  // without it while its settings stay the same. A team agent then had no OpenBot tools for hours (#10749).
+  // without it while its settings stay the same. A team agent then had no Pokebots tools for hours (#10749).
   mcpConnectLimitMs: 30_000,
   // OpenCode 2.3.0 keeps a session's MCP servers for its directory after `session/close`. Each new
-  // chat or subagent added more stdio servers that nothing stopped (#9254). OpenBot starts and ends them.
+  // chat or subagent added more stdio servers that nothing stopped (#9254). Pokebots starts and ends them.
   relayStdioMcpServers: true,
   // OpenCode 2.2.5 sends each subagent's session as `opencode/session/child_update` when the client
   // asks. Without it, the subagent's tool calls showed as the parent's, and nothing told when it ended.

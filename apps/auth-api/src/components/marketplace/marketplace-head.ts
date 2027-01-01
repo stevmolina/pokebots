@@ -1,8 +1,8 @@
 import { isNotFound } from "@tanstack/solid-router";
 import {
-  OPENBOT_SOCIAL_IMAGE_ALT,
-  OPENBOT_SOCIAL_IMAGE_META,
-  OPENBOT_SOCIAL_IMAGE_URL,
+  POKEBOTS_SOCIAL_IMAGE_ALT,
+  POKEBOTS_SOCIAL_IMAGE_META,
+  POKEBOTS_SOCIAL_IMAGE_URL,
   OPENBOT_X_HANDLE,
   type PageSocialImage,
   pageSocialImageMeta,
@@ -80,9 +80,9 @@ export async function marketplaceListingHead(input: MarketplaceListingHeadInput,
         { name: "twitter:image:alt", content: input.text.imageAlt },
       ]
     : [
-        ...OPENBOT_SOCIAL_IMAGE_META,
-        { name: "twitter:image", content: OPENBOT_SOCIAL_IMAGE_URL },
-        { name: "twitter:image:alt", content: OPENBOT_SOCIAL_IMAGE_ALT },
+        ...POKEBOTS_SOCIAL_IMAGE_META,
+        { name: "twitter:image", content: POKEBOTS_SOCIAL_IMAGE_URL },
+        { name: "twitter:image:alt", content: POKEBOTS_SOCIAL_IMAGE_ALT },
       ];
   return {
     meta: [...pageMeta(url, input.text), ...(input.pending ? [NOINDEX] : []), ...card],

@@ -118,7 +118,7 @@ export const messages = {
   "sitePage.marketplace.emptySkillsQuery": "لا توجد مهارات تطابق «{query}».",
   "sitePage.marketplace.emptyApps": "لا يوجد تطبيق مطابق.",
   "sitePage.marketplace.breadcrumb": "مسار التنقل",
-  "sitePage.marketplace.addToOpenBot": "إضافة إلى Pokebots",
+  "sitePage.marketplace.addToPokebots": "إضافة إلى Pokebots",
   "sitePage.marketplace.addFromApp":
     "تتم إضافة {name} من داخل Pokebots. احصل على التطبيق، ثم افتح هذا الرابط مرة أخرى.",
   "sitePage.marketplace.downloadFor": "تنزيل لـ {platform}",

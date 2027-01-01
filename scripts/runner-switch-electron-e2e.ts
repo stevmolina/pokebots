@@ -18,12 +18,12 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { isDynamicRecord, isString } from "@pokebots/contracts/runtime-values";
 import { en } from "@pokebots/i18n";
-import { createOpenBotLogger } from "@pokebots/logging";
+import { createPokebotsLogger } from "@pokebots/logging";
 import { type Browser, chromium, type Page } from "playwright-core";
 import { AgentStore } from "../src/backend/agent-store";
 import { runCauseEffect } from "../src/backend/effect-boundary";
 import { MailboxStore } from "../src/backend/mailbox-store";
-import { OpenBotDatabase } from "../src/backend/openbot-database";
+import { PokebotsDatabase } from "../src/backend/pokebots-database";
 import { developmentInstanceIdForWorktree, developmentUserDataName } from "../src/main/development-profile";
 import { writeSetupState } from "../src/main/setup-store";
 import { signInBenchAccount } from "./dev-automation/bench-auth";
@@ -50,7 +50,7 @@ const parsed = readScriptArguments({
 });
 if (parsed === null) process.exit(0);
 
-const logger = createOpenBotLogger("runner-switch-electron-e2e", (line) => process.stderr.write(`${line}\n`), "info");
+const logger = createPokebotsLogger("runner-switch-electron-e2e", (line) => process.stderr.write(`${line}\n`), "info");
 const wait = (milliseconds: number) => new Promise<void>((done) => setTimeout(done, milliseconds));
 
 if (!parsed.values["no-build"])
@@ -94,7 +94,7 @@ const configRoot = process.platform === "darwin" ? join(home, "Library", "Applic
 const userData = join(configRoot, developmentUserDataName("app", INSTANCE_ID));
 await rm(OUT, { recursive: true, force: true });
 await mkdir(OUT, { recursive: true });
-const store = new AgentStore(userData, home, new OpenBotDatabase(userData));
+const store = new AgentStore(userData, home, new PokebotsDatabase(userData));
 await runCauseEffect(store.initialize());
 try {
   const mailbox = new MailboxStore(userData, store.sharedRoot, store.database);
@@ -167,7 +167,7 @@ async function start(logName: string): Promise<Session> {
         .find((candidate) => isAppUrl(candidate.url())),
     );
     const inspector = await InspectorClient.connect(app.inspectorPort);
-    await until("the preload API", () => page.evaluate<boolean>("typeof window.openbot === 'object'"));
+    await until("the preload API", () => page.evaluate<boolean>("typeof window.pokebots === 'object'"));
     return { app, browser, page, inspector };
   } catch (error) {
     await app.stop();
@@ -210,7 +210,7 @@ async function screenshotSwitch(session: Session, state: "off" | "on"): Promise<
   const { page } = session;
   await page.getByText(en["settings.updates.keepAgentsRunning.title"], { exact: true }).scrollIntoViewIfNeeded();
   for (const appearance of ["dark", "light"] as const) {
-    await page.evaluate((next) => window.openbot.setAppAppearancePreference({ appearance: next }), appearance);
+    await page.evaluate((next) => window.pokebots.setAppAppearancePreference({ appearance: next }), appearance);
     for (const [name, width] of [
       ["960", 960],
       ["wide", 1600],
@@ -280,7 +280,7 @@ try {
   await session.page.getByText(en["settings.updates.keepAgentsRunning.title"], { exact: true }).click();
   const first = session;
   await until("the saved setting", () =>
-    first.page.evaluate(async () => (await window.openbot.update.getPreference()).keepAgentsRunning === true),
+    first.page.evaluate(async () => (await window.pokebots.update.getPreference()).keepAgentsRunning === true),
   );
   await screenshotSwitch(session, "on");
   const bun = await until("the managed Bun", managedBun, 90_000);
@@ -302,7 +302,7 @@ try {
   assert.ok(!(await codexLog()).some((entry) => "turnEnded" in entry), "The answer ended before the restart.");
 
   // 3. The restart. A development build quits here, and the script starts it again.
-  await session.page.evaluate(() => window.openbot.update.restartWhenIdle("relaunch"));
+  await session.page.evaluate(() => window.pokebots.update.restartWhenIdle("relaunch"));
   // A quitting Node process waits for its debugger to disconnect.
   before.inspector.close();
   await until("the app to quit", async () => !running(before.app.pid), 30_000);
@@ -330,7 +330,7 @@ try {
   await stop(session);
   session = undefined;
 
-  const database = new OpenBotDatabase(userData);
+  const database = new PokebotsDatabase(userData);
   const agents = new AgentStore(userData, home, database);
   await runCauseEffect(agents.initialize());
   const threadId = agents.list().find((agent) => agent.id === AGENT)?.threadId ?? null;

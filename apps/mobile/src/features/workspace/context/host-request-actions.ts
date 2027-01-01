@@ -1100,7 +1100,7 @@ export function createHostRequestActions({
     capabilityApi(serverId, BROWSER_PROFILES_CAPABILITY, "mobile.server.browserProfiles.unsupported");
   const browserProxiesAdmin = (serverId: string) =>
     capabilityApi(serverId, BROWSER_PROXIES_CAPABILITY, "mobile.server.browserProxies.unsupported");
-  /** The OpenBot update of the host: the admin route set, or the member set that only checks and starts. */
+  /** The Pokebots update of the host: the admin route set, or the member set that only checks and starts. */
   const updateApi = (serverId: string, access: ServerUpdateAccess) =>
     capabilityApi(
       serverId,

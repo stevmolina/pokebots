@@ -41,7 +41,7 @@ function CompareCardMarks(props: { page: ComparePage }) {
         <CompareMarks
           small
           sides={[
-            { side: "openbot", name: "Pokebots" },
+            { side: "pokebots", name: "Pokebots" },
             { side: "rival", name: page.rival.name, mark: page.rival.mark },
           ]}
         />

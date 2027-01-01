@@ -1,5 +1,5 @@
 import type { AgentSteerWait, ConversationMessage, ConversationSnapshot } from "@pokebots/contracts/ipc";
-import type { MockOpenBotOptions } from "../src/preview/mock-openbot";
+import type { MockPokebotsOptions } from "../src/preview/mock-pokebots";
 import { STORY_AGENT, STORY_SNAPSHOTS } from "./fixtures";
 
 const TURN_ID = "turn-steer-wait";
@@ -51,7 +51,7 @@ export function steerWait(taskId: string | null = null): AgentSteerWait {
 }
 
 /** The agent's own chat with that turn. "Send now" ends the wait. */
-export function steerWaitOptions(): MockOpenBotOptions {
+export function steerWaitOptions(): MockPokebotsOptions {
   const snapshot: ConversationSnapshot = {
     agentId: STORY_AGENT.id,
     threadId: STORY_AGENT.threadId,

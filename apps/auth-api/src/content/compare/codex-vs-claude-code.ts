@@ -91,7 +91,7 @@ export const CODEX_VS_CLAUDE_CODE: MatchupComparison = {
   ],
   intro:
     "Codex is OpenAI's coding agent. Claude Code is Anthropic's. They do the same job: read your code, edit files and run commands, on your computer or in their maker's cloud. Both read rules from your repo, use MCP servers, skills and hooks, and review pull requests on GitHub. The real difference is whose models you get, and which subscription you already have.",
-  bothInOpenBot:
+  bothInPokebots:
     "Pokebots runs both on your computer, each signed in with your own plan: Codex with ChatGPT, Claude Code with Claude. Give each one a job. They pass work to each other in a shared channel, and you can follow along from your phone. Move an agent from one to the other and it keeps its role, workspace and conversation. When one plan hits its limit, the agent can move to a backup model on the other.",
   benchmark: {
     takeaway:

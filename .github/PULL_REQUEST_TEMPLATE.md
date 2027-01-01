@@ -19,7 +19,7 @@
 ## Verification
 
 - [ ] Narrow checks for what changed: `bun run check:paths <paths>`, a targeted `tsc`, and the affected test files — CI owns the full suite
-- [ ] Surfaces touched are named under "What changed": renderer, mobile, `apps/auth-api`, the three `--pokebots-*` palettes, IPC contracts and `mock-openbot.ts`, reverse states, migrations, documentation
+- [ ] Surfaces touched are named under "What changed": renderer, mobile, `apps/auth-api`, the three `--pokebots-*` palettes, IPC contracts and `mock-pokebots.ts`, reverse states, migrations, documentation
 - [ ] A feature for agents, chats, channels, routines or server settings also works on a joined server (desktop, `openbot.run/app`, mobile when it fits a phone), or "What changed" says why it is local only
 - [ ] Phone app: "What changed" says "done", "not needed because ..." or "follow-up: #...". A change of `apps/mobile` names the device that checked it, or says that no device did
 - [ ] Relevant manual smoke test completed, or not applicable

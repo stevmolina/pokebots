@@ -11,7 +11,7 @@ import type { ConversationRuntime } from "./conversation-runtime";
 import type { DrainScheduler } from "./drain-scheduler";
 import { MAIN_CHAT_TASK_ID } from "./history-tools";
 import type { MailboxSync } from "./mailbox-sync";
-import { type OpenBotToolResponse, openBotToolFailure } from "./routine-tools";
+import { type PokebotsToolResponse, pokebotsToolFailure } from "./routine-tools";
 import { toolCallIdempotencyKey } from "./tool-call-idempotency";
 import { ToolOperationFailed, toToolOperationFailed } from "./tool-operation";
 import { unknownAgentMessage } from "./unknown-agent";
@@ -80,7 +80,7 @@ export const handleSendMessageTool = Effect.fn("SendMessageTool.handle")(
     host: SendMessageToolHost,
     params: DynamicToolCallParams,
     senderAgentId: string,
-  ): Effect.fn.Return<OpenBotToolResponse, ToolOperationFailed> {
+  ): Effect.fn.Return<PokebotsToolResponse, ToolOperationFailed> {
     if (params.tool !== "send_message" || !isRecord(params.arguments)) {
       throw new Error(`Unsupported Pokebots tool: ${params.tool}`);
     }
@@ -137,7 +137,7 @@ export const handleSendMessageTool = Effect.fn("SendMessageTool.handle")(
       normalizedThreadTitle !== undefined &&
       (normalizedThreadTitle.length === 0 || normalizedThreadTitle.length > INPUT_LIMITS.agentTaskTitle)
     ) {
-      return openBotToolFailure(sourceText("error.backend.threadTitleRequired"));
+      return pokebotsToolFailure(sourceText("error.backend.threadTitleRequired"));
     }
     const rawTaskId = params.arguments.taskId;
     if (
@@ -149,15 +149,15 @@ export const handleSendMessageTool = Effect.fn("SendMessageTool.handle")(
     }
     const requestedTaskId = rawTaskId?.trim() || null;
     if (newThread === false && normalizedThreadTitle !== undefined) {
-      return openBotToolFailure("threadTitle requires newThread.");
+      return pokebotsToolFailure("threadTitle requires newThread.");
     }
     const openNewThread = newThread === true || (newThread === undefined && normalizedThreadTitle !== undefined);
-    if (independent && !openNewThread) return openBotToolFailure("independent requires newThread.");
+    if (independent && !openNewThread) return pokebotsToolFailure("independent requires newThread.");
     if (openNewThread && requestedTaskId) {
-      return openBotToolFailure("Cannot combine taskId with newThread or threadTitle.");
+      return pokebotsToolFailure("Cannot combine taskId with newThread or threadTitle.");
     }
     if (requestedTaskId && recipientValues.length !== 1) {
-      return openBotToolFailure("taskId requires a single recipientAgentId.");
+      return pokebotsToolFailure("taskId requires a single recipientAgentId.");
     }
     if (recipientValues.length === 0) {
       throw new Error(sourceText("error.backend.recipientRequired"));
@@ -187,7 +187,7 @@ export const handleSendMessageTool = Effect.fn("SendMessageTool.handle")(
           : requestedTaskId != null
             ? requestedTaskId === senderTaskId
             : true;
-      if (sameThread) return openBotToolFailure(SAME_THREAD_ERROR);
+      if (sameThread) return pokebotsToolFailure(SAME_THREAD_ERROR);
     }
     // An agent can send "" for no reply. Every reader rejects an empty id. A model can also copy the
     // quotes around the id in the delivery prompt; such an id refers to no message.
@@ -197,7 +197,7 @@ export const handleSendMessageTool = Effect.fn("SendMessageTool.handle")(
         .replace(/^"(.*)"$/s, "$1")
         .trim() || null;
     if (openNewThread && replyReference) {
-      return openBotToolFailure("Cannot combine newThread with replyToMessageId.");
+      return pokebotsToolFailure("Cannot combine newThread with replyToMessageId.");
     }
     const replyTo = replyReference && host.mailbox.replyReferenceMessageId(replyReference);
     // An id that names no message would store the answer outside the thread that asked, and stop the
@@ -212,7 +212,7 @@ export const handleSendMessageTool = Effect.fn("SendMessageTool.handle")(
             delivery.expectsReply !== false,
         )
         .map(({ delivery }) => delivery.messageId);
-      return openBotToolFailure(
+      return pokebotsToolFailure(
         [
           sourceText("error.backend.replyReferenceUnknown", { id: replyReference }),
           ...(requestIds.length > 0
@@ -259,7 +259,7 @@ export const handleSendMessageTool = Effect.fn("SendMessageTool.handle")(
         // a chat of its own.
         host.tasks.linkFrom(senderAgentId, senderThreadId),
       );
-      if (!opened.ok) return openBotToolFailure(opened.error);
+      if (!opened.ok) return pokebotsToolFailure(opened.error);
       const deliveries = yield* Effect.forEach(
         opened.results,
         ({ taskId, receipt }) =>
@@ -306,9 +306,9 @@ export const handleSendMessageTool = Effect.fn("SendMessageTool.handle")(
       if (!singleRecipient) throw new Error(sourceText("error.backend.recipientRequired"));
       // Any member can ask an agent to send this, so a thread for the owner only does not exist here.
       if (isOwnerThread(requestedTaskId) && !ownerOnly)
-        return openBotToolFailure(sourceText("error.backend.threadNotFound"));
+        return pokebotsToolFailure(sourceText("error.backend.threadNotFound"));
       const target = host.tasks.validateMessageTarget(singleRecipient, requestedTaskId);
-      if (!target.ok) return openBotToolFailure(target.error);
+      if (!target.ok) return pokebotsToolFailure(target.error);
       taskId = target.task.taskId;
     } else {
       // An answer to a request from a side thread runs in that thread. When the thread is archived, the
@@ -342,7 +342,7 @@ export const handleSendMessageTool = Effect.fn("SendMessageTool.handle")(
       // The same rule for a request from a Slack thread or another external conversation (#5517).
       messaging = host.mailbox.answerReturn(answeredRequestIds, recipientValues);
     }
-    if (ownerOnly && !(taskId && isOwnerThread(taskId))) return openBotToolFailure(OWNER_THREAD_ERROR);
+    if (ownerOnly && !(taskId && isOwnerThread(taskId))) return pokebotsToolFailure(OWNER_THREAD_ERROR);
 
     const receipt = yield* host.mailbox
       .enqueue({

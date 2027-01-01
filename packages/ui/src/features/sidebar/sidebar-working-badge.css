@@ -54,7 +54,7 @@
 }
 
 /* An unfocused or hidden window pauses the hopping balls to stop background compositing. */
-:root[data-openbot-window-unfocused] .agent-row-agent-status-working .agent-row-thinking-dots i {
+:root[data-pokebots-window-unfocused] .agent-row-agent-status-working .agent-row-thinking-dots i {
   animation-play-state: paused;
 }
 

@@ -26,11 +26,11 @@ import type {
 import { SIDEBAR_UNASSIGNED_SECTION_ID } from "@pokebots/contracts/ipc";
 import { TEAM_CURRENT_CAPABILITIES } from "@pokebots/contracts/team-protocol/current";
 import { TEAM_PROTOCOL_V6 } from "@pokebots/contracts/team-protocol/v6";
-import developmentLogoUrl from "../assets/openbot-logo-dev.png";
-import productionLogoUrl from "../assets/openbot-logo-production.png";
+import developmentLogoUrl from "../assets/pokebots-logo-dev.png";
+import productionLogoUrl from "../assets/pokebots-logo-production.png";
 import { STORY_AGENT_STATUS, STORY_PRESENCE } from "./fixtures";
 import type { MockChannelSeed } from "./mock-channels";
-import type { MockOpenBotOptions } from "./mock-openbot";
+import type { MockPokebotsOptions } from "./mock-pokebots";
 
 /*
  * The app demo on the home page: four agents, each on a different provider, that plan a launch
@@ -447,7 +447,7 @@ function landingUpdateStatus(at: (minutesAgo: number) => string): UpdateStatus {
 }
 
 type LandingRoutines = Required<
-  Pick<MockOpenBotOptions, "routines" | "routineRuns" | "routineFlowLinks" | "routineFlowSteps">
+  Pick<MockPokebotsOptions, "routines" | "routineRuns" | "routineFlowLinks" | "routineFlowSteps">
 >;
 
 /**
@@ -696,7 +696,7 @@ function landingConversationReads(
   );
 }
 
-export function createLandingPreviewOptions(now: Date): MockOpenBotOptions {
+export function createLandingPreviewOptions(now: Date): MockPokebotsOptions {
   const nowMs = now.getTime();
   const at = (minutesAgo: number) => new Date(nowMs - minutesAgo * MINUTE_MS).toISOString();
   const agents = landingAgents(at);

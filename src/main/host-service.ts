@@ -56,7 +56,7 @@ import { isSharedRoomChannel } from "@pokebots/contracts/shared-rooms-stored";
 import type { ServerAppearance } from "@pokebots/contracts/team-protocol/host-appearance-v1";
 import type { HostRestartState } from "@pokebots/contracts/team-protocol/host-update-v1";
 import { sourceText } from "@pokebots/i18n/source";
-import { createOpenBotLogger, toLogValue } from "@pokebots/logging";
+import { createPokebotsLogger, toLogValue } from "@pokebots/logging";
 import { Cause, Context, Deferred, Effect, Fiber, Layer, ManagedRuntime, Option, Result, Semaphore } from "effect";
 import type { AgentService } from "../backend/agent-service";
 import type { ChannelService } from "../backend/channel-service";
@@ -106,7 +106,7 @@ import { windowsSessionDisconnected } from "./windows-session-state";
 
 export const DEVELOPMENT_REMOTE_CLIENT_USERNAME = "openbot-dev-client";
 
-const logger = createOpenBotLogger("host-service");
+const logger = createPokebotsLogger("host-service");
 /** How long a member's remote control request waits for the person at this computer. */
 const REMOTE_CONTROL_QUESTION_MS = 30_000;
 

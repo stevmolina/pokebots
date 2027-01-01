@@ -686,7 +686,7 @@ slow backfill (the first start after a hosted server's restore) starts the lease
 default is not a learned wait: a timeout after it gives the next start `LONG_START_TIMEOUT_MS` again,
 not twice that time.
 
-Every runtime the store reaches is on this computer: `window.openbot.providerRuntimes` addresses no
+Every runtime the store reaches is on this computer: `window.pokebots.providerRuntimes` addresses no
 other one, while the agent status beside it describes whichever server is open. The store therefore
 takes `isLocalServer`, and a workspace on another computer announces no offer and starts no update -
 the same rule the provider row and the picker already follow. A server switch rebuilds that store,
@@ -997,7 +997,7 @@ page, registers it as a secret, and opens it in the desktop browser or in the ho
 failed browser launch gives an actionable error; the OAuth link and browser error details are not
 logged. On Windows the CLI runs `C:\Windows\System32\rundll32.exe url.dll,FileProtocolHandler` by its
 absolute path, so a folder on `PATH` cannot catch the link. There Pokebots makes no opener folder
-(`googleSignInByOpenBot`): the page opens from the CLI itself. A remote host cannot relay it, as
+(`googleSignInByPokebots`): the page opens from the CLI itself. A remote host cannot relay it, as
 with 1.4.5 (#4521), so Pokebots refuses a sign-in from another device before the process starts, and
 a Reconnect does not sign the account out. A relayed sign-in from the desktop app that runs a server
 on this computer is not from another device: its Team API session is a password session of the

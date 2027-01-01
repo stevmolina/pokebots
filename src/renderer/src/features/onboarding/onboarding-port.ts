@@ -1,4 +1,4 @@
-import type { OpenBotDesktopApi } from "@pokebots/contracts/ipc";
+import type { PokebotsDesktopApi } from "@pokebots/contracts/ipc";
 
 /**
  * What onboarding reaches in main: the saved setup, the preview of an invite before the user
@@ -6,15 +6,15 @@ import type { OpenBotDesktopApi } from "@pokebots/contracts/ipc";
  * analytics box.
  */
 export interface OnboardingPort {
-  getSetupState: OpenBotDesktopApi["getSetupState"];
-  saveSetup: OpenBotDesktopApi["saveSetup"];
-  onSetupState: OpenBotDesktopApi["onSetupState"];
-  servers: Pick<OpenBotDesktopApi["servers"], "previewInvite">;
-  openUrl: OpenBotDesktopApi["openUrl"];
-  getAnalyticsDefault: OpenBotDesktopApi["getAnalyticsDefault"];
+  getSetupState: PokebotsDesktopApi["getSetupState"];
+  saveSetup: PokebotsDesktopApi["saveSetup"];
+  onSetupState: PokebotsDesktopApi["onSetupState"];
+  servers: Pick<PokebotsDesktopApi["servers"], "previewInvite">;
+  openUrl: PokebotsDesktopApi["openUrl"];
+  getAnalyticsDefault: PokebotsDesktopApi["getAnalyticsDefault"];
 }
 
-/** Read on each call: tests and stories replace `window.openbot` per case. */
+/** Read on each call: tests and stories replace `window.pokebots` per case. */
 export function onboardingPort(): OnboardingPort {
-  return window.openbot;
+  return window.pokebots;
 }

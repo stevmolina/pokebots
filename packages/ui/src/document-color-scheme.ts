@@ -3,7 +3,7 @@ import { createSignal } from "solid-js";
 /** The palette that `@pokebots/brand` shows: light when the root element asks for `tokens-light.css`. */
 export type DocumentColorScheme = "light" | "dark";
 
-const ATTRIBUTE = "data-openbot-color-scheme";
+const ATTRIBUTE = "data-pokebots-color-scheme";
 
 function read(): DocumentColorScheme {
   return document.documentElement.getAttribute(ATTRIBUTE) === "light" ? "light" : "dark";

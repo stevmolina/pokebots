@@ -1,5 +1,5 @@
 import { open } from "node:fs/promises";
-import { macHostAdminOperations, withHostSetupLock } from "./openbot-host-macos";
+import { macHostAdminOperations, withHostSetupLock } from "./pokebots-host-macos";
 import {
   collectHostStatus,
   formatHostStatus,
@@ -8,7 +8,7 @@ import {
   parseHostWatch,
   setupHost,
   verifyHost,
-} from "./openbot-host-service";
+} from "./pokebots-host-service";
 
 async function showStatus(operations: HostAdminOperations, json: boolean): Promise<void> {
   const report = await collectHostStatus(operations);

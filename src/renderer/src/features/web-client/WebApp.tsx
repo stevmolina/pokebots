@@ -769,7 +769,7 @@ function WebAppContent(props: { createRuntime?: WebRuntimeFactory }) {
   // The sign-in starts in the browser language; its language button opens the wheel to change it.
   const [languageWheelOpen, setLanguageWheelOpen] = createSignal(false);
   // On a phone the web client first points to the phone app, unless the address opened a link.
-  // Pokebots: the store apps sign in to OpenBot accounts, not to Pokebots, so a phone stays in the browser.
+  // Pokebots: the store apps sign in to Pokebots accounts, not to Pokebots, so a phone stays in the browser.
   const [phoneAppShown, setPhoneAppShown] = createSignal(false);
   return (
     <StaticI18nProvider

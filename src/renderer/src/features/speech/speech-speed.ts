@@ -1,6 +1,6 @@
 import {
   nextSpeechSpeed,
-  type OpenBotDesktopApi,
+  type PokebotsDesktopApi,
   type SpeechSettings,
   type SpeechSpeed,
 } from "@pokebots/contracts/ipc";
@@ -29,7 +29,7 @@ function apply(next: SpeechSpeed): void {
  * again, so that it keeps a change that another control made since its own load.
  */
 export function updateSpeechSettings(
-  voice: Pick<OpenBotDesktopApi["voice"], "getSpeechSettings" | "setSpeechSettings">,
+  voice: Pick<PokebotsDesktopApi["voice"], "getSpeechSettings" | "setSpeechSettings">,
   patch: Partial<SpeechSettings>,
 ): Promise<SpeechSettings> {
   const next = saving.then(async () => voice.setSpeechSettings({ ...(await voice.getSpeechSettings()), ...patch }));

@@ -2,8 +2,8 @@ import { describe, expect, it } from "vitest";
 import { type LinkSchemeApp, registerLinkSchemes } from "./link-scheme-registration";
 
 /** A computer's scheme handlers: `openbot` starts with the named owner, and "" means none. */
-function computer(openbotOwner: string, refused: string[] = []) {
-  const owners = new Map([["openbot", openbotOwner]]);
+function computer(pokebotsOwner: string, refused: string[] = []) {
+  const owners = new Map([["openbot", pokebotsOwner]]);
   const registered: string[] = [];
   const app: LinkSchemeApp = {
     setAsDefaultProtocolClient: (scheme) => {

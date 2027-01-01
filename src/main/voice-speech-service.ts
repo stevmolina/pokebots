@@ -12,7 +12,7 @@ import {
   VOICE_KEY_PROVIDER_NAMES,
 } from "@pokebots/contracts/ipc";
 import { sourceText } from "@pokebots/i18n/source";
-import { createOpenBotLogger } from "@pokebots/logging";
+import { createPokebotsLogger } from "@pokebots/logging";
 import { Effect, Exit, Scope, Semaphore } from "effect";
 import type { SpeechPreferenceStore } from "./speech-preference-store";
 import { savedKeyError, type VoiceApiKeyStore } from "./voice-api-key-store";
@@ -26,7 +26,7 @@ import {
 } from "./voice-model-service";
 import type { VoiceSpeechFailure, VoiceSpeechHostProcess, VoiceSpeechResponse } from "./voice-speech-protocol";
 
-const logger = createOpenBotLogger("voice-speech-service");
+const logger = createPokebotsLogger("voice-speech-service");
 
 /** One request is at most `SPEECH_LIMITS.maximumTextLength` characters: about a minute of speech. */
 const SPEECH_TIMEOUT_MS = 120_000;

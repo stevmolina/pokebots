@@ -19,7 +19,7 @@ import { PlatformProvider } from "../src/platform";
 import { STORY_AGENTS, STORY_SERVERS } from "../src/preview/fixtures";
 import { createMockBilling } from "../src/preview/mock-billing";
 import type { MockVoiceOptions } from "../src/preview/mock-voice";
-import { createMockOpenBot } from "./mock-openbot";
+import { createMockPokebots } from "./mock-pokebots";
 import { SettingsPageStory } from "./settings-page-story";
 import { previewStorySoundSettings } from "./sound-feedback-fixture";
 
@@ -109,15 +109,15 @@ function SettingsModalStory(props: {
   /** Adds the Agent dock tab with the agents of the first server. */
   agentDock?: boolean;
 }) {
-  const previousApi = window.openbot;
+  const previousApi = window.pokebots;
   const billingApi = createMockBilling();
-  const mock = createMockOpenBot({ ...props.voice, localAccessFails: props.localAccessFails === true });
-  window.openbot = mock.api;
+  const mock = createMockPokebots({ ...props.voice, localAccessFails: props.localAccessFails === true });
+  window.pokebots = mock.api;
   onCleanup(() => {
     mock.dispose();
     toast.dismiss();
     // Storybook can render the story again before it cleans up the first render. That render's API stays.
-    if (window.openbot === mock.api) window.openbot = previousApi;
+    if (window.pokebots === mock.api) window.pokebots = previousApi;
   });
   const hostedServersApi = {
     ...mock.api.hostedServers,

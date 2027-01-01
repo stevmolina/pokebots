@@ -1,7 +1,7 @@
 import { APP_LINK_SCHEME } from "@pokebots/contracts/link-schemes";
 import type { RemoteFailure } from "./remote-control-plane";
-// The OpenBot Discord app's OAuth install. One bot serves every Discord server (guild): a member who
-// can manage the server adds it once, and the server is linked to one OpenBot host, which answers all
+// The Pokebots Discord app's OAuth install. One bot serves every Discord server (guild): a member who
+// can manage the server adds it once, and the server is linked to one Pokebots host, which answers all
 // of its messages. The Worker exchanges the code because the client secret lives here, and records
 // only which host answers the server. The bot token stays in Signal: this Worker does not get it, and
 // it revokes the user token that the exchange gives. The sealed grant goes back to the desktop in the
@@ -172,7 +172,7 @@ export class DiscordAppService {
       }),
     );
     const body = yield* discordCall(() => response.json().catch(() => null));
-    // OpenBot does not use the user token. Revoke it at once; a failure does not stop the connect.
+    // Pokebots does not use the user token. Revoke it at once; a failure does not stop the connect.
     if (isDynamicRecord(body) && isString(body.access_token)) yield* this.#revoke(body.access_token);
     if (!response.ok) {
       return yield* new DiscordAppError(502, "discord_exchange_failed", "Discord did not accept the install.");

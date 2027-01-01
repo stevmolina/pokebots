@@ -8,7 +8,7 @@ import { readSkillFrontmatter } from "./skill-frontmatter";
 /** The user's own skill folder, which the Agent Skills tools share across CLIs. */
 export const HOME_SKILL_FOLDER = ".agents/skills";
 const MAX_HOME_SKILLS = 200;
-/** The file in a skill folder that OpenBot writes and updates itself (`managed-skill-service.ts`). */
+/** The file in a skill folder that Pokebots writes and updates itself (`managed-skill-service.ts`). */
 export const SKILL_OWNERSHIP_MARKER = ".openbot-managed.json";
 const MAX_SKILL_FILE_BYTES = 256 * 1024;
 
@@ -26,7 +26,7 @@ class HomeSkillReadFailed extends Schema.TaggedError<HomeSkillReadFailed>()("Hom
   cause: Schema.Defect(),
 }) {}
 
-/** A folder or file that cannot be read counts as missing: the folder belongs to the user, not to OpenBot. */
+/** A folder or file that cannot be read counts as missing: the folder belongs to the user, not to Pokebots. */
 const optionalRead = <A>(operation: () => Promise<A>) =>
   Effect.tryPromise({ try: operation, catch: (cause) => new HomeSkillReadFailed({ cause }) }).pipe(Effect.option);
 
@@ -68,7 +68,7 @@ export const skillFolderNames = Effect.fn("HomeSkills.folderNames")(function* (d
   return names;
 });
 
-/** The skills in a workspace skill folder that OpenBot did not write: the user's own and installed ones. */
+/** The skills in a workspace skill folder that Pokebots did not write: the user's own and installed ones. */
 export const userSkillFolderNames = Effect.fn("HomeSkills.userFolderNames")(function* (directory: string) {
   const names: string[] = [];
   for (const name of yield* skillFolderNames(directory)) {
@@ -81,7 +81,7 @@ export const userSkillFolderNames = Effect.fn("HomeSkills.userFolderNames")(func
 });
 
 /**
- * The valid skills in `~/.agents/skills`, by slug. OpenBot only reads this folder. A skill whose
+ * The valid skills in `~/.agents/skills`, by slug. Pokebots only reads this folder. A skill whose
  * `SKILL.md` is too large or does not follow the specification is left out, because a provider can
  * skip it too.
  */

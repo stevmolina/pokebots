@@ -9,7 +9,7 @@
 // disposition applies and the kernel ends the process whatever it is doing.
 
 import { join } from "node:path";
-import { createOpenBotLogger, toLogValue } from "@pokebots/logging";
+import { createPokebotsLogger, toLogValue } from "@pokebots/logging";
 import { Effect } from "effect";
 import { utilityProcess } from "electron";
 import {
@@ -18,7 +18,7 @@ import {
   type AgentDatabaseHostProcess,
 } from "../backend/agent-data/agent-database-protocol";
 
-const logger = createOpenBotLogger("database-check");
+const logger = createPokebotsLogger("database-check");
 /** `SQLITE_CORRUPT` and `SQLITE_NOTADB`. */
 const DAMAGED_FILE_CODES = new Set([11, 26]);
 

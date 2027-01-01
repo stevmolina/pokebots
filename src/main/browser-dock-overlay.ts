@@ -12,7 +12,7 @@ import type {
   BrowserDockPresentation,
 } from "@pokebots/contracts/ipc";
 import { BROWSER_DOCK_LIMITS, BROWSER_DOCK_OVERLAY_WIDTH, IPC_ENDPOINTS } from "@pokebots/contracts/ipc";
-import { createOpenBotLogger } from "@pokebots/logging";
+import { createPokebotsLogger } from "@pokebots/logging";
 import { Effect, Schema, Semaphore } from "effect";
 import { type BrowserWindow, type Input, type Rectangle, View, type WebContents, WebContentsView } from "electron";
 import type { BrowserMainPage } from "../backend/browser-host";
@@ -20,7 +20,7 @@ import { causeHelpers } from "../backend/effect-boundary";
 import { sendToRenderer } from "./renderer-ipc";
 import { isTrustedRendererUrl } from "./trusted-renderer";
 
-const logger = createOpenBotLogger("browser-dock-overlay");
+const logger = createPokebotsLogger("browser-dock-overlay");
 
 /** The height of the overlay, in CSS pixels, until it reports the space that the dock needs. */
 const INITIAL_HEIGHT = 160;

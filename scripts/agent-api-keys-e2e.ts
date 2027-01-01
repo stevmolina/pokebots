@@ -7,7 +7,7 @@
 // into the Vault. The keys for every agent also stay at the shared path of earlier versions,
 // `.vault/<NAME>`, and come back there at start after 0.70.0 deleted them (#8983). The key file of one
 // agent from such a build becomes a link to its Vault copy, and comes back at start after 0.70.0
-// deleted it (#9313). Where the system refuses the link, a copy of the key stays there (#10240). A key file that OpenBot did not write stays, also with a key name (#10077).
+// deleted it (#9313). Where the system refuses the link, a copy of the key stays there (#10240). A key file that Pokebots did not write stays, also with a key name (#10077).
 // With a Vault, the form saves the key there for every agent by default, and "Only this agent" saves
 // it there for the agent only. Logins, cards and contacts for chosen agents are hidden
 // from the other agents. A login that an agent saves for one subdomain never changes the password of a
@@ -32,7 +32,7 @@ import {
 import { AgentApiKeys } from "../src/backend/agent-api-keys";
 import { CodexAppServerClient } from "../src/backend/app-server-client";
 import { runCauseEffect } from "../src/backend/effect-boundary";
-import { requestApiKeyToolSchema } from "../src/backend/openbot-tools";
+import { requestApiKeyToolSchema } from "../src/backend/pokebots-tools";
 import type { RequestId } from "../src/backend/protocol";
 import { decodeVaultSaveInput } from "../src/main/vault-inputs";
 import { VaultService } from "../src/main/vault-service";
@@ -53,7 +53,7 @@ const REVERSING_CIPHER = {
 const MEMBER: PromptResponder = { sender: { id: "member-1", name: "Mia" }, privileged: false };
 const ADMIN: PromptResponder = { sender: { id: "admin-1", name: "Ada" }, privileged: true };
 
-/** Records what OpenBot answers to the agent, as raw JSON. The process never starts. */
+/** Records what Pokebots answers to the agent, as raw JSON. The process never starts. */
 class RecordingClient extends CodexAppServerClient {
   readonly answers = new Map<RequestId, string>();
 
@@ -115,7 +115,7 @@ const registryHost = {
 };
 const registry = new AttentionRegistry({ ...registryHost, apiKeys });
 
-/** A registry with its own key folder and a real Vault, as OpenBot wires them when the Vault is ready. */
+/** A registry with its own key folder and a real Vault, as Pokebots wires them when the Vault is ready. */
 async function vaultRegistry(name: string) {
   const vault = new VaultService({
     store: new VaultStore(join(root, `openbot-vault-${name}.json`), REVERSING_CIPHER),
@@ -267,7 +267,7 @@ try {
     assert.deepEqual(names, ["OPENAI_API_KEY"]);
   });
 
-  await step("a key saved before a restart is masked once OpenBot registers the saved keys", async () => {
+  await step("a key saved before a restart is masked once Pokebots registers the saved keys", async () => {
     const earlier = "e2e-key-saved-before-restart-91d2";
     await mkdir(join(root, "agent-api-keys", "agent-2"), { recursive: true, mode: 0o700 });
     await writeFile(join(root, "agent-api-keys", "agent-2", "ANTHROPIC_API_KEY"), earlier, { mode: 0o600 });
@@ -303,7 +303,7 @@ try {
       });
       await Effect.runPromise(vault.load());
       const keys = new AgentApiKeys(keyRoot, vault.items);
-      // As OpenBot wires it: each Vault change brings the written files in line.
+      // As Pokebots wires it: each Vault change brings the written files in line.
       let synced: Promise<void> = Promise.resolve();
       vault.onChanged(() => {
         synced = Effect.runPromise(keys.syncVault());
@@ -324,7 +324,7 @@ try {
             )?.id ?? ""
         );
       };
-      // The start: the old agent key moves into the Vault. OpenBot did not write the hand-placed key
+      // The start: the old agent key moves into the Vault. Pokebots did not write the hand-placed key
       // file, so it stays (#10077).
       await Effect.runPromise(keys.registerSaved());
       await Effect.runPromise(keys.syncVault());

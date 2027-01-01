@@ -1,10 +1,10 @@
-import type { OpenBotDesktopApi } from "@pokebots/contracts/ipc";
+import type { PokebotsDesktopApi } from "@pokebots/contracts/ipc";
 
 interface BrainPort {
-  brain: OpenBotDesktopApi["brain"];
-  agent: Pick<OpenBotDesktopApi["agent"], "listMcpServers">;
-  openUrl: OpenBotDesktopApi["openUrl"];
+  brain: PokebotsDesktopApi["brain"];
+  agent: Pick<PokebotsDesktopApi["agent"], "listMcpServers">;
+  openUrl: PokebotsDesktopApi["openUrl"];
 }
 export function brainPort(): BrainPort {
-  return window.openbot;
+  return window.pokebots;
 }

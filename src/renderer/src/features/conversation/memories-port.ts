@@ -7,7 +7,7 @@ import { INPUT_LIMITS } from "@pokebots/contracts/input-limits";
 import type {
   AgentMemorySelectionState,
   MemoryEntry,
-  OpenBotDesktopApi,
+  PokebotsDesktopApi,
   SetAgentMemoryInclusionInput,
 } from "@pokebots/contracts/ipc";
 
@@ -37,7 +37,7 @@ export interface MemoriesPort {
 
 /** The host calls an agent's memories make. The desktop sends them through preload. */
 export type AgentMemoriesApi = Pick<
-  OpenBotDesktopApi["agent"],
+  PokebotsDesktopApi["agent"],
   | "listMemories"
   | "getMemorySelection"
   | "setMemoryInclusion"
@@ -52,7 +52,7 @@ export function agentMemoriesPort(
   agentId: string,
   agentName: string,
   limit: number | null,
-  api: AgentMemoriesApi = window.openbot.agent,
+  api: AgentMemoriesApi = window.pokebots.agent,
 ): MemoriesPort {
   return {
     ownerId: agentId,
@@ -81,7 +81,7 @@ export function agentMemoriesPort(
 
 /** The host calls a channel's memories make. The desktop sends them through preload. */
 export type ChannelMemoriesApi = Pick<
-  OpenBotDesktopApi["agent"],
+  PokebotsDesktopApi["agent"],
   | "listChannelMemories"
   | "createChannelMemory"
   | "updateChannelMemory"
@@ -93,7 +93,7 @@ export type ChannelMemoriesApi = Pick<
 export function channelMemoriesPort(
   channelId: string,
   channelName: string,
-  api: ChannelMemoriesApi = window.openbot.agent,
+  api: ChannelMemoriesApi = window.pokebots.agent,
 ): MemoriesPort {
   return {
     ownerId: channelId,

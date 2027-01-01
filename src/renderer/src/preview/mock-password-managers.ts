@@ -1,12 +1,12 @@
 import {
   disconnectedPasswordManager,
-  type OpenBotDesktopApi,
+  type PokebotsDesktopApi,
   type PasswordManagerId,
   type PasswordManagerMethod,
   type PasswordManagerStatus,
 } from "@pokebots/contracts/ipc";
 
-type PasswordManagersApi = OpenBotDesktopApi["passwordManagers"];
+type PasswordManagersApi = PokebotsDesktopApi["passwordManagers"];
 
 /** How long the mock sign-in takes in the browser, and to make the vault and its key. */
 const MOCK_SIGN_IN_MS = 2_500;

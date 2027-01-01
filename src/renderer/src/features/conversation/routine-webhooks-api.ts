@@ -101,7 +101,7 @@ export function desktopEventRoutinesApi(
   senderSecret = false,
   agentSecret = false,
 ): EventRoutinesApi {
-  const events = window.openbot.events;
+  const events = window.pokebots.events;
   return {
     ...(recovery ? { listRuns: (input: ListEventRoutineRunsInput) => events.listRoutineRuns(input, serverId) } : {}),
     ...(tests ? { sendTestEvent: (input: EventRoutineRef) => events.sendTestEvent(input, serverId) } : {}),

@@ -27,7 +27,7 @@ below.
   loading windows, and for a window that never loaded a page. Its endpoint argument must be a direct `IPC_ENDPOINTS.group.name` reference;
   do not use a string literal or an intermediate variable. Handlers do not name channels; groups do.
 - Add a channel in one change across `ipc-endpoints.ts`, `src/main/ipc/`, `src/preload/index.ts`
-  and `src/renderer/src/preview/mock-openbot.ts`. See
+  and `src/renderer/src/preview/mock-pokebots.ts`. See
   [contract rules](../../packages/contracts/AGENTS.md) for coverage, including the untyped preload.
 
 ## Trust boundary

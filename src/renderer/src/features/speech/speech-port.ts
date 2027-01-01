@@ -1,4 +1,4 @@
-import type { OpenBotDesktopApi } from "@pokebots/contracts/ipc";
+import type { PokebotsDesktopApi } from "@pokebots/contracts/ipc";
 
 /**
  * What spoken replies reach in main: the speech model and settings, the synthesis, the finished
@@ -6,7 +6,7 @@ import type { OpenBotDesktopApi } from "@pokebots/contracts/ipc";
  */
 export interface SpeechPort {
   voice: Pick<
-    OpenBotDesktopApi["voice"],
+    PokebotsDesktopApi["voice"],
     | "getSpeechSettings"
     | "setSpeechSettings"
     | "getSpeechModelStatus"
@@ -19,10 +19,10 @@ export interface SpeechPort {
     | "onServerSettings"
     | "learnDictionaryEdit"
   >;
-  agent: Pick<OpenBotDesktopApi["agent"], "readConversationPage" | "readTask" | "discardDraftAttachment">;
+  agent: Pick<PokebotsDesktopApi["agent"], "readConversationPage" | "readTask" | "discardDraftAttachment">;
 }
 
-/** Read on each call: tests and stories replace `window.openbot` per case. */
+/** Read on each call: tests and stories replace `window.pokebots` per case. */
 export function speechPort(): SpeechPort {
-  return window.openbot;
+  return window.pokebots;
 }

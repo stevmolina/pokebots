@@ -13,15 +13,15 @@ import type {
 import { isUpdateBusyPhase } from "@pokebots/contracts/ipc";
 import { isNewerRelease } from "@pokebots/contracts/release-version";
 import { sourceText } from "@pokebots/i18n/source";
-import { createOpenBotLogger, toLogValue } from "@pokebots/logging";
+import { createPokebotsLogger, toLogValue } from "@pokebots/logging";
 import { Cause, Deferred, Effect, Fiber, Result, Schema, Scope, Semaphore } from "effect";
 import type { ProgressInfo, UpdateInfo } from "electron-updater";
 import type { HostUpdateState } from "../../packages/contracts/src/host-manager";
 import { causeHelpers } from "../backend/effect-boundary";
 import { writeUpdateHandover, writeUpdateInstallRecord } from "./update-install-guard";
-import type { OpenBotSiblingInstance, SiblingScanFailed } from "./update-sibling-instances";
+import type { PokebotsSiblingInstance, SiblingScanFailed } from "./update-sibling-instances";
 
-const logger = createOpenBotLogger("update");
+const logger = createPokebotsLogger("update");
 
 /** Only the part of electron-updater's cancellation token this service depends on. */
 export type UpdateCancellationToken = {
@@ -141,7 +141,7 @@ interface UpdateServiceOptions {
   enabled: boolean;
   autoDownload: boolean;
   beforeInstall: () => Promise<void>;
-  checkSiblingInstances?: (() => Effect.Effect<readonly OpenBotSiblingInstance[], SiblingScanFailed>) | undefined;
+  checkSiblingInstances?: (() => Effect.Effect<readonly PokebotsSiblingInstance[], SiblingScanFailed>) | undefined;
   /** The uid of this process. It tells a refusal in this account apart from another account. */
   currentUid?: number | undefined;
   platform?: NodeJS.Platform;
@@ -173,7 +173,7 @@ export interface UpdateDiagnosticEvent {
 }
 
 // One manifest request every four minutes: a small GET while the app sits idle, and a user who
-// leaves OpenBot open picks up a release within minutes instead of hours. The loop skips the request
+// leaves Pokebots open picks up a release within minutes instead of hours. The loop skips the request
 // while a download or an install runs, and keeps checking while a downloaded update waits for its
 // restart, because releases ship often enough to supersede it before the user restarts.
 const DEFAULT_CHECK_INTERVAL = 4 * 60 * 1_000;
@@ -705,7 +705,7 @@ export class UpdateService extends EventEmitter<UpdateServiceEvents> {
     return Effect.gen({ self: this }, function* () {
       this.#pendingInstallRequests += 1;
       const siblings = yield* Effect.suspend(
-        () => this.#options.checkSiblingInstances?.() ?? Effect.succeed<readonly OpenBotSiblingInstance[]>([]),
+        () => this.#options.checkSiblingInstances?.() ?? Effect.succeed<readonly PokebotsSiblingInstance[]>([]),
       ).pipe(
         Effect.mapError(({ cause }) => new UpdateOperationFailure({ cause })),
         Effect.ensuring(
@@ -829,7 +829,7 @@ export class UpdateService extends EventEmitter<UpdateServiceEvents> {
    * the generic message keeps applying. An unknown uid cannot tell them apart, so it also keeps
    * the generic message.
    */
-  #siblingSessionMessage(siblings: readonly OpenBotSiblingInstance[]): string {
+  #siblingSessionMessage(siblings: readonly PokebotsSiblingInstance[]): string {
     const currentUid = this.#options.currentUid;
     if (currentUid !== undefined && siblings.every((sibling) => sibling.uid === currentUid)) {
       return sourceText("error.update.siblingSessionSameAccount");
@@ -1161,7 +1161,7 @@ function isOnReadOnlyVolume(bundlePath: string): Effect.Effect<boolean> {
 /**
  * electron-updater deletes the AppImage file that `APPIMAGE` names and moves the download into its
  * folder. It finds a problem with either only inside `quitAndInstall`, after shutdown preparation, so
- * the app quit with no message (#9779): a file that was moved, renamed or replaced while OpenBot ran,
+ * the app quit with no message (#9779): a file that was moved, renamed or replaced while Pokebots ran,
  * or a folder that this user cannot write to. Checked first, the app stays open.
  */
 function findAppImageInstallProblem(appImagePath: string): Effect.Effect<"missing" | "readOnly" | null> {

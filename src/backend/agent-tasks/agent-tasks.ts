@@ -31,13 +31,13 @@ import {
 } from "@pokebots/contracts/ipc";
 import { labelScreenQuotes } from "@pokebots/contracts/screen-context";
 import { sourceText } from "@pokebots/i18n/source";
-import { createOpenBotLogger } from "@pokebots/logging";
+import { createPokebotsLogger } from "@pokebots/logging";
 import { Deferred, Effect, Result, Schema, Semaphore } from "effect";
 import { z } from "zod";
 import { isAutomaticSender } from "../agent/automatic-senders";
 import type { ConversationRuntime } from "../agent/conversation-runtime";
 import type { TaskLanes } from "../agent/drain-scheduler";
-import { type OpenBotToolResponse, openBotToolFailure, openBotToolResult } from "../agent/routine-tools";
+import { type PokebotsToolResponse, pokebotsToolFailure, pokebotsToolResult } from "../agent/routine-tools";
 import {
   type AgentThreadLink,
   type AgentThreadOrigin,
@@ -70,7 +70,7 @@ import {
 import { taskTitle } from "./task-title";
 import type { PullRequestTextOptions } from "./thread-pull-requests";
 
-const logger = createOpenBotLogger("agent-tasks");
+const logger = createPokebotsLogger("agent-tasks");
 
 /**
  * The most unfinished tasks that an agent can have when it starts one more itself. A finished task does
@@ -134,7 +134,7 @@ export interface AgentTasksHooks {
   queued(agentId: string): void;
   /** The stored active turn of a thread, also when its conversation is not loaded. */
   turnActive(agentId: string, threadId: string): boolean;
-  /** OpenBot archived finished tasks of one agent: their memory reviews start, and a waiting task lane can start. */
+  /** Pokebots archived finished tasks of one agent: their memory reviews start, and a waiting task lane can start. */
   archived(agentId: string, tasks: readonly AgentThreadRecord[]): Effect.Effect<void>;
   /**
    * Runs `archived` follow-up after a capacity check without holding up thread creation.
@@ -1616,10 +1616,10 @@ export class AgentTasks implements TaskLanes {
     this: AgentTasks,
     params: DynamicToolCallParams,
     caller: AgentTaskCaller,
-  ): Effect.fn.Return<OpenBotToolResponse | null> {
+  ): Effect.fn.Return<PokebotsToolResponse | null> {
     if (params.tool !== START_TASK_TOOL && params.tool !== RUN_CODING_TASK_TOOL) return null;
     const coding = params.tool === RUN_CODING_TASK_TOOL ? runCodingTaskToolSchema.safeParse(params.arguments) : null;
-    if (coding && !coding.success) return openBotToolFailure(sourceText("error.backend.taskToolInvalid"));
+    if (coding && !coding.success) return pokebotsToolFailure(sourceText("error.backend.taskToolInvalid"));
     const context = "openbot-coding-jobs";
     const parsed = startTaskToolSchema.safeParse(
       coding?.success
@@ -1629,7 +1629,7 @@ export class AgentTasks implements TaskLanes {
           }
         : params.arguments,
     );
-    if (!parsed.success) return openBotToolFailure(z.prettifyError(parsed.error));
+    if (!parsed.success) return pokebotsToolFailure(z.prettifyError(parsed.error));
     // The tool router checks access. An allowed call can come from a side thread.
     return yield* this.#starts.withPermit(
       this.#start(params, caller, parsed.data, coding?.success ? coding.data : null),
@@ -1647,10 +1647,10 @@ export class AgentTasks implements TaskLanes {
     input: z.infer<typeof startTaskToolSchema>,
     coding: z.infer<typeof runCodingTaskToolSchema> | null,
     launch?: { targetId: string; request: AgentTaskRequest; ownChat?: true },
-  ): Effect.fn.Return<OpenBotToolResponse> {
+  ): Effect.fn.Return<PokebotsToolResponse> {
     const targetId = launch?.targetId ?? caller.agentId;
     if (launch && !this.canLaunch(caller.agentId, targetId, launch.request.requesterIds))
-      return openBotToolFailure(sourceText("error.team.agentNotFound"));
+      return pokebotsToolFailure(sourceText("error.team.agentNotFound"));
     const idempotencyKey = `${launch ? "start-agent-task:" : AGENT_TASK_START_KEY_PREFIX}${createHash("sha256")
       .update(
         JSON.stringify([caller.agentId, params.turnId, params.callId, ...(launch ? [launch.request.threadId] : [])]),
@@ -1662,7 +1662,7 @@ export class AgentTasks implements TaskLanes {
     const startedTaskId = started ? this.#mailbox.taskIdForDelivery(started.delivery.id) : null;
     const startedTask = startedTaskId ? this.#store.task(startedTaskId) : null;
     if (launch && started && startedTask?.agentId !== targetId)
-      return openBotToolFailure(sourceText("error.backend.threadNotFound"));
+      return pokebotsToolFailure(sourceText("error.backend.threadNotFound"));
     if (startedTask) {
       const agent = this.#hooks.agent(caller.agentId);
       if (coding && this.#codingJobs && agent) {
@@ -1671,7 +1671,7 @@ export class AgentTasks implements TaskLanes {
           .resumePaused(agent.id, agent.workspacePath, startedTask.taskId, requester)
           .pipe(Effect.result);
         if (Result.isFailure(resumed) || !resumed.success)
-          return openBotToolFailure(sourceText("error.backend.codingJobResumeFailed"));
+          return pokebotsToolFailure(sourceText("error.backend.codingJobResumeFailed"));
         if (started?.delivery.status === "queued") {
           this.changed(agent.id);
           this.#hooks.queued(agent.id);
@@ -1680,12 +1680,12 @@ export class AgentTasks implements TaskLanes {
       return launch ? launchedTaskResult(startedTask) : startedTaskResult(startedTask);
     }
     const title = taskTitle(input.title);
-    if (!title) return openBotToolFailure(sourceText("error.backend.threadTitleRequired"));
+    if (!title) return pokebotsToolFailure(sourceText("error.backend.threadTitleRequired"));
     let runtime: AgentTaskRuntime | undefined;
     if (input.provider || input.model || input.reasoningEffort) {
       const agent = this.#hooks.agent(targetId);
       if (!agent || !this.#hooks.resolveRuntime || !this.#hooks.applyRuntime)
-        return openBotToolFailure(sourceText("error.backend.taskStartFailed"));
+        return pokebotsToolFailure(sourceText("error.backend.taskStartFailed"));
       const { provider, model, reasoningEffort } = input;
       const resolved = yield* this.#hooks
         .resolveRuntime(agent, {
@@ -1694,7 +1694,7 @@ export class AgentTasks implements TaskLanes {
           ...(reasoningEffort ? { reasoningEffort } : {}),
         })
         .pipe(Effect.result);
-      if (Result.isFailure(resolved)) return openBotToolFailure(resolved.failure);
+      if (Result.isFailure(resolved)) return pokebotsToolFailure(resolved.failure);
       runtime = resolved.success;
     }
     // Work that an approved action of a shared room starts is for the owner only, as the action is.
@@ -1709,9 +1709,9 @@ export class AgentTasks implements TaskLanes {
             purpose: launch?.ownChat ? "independent" : "internal",
           };
     const admitted = yield* this.#admitAgentThreads([{ agentId: targetId, idempotencyKey }], title, ownerOnly, link);
-    if (!admitted.ok) return openBotToolFailure(admitted.error);
+    if (!admitted.ok) return pokebotsToolFailure(admitted.error);
     const thread = admitted.threads[0];
-    if (!thread) return openBotToolFailure(sourceText("error.backend.taskStartFailed"));
+    if (!thread) return pokebotsToolFailure(sourceText("error.backend.taskStartFailed"));
     const { task, archived } = thread;
     if (runtime && this.#hooks.applyRuntime) {
       const applied = yield* this.#hooks.applyRuntime(task, runtime).pipe(Effect.result);
@@ -1721,7 +1721,7 @@ export class AgentTasks implements TaskLanes {
           yield* this.#hooks.archived(targetId, archived);
           this.changed(targetId);
         }
-        return openBotToolFailure(applied.failure);
+        return pokebotsToolFailure(applied.failure);
       }
     }
     const accountComputer = coding ? caller.computer?.() : undefined;
@@ -1759,17 +1759,17 @@ export class AgentTasks implements TaskLanes {
     if (!queued) {
       this.discard(task);
       if (archived.length > 0) this.changed(targetId);
-      return openBotToolFailure(sourceText("error.backend.taskStartFailed"));
+      return pokebotsToolFailure(sourceText("error.backend.taskStartFailed"));
     }
     if (coding && this.#codingJobs) {
       const agent = this.#hooks.agent(caller.agentId);
-      if (!agent) return openBotToolFailure(sourceText("error.backend.taskStartFailed"));
+      if (!agent) return pokebotsToolFailure(sourceText("error.backend.taskStartFailed"));
       const started = yield* this.#codingJobs
         .start(agent.id, agent.workspacePath, task.taskId, coding.repository, coding.task, context, accountComputer)
         .pipe(Effect.result);
       if (Result.isFailure(started)) {
         this.failed(task.taskId, sourceText("error.backend.taskStartFailed"));
-        return openBotToolFailure(sourceText("error.backend.taskStartFailed"));
+        return pokebotsToolFailure(sourceText("error.backend.taskStartFailed"));
       }
     }
     this.changed(targetId);
@@ -2142,16 +2142,16 @@ function branchTitle(sourceTitle: string, titles: readonly string[]): string {
   return `${prefix}${last + 1}`;
 }
 
-function startedTaskResult(task: AgentThreadRecord): OpenBotToolResponse {
-  return openBotToolResult({
+function startedTaskResult(task: AgentThreadRecord): PokebotsToolResponse {
+  return pokebotsToolResult({
     taskId: task.taskId,
     title: task.title,
     note: "The task runs in its own conversation, and the user follows it from the chat that started it. Its result stays in the task: you do not receive it here. Tell the user in one sentence that the task started, and continue with other work or end your turn.",
   });
 }
 
-function launchedTaskResult(task: AgentThreadRecord): OpenBotToolResponse {
-  return openBotToolResult({
+function launchedTaskResult(task: AgentThreadRecord): PokebotsToolResponse {
+  return pokebotsToolResult({
     threadId: task.threadId,
     agentId: task.agentId,
     title: task.title,

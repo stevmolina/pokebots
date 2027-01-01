@@ -67,7 +67,7 @@ wiring (`App.tsx`, `AppView.tsx`, `app-providers.tsx`, `app-bootstrap.tsx`, `Wor
 `WorkspaceOverlays.tsx`, `WorkspaceOverlayViews.tsx`, `lazy-views.ts`), the cross-domain modules every feature reads and none
 owns (`navigation.tsx`, `layout.tsx`, `turns.tsx`, `providers.tsx`,
 `simple-context.tsx`, `scope-lifetime.ts`), `preview/` — whose mocks are the second implementation
-of the IPC surface and belong beside `mock-openbot.ts` — and the base stylesheets in `styles/`
+of the IPC surface and belong beside `mock-pokebots.ts` — and the base stylesheets in `styles/`
 (`base.css`, `transitions.css`; `action-menu.css` and `sliding-tabs.css` are now in
 `packages/ui/src/styles/`, and `otp-input.css` is in `packages/ui/src/features/account/`) —
 plus `styles/app-shell.css`, which ends in a theme layer that assigns the palette across every domain
@@ -110,7 +110,7 @@ reusable. The [Zaidan catalog](https://zaidan.carere.dev/docs/components) is a s
 *patterns*, not a dependency — it is not installed here; adapt its source to this repository's
 SolidJS conventions, tokens, typography, spacing, icons and accessibility requirements.
 
-A story that shows a feature in context renders the real `App` (`OpenBotPlayground`, or
+A story that shows a feature in context renders the real `App` (`PokebotsPlayground`, or
 `PrototypeApp` from `stories/prototype-support.tsx`) or the real container, such as
 `ServerSettingsStory` from `stories/server-settings-story.tsx` or `StoryConversation`. Do not
 hand-build the shell, a header, a sidebar, a settings menu, or a composer: a copy keeps the old

@@ -1,10 +1,10 @@
 /**
- * Tests scripts/hosting/leaseweb-bootstrap.sh on a Leaseweb VPS that has OpenBot installed and an
+ * Tests scripts/hosting/leaseweb-bootstrap.sh on a Leaseweb VPS that has Pokebots installed and an
  * SSH key for root:
  *
  *   bun scripts/hosting/leaseweb-bootstrap-e2e.ts --host=root@<address> [--restart=yes]
  *
- * It runs the bootstrap two times and checks that OpenBot keeps its process. The first run adds a
+ * It runs the bootstrap two times and checks that Pokebots keeps its process. The first run adds a
  * temporary key to the operator keys of the server: that key must sign in as root and not as the
  * service user, and a key that is not in the list must not sign in. A list with a bad line must
  * change nothing. At the end, a run with the list from before the test must remove the temporary
@@ -13,8 +13,8 @@
  * the metadata address, that root can still connect to the router, that no user can connect to port
  * 25, that the service user can connect to a public address, and that SSH offers keys only.
  *
- * `--restart=yes` also runs the checks that stop OpenBot. It puts a wrong router in the state file
- * and stops the rules: OpenBot must stop, and its next start must load the rules with the router of
+ * `--restart=yes` also runs the checks that stop Pokebots. It puts a wrong router in the state file
+ * and stops the rules: Pokebots must stop, and its next start must load the rules with the router of
  * the DHCP lease. Then it restarts the server: the rules must load before the network starts, and
  * the server state of `openbot status` must come back, and the server must run its newest kernel
  * with the boot arguments that it had.
@@ -27,9 +27,9 @@ import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
-import { createOpenBotLogger } from "@pokebots/logging";
+import { createPokebotsLogger } from "@pokebots/logging";
 
-const logger = createOpenBotLogger("leaseweb-bootstrap-e2e");
+const logger = createPokebotsLogger("leaseweb-bootstrap-e2e");
 const BOOTSTRAP = join(import.meta.dirname, "leaseweb-bootstrap.sh");
 const REPORT_DIRECTORY = join(process.cwd(), ".openbot-build", "leaseweb-bootstrap");
 const SSH_OPTIONS = ["-o", "BatchMode=yes", "-o", "ConnectTimeout=8", "-o", "ServerAliveInterval=15"];
@@ -158,7 +158,7 @@ async function main(): Promise<void> {
       if (result.code !== 0) logger.error("The bootstrap failed.", { stderr: result.stderr.slice(-2000) });
     }
     const hardened = await probe(options.host);
-    expect("OpenBot keeps its process through the bootstrap", hardened.openbotPid, start.openbotPid ?? "");
+    expect("OpenBot keeps its process through the bootstrap", hardened.pokebotsPid, start.pokebotsPid ?? "");
     expectHardened(expect, "bootstrap", hardened, server);
     expect("SSH offers keys only", await offeredLoginMethods(options.host), "publickey");
     expect("an operator key signs in as root", await signIn(`root@${address}`, operator.path), "root");
@@ -210,7 +210,7 @@ async function main(): Promise<void> {
 
 type Expect = (name: string, actual: string | undefined, expected: string) => void;
 
-/** The checks that stop OpenBot: a stop of the rules, and a restart of the server. */
+/** The checks that stop Pokebots: a stop of the rules, and a restart of the server. */
 async function restartChecks(host: string, expect: Expect, hardened: Facts, server: string): Promise<void> {
   await sshOk(host, `echo ${WRONG_ROUTER} >${STATE_FILE} && systemctl stop openbot-egress-firewall.service`);
   const stopped = await sshOk(

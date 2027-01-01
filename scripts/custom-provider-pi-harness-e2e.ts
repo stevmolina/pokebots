@@ -59,7 +59,7 @@ interface Report {
   passed: boolean;
   piVersion?: string;
   models?: string[];
-  /** The efforts that OpenBot listed for each model. */
+  /** The efforts that Pokebots listed for each model. */
   efforts?: Record<string, string[]>;
   requests: Request[];
   reply?: string;
@@ -111,7 +111,7 @@ const server = createServer((request: IncomingMessage, response: ServerResponse)
     const authorization = header(request, "authorization");
     report.requests.push({ path: request.url ?? "", authorization, header: header(request, "x-e2e"), ...sent });
     if (model === FAILING_MODEL) {
-      // A server that names the key it refused. Pi passes the body on, so OpenBot must redact it.
+      // A server that names the key it refused. Pi passes the body on, so Pokebots must redact it.
       response.writeHead(401, { "content-type": "application/json" });
       response.end(JSON.stringify({ error: { message: `Key refused: ${authorization}`, type: "invalid_key" } }));
       return;

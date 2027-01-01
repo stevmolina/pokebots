@@ -1,4 +1,4 @@
-// GitHub events of the OpenBot GitHub App. GitHub sends every event of every installation to one
+// GitHub events of the Pokebots GitHub App. GitHub sends every event of every installation to one
 // Signal URL; Signal checks the App's signature and passes the event to each `ingress` socket whose
 // GitHub route ticket names the repository. The account service checks, with the host's GitHub
 // sign-in, that the user can see each repository before it signs the ticket, and stores nothing:

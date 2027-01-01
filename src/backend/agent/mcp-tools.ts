@@ -19,12 +19,12 @@ import { providerMcpServerName } from "../mcp-provider-shapes";
 import type { DynamicToolResult } from "../protocol";
 import type { McpGateway, McpGatewayFailed } from "./mcp-gateway";
 import { profileToolErrorMessage } from "./profile-tools";
-import { type OpenBotToolResponse, openBotToolFailure, openBotToolResult } from "./routine-tools";
+import { type PokebotsToolResponse, pokebotsToolFailure, pokebotsToolResult } from "./routine-tools";
 import { ToolOperationFailed, toolStep } from "./tool-operation";
 
 /**
  * The MCP tools: an agent adds, changes, tests, turns on or off, and removes the MCP servers of its
- * OpenBot server when the user asks. A server goes to the agents that the user selects for it, and
+ * Pokebots server when the user asks. A server goes to the agents that the user selects for it, and
  * a new one to every agent there, so each change waits for the user's approval as other tools do,
  * and an agent with Full access is answered for.
  *
@@ -103,10 +103,10 @@ export function isMcpServerTool(tool: string): tool is McpServerToolName {
   return MCP_SERVER_TOOL_NAMES.has(tool);
 }
 
-/** The MCP servers of this OpenBot server, as the agent service holds them. */
+/** The MCP servers of this Pokebots server, as the agent service holds them. */
 export interface AgentMcpServers {
   list(): McpServerConfig[];
-  /** The servers that OpenBot gives the agents itself and no row holds: the GitHub connection, Computer Use. */
+  /** The servers that Pokebots gives the agents itself and no row holds: the GitHub connection, Computer Use. */
   builtIn(): readonly McpServerConfig[];
   signIns(): McpSignInState[];
   /** Why the user's last sign-in to this http server failed in this run, or `null`. */
@@ -147,10 +147,10 @@ export interface AgentMcpServers {
 }
 
 /**
- * Whether OpenBot can run a tool of this server itself, for a provider that left the tool out (#7427).
+ * Whether Pokebots can run a tool of this server itself, for a provider that left the tool out (#7427).
  * An http server can always run. A stdio server runs only for a Full access agent: a Workspace only
- * provider starts it in its sandbox, and OpenBot would start it outside. A Full access provider has
- * no sandbox, so OpenBot starts the server as the Test button does (#10146).
+ * provider starts it in its sandbox, and Pokebots would start it outside. A Full access provider has
+ * no sandbox, so Pokebots starts the server as the Test button does (#10146).
  */
 export function mcpFallbackRunsServer(config: McpServerConfig, agent: { access?: AgentAccess | undefined }): boolean {
   return config.transport === "http" || !workspaceAccessEnforced(agent);
@@ -282,14 +282,14 @@ const runMarketplaceAppStatus = Effect.fn("McpServerTools.marketplaceAppStatus")
 ) {
   const server = describeServer(config, servers.signIns());
   if (!config.enabled)
-    return openBotToolResult({
+    return pokebotsToolResult({
       status: "disabled",
       server,
       next: "The app is installed and turned off. Tell the user to turn it on in Marketplace, Apps, or call pokebots.set_mcp_server_enabled when the user asks.",
     });
   const outcome = yield* servers.inspect(config);
   if (outcome.error === null)
-    return openBotToolResult({
+    return pokebotsToolResult({
       status: "ready",
       server,
       toolCount: outcome.toolCount,
@@ -297,7 +297,7 @@ const runMarketplaceAppStatus = Effect.fn("McpServerTools.marketplaceAppStatus")
       next: "The app answers. Use these tools when your tool search finds them. Otherwise they reach you from your next turn: ask the user to send the request again.",
     });
   if (outcome.needs === null && setupSteps.length > 0)
-    return openBotToolResult({
+    return pokebotsToolResult({
       status: "not_running",
       server,
       error: servers.redact(outcome.error),
@@ -310,9 +310,9 @@ const runMarketplaceAppStatus = Effect.fn("McpServerTools.marketplaceAppStatus")
 /** A failure is a result the agent can correct, with the MCP secrets masked. */
 function asToolResult(
   servers: AgentMcpServers,
-  effect: Effect.Effect<OpenBotToolResponse, ToolOperationFailed>,
-): Effect.Effect<OpenBotToolResponse> {
-  const failed = (error: unknown) => Effect.succeed(openBotToolFailure(servers.redact(profileToolErrorMessage(error))));
+  effect: Effect.Effect<PokebotsToolResponse, ToolOperationFailed>,
+): Effect.Effect<PokebotsToolResponse> {
+  const failed = (error: unknown) => Effect.succeed(pokebotsToolFailure(servers.redact(profileToolErrorMessage(error))));
   return effect.pipe(
     Effect.catch((failure) => failed(failure.cause)),
     Effect.catchDefect(failed),
@@ -326,7 +326,7 @@ const runMcpServerTool = Effect.fn("McpServerTools.handle")(function* (
   switch (call.tool) {
     case "list_mcp_servers": {
       const signIns = servers.signIns();
-      return openBotToolResult({
+      return pokebotsToolResult({
         servers: [
           ...servers.list().map((config) => ({
             ...describeServer(config, signIns),
@@ -345,7 +345,7 @@ const runMcpServerTool = Effect.fn("McpServerTools.handle")(function* (
       const offer = outcome.error === null ? yield* servers.signInOffer(config) : "none";
       // A Sign in card that can only fail would come back after each test (#8827).
       if (offer === "refused")
-        return openBotToolResult({
+        return pokebotsToolResult({
           status: "ready",
           server: describeServer(config, servers.signIns()),
           toolCount: outcome.toolCount,
@@ -355,7 +355,7 @@ const runMcpServerTool = Effect.fn("McpServerTools.handle")(function* (
         });
       if (offer === "offered") {
         yield* call.requestSignIn(config);
-        return openBotToolResult({
+        return pokebotsToolResult({
           status: "ready",
           server: describeServer(config, servers.signIns()),
           toolCount: outcome.toolCount,
@@ -372,22 +372,22 @@ const runMcpServerTool = Effect.fn("McpServerTools.handle")(function* (
       // A configuration the store would refuse is corrected before the user is asked about it.
       const errors = mcpConfigErrors(config);
       const invalid = errors.name ?? errors.command ?? errors.url;
-      if (invalid) return openBotToolFailure(invalid);
+      if (invalid) return pokebotsToolFailure(invalid);
       // The keys of a row were given for its server. A change that points them at another server, or
       // that drops them with the other transport, is the user's to make in the Marketplace.
       if (existing && holdsKeys(existing) && serverMoves(existing, config))
-        return openBotToolFailure(sourceText("error.agent.mcpServerKeysMove", { name: existing.name }));
+        return pokebotsToolFailure(sourceText("error.agent.mcpServerKeysMove", { name: existing.name }));
       const key = existing ? "status.agent.mcpServerChange" : "status.agent.mcpServerAdd";
       // The command line can quote a key the user typed: the reason also reaches Slack and the phone.
       const reason = servers.redact(sourceText(key, { name: config.name, target: serverTarget(config) }));
       if (!(yield* call.approve(reason, config.transport === "stdio" ? config.workingDirectory || null : null)))
-        return openBotToolFailure(sourceText("error.agent.mcpServerDeclined"));
+        return pokebotsToolFailure(sourceText("error.agent.mcpServerDeclined"));
       // A server that is off goes to no agent, so it is saved without a test. A test starts another
       // copy of a stdio server, which a server that allows one copy refuses while an agent runs it (#7531).
       if (!config.enabled) {
         yield* servers.save(config);
         const saved = servers.list().find((candidate) => candidate.name === config.name) ?? config;
-        return openBotToolResult({
+        return pokebotsToolResult({
           status: "disabled",
           server: describeServer(saved, servers.signIns()),
           appliesFrom: "the next turn of each agent",
@@ -397,7 +397,7 @@ const runMcpServerTool = Effect.fn("McpServerTools.handle")(function* (
       // needs a sign-in or a key is saved: the sign-in and the key belong to a saved row.
       const outcome = yield* servers.inspect(config);
       if (outcome.error !== null && outcome.needs === null)
-        return openBotToolFailure(
+        return pokebotsToolFailure(
           servers.redact(sourceText("error.agent.mcpServerNotSaved", { error: outcome.error })),
         );
       yield* servers.save(config);
@@ -408,17 +408,17 @@ const runMcpServerTool = Effect.fn("McpServerTools.handle")(function* (
       const config = yield* findServer(servers, name);
       const key = enabled ? "status.agent.mcpServerEnable" : "status.agent.mcpServerDisable";
       if (!(yield* call.approve(sourceText(key, { name: config.name }))))
-        return openBotToolFailure(sourceText("error.agent.mcpServerDeclined"));
+        return pokebotsToolFailure(sourceText("error.agent.mcpServerDeclined"));
       yield* servers.setEnabled(config.id, enabled);
-      return openBotToolResult({ name: config.name, enabled, appliesFrom: "the next turn of each agent" });
+      return pokebotsToolResult({ name: config.name, enabled, appliesFrom: "the next turn of each agent" });
     }
     case "remove_mcp_server": {
       const { name } = yield* toolStep(() => namedServerSchema.parse(call.arguments));
       const config = yield* findServer(servers, name);
       if (!(yield* call.approve(sourceText("status.agent.mcpServerRemove", { name: config.name }))))
-        return openBotToolFailure(sourceText("error.agent.mcpServerDeclined"));
+        return pokebotsToolFailure(sourceText("error.agent.mcpServerDeclined"));
       yield* servers.remove(config.id);
-      return openBotToolResult({ name: config.name, removed: true, appliesFrom: "the next turn of each agent" });
+      return pokebotsToolResult({ name: config.name, removed: true, appliesFrom: "the next turn of each agent" });
     }
   }
 });
@@ -426,7 +426,7 @@ const runMcpServerTool = Effect.fn("McpServerTools.handle")(function* (
 const findServer = (servers: AgentMcpServers, name: string) => {
   const config = servers.list().find((candidate) => candidate.name === name);
   if (config) return Effect.succeed(config);
-  // A built-in server is not a row: its connection in OpenBot turns it on and off.
+  // A built-in server is not a row: its connection in Pokebots turns it on and off.
   const key = servers.builtIn().some((candidate) => candidate.name === name)
     ? "error.agent.mcpServerBuiltIn"
     : "error.agent.mcpServerUnknown";
@@ -434,7 +434,7 @@ const findServer = (servers: AgentMcpServers, name: string) => {
 };
 
 // Only the user sees the card. An agent that got needs_sign_in again, or a user who said that no card
-// showed, made the agent report an OpenBot bug while the card was in the chat (#9184).
+// showed, made the agent report a Pokebots bug while the card was in the chat (#9184).
 const SIGN_IN_NEXT =
   "A Sign in card is in this conversation. Only the user sees it: do not check it, and do not test again in this turn. Tell the user to press Sign in on it, end your turn, and test again when the user says it is done. Another needs_sign_in means only that the sign-in is not done; it is not a Pokebots fault. If the user sees no card, tell them to sign in from Marketplace, Apps, the server's page, and end your turn.";
 
@@ -493,12 +493,12 @@ const report = Effect.fnUntraced(function* (
   outcome: McpProbeOutcome,
   /** The server was just saved, so the agents get it from their next turn. */
   justSaved: boolean,
-): Effect.fn.Return<OpenBotToolResponse, ToolOperationFailed> {
+): Effect.fn.Return<PokebotsToolResponse, ToolOperationFailed> {
   // By name: a new row has its id only once it is saved.
   const saved = servers.list().find((candidate) => candidate.name === config.name) ?? config;
   const server = describeServer(saved, servers.signIns());
   if (outcome.error === null)
-    return openBotToolResult({
+    return pokebotsToolResult({
       status: "ready",
       server,
       toolCount: outcome.toolCount,
@@ -508,20 +508,20 @@ const report = Effect.fnUntraced(function* (
   const error = servers.redact(outcome.error);
   if (outcome.needs === "sign_in") {
     yield* call.requestSignIn(saved);
-    return openBotToolResult({
+    return pokebotsToolResult({
       status: "needs_sign_in",
       server,
       ...signInNeeded(servers, saved),
     });
   }
   if (outcome.needs === "key")
-    return openBotToolResult({
+    return pokebotsToolResult({
       status: "needs_key",
       server,
       error,
       next: "Ask the user to enter the key with Edit on the server's page in Marketplace, Apps. Do not ask for the key in the chat.",
     });
-  return openBotToolResult({ status: "error", server, error });
+  return pokebotsToolResult({ status: "error", server, error });
 });
 
 /** A new server from the input, or the saved one with the input over it. Headers and environment stay. */
@@ -553,7 +553,7 @@ function mergeServer(existing: McpServerConfig | undefined, input: z.infer<typeo
   } satisfies McpServerConfig;
 }
 
-/** A built-in server by name only: its address is OpenBot's own, and it has no headers or variables. */
+/** A built-in server by name only: its address is Pokebots's own, and it has no headers or variables. */
 function describeBuiltInServer(config: McpServerConfig) {
   return { name: config.name, transport: config.transport, enabled: true, builtIn: true };
 }

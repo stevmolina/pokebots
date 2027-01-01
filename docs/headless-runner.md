@@ -30,7 +30,7 @@ Run the owner commands as the home service user. If the home uses a custom data 
 
 ## Start with systemd
 
-Use a user service with `ExecStart=/usr/local/bin/openbot runner run`. For a source installation, set the checkout as `WorkingDirectory` and use the absolute path of Bun followed by `scripts/openbot-runner.ts run`. Include Bun, the provider commands and git in the service's `PATH`. Use the same home directory as the account that ran `join`. Set `Restart=on-failure`. Keep codes and tokens out of the service file. The runner initiates the connection and needs no inbound port.
+Use a user service with `ExecStart=/usr/local/bin/openbot runner run`. For a source installation, set the checkout as `WorkingDirectory` and use the absolute path of Bun followed by `scripts/pokebots-runner.ts run`. Include Bun, the provider commands and git in the service's `PATH`. Use the same home directory as the account that ran `join`. Set `Restart=on-failure`. Keep codes and tokens out of the service file. The runner initiates the connection and needs no inbound port.
 
 ## Update a runner
 
@@ -119,7 +119,7 @@ If the selected runner goes offline, you can cancel the send or move the thread 
 ## Explain an Auto decision
 
 On the authority, pipe the server log to `openbot runner explain`. With a source
-checkout, use `bun scripts/openbot-runner.ts explain < server.log`. The command
+checkout, use `bun scripts/pokebots-runner.ts explain < server.log`. The command
 reads standard input locally. It shows the time, provider, scores and exclusions.
 A lower score means less pressure. Home wins a tie. Runner numbers refer to the
 positions in the authorized machine list at that time, in name order after Home.

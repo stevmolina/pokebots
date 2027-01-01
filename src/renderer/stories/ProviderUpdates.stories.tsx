@@ -14,7 +14,7 @@ import {
   showProviderAutoUpdatedToast,
   showProviderUpdateToast,
 } from "../src/features/provider-updates/provider-update-toast";
-import { OpenBotPlayground } from "../src/preview/OpenBotPlayground";
+import { PokebotsPlayground } from "../src/preview/PokebotsPlayground";
 
 const PROVIDERS = [
   "codex",
@@ -105,7 +105,7 @@ function readyRuntimes(): Record<ManagedProviderId, ProviderRuntimeStatus> {
 /**
  * The update flow with main simulated locally, the same way `onboarding-fixture.tsx`
  * simulates a download: local signals, a `setInterval` progress tick and per-provider timer
- * cleanup. `mock-openbot.ts` still stubs `providerRuntimes` inert, and no contract carries
+ * cleanup. `mock-pokebots.ts` still stubs `providerRuntimes` inert, and no contract carries
  * `availableVersion` yet, so props are the only honest source for these states today.
  */
 function ProviderUpdateFlow(props: {
@@ -403,7 +403,7 @@ function FailedAutomaticUpdates(props: { failure: "retrying" | "lasting" }) {
     automaticFailure: props.failure,
   });
   return (
-    <OpenBotPlayground
+    <PokebotsPlayground
       options={{
         providerRuntimeFailure: true,
         providerRuntimeSnapshot: {

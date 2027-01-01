@@ -16,7 +16,7 @@ import {
   COMPUTER_USE_MCP_SERVER_NAME,
   DEFAULT_AGENT_MEMORY_LIMIT,
   DEFAULT_RESPONSE_STYLE,
-  OPENBOT_COMMIT_TRAILER,
+  POKEBOTS_COMMIT_TRAILER,
   type ResponseStyle,
   workspaceAccessEnforced,
 } from "@pokebots/contracts/ipc";
@@ -128,7 +128,7 @@ export interface DeveloperInstructionOptions {
   passwordVault?: boolean;
   /** True while this server can start an Agent Computer: its key or the user's account. */
   agentComputer?: boolean;
-  /** Whether this server has the OpenBot Vault, and what it holds now. */
+  /** Whether this server has the Pokebots Vault, and what it holds now. */
   vaultItems?: VaultContents;
   /** How many memories the agent can hold. Omitted, the default cap. */
   memoryLimit?: number;
@@ -170,13 +170,13 @@ export interface DeveloperInstructionOptions {
    * instructions did not help in real turns; the names did. Omitted or empty, the instructions name none.
    */
   workspaceSkills?: readonly string[];
-  /** OpenBot runs on a server, so its browser has a data-center address. Fixed for the process. */
+  /** Pokebots runs on a server, so its browser has a data-center address. Fixed for the process. */
   serverHost?: boolean;
   /** The plan storage in GB of a hosted server. Omitted or null, the instructions name no disk limit. */
   hostedStorageGb?: number | null;
   /**
-   * OpenBot draws the Computer Use agent cursor (#6478). False where the agents have a display of
-   * their own, because OpenBot draws nothing there.
+   * Pokebots draws the Computer Use agent cursor (#6478). False where the agents have a display of
+   * their own, because Pokebots draws nothing there.
    */
   agentCursorDrawn?: boolean;
   /**
@@ -283,7 +283,7 @@ export function instructionsFileUpdate(
   ].join("\n");
 }
 
-/** When and how to use the OpenBot Vault. */
+/** When and how to use the Pokebots Vault. */
 function vaultInstruction(vault: VaultContents): string {
   const saved = [vault.cards ? "cards" : "", vault.contacts ? "contact info" : ""].filter(Boolean).join(" and ");
   const noCard =
@@ -475,7 +475,7 @@ export const BACKGROUND_WAKE_NOTE = [
 ].join("\n");
 
 /**
- * The prompt of the turn that OpenBot starts when an agent wakes up by itself, such as for a subagent
+ * The prompt of the turn that Pokebots starts when an agent wakes up by itself, such as for a subagent
  * or a timer (`AcpFlavor.selfWakeTools`). The chat does not show what the agent wrote by itself before
  * it, so the answer to this prompt carries the result.
  */
@@ -594,7 +594,7 @@ export function developerInstructions(
             agent.provider === "grok"
             ? ' When a pokebots or pokebots_browser tool is not in your tool list, find it with search_tool and run it with use_tool under the name that search_tool gives, with two underscores for the dot, such as pokebots__send_message or pokebots__tool_call; never say that a tool is missing before you search. A tool that search_tool does not find has no such name: run it with use_tool pokebots__tool_call and the dotted name in its input, such as {"name":"pokebots_browser.request_takeover","arguments":{…}}, never as pokebots_browser__request_takeover.'
             : // Pi lists pokebots.tool_search as mcp__pokebots_<hash>__tool_search. With deferred MCP servers,
-              // Pi adds its own tool_search, which never finds OpenBot tools. A model that searched there
+              // Pi adds its own tool_search, which never finds Pokebots tools. A model that searched there
               // said that history_search and send_message were missing (#10799).
               agent.provider === "pi" || isKeyOnlyProvider(agent.provider)
               ? " In your tool list, pokebots.tool_search and pokebots.tool_call are the tools named mcp__pokebots_…__tool_search and mcp__pokebots_…__tool_call. A tool named exactly tool_search, when you have one, loads only the tools of the servers in <mcp_servers>, never Pokebots or browser tools."
@@ -751,7 +751,7 @@ export function developerInstructions(
     ...(agentDefaults.commitCoAuthor
       ? [
           // The trailer comes last, so that no period follows it.
-          `When the user asks to drop the Pokebots co-author trailer, call pokebots.set_commit_co_author. Until then, when you create or amend a git commit, even with a user's message, end its message with this trailer once: ${OPENBOT_COMMIT_TRAILER}`,
+          `When the user asks to drop the Pokebots co-author trailer, call pokebots.set_commit_co_author. Until then, when you create or amend a git commit, even with a user's message, end its message with this trailer once: ${POKEBOTS_COMMIT_TRAILER}`,
         ]
       : []),
     ...(options.memoriesInTurns

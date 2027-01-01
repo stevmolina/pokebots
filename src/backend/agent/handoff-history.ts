@@ -1,7 +1,7 @@
 import { sortConversationMessages } from "@pokebots/contracts/conversation-order";
 import type { ConversationMessage } from "@pokebots/contracts/ipc";
 import { redactSecrets, redactText } from "@pokebots/logging";
-import type { OpenBotDatabase } from "../openbot-database";
+import type { PokebotsDatabase } from "../pokebots-database";
 import { currentHandoffStart, HANDOFF_END, HANDOFF_START, renderHandoffMessage } from "./delivery-content";
 
 const HANDOFF_CHARACTERS = 32_000;
@@ -12,7 +12,7 @@ const RECENT_CHARACTERS = 24_000;
 /** A routine run reads the end of the agent's chat only. Its prompt names the work. */
 const ROUTINE_HANDOFF_CHARACTERS = 8_000;
 const ROUTINE_MESSAGE_CHARACTERS = 2_000;
-type HistoryRow = ReturnType<OpenBotDatabase["readAgentHistory"]>["messages"][number];
+type HistoryRow = ReturnType<PokebotsDatabase["readAgentHistory"]>["messages"][number];
 
 /** A cut at `index` would leave a lone surrogate, which a provider's JSON parser rejects. */
 function splitsPair(text: string, index: number): boolean {
@@ -39,7 +39,7 @@ function render(message: ConversationMessage, names: ReadonlyMap<string, string>
 
 /** Reads only enough recent pages for the packet. The complete history stays in SQLite. */
 export function readHandoffHistory(
-  database: OpenBotDatabase,
+  database: PokebotsDatabase,
   agentId: string,
   threadId: string,
   names: ReadonlyMap<string, string>,

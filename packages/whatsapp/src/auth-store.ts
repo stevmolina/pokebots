@@ -55,7 +55,7 @@ export interface InboxEntry {
   receivedAt: number;
 }
 
-/** Where a post of OpenBot belongs: its chat and the conversation it answers. */
+/** Where a post of Pokebots belongs: its chat and the conversation it answers. */
 export interface PostRecord {
   chatJid: string;
   threadKey: string;

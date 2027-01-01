@@ -16,7 +16,7 @@ export class CredentialStoreFailure extends Schema.TaggedError<CredentialStoreFa
 const { io: credentialIO, sync: credentialSync } = causeHelpers(CredentialStoreFailure);
 
 /** The name of a key in the envelope that is not a provider's. */
-export type OpenBotSecretName = `openbot:${string}`;
+export type PokebotsSecretName = `openbot:${string}`;
 
 function accountKeyName(provider: AgentProviderId, accountId: string): string {
   return `${provider}:${accountId}`;
@@ -25,8 +25,8 @@ function accountKeyName(provider: AgentProviderId, accountId: string): string {
 /**
  * One envelope holding every provider's key, each encrypted on its own.
  *
- * `version` is checked rather than tolerated: an envelope OpenBot does not understand is reported
- * as unreadable instead of silently read as empty, because "no key" and "a key OpenBot cannot
+ * `version` is checked rather than tolerated: an envelope Pokebots does not understand is reported
+ * as unreadable instead of silently read as empty, because "no key" and "a key Pokebots cannot
  * decode" have to behave differently -- one starts the free tier, the other must not quietly drop a
  * saved account.
  */
@@ -141,7 +141,7 @@ export class ProviderCredentialStore {
    * `openbot:`, so no provider and no account of a provider can have it, and a build that does not
    * know it keeps it and never reads it.
    */
-  secret(name: OpenBotSecretName): string | null {
+  secret(name: PokebotsSecretName): string | null {
     if (!this.#loaded) throw new Error("The provider credential store is not loaded.");
     return this.#keys.get(name) ?? null;
   }
@@ -151,7 +151,7 @@ export class ProviderCredentialStore {
    * change of many keys encrypts and writes the envelope one time.
    */
   setSecrets(
-    changes: readonly (readonly [OpenBotSecretName, string | null])[],
+    changes: readonly (readonly [PokebotsSecretName, string | null])[],
   ): Effect.Effect<void, CredentialStoreFailure> {
     return this.#edit((keys) => {
       let changed = false;

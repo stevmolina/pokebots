@@ -5,11 +5,11 @@
 // the AppImage file after this process is gone.
 import { spawn } from "node:child_process";
 import { dirname } from "node:path";
-import { createOpenBotLogger, toLogValue } from "@pokebots/logging";
+import { createPokebotsLogger, toLogValue } from "@pokebots/logging";
 import type { App } from "electron";
 import { runsFromOwnMount } from "./linux-appimage-crashpad";
 
-const logger = createOpenBotLogger("linux-appimage-relaunch");
+const logger = createPokebotsLogger("linux-appimage-relaunch");
 
 // `$1` is the PID of this process. The helper stays its child until it dies; then the kernel gives
 // the helper a new parent. A second instance that starts sooner would only hand over to the old one.
@@ -41,7 +41,7 @@ function withoutMountEntries(environment: NodeJS.ProcessEnv, mount: string): Nod
 }
 
 /**
- * Starts OpenBot again when this process exits, as `app.relaunch` does. The caller quits.
+ * Starts Pokebots again when this process exits, as `app.relaunch` does. The caller quits.
  *
  * Only a mounted AppImage takes the helper. All other builds, and an AppImage that runs with
  * `--appimage-extract-and-run`, keep `app.relaunch`: their executable stays where it is.

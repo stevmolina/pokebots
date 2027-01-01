@@ -14,8 +14,8 @@ import { decodeRecordResponse, getRecord, getString, isRecord } from "../protoco
 const OPENAI_PROVIDER_ID = "openai";
 
 /**
- * The model provider of Codex that `OPENAI_BASE_URL` on OpenBot's Codex page makes. The user chose it in
- * OpenBot, that page shows it, and Codex keeps OpenAI's list with it, so it is not a source.
+ * The model provider of Codex that `OPENAI_BASE_URL` on Pokebots's Codex page makes. The user chose it in
+ * Pokebots, that page shows it, and Codex keeps OpenAI's list with it, so it is not a source.
  */
 export const CODEX_VARIABLE_PROVIDER = "openbot_environment";
 

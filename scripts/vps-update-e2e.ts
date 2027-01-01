@@ -1,6 +1,6 @@
 // End-to-end check of the update from the app on a VPS (docs/docker.md#updates-from-the-app-on-a-vps-pokebots).
 // It runs the real `docker/vps-update/openbot-vps-update` as root in an Ubuntu container, with a
-// stand-in `docker` command that keeps images, tags and one OpenBot container as files. A loop in that
+// stand-in `docker` command that keeps images, tags and one Pokebots container as files. A loop in that
 // container acts as `openbot-vps-update.path`. The real `HostedUpdateAdapter` of the app runs here
 // and talks to the script only through the request and status folders, as the container app does.
 //

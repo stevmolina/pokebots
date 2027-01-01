@@ -177,7 +177,7 @@ export function WorkflowsCanvas(props: {
       return props.self;
     },
   };
-  // A channel output needs a messaging place or an OpenBot channel. Without one, a new output posts a
+  // A channel output needs a messaging place or a Pokebots channel. Without one, a new output posts a
   // notification. Only an owner or admin adds a GitHub, Discord, Telegram or Slack step, on a host that
   // runs them. The host port gives a joined server's places, channels, Telegram chats and Slack
   // workspaces only to an owner or admin, and only this computer has Discord servers.

@@ -20,7 +20,7 @@ import {
 import { type DynamicRecord, isDynamicRecord, isString } from "@pokebots/contracts/runtime-values";
 import { ContextResetBusyError } from "@pokebots/contracts/team-protocol/context-reset-v1";
 import { sourceText } from "@pokebots/i18n/source";
-import { createOpenBotLogger, registerSecretValue, toLogValue } from "@pokebots/logging";
+import { createPokebotsLogger, registerSecretValue, toLogValue } from "@pokebots/logging";
 import { RoutineInputError } from "@pokebots/team-client/routine-schedule";
 import { Effect, Exit, Schema, Scope, Semaphore } from "effect";
 import { AgentSettingsRefused } from "../backend/agent/agent-settings-refused";
@@ -43,7 +43,7 @@ import { listenLoopback } from "./listen-loopback";
 import { HttpError } from "./team-api/http-error";
 import { approvalDecision, promptAnswers } from "./team-api/request-helpers";
 
-const logger = createOpenBotLogger("automation");
+const logger = createPokebotsLogger("automation");
 
 const HOUR_MS = 60 * 60 * 1000;
 // A payload is at most 4,000 characters; four UTF-8 bytes each plus JSON escapes stay below this.
@@ -200,7 +200,7 @@ export class AutomationServer {
 
   /**
    * A release folder can move at an update, so agents run a copy at a path that stays. The copies hold no
-   * secret, and `#close` keeps them: a job that ends while OpenBot restarts still finds its command.
+   * secret, and `#close` keeps them: a job that ends while Pokebots restarts still finds its command.
    */
   readonly #copyWakeCommands = Effect.fn("AutomationServer.copyWakeCommands")(function* (this: AutomationServer) {
     const { root, wakeCommands } = this.#options;

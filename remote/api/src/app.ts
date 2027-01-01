@@ -91,7 +91,7 @@ const slackRequestSchema = z.object({
   team_id: z.string().optional(),
   team: z.object({ id: z.string() }).nullish(),
   authorizations: z.array(z.object({ team_id: z.string() })).optional(),
-  // Only to know whether the event addresses OpenBot, when a hosted server sleeps. Not the text.
+  // Only to know whether the event addresses Pokebots, when a hosted server sleeps. Not the text.
   event: z
     .object({
       type: z.string().optional(),
@@ -105,7 +105,7 @@ const slackRequestSchema = z.object({
 });
 
 // The only parts of a Telegram update that Signal reads: the chat, the callback query, the text of a
-// message, only to find a link code, and, to know whether a message can address OpenBot, the chat
+// message, only to find a link code, and, to know whether a message can address Pokebots, the chat
 // type, the entity types, and whether it replies, is in a thread, or renames or leaves the chat.
 const telegramChatSchema = z.object({ id: z.int(), type: z.string().optional().catch(undefined) });
 const telegramEntitiesSchema = z
@@ -226,7 +226,7 @@ export function createRemoteApiApp(
       else signal.revokeSession(event.sessionId);
       return new Response(null, { status: 204 });
     })
-    // The OpenBot Slack app's one request URL, for the events and button presses of every
+    // The Pokebots Slack app's one request URL, for the events and button presses of every
     // workspace. Signal checks Slack's signature, reads only the app and workspace IDs, and passes the
     // exact body to the ingress socket of the host that the app's workspace is linked to. Nothing here stores or
     // logs the body.
@@ -324,7 +324,7 @@ export function createRemoteApiApp(
       },
       { parse: "none" },
     )
-    // The OpenBot GitHub App's one webhook URL, for the events of every installation. Signal checks
+    // The Pokebots GitHub App's one webhook URL, for the events of every installation. Signal checks
     // the App's signature, reads only the installation and repository IDs, and passes the exact body
     // to the ingress socket of every host whose GitHub route names the repository. Nothing here
     // stores or logs the body.
@@ -400,7 +400,7 @@ export function createRemoteApiApp(
       },
       { parse: "none" },
     )
-    // The webhook of each OpenBot Telegram bot. Signal checks the bot's secret header, reads only the
+    // The webhook of each Pokebots Telegram bot. Signal checks the bot's secret header, reads only the
     // chat, the callback query and a link code, and passes the exact body to the ingress socket of
     // the chat's host. Nothing here stores or logs the body. A signed update is always answered 200:
     // Telegram holds back the bot's other updates while one fails. A machine that is not the entry
@@ -777,13 +777,13 @@ function telegramUpdate(
   };
 }
 
-// Entity types that can name OpenBot: `@username`, a mention of a user without a username, and a
+// Entity types that can name Pokebots: `@username`, a mention of a user without a username, and a
 // command such as `/stop@bot`. Signal reads only the type, not the text, so a mention of another
 // person also counts.
 const TELEGRAM_ADDRESSING_ENTITIES = new Set(["mention", "text_mention", "bot_command"]);
 
 /**
- * True when a message can address OpenBot, so it can start a hosted server that sleeps: a direct
+ * True when a message can address Pokebots, so it can start a hosted server that sleeps: a direct
  * message, a reply, a message in a thread, a message with a mention or a command, or a rename or a
  * removal that the host must see. The bot gets every group message, and the host answers none of the
  * others.

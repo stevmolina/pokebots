@@ -99,7 +99,7 @@ export interface ProviderCliOwners {
    * Whether the runtimes `api` reaches belong to the workspace on screen. Left out, it is
    * `isLocalServer`.
    *
-   * `window.openbot.providerRuntimes` addresses only this computer, while the agent status beside it
+   * `window.pokebots.providerRuntimes` addresses only this computer, while the agent status beside it
    * describes whichever server is open. An Update button raised for a joined server would then
    * change a runtime the user is not looking at, unless `api` reaches that server's host.
    */
@@ -437,7 +437,7 @@ export function createProviderRuntimeStore(
   }
 
   async function downloadProviderRuntime(provider: AgentProviderId): Promise<void> {
-    // A custom agent is the user's own command: OpenBot downloads nothing for it.
+    // A custom agent is the user's own command: Pokebots downloads nothing for it.
     if (!isManagedRuntimeProvider(provider) && !isInstallerProvider(provider)) return;
     const source = api();
     if (!source) throw new Error(currentText().t("update.provider.downloadsUnavailable"));
@@ -494,7 +494,7 @@ export function createProviderRuntimeStore(
   }
 
   async function cancelProviderRuntimeDownload(provider: AgentProviderId): Promise<void> {
-    // A custom agent is the user's own command: OpenBot downloads nothing for it.
+    // A custom agent is the user's own command: Pokebots downloads nothing for it.
     if (!isManagedRuntimeProvider(provider) && !isInstallerProvider(provider)) return;
     const source = api();
     if (!source) throw new Error(currentText().t("update.provider.downloadsUnavailable"));

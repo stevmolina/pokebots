@@ -140,7 +140,7 @@ export class CodexLoginFlow {
 
   /**
    * Saves an OpenAI API key as Codex's login, in a client of its own that stops at the end. Codex
-   * keeps the key in its home, as `codex login --with-api-key` does, so OpenBot stores no copy and
+   * keeps the key in its home, as `codex login --with-api-key` does, so Pokebots stores no copy and
    * Disconnect removes it. The caller restarts Codex on the new login. Codex checks the key on the
    * first request, not here.
    */
@@ -311,7 +311,7 @@ export class CodexLoginFlow {
     this.#host.setConnecting();
     return yield* Effect.gen({ self: this }, function* () {
       const bundledExecutable = this.#host.bundledExecutable();
-      // The CLI that the provider runs: the user's when it is as new as OpenBot's copy, or chosen.
+      // The CLI that the provider runs: the user's when it is as new as Pokebots's copy, or chosen.
       const resolved = yield* resolveInstalledFirst(
         resolveCodexCli,
         bundledExecutable,
@@ -362,7 +362,7 @@ export class CodexLoginFlow {
   /**
    * Holds a started login open until the provider reports it finished, or until it times out.
    *
-   * The deadline is OpenBot's, not the provider's. The code flow counts down to the same moment on
+   * The deadline is Pokebots's, not the provider's. The code flow counts down to the same moment on
    * screen, so the number the user reads is the one this timer acts on.
    */
   #track(client: AgentClient, cli: CodexCliInfo, loginId: string): PendingCodexLogin {

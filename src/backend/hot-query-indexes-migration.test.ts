@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { DatabaseSync } from "node:sqlite";
 import { afterEach, describe, expect, it } from "vitest";
-import { migrateOpenBotDatabase } from "./openbot-database-schema";
+import { migratePokebotsDatabase } from "./pokebots-database-schema";
 
 // Failure modes: an upgrade loses or changes projection rows; a partial migration leaves half the
 // indexes after a failure; a retry fails on an index that a failed run left; a newer or incomplete
@@ -17,7 +17,7 @@ function databaseAt(version: number): DatabaseSync {
   db.exec(`CREATE TABLE schema_migrations(version INTEGER PRIMARY KEY, applied_at TEXT NOT NULL);
     CREATE TEMP TRIGGER stop_at_version BEFORE INSERT ON schema_migrations WHEN new.version > ${version}
     BEGIN SELECT RAISE(ABORT, 'fixture stop'); END;`);
-  expect(() => migrateOpenBotDatabase(db)).toThrow(`migration to version ${version + 1} failed`);
+  expect(() => migratePokebotsDatabase(db)).toThrow(`migration to version ${version + 1} failed`);
   db.exec("DROP TRIGGER stop_at_version");
   return db;
 }
@@ -126,7 +126,7 @@ describe("hot query indexes migration", () => {
     seedProjectionRows(db);
     const before = contents(db);
 
-    migrateOpenBotDatabase(db);
+    migratePokebotsDatabase(db);
 
     expect(contents(db)).toEqual(before);
     for (const [name, columns] of Object.entries(EXPECTED_INDEXES)) {
@@ -230,7 +230,7 @@ describe("hot query indexes migration", () => {
       expect(explainDetails(db, entry.sql).join(" | "), `v67 plan for ${entry.name}`).toMatch(entry.beforePattern);
     }
 
-    migrateOpenBotDatabase(db);
+    migratePokebotsDatabase(db);
 
     for (const entry of cases) {
       const plan = explainDetails(db, entry.sql).join(" | ");
@@ -245,7 +245,7 @@ describe("hot query indexes migration", () => {
     const before = contents(db);
     db.exec(`CREATE TEMP TRIGGER fail_marker BEFORE INSERT ON schema_migrations WHEN new.version = 68
       BEGIN SELECT RAISE(ABORT, 'late failure'); END;`);
-    expect(() => migrateOpenBotDatabase(db)).toThrow("migration to version 68 failed");
+    expect(() => migratePokebotsDatabase(db)).toThrow("migration to version 68 failed");
     for (const name of Object.keys(EXPECTED_INDEXES)) {
       expect(indexColumns(db, name)).toEqual([]);
     }
@@ -253,7 +253,7 @@ describe("hot query indexes migration", () => {
     expect(db.prepare("SELECT version FROM schema_migrations WHERE version = 68").all()).toEqual([]);
 
     db.exec("DROP TRIGGER fail_marker");
-    migrateOpenBotDatabase(db);
+    migratePokebotsDatabase(db);
     expect(contents(db)).toEqual(before);
     for (const [name, columns] of Object.entries(EXPECTED_INDEXES)) {
       expect(indexColumns(db, name)).toEqual(columns);
@@ -266,12 +266,12 @@ describe("hot query indexes migration", () => {
     seedProjectionRows(db);
     const before = contents(db);
     db.exec("CREATE TABLE thread_activities_thread_sequence (conflict TEXT)");
-    expect(() => migrateOpenBotDatabase(db)).toThrow("migration to version 68 failed");
+    expect(() => migratePokebotsDatabase(db)).toThrow("migration to version 68 failed");
     expect(db.prepare("SELECT version FROM schema_migrations WHERE version = 68").all()).toEqual([]);
     expect(contents(db)).toEqual(before);
 
     db.exec("DROP TABLE thread_activities_thread_sequence");
-    migrateOpenBotDatabase(db);
+    migratePokebotsDatabase(db);
     expect(contents(db)).toEqual(before);
     expect(indexColumns(db, "thread_activities_thread_sequence")).toEqual(
       EXPECTED_INDEXES.thread_activities_thread_sequence,
@@ -284,9 +284,9 @@ describe("hot query indexes migration", () => {
     seedProjectionRows(db);
     const before = contents(db);
     db.exec("INSERT INTO schema_migrations VALUES(73, 'now')");
-    expect(() => migrateOpenBotDatabase(db)).toThrow("newer than this application supports");
+    expect(() => migratePokebotsDatabase(db)).toThrow("newer than this application supports");
     db.exec("DELETE FROM schema_migrations WHERE version = 73; DELETE FROM schema_migrations WHERE version = 20");
-    expect(() => migrateOpenBotDatabase(db)).toThrow("missing version 20");
+    expect(() => migratePokebotsDatabase(db)).toThrow("missing version 20");
     expect(contents(db)).toEqual(before);
     expect(indexColumns(db, "thread_activities_thread_sequence")).toEqual([]);
   });

@@ -53,7 +53,7 @@ export const messages = {
     "👋 *Pokebots è collegato*\n\nScrivi qui per chiedere ai tuoi agenti. Il WhatsApp Orchestrator risponde o passa il lavoro all'agente giusto.\n\nInvia *stop* per fermare una richiesta.",
   "status.messaging.whatsappWelcomeDedicated":
     "👋 *Pokebots è collegato*\n\nLe persone che autorizzi in Pokebots ora possono scrivere a questo numero. Una persona nuova riceve un codice: approvalo in Pokebots, in Richieste.\n\nInvia *stop* per fermare una richiesta.",
-  "status.messaging.whatsappOtherOpenBot":
+  "status.messaging.whatsappOtherPokebots":
     "Un altro Pokebots è collegato a questo numero WhatsApp, quindi puoi ricevere due risposte. Per risolvere, apri Dispositivi collegati in WhatsApp sul telefono ed esci dall’Pokebots che non usi.",
   "status.messaging.whatsappPaused":
     "Pokebots non risponde qui per 10 minuti: sono arrivati troppi messaggi in poco tempo. Se un altro Pokebots è collegato a questo numero, apri Dispositivi collegati in WhatsApp sul telefono ed esci dall’Pokebots che non usi.",

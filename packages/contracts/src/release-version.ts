@@ -1,5 +1,5 @@
 /**
- * The release versions of OpenBot: the versions that the update feeds, the installed build and the
+ * The release versions of Pokebots: the versions that the update feeds, the installed build and the
  * host release check name. They are SemVer 2.0.0, without a leading "v".
  *
  * `scripts/release-version-cases.json` is the record of how versions compare. The bash `newer()` of

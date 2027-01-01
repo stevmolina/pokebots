@@ -11,7 +11,7 @@
  */
 
 import type { RoutineSchedule, WorkflowGraph } from "@pokebots/contracts/ipc";
-import { createOpenBotLogger } from "@pokebots/logging";
+import { createPokebotsLogger } from "@pokebots/logging";
 import {
   collapseMissedOccurrences,
   nextValidRoutineOccurrence,
@@ -26,7 +26,7 @@ import { EXTERNAL_EVENT_END, EXTERNAL_EVENT_START } from "../webhook-trigger";
 import { nodeTimezone } from "./workflow-graph";
 import type { DueWorkflowTrigger, WorkflowStore } from "./workflow-store";
 
-const logger = createOpenBotLogger("workflow-triggers");
+const logger = createPokebotsLogger("workflow-triggers");
 
 /** One occurrence of a schedule trigger that came. */
 export interface ScheduledWorkflowStart {

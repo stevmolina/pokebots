@@ -266,7 +266,7 @@ interface TicketSignerConfig {
 
 type RemoteFetch = (input: string | URL | Request, init?: RequestInit) => Promise<Response>;
 
-/** The OpenBot Telegram bot that this Worker links chats for. */
+/** The Pokebots Telegram bot that this Worker links chats for. */
 interface TelegramBot {
   botId: string;
   botUsername: string;

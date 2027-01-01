@@ -29,7 +29,7 @@ interface MaintenanceContext {
   parentWindow: BrowserWindow | null;
   translate: AppTranslate;
 }
-export const exportOpenBotData = Effect.fn("Archive.exportOpenBotData")(function* (
+export const exportPokebotsData = Effect.fn("Archive.exportOpenBotData")(function* (
   context: Pick<MaintenanceContext, "service" | "mailbox" | "parentWindow" | "translate">,
 ): Effect.fn.Return<ExportResult, ArchiveOperationError> {
   const destination = yield* chooseExportDestinationEffect(

@@ -520,7 +520,7 @@ export function sweepTheme(apply: () => void): void {
   let stopped = false;
   let transition: ViewTransition | undefined;
   // A change from dark to light goes down the window, as light falls from above. Others go up.
-  const before = root.dataset.openbotColorScheme;
+  const before = root.dataset.pokebotsColorScheme;
   let down = false;
   const show = (radius: number) => {
     for (const [name, value] of Object.entries(sweepProperties(radius, down))) root.style.setProperty(name, value);
@@ -546,7 +546,7 @@ export function sweepTheme(apply: () => void): void {
       apply();
       // A skipped transition still runs its update. A stopped sweep adds nothing to the page.
       if (stopped) return;
-      down = before === "dark" && root.dataset.openbotColorScheme === "light";
+      down = before === "dark" && root.dataset.pokebotsColorScheme === "light";
       show(radiusAt(0));
       band.setDown(down);
       ripple.setDown(down);

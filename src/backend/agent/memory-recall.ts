@@ -1,8 +1,8 @@
-import { createOpenBotLogger, redactSecrets } from "@pokebots/logging";
+import { createPokebotsLogger, redactSecrets } from "@pokebots/logging";
 import type { AgentMemoryStore, RankedAgentMemory } from "../agent-memory-store";
 import { type SearchConcept, searchConcepts } from "../memory-search-terms";
 
-const logger = createOpenBotLogger("memory-recall");
+const logger = createPokebotsLogger("memory-recall");
 
 const RECALL_START = "--- saved memories about this message ---";
 const RECALL_END = "--- end of saved memories about this message ---";

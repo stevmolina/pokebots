@@ -26,7 +26,7 @@ import {
   seedEveryTable,
   sortedRows,
 } from "./migration-harness";
-import { migrateOpenBotDatabase } from "./openbot-database-schema";
+import { migratePokebotsDatabase } from "./pokebots-database-schema";
 
 const connections: DatabaseSync[] = [];
 afterEach(() => {
@@ -45,7 +45,7 @@ const fresh = (() => {
   return () => {
     if (shape) return shape;
     const db = open();
-    migrateOpenBotDatabase(db, { appliedAt: HARNESS_APPLIED_AT });
+    migratePokebotsDatabase(db, { appliedAt: HARNESS_APPLIED_AT });
     shape = {
       tables: readTableShapes(db),
       declarations: readNormalizedDeclarations(db),
@@ -63,7 +63,7 @@ function expectUpgradeKeepsData(db: DatabaseSync): void {
   const before = readTableRows(db);
   const oldMarkers = readAppliedVersions(db).filter((version) => version < 8);
 
-  migrateOpenBotDatabase(db, { appliedAt: HARNESS_APPLIED_AT });
+  migratePokebotsDatabase(db, { appliedAt: HARNESS_APPLIED_AT });
 
   const latest = fresh();
   const expected = expectedRowsAfterUpgrade(before, fromVersion, latest.versions.at(-1) ?? 0);
@@ -80,7 +80,7 @@ function expectUpgradeKeepsData(db: DatabaseSync): void {
   // A second start after a clean close runs nothing and changes nothing.
   const afterFirst = { rows: readTableRows(db), declarations: readNormalizedDeclarations(db) };
   const appliedAt = query(db, "SELECT version, applied_at FROM schema_migrations ORDER BY version");
-  migrateOpenBotDatabase(db, { appliedAt: "2026-12-01T00:00:00.000Z", closedCleanly: true });
+  migratePokebotsDatabase(db, { appliedAt: "2026-12-01T00:00:00.000Z", closedCleanly: true });
   expect({ rows: readTableRows(db), declarations: readNormalizedDeclarations(db) }).toEqual(afterFirst);
   expect(query(db, "SELECT version, applied_at FROM schema_migrations ORDER BY version")).toEqual(appliedAt);
 }

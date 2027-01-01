@@ -1,14 +1,14 @@
-// Bench of web search in an OpenBot Codex agent: Codex's own inline `web__run` against the deferred
-// `openbot.web_search` tool, which runs each search in a side Codex thread (`AgentService.searchWeb`).
+// Bench of web search in a Pokebots Codex agent: Codex's own inline `web__run` against the deferred
+// `pokebots.web_search` tool, which runs each search in a side Codex thread (`AgentService.searchWeb`).
 // Runs the real `codex app-server` with a copy of the user's Codex login (see `codex-agent-harness.ts`),
 // on GPT-6 Luna. Each variant runs the same chat on one thread: three searches, with a plain request
 // before and after each, because inline search results stay in the context of each later request.
 // The correct versions come from the npm registry and nodejs.org at the start of the run.
-//   inline   The settings that OpenBot sends: the agent searches with `web__run` in `exec`.
-//   openbot  `web_search = "disabled"` and the OpenBot catalog of an agent with no web search of its
-//            own: the agent finds `openbot.web_search` there, and each call runs one side search.
+//   inline   The settings that Pokebots sends: the agent searches with `web__run` in `exec`.
+//   openbot  `web_search = "disabled"` and the Pokebots catalog of an agent with no web search of its
+//            own: the agent finds `pokebots.web_search` there, and each call runs one side search.
 // On 2026-11-07 both used about the same tokens and `openbot` took twice as long, so Codex agents
-// keep `web__run` and do not get `openbot.web_search`.
+// keep `web__run` and do not get `pokebots.web_search`.
 // Costs about 30 GPT-6 Luna requests for each run of each variant. `bun run bench:codex-web-search`;
 // `--runs=<n>` (default 2), `--model=<id>`. Writes .openbot-build/codex-web-search-bench/report.json.
 import { mkdirSync, writeFileSync } from "node:fs";
@@ -23,7 +23,7 @@ import {
   answerCatalogTool,
   makeCodexHome,
   makeGitWorkspace,
-  openbotConfig,
+  pokebotsConfig,
   promptContents,
   type RequestUsage,
   removeRun,
@@ -148,7 +148,7 @@ async function runChat(variant: Variant, run: number) {
   await makeGitWorkspace(workspace);
   const home = await makeCodexHome(join(root, "home"));
   let current: TurnLog | null = null;
-  // Pi has no web search of its own, so its catalog offers `openbot.web_search`.
+  // Pi has no web search of its own, so its catalog offers `pokebots.web_search`.
   const catalog = variant === "inline" ? "codex" : "pi";
   const agent = await startCodexAgent(cli, home, workspace, async (request) => {
     if (request.method !== "item/tool/call" || !isRecord(request.params)) return undefined;
@@ -173,7 +173,7 @@ async function runChat(variant: Variant, run: number) {
   const turns: TurnLog[] = [];
   let webRun = false;
   try {
-    const base = openbotConfig(agent.read);
+    const base = pokebotsConfig(agent.read);
     const config = variant === "inline" ? base : { ...base, web_search: "disabled" };
     const thread = await agent.startThread(workspace, MODEL, config, catalog);
     const prompts = [

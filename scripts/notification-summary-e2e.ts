@@ -24,7 +24,7 @@ import type {
 } from "@pokebots/contracts/ipc";
 import type { LiveActivityRelayPush } from "@pokebots/contracts/live-activity-relay";
 import { isDynamicRecord } from "@pokebots/contracts/runtime-values";
-import { createOpenBotLogger } from "@pokebots/logging";
+import { createPokebotsLogger } from "@pokebots/logging";
 import {
   encodeLiveActivityBytes,
   LIVE_ACTIVITY_SECRET_BYTES,
@@ -47,7 +47,7 @@ const ROUTINE_THREAD = "fixture-routine-thread";
 const ROUTINE_ANSWER = "The nightly report is ready. Two builds failed on Linux.";
 const SECRET_COMMAND =
   "curl -H 'Authorization: Bearer sk-live-4f9a8b7c6d5e4f3a2b1c0d9e8f7a6b5c' https://api.example.com";
-const logger = createOpenBotLogger("notification-summary-e2e");
+const logger = createPokebotsLogger("notification-summary-e2e");
 
 const REPLIES = [
   {

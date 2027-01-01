@@ -4,43 +4,43 @@
 // from the root route instead of as an import here.
 
 import { faqStructuredData, type LandingQuestion } from "./landing-faq";
-import { OPENBOT_ALTERNATE_DOWNLOAD_LINKS, OPENBOT_DOWNLOAD_LINKS, OPENBOT_LINKS } from "./landing-links";
+import { POKEBOTS_ALTERNATE_DOWNLOAD_LINKS, POKEBOTS_DOWNLOAD_LINKS, POKEBOTS_LINKS } from "./landing-links";
 
-export const OPENBOT_SITE_URL = "https://pokebots.xyz/";
-export const OPENBOT_SITE_TITLE = "Pokebots: Run a team of AI agents on your computer";
-export const OPENBOT_SITE_DESCRIPTION =
+export const POKEBOTS_SITE_URL = "https://pokebots.xyz/";
+export const POKEBOTS_SITE_TITLE = "Pokebots: Run a team of AI agents on your computer";
+export const POKEBOTS_SITE_DESCRIPTION =
   "A free desktop app that runs AI agents as a team on your own computer, with the ChatGPT, Claude, Gemini or Grok plan you already pay for, or your own model.";
-export const OPENBOT_SOCIAL_IMAGE_URL = `${OPENBOT_SITE_URL}openbot-social.png`;
-/** The account `OPENBOT_LINKS.x` opens, which a shared card names. */
+export const POKEBOTS_SOCIAL_IMAGE_URL = `${POKEBOTS_SITE_URL}openbot-social.png`;
+/** The account `POKEBOTS_LINKS.x` opens, which a shared card names. */
 export const OPENBOT_X_HANDLE = "@OpenBot_";
 const OPENBOT_X_URL = "https://x.com/OpenBot_";
-const OPENBOT_REPOSITORY_URL = "https://github.com/stevmolina/pokebots";
+const POKEBOTS_REPOSITORY_URL = "https://github.com/stevmolina/pokebots";
 const OPENBOT_PRODUCT_HUNT_URL = "https://www.producthunt.com/products/openbot-3";
-const OPENBOT_LICENSE_URL = "https://polyformproject.org/licenses/noncommercial/1.0.0/";
+const POKEBOTS_LICENSE_URL = "https://polyformproject.org/licenses/noncommercial/1.0.0/";
 // One id for each entity, so that every page describes the same organization,
 // site and app, and an assistant can join what the pages say about each.
-const OPENBOT_ORGANIZATION_ID = `${OPENBOT_SITE_URL}#organization`;
-const OPENBOT_WEBSITE_ID = `${OPENBOT_SITE_URL}#website`;
-const OPENBOT_APPLICATION_ID = `${OPENBOT_SITE_URL}#app`;
+const POKEBOTS_ORGANIZATION_ID = `${POKEBOTS_SITE_URL}#organization`;
+const POKEBOTS_WEBSITE_ID = `${POKEBOTS_SITE_URL}#website`;
+const POKEBOTS_APPLICATION_ID = `${POKEBOTS_SITE_URL}#app`;
 /** Square, as schema.org wants for a publisher logo. */
-export const OPENBOT_LOGO_URL = `${OPENBOT_SITE_URL}icon-512x512.png`;
-export const OPENBOT_SOCIAL_IMAGE_ALT = "Meet Pokebots on a dark grid background";
+export const POKEBOTS_LOGO_URL = `${POKEBOTS_SITE_URL}icon-512x512.png`;
+export const POKEBOTS_SOCIAL_IMAGE_ALT = "Meet Pokebots on a dark grid background";
 
 /** The Open Graph tags of the site's own social card, which is 1600x900. */
-export const OPENBOT_SOCIAL_IMAGE_META = [
-  { property: "og:image", content: OPENBOT_SOCIAL_IMAGE_URL },
+export const POKEBOTS_SOCIAL_IMAGE_META = [
+  { property: "og:image", content: POKEBOTS_SOCIAL_IMAGE_URL },
   { property: "og:image:type", content: "image/png" },
   { property: "og:image:width", content: "1600" },
   { property: "og:image:height", content: "900" },
-  { property: "og:image:alt", content: OPENBOT_SOCIAL_IMAGE_ALT },
+  { property: "og:image:alt", content: POKEBOTS_SOCIAL_IMAGE_ALT },
 ] as const;
 
 /** The site's card in the shape of `pageSocialImageMeta`, for a page that can have either. */
-export const OPENBOT_SOCIAL_IMAGE_TAGS = {
-  openGraph: OPENBOT_SOCIAL_IMAGE_META,
+export const POKEBOTS_SOCIAL_IMAGE_TAGS = {
+  openGraph: POKEBOTS_SOCIAL_IMAGE_META,
   twitter: [
-    { name: "twitter:image", content: OPENBOT_SOCIAL_IMAGE_URL },
-    { name: "twitter:image:alt", content: OPENBOT_SOCIAL_IMAGE_ALT },
+    { name: "twitter:image", content: POKEBOTS_SOCIAL_IMAGE_URL },
+    { name: "twitter:image:alt", content: POKEBOTS_SOCIAL_IMAGE_ALT },
   ],
 } as const;
 
@@ -52,7 +52,7 @@ export interface PageSocialImage {
 }
 
 /** The card of the terms, the privacy policy and the DPA. */
-export const OPENBOT_LEGAL_SOCIAL_IMAGE: PageSocialImage = {
+export const POKEBOTS_LEGAL_SOCIAL_IMAGE: PageSocialImage = {
   path: "/social/legal.jpg",
   alt: "Plain terms. No surprises. Pokebots agents beside a paper map",
 };
@@ -90,26 +90,26 @@ const OPENBOT_PRODUCTION_HOSTS = new Set(["openbot.run", "api.openbot.run"]);
  * `noindex`, so a preview canonical does not compete with production.
  */
 export function siteUrlForPage(pageUrl: URL): string {
-  return OPENBOT_PRODUCTION_HOSTS.has(pageUrl.hostname) ? OPENBOT_SITE_URL : `${pageUrl.origin}/`;
+  return OPENBOT_PRODUCTION_HOSTS.has(pageUrl.hostname) ? POKEBOTS_SITE_URL : `${pageUrl.origin}/`;
 }
 
 /** What the app's structured data names and that this file can not import: see the note at the top. */
-export interface OpenBotApplicationFacts {
+export interface PokebotsApplicationFacts {
   /** The version of the newest release. */
   version: string;
   /** An absolute URL of a picture of the app. */
   screenshot: string;
 }
 
-export function openBotSoftwareApplication(facts: OpenBotApplicationFacts) {
+export function pokebotsSoftwareApplication(facts: PokebotsApplicationFacts) {
   return {
     "@context": "https://schema.org",
     "@type": "SoftwareApplication",
-    "@id": OPENBOT_APPLICATION_ID,
+    "@id": POKEBOTS_APPLICATION_ID,
     name: "Pokebots",
-    url: OPENBOT_SITE_URL,
-    image: OPENBOT_SOCIAL_IMAGE_URL,
-    description: OPENBOT_SITE_DESCRIPTION,
+    url: POKEBOTS_SITE_URL,
+    image: POKEBOTS_SOCIAL_IMAGE_URL,
+    description: POKEBOTS_SITE_DESCRIPTION,
     applicationCategory: "DeveloperApplication",
     applicationSubCategory: "AI agent app",
     operatingSystem: [
@@ -119,12 +119,12 @@ export function openBotSoftwareApplication(facts: OpenBotApplicationFacts) {
     ],
     // The installers themselves: schema.org's `downloadUrl` is the file, not a page about it.
     downloadUrl: [
-      OPENBOT_DOWNLOAD_LINKS.macos,
-      OPENBOT_ALTERNATE_DOWNLOAD_LINKS.macos,
-      OPENBOT_DOWNLOAD_LINKS.windows,
-      OPENBOT_DOWNLOAD_LINKS.linux,
-      OPENBOT_ALTERNATE_DOWNLOAD_LINKS.linux,
-    ].map((path) => new URL(path, OPENBOT_SITE_URL).toString()),
+      POKEBOTS_DOWNLOAD_LINKS.macos,
+      POKEBOTS_ALTERNATE_DOWNLOAD_LINKS.macos,
+      POKEBOTS_DOWNLOAD_LINKS.windows,
+      POKEBOTS_DOWNLOAD_LINKS.linux,
+      POKEBOTS_ALTERNATE_DOWNLOAD_LINKS.linux,
+    ].map((path) => new URL(path, POKEBOTS_SITE_URL).toString()),
     // What people ask an assistant for. Keep it to what the released app does.
     featureList: [
       "Runs Codex, Claude Code, Gemini (Antigravity), Grok and OpenCode agents",
@@ -143,45 +143,45 @@ export function openBotSoftwareApplication(facts: OpenBotApplicationFacts) {
     },
     softwareVersion: facts.version,
     screenshot: facts.screenshot,
-    license: OPENBOT_LICENSE_URL,
-    publisher: { "@id": OPENBOT_ORGANIZATION_ID },
-    sameAs: [OPENBOT_REPOSITORY_URL, OPENBOT_PRODUCT_HUNT_URL],
+    license: POKEBOTS_LICENSE_URL,
+    publisher: { "@id": POKEBOTS_ORGANIZATION_ID },
+    sameAs: [POKEBOTS_REPOSITORY_URL, OPENBOT_PRODUCT_HUNT_URL],
   } as const;
 }
 
-export type OpenBotSoftwareApplication = ReturnType<typeof openBotSoftwareApplication>;
+export type PokebotsSoftwareApplication = ReturnType<typeof pokebotsSoftwareApplication>;
 
 // Search engines read these two for the site name and the logo next to a result.
-const OPENBOT_ORGANIZATION = {
+const POKEBOTS_ORGANIZATION = {
   "@context": "https://schema.org",
   "@type": "Organization",
-  "@id": OPENBOT_ORGANIZATION_ID,
+  "@id": POKEBOTS_ORGANIZATION_ID,
   name: "Pokebots",
-  url: OPENBOT_SITE_URL,
-  logo: OPENBOT_LOGO_URL,
+  url: POKEBOTS_SITE_URL,
+  logo: POKEBOTS_LOGO_URL,
   sameAs: [
-    OPENBOT_REPOSITORY_URL,
+    POKEBOTS_REPOSITORY_URL,
     OPENBOT_X_URL,
-    OPENBOT_LINKS.threads,
-    OPENBOT_LINKS.linkedin,
-    OPENBOT_LINKS.reddit,
-    OPENBOT_LINKS.instagram,
-    OPENBOT_LINKS.tiktok,
-    OPENBOT_LINKS.facebook,
+    POKEBOTS_LINKS.threads,
+    POKEBOTS_LINKS.linkedin,
+    POKEBOTS_LINKS.reddit,
+    POKEBOTS_LINKS.instagram,
+    POKEBOTS_LINKS.tiktok,
+    POKEBOTS_LINKS.facebook,
     OPENBOT_PRODUCT_HUNT_URL,
   ],
 } as const;
 
-const OPENBOT_WEBSITE = {
+const POKEBOTS_WEBSITE = {
   "@context": "https://schema.org",
   "@type": "WebSite",
-  "@id": OPENBOT_WEBSITE_ID,
+  "@id": POKEBOTS_WEBSITE_ID,
   name: "Pokebots",
-  url: OPENBOT_SITE_URL,
-  publisher: { "@id": OPENBOT_ORGANIZATION_ID },
+  url: POKEBOTS_SITE_URL,
+  publisher: { "@id": POKEBOTS_ORGANIZATION_ID },
 } as const;
 
-export const OPENBOT_SECURITY_HEADERS = {
+export const POKEBOTS_SECURITY_HEADERS = {
   "Permissions-Policy": "camera=(), geolocation=(), microphone=(), payment=(), usb=()",
   "Referrer-Policy": "strict-origin-when-cross-origin",
   "Strict-Transport-Security": "max-age=31536000; includeSubDomains",
@@ -197,13 +197,13 @@ export const OPENBOT_SECURITY_HEADERS = {
  * replaces it. The caller passes the same hashed asset the `@font-face` rule asks
  * for, so the preload below is that request and not a second one.
  */
-export function openBotRootHead(interLatinFont: string) {
+export function pokebotsRootHead(interLatinFont: string) {
   return {
     meta: [
       { charSet: "utf-8" },
       { name: "viewport", content: "width=device-width, initial-scale=1" },
-      { title: OPENBOT_SITE_TITLE },
-      { name: "description", content: OPENBOT_SITE_DESCRIPTION },
+      { title: POKEBOTS_SITE_TITLE },
+      { name: "description", content: POKEBOTS_SITE_DESCRIPTION },
       { name: "application-name", content: "Pokebots" },
       { name: "color-scheme", content: "dark" },
       { name: "theme-color", content: "#1a1a1a" },
@@ -225,7 +225,7 @@ export function openBotRootHead(interLatinFont: string) {
 }
 
 /** The home page's own social card. Other pages without a card of their own keep the site's card. */
-const OPENBOT_HOME_SOCIAL_IMAGE: PageSocialImage = {
+const POKEBOTS_HOME_SOCIAL_IMAGE: PageSocialImage = {
   path: "/social/home.jpg",
   alt: "Models come and go. Your team stays. Pokebots agents on a paper planet",
 };
@@ -242,17 +242,17 @@ export interface HomePageHead {
   alternates: readonly { hreflang: string; path: string }[];
 }
 
-export function openBotHomeHead(application: OpenBotSoftwareApplication, siteUrl: string, page: HomePageHead) {
-  const image = pageSocialImageMeta(OPENBOT_HOME_SOCIAL_IMAGE, siteUrl);
-  const url = new URL(page.path, OPENBOT_SITE_URL).toString();
+export function pokebotsHomeHead(application: PokebotsSoftwareApplication, siteUrl: string, page: HomePageHead) {
+  const image = pageSocialImageMeta(POKEBOTS_HOME_SOCIAL_IMAGE, siteUrl);
+  const url = new URL(page.path, POKEBOTS_SITE_URL).toString();
   const [fallback] = page.alternates;
   return {
     meta: [
       { title: page.title },
       { name: "description", content: page.description },
       { "script:ld+json": application },
-      { "script:ld+json": OPENBOT_ORGANIZATION },
-      { "script:ld+json": OPENBOT_WEBSITE },
+      { "script:ld+json": POKEBOTS_ORGANIZATION },
+      { "script:ld+json": POKEBOTS_WEBSITE },
       { property: "og:type", content: "website" },
       { property: "og:site_name", content: "Pokebots" },
       { property: "og:locale", content: page.openGraphLocale },
@@ -272,10 +272,10 @@ export function openBotHomeHead(application: OpenBotSoftwareApplication, siteUrl
       ...page.alternates.map((alternate) => ({
         rel: "alternate",
         hreflang: alternate.hreflang,
-        href: new URL(alternate.path, OPENBOT_SITE_URL).toString(),
+        href: new URL(alternate.path, POKEBOTS_SITE_URL).toString(),
       })),
       ...(fallback
-        ? [{ rel: "alternate", hreflang: "x-default", href: new URL(fallback.path, OPENBOT_SITE_URL).toString() }]
+        ? [{ rel: "alternate", hreflang: "x-default", href: new URL(fallback.path, POKEBOTS_SITE_URL).toString() }]
         : []),
     ],
   };

@@ -12,7 +12,7 @@ import { AgentWaitStore } from "../agent-waits/agent-wait-store";
 import { AgentWaits } from "../agent-waits/agent-waits";
 import { runCauseEffect } from "../effect-boundary";
 import { MailboxStore } from "../mailbox-store";
-import { OpenBotDatabase } from "../openbot-database";
+import { PokebotsDatabase } from "../pokebots-database";
 import { NO_PROVIDER_CREDENTIALS } from "../provider-drivers";
 import { RoutineTimer } from "../routine-timer";
 import { AgentMemories } from "./agent-memories";
@@ -78,7 +78,7 @@ async function createFixture(options: {
   }) => Effect.Effect<{ kind: "text"; text: string } | null>;
 }) {
   const root = await mkdtemp(join(tmpdir(), "openbot-drain-side-thread-"));
-  const database = new OpenBotDatabase(root);
+  const database = new PokebotsDatabase(root);
   cleanup.push(async () => {
     database.close();
     await rm(root, { recursive: true, force: true });

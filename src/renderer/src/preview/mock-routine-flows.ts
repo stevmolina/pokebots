@@ -1,7 +1,7 @@
 // The routine flow group of the preview: links and positions in memory, over the mock's routines.
 // It runs no flow, so a step only exists when a story seeds one.
 
-import type { OpenBotDesktopApi, Routine, RoutineFlowLink, RoutineFlowStep, RoutineRun } from "@pokebots/contracts/ipc";
+import type { PokebotsDesktopApi, Routine, RoutineFlowLink, RoutineFlowStep, RoutineRun } from "@pokebots/contracts/ipc";
 import { sourceText } from "@pokebots/i18n/source";
 
 interface MockRoutineFlowsSource {
@@ -15,7 +15,7 @@ interface MockRoutineFlowsSource {
 export function mockRoutineFlows(
   source: MockRoutineFlowsSource,
   emit: (agentId: string) => void,
-): OpenBotDesktopApi["routineFlows"] {
+): PokebotsDesktopApi["routineFlows"] {
   const links: RoutineFlowLink[] = structuredClone(source.links ?? []);
   const steps: RoutineFlowStep[] = structuredClone(source.steps ?? []);
   const positions = new Map<string, Map<string, { x: number; y: number }>>();

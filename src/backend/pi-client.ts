@@ -7,7 +7,7 @@ import { dirname, isAbsolute, join, resolve } from "node:path";
 import { agentProviderName, type KeyOnlyProviderId } from "@pokebots/contracts/agent-providers";
 import { type DynamicRecord, isBoolean, isString } from "@pokebots/contracts/runtime-values";
 import { sourceText } from "@pokebots/i18n/source";
-import { createOpenBotLogger, type LogValue, redactSecrets, redactText } from "@pokebots/logging";
+import { createPokebotsLogger, type LogValue, redactSecrets, redactText } from "@pokebots/logging";
 import { type CauseCode, classifyFailure, httpStatusCause, structuredCause } from "@pokebots/telemetry";
 import { Cause, Effect, Exit, Option, Schema, Scope, Semaphore } from "effect";
 import { withoutTurnContext } from "./agent/developer-instructions";
@@ -72,7 +72,7 @@ import type {
 } from "./provider-history";
 import { stopProcessTree } from "./windows-process-tree";
 
-const logger = createOpenBotLogger("provider-runtime");
+const logger = createPokebotsLogger("provider-runtime");
 
 /**
  * The models that a Pi profile generation found only with Pi's extensions, as `provider/id`. The next
@@ -90,7 +90,7 @@ function piModelSelection(provider: string, model: string) {
 
 /**
  * How long a turn may send nothing, with no tool call or compaction open and no question to the
- * user, before OpenBot ends it. A model request that never answers held the turn open with no
+ * user, before Pokebots ends it. A model request that never answers held the turn open with no
  * limit (#4304). Pi ends an idle model request itself after `httpIdleTimeoutMs` (5 minutes) and
  * retries it after at most 60 seconds, so the limit is longer: Pi's own timeout and retry go first.
  */
@@ -231,7 +231,7 @@ interface PiThread {
   closed: boolean;
   gate: Semaphore.Semaphore;
   /**
-   * Opened with the session settings of `thread/start` or `thread/resume`: OpenBot tools,
+   * Opened with the session settings of `thread/start` or `thread/resume`: Pokebots tools,
    * instructions and access. A thread that a history read opened after a restart has none of them.
    */
   configured: boolean;
@@ -247,7 +247,7 @@ interface ClientEvents {
   diagnostic: [string, DiagnosticOrigin?];
 }
 
-/** Owns Pi's native sessions. The database owns OpenBot history and agent identity. */
+/** Owns Pi's native sessions. The database owns Pokebots history and agent identity. */
 export class PiAgentClient extends EventEmitter<ClientEvents> implements AgentClient {
   readonly contextCompaction = "request";
   /** Pi names the phase of its text only at `message_end`, where text before a tool call becomes a step. */
@@ -303,7 +303,7 @@ export class PiAgentClient extends EventEmitter<ClientEvents> implements AgentCl
    * Pi starts an API error with its HTTP status. A key provider's 401 and 402 point at the saved key.
    * OpenRouter's 402 "can only afford N" means that the account has credit, but not for the output
    * that the request asked for, so "no balance" is not true (#8578).
-   * A 403 is the model service's refusal, not an OpenBot permission: the text keeps the service's
+   * A 403 is the model service's refusal, not a Pokebots permission: the text keeps the service's
    * reason, which the generic permission sentence dropped (#6649).
    */
   #failureText(message: string | null): string {
@@ -619,7 +619,7 @@ export class PiAgentClient extends EventEmitter<ClientEvents> implements AgentCl
    * such as the stealth model `stealth/crouton-alpha`, did not show in the picker (#4926). This runs
    * Pi's own command, which saves the refresh before the list is read.
    *
-   * It runs without confinement: it is OpenBot's own command, with no model and no tools, and it
+   * It runs without confinement: it is Pokebots's own command, with no model and no tools, and it
    * writes only Pi's catalog cache. Its output is ignored, so the key cannot get into a log. It never
    * fails: with no network, or with an old Pi, the list is the one that Pi has.
    */
@@ -705,7 +705,7 @@ export class PiAgentClient extends EventEmitter<ClientEvents> implements AgentCl
     if (resume && requestedId) {
       const live = this.#threads.get(requestedId);
       if (live && (live.configured || !configured)) return live;
-      // The live thread has no OpenBot tools, and its next prompt would remove them from the session
+      // The live thread has no Pokebots tools, and its next prompt would remove them from the session
       // (#3343). An idle one is replaced by a thread with the session settings.
       if (live) {
         const replaced = yield* live.gate.withPermit(
@@ -755,7 +755,7 @@ export class PiAgentClient extends EventEmitter<ClientEvents> implements AgentCl
         ).pipe(toProviderClientOperationError),
       );
       this.options.reportMcpDrops?.(this.provider, handoff.dropped);
-      // In the Workspace only sandbox, the stdio servers start in OpenBot, with the environment that Pi
+      // In the Workspace only sandbox, the stdio servers start in Pokebots, with the environment that Pi
       // would give them (#6191). A profile generation runs Pi with no MCP servers.
       const relay =
         this.options.confine && !this.options.profileGeneration ? { environment: this.#environment(), cwd } : undefined;
@@ -794,7 +794,7 @@ export class PiAgentClient extends EventEmitter<ClientEvents> implements AgentCl
               "--no-tools",
               ...(withExtensions ? [] : ["--no-extensions"]),
               "--no-mcp",
-              // Such a turn reads only what OpenBot sends: no AGENTS.md or CLAUDE.md, skills, prompt
+              // Such a turn reads only what Pokebots sends: no AGENTS.md or CLAUDE.md, skills, prompt
               // templates or `SYSTEM.md` of the user. A guest of a shared room reads its answer.
               "--no-context-files",
               "--no-skills",
@@ -1043,7 +1043,7 @@ export class PiAgentClient extends EventEmitter<ClientEvents> implements AgentCl
     params: unknown,
   ) {
     const turn = thread.turn;
-    // Pi starts a message for an ended turn as a run of its own, which OpenBot did not start.
+    // Pi starts a message for an ended turn as a run of its own, which Pokebots did not start.
     // The message then waits in the queue.
     if (!turn || turn.id !== getString(params, "expectedTurnId") || turn.stopped || turn.finishing)
       return yield* providerFailure(new Error(sourceText("error.backend.steerTurnChanged")));
@@ -1076,7 +1076,7 @@ export class PiAgentClient extends EventEmitter<ClientEvents> implements AgentCl
       const index = steering.indexOf(message);
       if (index >= 0) steering.splice(index, 1);
       for (const text of steering) {
-        // A steer for an ended or stopped turn would start a Pi run that OpenBot did not start.
+        // A steer for an ended or stopped turn would start a Pi run that Pokebots did not start.
         if (thread.turn !== turn || turn.stopped || turn.finishing) return;
         yield* thread.rpc
           .request({ type: "steer", message: text })
@@ -1097,7 +1097,7 @@ export class PiAgentClient extends EventEmitter<ClientEvents> implements AgentCl
 
   #notify(method: string, thread: PiThread, params: DynamicRecord): void {
     // Usage contains only validated numeric counters. Generic secret-name matching masks `*Tokens`.
-    // A turn notice holds only OpenBot's own `{ turn: { id, status } }`. A short saved secret could
+    // A turn notice holds only Pokebots's own `{ turn: { id, status } }`. A short saved secret could
     // mask its `turn` key or its status, and the turn would then not end (#5390).
     const safe =
       method === "openbot/usage" ||
@@ -1410,7 +1410,7 @@ export class PiAgentClient extends EventEmitter<ClientEvents> implements AgentCl
     if (!keyProvider)
       for (const secret of piCustomEndpointSecrets(this.options.customEndpoints?.() ?? [])) this.#secrets.add(secret);
     const rpc = new PiRpc(this.#redact, this.provider);
-    // What Pi writes after the read, while OpenBot stops it, is not an error for the user.
+    // What Pi writes after the read, while Pokebots stops it, is not an error for the user.
     let stopping = false;
     rpc.on("diagnostic", (text) => this.emit("diagnostic", text, { duringStop: stopping }));
     return yield* Effect.acquireUseRelease(
@@ -1448,7 +1448,7 @@ export class PiAgentClient extends EventEmitter<ClientEvents> implements AgentCl
 
 /**
  * Puts back the ids of the items of a turn after the secret masking. The masking hides the whole
- * token around a saved value, and a short saved password can occur in a UUID (#5390). OpenBot and
+ * token around a saved value, and a short saved password can occur in a UUID (#5390). Pokebots and
  * Pi make these ids; they hold no text from the model or a tool.
  */
 function withOwnIds(safe: LogValue, original: DynamicRecord | ThreadItem): LogValue {

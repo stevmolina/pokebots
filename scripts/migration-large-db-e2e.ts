@@ -35,7 +35,7 @@ import {
   quote,
   seedEveryTable,
 } from "../src/backend/migration-harness";
-import { migrateOpenBotDatabase } from "../src/backend/openbot-database-schema";
+import { migratePokebotsDatabase } from "../src/backend/pokebots-database-schema";
 
 const OUT = resolve(import.meta.dirname, "../.openbot-build/migration-large-db");
 const BIG_TABLES = ["orchestration_events", "provider_history_staging", "projection_thread_messages"] as const;
@@ -105,7 +105,7 @@ if (childDatabase) {
   const db = openHarnessDatabase(childDatabase);
   const before = schemaObjects(db);
   const started = performance.now();
-  migrateOpenBotDatabase(db, { appliedAt: HARNESS_APPLIED_AT, throughVersion: through, closedCleanly: true });
+  migratePokebotsDatabase(db, { appliedAt: HARNESS_APPLIED_AT, throughVersion: through, closedCleanly: true });
   const seconds = (performance.now() - started) / 1000;
   const changes = query(db, "SELECT total_changes() AS n")[0]?.n;
   const result: StartResult = {

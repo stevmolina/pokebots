@@ -25,7 +25,7 @@ interface EndpointPayload {
   readonly compat?: PiCompat;
 }
 
-/** Pi's `openai-completions` compat flags that OpenBot sets (Pi 1.1.0 to 1.5.2 `getCompat`). */
+/** Pi's `openai-completions` compat flags that Pokebots sets (Pi 1.1.0 to 1.5.2 `getCompat`). */
 interface PiCompat {
   readonly supportsStore: false;
   readonly supportsDeveloperRole: false;
@@ -83,7 +83,7 @@ type PiThinkingLevelMap = Readonly<
  * The `reasoning_effort` that Pi sends for each of its levels, and null for a level that the endpoint
  * does not accept. Pi lists only the levels that are not null (`getSupportedThinkingLevels`, Pi 1.1.0:
  * https://github.com/earendil-works/pi/blob/abe508e1b89912adde45528136c3221eb69acdd7/packages/ai/src/models.ts#L1224-L1233).
- * Pi's `off` is OpenBot's `none`.
+ * Pi's `off` is Pokebots's `none`.
  */
 function thinkingLevelMap(efforts: readonly CustomProviderReasoningEffort[]): PiThinkingLevelMap {
   const accepted = (effort: CustomProviderReasoningEffort) => (efforts.includes(effort) ? effort : null);

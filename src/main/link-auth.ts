@@ -1,9 +1,9 @@
 // The Link sign-in (link.com, by Stripe): the OAuth device flow, the token refresh and the revoke.
 //
-// OpenBot uses Link's public client, the one that Stripe's `link-cli` uses, with OpenBot as the
+// Pokebots uses Link's public client, the one that Stripe's `link-cli` uses, with Pokebots as the
 // client hint. A public client needs no secret, so the whole sign-in stays on this computer. Link
 // shows `connection_label` in the user's list of connected apps. Link's own page carries the code,
-// so the user does not type it: OpenBot opens `verification_uri_complete`.
+// so the user does not type it: Pokebots opens `verification_uri_complete`.
 
 import { hostname } from "node:os";
 import { sourceText } from "@pokebots/i18n/source";
@@ -162,7 +162,7 @@ export const refreshLinkToken = Effect.fn("Link.refreshToken")(function* (
   return yield* linkDecode(() => tokenSet(body, now()));
 });
 
-/** Tells Link to forget a token. Link then removes OpenBot from the user's connected apps. */
+/** Tells Link to forget a token. Link then removes Pokebots from the user's connected apps. */
 export const revokeLinkToken = Effect.fn("Link.revokeToken")(function* (
   options: LinkAuthOptions & { token: string },
 ): Effect.fn.Return<void, LinkOperationError> {
@@ -173,7 +173,7 @@ export const revokeLinkToken = Effect.fn("Link.revokeToken")(function* (
   if (body.error) return yield* new LinkOperationError({ cause: flowError(body.error, body) });
 });
 
-/** An https page on link.com, the only kind that OpenBot opens for Link. */
+/** An https page on link.com, the only kind that Pokebots opens for Link. */
 export function isLinkPage(address: string): boolean {
   try {
     const url = new URL(address);

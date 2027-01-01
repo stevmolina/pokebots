@@ -14,11 +14,11 @@ import { createServer } from "node:net";
 import { resolve } from "node:path";
 import { promisify } from "node:util";
 import { isAgentTemplateSnapshot } from "@pokebots/contracts/ipc";
-import { createOpenBotLogger } from "@pokebots/logging";
+import { createPokebotsLogger } from "@pokebots/logging";
 import { chromium } from "playwright-core";
 import { resolvePackageBin } from "./package-bin";
 
-const logger = createOpenBotLogger("agent-template-page-e2e");
+const logger = createPokebotsLogger("agent-template-page-e2e");
 const run = promisify(execFile);
 
 const ROOT = resolve(import.meta.dirname, "..");

@@ -811,7 +811,7 @@ body[data-skills-marketplace] :is(.integration-dialog-backdrop, .integration-wiz
   gap: var(--pokebots-space-2);
 }
 
-/* OpenBot did not review a skill from GitHub. */
+/* Pokebots did not review a skill from GitHub. */
 .marketplace-github-trust {
   display: flex;
   align-items: center;
@@ -1044,7 +1044,7 @@ label.marketplace-skill-picker-row:hover {
   width: calc(var(--pokebots-space-1) * 56);
 }
 
-/* The skill name and, for a skill that OpenBot checked, the verified mark after it. */
+/* The skill name and, for a skill that Pokebots checked, the verified mark after it. */
 .marketplace-skill-name {
   display: flex;
   align-items: center;
@@ -1194,7 +1194,7 @@ label.marketplace-skill-picker-row:hover {
   align-self: center;
 }
 
-/* Who made the agent and whether OpenBot reviewed it, under the page header. */
+/* Who made the agent and whether Pokebots reviewed it, under the page header. */
 .marketplace-agent-trust {
   display: flex;
   gap: var(--pokebots-space-1-5);

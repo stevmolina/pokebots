@@ -9,7 +9,7 @@ export const messages = {
   "remoteDesktop.workspaceLabel": "Удалённое управление",
   "remoteDesktop.displayLabel": "Удалённый экран",
   "remoteDesktop.selectDisplay": "Выбрать экран",
-  "remoteDesktop.backToOpenBot": "Вернуться в Pokebots",
+  "remoteDesktop.backToPokebots": "Вернуться в Pokebots",
   "remoteDesktop.disconnect": "Отключить",
   "remoteDesktop.viewerTitle": "Удалённый рабочий стол Sunshine",
   "remoteDesktop.viewerLoadFailed": "Не удалось загрузить просмотр Moonlight.",

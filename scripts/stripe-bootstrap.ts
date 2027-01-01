@@ -28,7 +28,7 @@ import {
   licenseLookupKey,
   licensePlanPrice,
 } from "@pokebots/contracts/license";
-import { createOpenBotLogger, toLogValue } from "@pokebots/logging";
+import { createPokebotsLogger, toLogValue } from "@pokebots/logging";
 import { z } from "zod";
 
 /**
@@ -52,7 +52,7 @@ import { z } from "zod";
  * `bootstrapStripe` and stores the secret itself.
  */
 
-const logger = createOpenBotLogger("stripe-bootstrap");
+const logger = createPokebotsLogger("stripe-bootstrap");
 const STRIPE_API_VERSION = "2025-03-31.basil";
 
 const PLAN_NAME: Record<BillingPlanId, string> = { starter: "Starter", standard: "Standard", pro: "Pro" };

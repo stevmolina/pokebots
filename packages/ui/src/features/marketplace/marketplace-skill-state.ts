@@ -33,8 +33,8 @@ export function matches(query: string, text: string): boolean {
 }
 
 /**
- * The skills that the user's agents have and OpenBot manages, by name: no built-in, folder or home
- * skill, as OpenBot cannot add or remove those. A skill that more than one agent has is one entry.
+ * The skills that the user's agents have and Pokebots manages, by name: no built-in, folder or home
+ * skill, as Pokebots cannot add or remove those. A skill that more than one agent has is one entry.
  * Without `installedSkills`, only the loaded catalog skills.
  */
 export function userSkills(

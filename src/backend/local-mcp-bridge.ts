@@ -65,7 +65,7 @@ export interface LocalMcpSession {
 const LOCAL_MCP_PROGRESS_INTERVAL_MS = 20_000;
 
 /**
- * How long a call with no progress token may wait before OpenBot must answer it. Such a client gets
+ * How long a call with no progress token may wait before Pokebots must answer it. Such a client gets
  * no progress notification, so its own timeout cannot be reset: 60 seconds in the MCP TypeScript SDK,
  * which Cursor 2026.10 uses with no option to change it. A question answers the call before then and
  * stays open (#6230).

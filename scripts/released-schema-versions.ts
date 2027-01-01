@@ -1,6 +1,6 @@
 // Makes and checks `src/main/released-schema-versions.ts`: for each released desktop version, the
 // highest `openbot.db` schema version that it can open. The values come from the migration list of
-// `src/backend/openbot-database-schema.ts` at each `v<x.y.z>` tag.
+// `src/backend/pokebots-database-schema.ts` at each `v<x.y.z>` tag.
 //
 //   bun scripts/released-schema-versions.ts          checks the table against the tags
 //   bun scripts/released-schema-versions.ts --write  writes the table again from the tags
@@ -16,7 +16,7 @@ import { compareReleaseVersions, parseReleaseVersion } from "../packages/contrac
 
 const ROOT = resolve(import.meta.dirname, "..");
 const TABLE = join(ROOT, "src/main/released-schema-versions.ts");
-const SCHEMA_SOURCE = "src/backend/openbot-database-schema.ts";
+const SCHEMA_SOURCE = "src/backend/pokebots-database-schema.ts";
 /** The last release that does not record its schema version. Later releases are not in the table. */
 const LAST_RELEASE = "0.72.0";
 

@@ -92,7 +92,7 @@ class ControlPlane extends Context.Service<
     supportsRouteWake(): Effect.Effect<boolean>;
     reconcileDiscordGuilds(guildIds: string[], before: number): Effect.Effect<void, ControlPlaneError>;
   }
->()("@openbot/remote-api/ControlPlane") {
+>()("@pokebots/remote-api/ControlPlane") {
   static layer = Layer.sync(ControlPlane, () => {
     const ask = Effect.fn("ControlPlane.request")((path: string, payload: unknown, timeoutMilliseconds = 5_000) =>
       Effect.tryPromise({

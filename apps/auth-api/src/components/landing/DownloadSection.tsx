@@ -4,7 +4,7 @@ import { Link } from "@tanstack/solid-router";
 import { For, Show } from "solid-js";
 import { ANDROID_APK_AVAILABLE } from "../../lib/android-apk";
 import { DOWNLOAD_PLATFORM_ORDER, DOWNLOAD_PLATFORMS } from "../../lib/download-platforms";
-import { EXTERNAL_LINK_REL, OPENBOT_ALTERNATE_DOWNLOAD_LINKS, OPENBOT_ANDROID_APK_LINK } from "../../lib/landing-links";
+import { EXTERNAL_LINK_REL, POKEBOTS_ALTERNATE_DOWNLOAD_LINKS, POKEBOTS_ANDROID_APK_LINK } from "../../lib/landing-links";
 import { MOBILE_APP_ORDER, MOBILE_APPS } from "../../lib/mobile-apps";
 import { createLandingReveal } from "./createLandingReveal";
 import { LandingIcon } from "./LandingIcon";
@@ -88,7 +88,7 @@ export function DownloadSection() {
                   </a>
                   <a
                     class="landing-download-action landing-download-action-alternate"
-                    href={OPENBOT_ALTERNATE_DOWNLOAD_LINKS.macos}
+                    href={POKEBOTS_ALTERNATE_DOWNLOAD_LINKS.macos}
                   >
                     {text().intelMac}
                     <LandingIcon name="download" class="landing-download-action-icon" />
@@ -165,7 +165,7 @@ export function DownloadSection() {
                           </a>
                           <a
                             class="landing-download-action landing-download-action-alternate"
-                            href={OPENBOT_ANDROID_APK_LINK}
+                            href={POKEBOTS_ANDROID_APK_LINK}
                           >
                             {text().apk}
                             <LandingIcon name="download" class="landing-download-action-icon" />

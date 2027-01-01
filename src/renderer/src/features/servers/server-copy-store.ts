@@ -1,4 +1,4 @@
-import type { InstanceTransferResult, OpenBotDesktopApi } from "@pokebots/contracts/ipc";
+import type { InstanceTransferResult, PokebotsDesktopApi } from "@pokebots/contracts/ipc";
 import type {
   CopyAgentsAgent,
   CopyAgentsPhase,
@@ -9,8 +9,8 @@ import { currentText } from "@pokebots/ui/text";
 import { createEffect, createStore, onCleanup, untrack } from "solid-js";
 import { desktopAnalytics } from "../../analytics";
 
-export type ServerCopyCalls = Pick<OpenBotDesktopApi["instanceTransfer"], "summary" | "copy"> &
-  Partial<Pick<OpenBotDesktopApi["instanceTransfer"], "onUploadProgress">>;
+export type ServerCopyCalls = Pick<PokebotsDesktopApi["instanceTransfer"], "summary" | "copy"> &
+  Partial<Pick<PokebotsDesktopApi["instanceTransfer"], "onUploadProgress">>;
 
 interface ServerCopyState {
   fromId: string;

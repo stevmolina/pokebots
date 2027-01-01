@@ -101,7 +101,7 @@ export interface RemoteTokenProvider {
 }
 
 export class SignalTokens extends Context.Service<SignalTokens, RemoteTokenProvider>()(
-  "@openbot/remote-api/SignalTokens",
+  "@pokebots/remote-api/SignalTokens",
 ) {
   static layer(provider: RemoteTokenProvider) {
     return Layer.succeed(SignalTokens, provider);
@@ -233,9 +233,9 @@ export interface SlackDelivery {
   retryNum: number | null;
   retryReason: string | null;
   body: Uint8Array;
-  /** The request addresses OpenBot: a mention, a direct message, a thread reply or a button press. */
+  /** The request addresses Pokebots: a mention, a direct message, a thread reply or a button press. */
   wakes: boolean;
-  /** A message that does not address OpenBot. */
+  /** A message that does not address Pokebots. */
   chatter: boolean;
 }
 
@@ -857,7 +857,7 @@ export class SignalService {
    * Passes one signed Slack request to the `ingress` socket of the workspace's host and waits for
    * its answer. It resolves 503 when no host holds the workspace, the host is too busy, or it does
    * not answer in time: Slack then sends the request again. For a hosted server that sleeps it
-   * resolves 200, and keeps the request when it addresses OpenBot (`IngressQueue`). Chatter for a
+   * resolves 200, and keeps the request when it addresses Pokebots (`IngressQueue`). Chatter for a
    * host with no socket resolves 200 and is lost.
    */
   readonly deliverSlack = Effect.fn("Signal.deliverSlack")((appId: string, teamId: string, delivery: SlackDelivery) => {
@@ -1958,13 +1958,13 @@ function slackRouteKey(appId: string, teamId: string): string {
   return `${appId}:${teamId}`;
 }
 
-/** One OpenBot bot in one chat. The production and development bots can share a chat. */
+/** One Pokebots bot in one chat. The production and development bots can share a chat. */
 function telegramRouteKey(botId: string, chatId: string): string {
   return `${botId}:${chatId}`;
 }
 
 /**
- * One repository in one installation of the OpenBot GitHub App. A repository that moves to another
+ * One repository in one installation of the Pokebots GitHub App. A repository that moves to another
  * account gets another installation, so a route for the old one stops.
  */
 function githubRepositoryKey(installationId: number, repositoryId: number): string {

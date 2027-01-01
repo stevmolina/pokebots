@@ -144,8 +144,8 @@ async function open(width: number, height: number, style: Style): Promise<Page> 
   // A page error explains a story that does not start.
   page.on("pageerror", (error) => process.stderr.write(`Page error: ${error.message}\n`));
   await page.goto(`${storybook}/iframe.html?id=web-workspace--long-conversation&viewMode=story`, { timeout: 120_000 });
-  await page.waitForFunction("globalThis.openbotWebBench !== undefined", undefined, { timeout: 120_000 });
-  await page.evaluate("void (globalThis.showAnswersBench = globalThis.openbotWebBench)");
+  await page.waitForFunction("globalThis.pokebotsWebBench !== undefined", undefined, { timeout: 120_000 });
+  await page.evaluate("void (globalThis.showAnswersBench = globalThis.pokebotsWebBench)");
   await page.evaluate("globalThis.showAnswersBench.ready");
   if (width < 720) {
     const name = await page.evaluate(() => globalThis.showAnswersBench.agentNames.open);

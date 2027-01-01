@@ -23,8 +23,8 @@
 import { isAppLinkProtocol, WEB_BUTTON_LINK_SCHEME } from "./link-schemes";
 
 export const OPENBOT_PLUGIN_ORIGIN = "https://openbot.run";
-export const OPENBOT_PLUGIN_PATH_PREFIX = "/plugins/";
-export const OPENBOT_PLUGIN_HOST = "plugins";
+export const POKEBOTS_PLUGIN_PATH_PREFIX = "/plugins/";
+export const POKEBOTS_PLUGIN_HOST = "plugins";
 export const WEB_APP_PLUGIN_PARAM = "plugin";
 
 /**
@@ -40,7 +40,7 @@ export function isPluginSlug(value: string): boolean {
 /** Where a shared plugin link points. */
 export function createPluginShareUrl(slug: string): string {
   assertPluginSlug(slug);
-  return `${OPENBOT_PLUGIN_ORIGIN}${OPENBOT_PLUGIN_PATH_PREFIX}${slug}`;
+  return `${OPENBOT_PLUGIN_ORIGIN}${POKEBOTS_PLUGIN_PATH_PREFIX}${slug}`;
 }
 
 /**
@@ -61,7 +61,7 @@ export function pluginSlugFromWebAppSearch(search: string): string | null {
 /** The link the page's button opens, which raises the app on this listing. */
 export function createPokebotsPluginUrl(slug: string): string {
   assertPluginSlug(slug);
-  return `${WEB_BUTTON_LINK_SCHEME}://${OPENBOT_PLUGIN_HOST}/${slug}`;
+  return `${WEB_BUTTON_LINK_SCHEME}://${POKEBOTS_PLUGIN_HOST}/${slug}`;
 }
 
 /**
@@ -95,8 +95,8 @@ export function parsePluginUrl(value: string): string {
   const canonical =
     url.protocol === "https:" &&
     url.origin === OPENBOT_PLUGIN_ORIGIN &&
-    url.pathname.startsWith(OPENBOT_PLUGIN_PATH_PREFIX);
-  const customScheme = isAppLinkProtocol(url.protocol) && url.hostname === OPENBOT_PLUGIN_HOST;
+    url.pathname.startsWith(POKEBOTS_PLUGIN_PATH_PREFIX);
+  const customScheme = isAppLinkProtocol(url.protocol) && url.hostname === POKEBOTS_PLUGIN_HOST;
   if (
     (!canonical && !customScheme) ||
     url.username !== "" ||
@@ -110,7 +110,7 @@ export function parsePluginUrl(value: string): string {
 
   /* One segment after the prefix, and no empty one. `..` and a trailing slash both fail here before
      the pattern ever sees them. */
-  const rest = canonical ? url.pathname.slice(OPENBOT_PLUGIN_PATH_PREFIX.length) : url.pathname.replace(/^\//u, "");
+  const rest = canonical ? url.pathname.slice(POKEBOTS_PLUGIN_PATH_PREFIX.length) : url.pathname.replace(/^\//u, "");
   const segments = rest.split("/");
   if (segments.length !== 1) {
     throw new Error("The Pokebots plugin link is invalid.");

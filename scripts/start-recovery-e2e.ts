@@ -37,9 +37,9 @@ import {
 } from "node:fs";
 import { join, resolve } from "node:path";
 import { TRANSLATED_LOCALES, translateFor } from "@pokebots/i18n";
-import { createOpenBotLogger } from "@pokebots/logging";
+import { createPokebotsLogger } from "@pokebots/logging";
 import { Option, Schema } from "effect";
-import { LATEST_SCHEMA_VERSION } from "../src/backend/openbot-database-schema";
+import { LATEST_SCHEMA_VERSION } from "../src/backend/pokebots-database-schema";
 import { developmentUserDataName } from "../src/main/development-profile";
 import { START_ATTEMPTS_FILE } from "../src/main/start-attempts";
 import { resolveDevelopmentAppDataRoot } from "./development-state-paths";
@@ -50,7 +50,7 @@ const OUT = join(ROOT, ".openbot-build", NAME);
 const POLL_MS = 250;
 // The first start of a stack can build the main bundle and seed the new profile.
 const RUN_TIMEOUT_MS = 5 * 60_000;
-const logger = createOpenBotLogger(NAME);
+const logger = createPokebotsLogger(NAME);
 
 const instanceId = `wt-${createHash("sha256").update(`openbot:${NAME}:${ROOT}`).digest("hex")}`;
 const profile = join(resolveDevelopmentAppDataRoot(), developmentUserDataName("app", instanceId));

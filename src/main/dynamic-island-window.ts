@@ -14,7 +14,7 @@ import {
   IPC_ENDPOINTS,
 } from "@pokebots/contracts/ipc";
 import { sourceText } from "@pokebots/i18n/source";
-import { createOpenBotLogger, type Logger, toLogValue } from "@pokebots/logging";
+import { createPokebotsLogger, type Logger, toLogValue } from "@pokebots/logging";
 import { Deferred, Effect, Schema, Semaphore } from "effect";
 import type { BrowserWindow, Display, Rectangle } from "electron";
 import { causeHelpers } from "../backend/effect-boundary";
@@ -24,7 +24,7 @@ import { letPointerThrough, type PointerForwardingGate } from "./pointer-forward
 import { sendToRenderer } from "./renderer-ipc";
 import type { WindowsTopmostKeeper } from "./windows-topmost-keeper";
 
-const logger = createOpenBotLogger("dynamic-island-window");
+const logger = createPokebotsLogger("dynamic-island-window");
 
 const DYNAMIC_ISLAND_WINDOW_SIZE = { width: 614, height: 380 } as const;
 const DYNAMIC_ISLAND_COMPACT_WINDOW_HEIGHT = 50;
@@ -73,7 +73,7 @@ export interface DynamicIslandWindowControllerOptions {
   getPrimaryDisplay: () => Display;
   getMainWindow: () => BrowserWindow | null;
   getFullWindows?: () => BrowserWindow[];
-  /** The OpenBot window that has the keyboard, if one has it. */
+  /** The Pokebots window that has the keyboard, if one has it. */
   getFocusedWindow: () => BrowserWindow | null;
   ensureMainWindow?: () => Promise<BrowserWindow>;
   presentMainWindow: (window: BrowserWindow) => void;
@@ -102,7 +102,7 @@ export class DynamicIslandWindowController {
   readonly #inputRegions = new Map<number, AgentDockInputRect[]>();
   /** X11: the shape that each window has now. Chromium applies it again after a move or a resize. */
   readonly #appliedShapes = new WeakMap<BrowserWindow, string>();
-  /** macOS: for each display whose panel has the keyboard, the OpenBot window that had it before. */
+  /** macOS: for each display whose panel has the keyboard, the Pokebots window that had it before. */
   readonly #keyboardReturn = new Map<number, BrowserWindow | null>();
   readonly #preferenceMutation = Semaphore.makeUnsafe(1);
   readonly #windowReconciliation = Semaphore.makeUnsafe(1);
@@ -238,9 +238,9 @@ export class DynamicIslandWindowController {
     if (wantsKeyboard && !window.isFocused()) window.focus();
     if (!interactive && bounds) this.#scheduleCollapse(displayId, window);
     // On macOS, a panel that is no longer focusable keeps the keyboard, so typing went nowhere (#9450).
-    // When the island closes, the OpenBot window that had the keyboard gets it back. Not before: the
+    // When the island closes, the Pokebots window that had the keyboard gets it back. Not before: the
     // island renderer ends its interaction when its window loses focus, and the pointer can still be on
-    // it. When another app had the keyboard, the panel keeps it: hiding the panel can bring an OpenBot
+    // it. When another app had the keyboard, the panel keeps it: hiding the panel can bring a Pokebots
     // window to the front (electron/electron#35483, #3497).
     if (
       keyboardReturn &&

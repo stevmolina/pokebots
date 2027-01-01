@@ -1,7 +1,7 @@
 import { existsSync, readFileSync, statSync } from "node:fs";
 import { dirname, join, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
-import { createOpenBotLogger } from "@pokebots/logging";
+import { createPokebotsLogger } from "@pokebots/logging";
 import { Effect, Result } from "effect";
 import { checkRemoteTicketSigning } from "../server/remote-control-plane";
 import type { WorkerBindings } from "../server/types";
@@ -165,7 +165,7 @@ function staticResponse(clientDir: string, pathname: string): Response | null {
   return new Response(file, { headers });
 }
 
-const logger = createOpenBotLogger("self-hosted-auth-api");
+const logger = createPokebotsLogger("self-hosted-auth-api");
 
 async function main(): Promise<void> {
   installSelfHostedLogging();

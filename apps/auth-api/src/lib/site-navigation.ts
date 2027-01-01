@@ -12,7 +12,7 @@ import { BRAND_ROUTE } from "./brand-page";
 import { CHANGELOG_ROUTE } from "./changelog";
 import { HEADER_COLLECTIONS } from "./content";
 import type { CollectionArticle, ContentCollection } from "./content-collection";
-import { OPENBOT_LINKS } from "./landing-links";
+import { POKEBOTS_LINKS } from "./landing-links";
 import { MARKETPLACE_APPS_ROUTE } from "./marketplace-routes";
 import { SITE_PLUGINS, type SitePlugin } from "./plugins";
 import { PRICING_ROUTE } from "./pricing-page";
@@ -48,7 +48,7 @@ export type ResourceLink = {
   id: SiteResourceId;
   /** The seed of the gradient behind the icon. It is the English label, so each row keeps its colours. */
   seed: string;
-  /** "logo" draws the OpenBot mark. */
+  /** "logo" draws the Pokebots mark. */
   icon: LandingIconName | "logo";
 } & ({ to: typeof CHANGELOG_ROUTE | typeof BRAND_ROUTE | "/download" } | { href: string });
 
@@ -87,14 +87,14 @@ export const SITE_NAVIGATION_SECTIONS: readonly SiteNavigationSection[] = [
   {
     kind: "resources",
     id: "resources",
-    footer: { href: OPENBOT_LINKS.repository },
+    footer: { href: POKEBOTS_LINKS.repository },
     links: [
       { id: "download", seed: "Download", icon: "download", to: "/download" },
       { id: "changelog", seed: "Changelog", icon: "refresh", to: CHANGELOG_ROUTE },
-      { id: "community", seed: "Community", icon: "contact", href: OPENBOT_LINKS.discord },
-      { id: "documentation", seed: "Documentation", icon: "folder", href: OPENBOT_LINKS.documentation },
+      { id: "community", seed: "Community", icon: "contact", href: POKEBOTS_LINKS.discord },
+      { id: "documentation", seed: "Documentation", icon: "folder", href: POKEBOTS_LINKS.documentation },
       { id: "brand", seed: "Brand", icon: "logo", to: BRAND_ROUTE },
-      { id: "status", seed: "Status", icon: "cloud", href: OPENBOT_LINKS.status },
+      { id: "status", seed: "Status", icon: "cloud", href: POKEBOTS_LINKS.status },
     ],
   },
 ];

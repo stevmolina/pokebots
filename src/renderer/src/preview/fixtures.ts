@@ -912,7 +912,7 @@ export const STORY_APP_INFO = {
 
 /**
  * The marketplace surfaces. Storybook and the preview both reach the modal through
- * `mock-openbot.ts`, so an empty list here reads as "the marketplace is empty" rather than "the
+ * `mock-pokebots.ts`, so an empty list here reads as "the marketplace is empty" rather than "the
  * preview never wired this up" — which is what the three stubs it replaced looked like.
  */
 // Self-contained sample artwork keeps preview icons available without network requests.

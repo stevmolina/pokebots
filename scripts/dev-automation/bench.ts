@@ -18,7 +18,7 @@ import { homedir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { isDynamicRecord, isString } from "@pokebots/contracts/runtime-values";
-import { createOpenBotLogger, toLogValue } from "@pokebots/logging";
+import { createPokebotsLogger, toLogValue } from "@pokebots/logging";
 import { type Browser, chromium, type Page } from "playwright-core";
 import { developmentInstanceIdForWorktree, developmentUserDataName } from "../../src/main/development-profile";
 import { resolveDevelopmentAppDataRoot } from "../development-state-paths";
@@ -44,7 +44,7 @@ import { writeHeapSnapshot } from "./memory-profile";
 import { readStartupMarks, startRenderRecording } from "./render-metrics";
 import { ResourceSampler } from "./resource-sampler";
 
-const logger = createOpenBotLogger("dev-bench", (line) => process.stderr.write(`${line}\n`), "info");
+const logger = createPokebotsLogger("dev-bench", (line) => process.stderr.write(`${line}\n`), "info");
 
 const PROJECT_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..", "..");
 const BENCH_ROOT = join(PROJECT_ROOT, ".openbot-build", "dev-automation", "bench");
@@ -128,7 +128,7 @@ function isAppWindowUrl(url: string): boolean {
 async function findAppPage(browser: Browser): Promise<Page | null> {
   for (const page of browser.contexts().flatMap((context) => context.pages())) {
     if (!isAppWindowUrl(page.url())) continue;
-    if ((await page.evaluate("typeof window.openbot").catch(() => "")) === "object") return page;
+    if ((await page.evaluate("typeof window.pokebots").catch(() => "")) === "object") return page;
   }
   return null;
 }
@@ -156,7 +156,7 @@ async function connect(app: BenchApp): Promise<{ browser: Browser; page: Page }>
   const page = await waitFor("the app window", READY_TIMEOUT_MS, () => findAppPage(browser));
   // Ready means the backend answers, not only that the window painted.
   const agentCount = await waitFor("the agent list", READY_TIMEOUT_MS, () =>
-    page.evaluate<number>("window.openbot.agent.listAgents().then((agents) => agents.length)"),
+    page.evaluate<number>("window.pokebots.agent.listAgents().then((agents) => agents.length)"),
   );
   await signInBenchAccount(page, logger);
   // The workspace, not the sign-in or connecting screen, is what a run measures.

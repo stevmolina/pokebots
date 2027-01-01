@@ -7,7 +7,7 @@ import { PlatformProvider } from "../src/platform";
 import type { MockCrmSeed } from "../src/preview/mock-crm";
 import { crmDemoSeed } from "./crm-fixtures";
 import { requireFixture, STORY_AGENTS } from "./fixtures";
-import { createMockOpenBot } from "./mock-openbot";
+import { createMockPokebots } from "./mock-pokebots";
 
 /*
  * The CRM page of a server against the preview mock: customers, plans, payments, tags and the changes
@@ -24,12 +24,12 @@ const CRM_AGENTS: AgentProfile[] = ["chief", "research", "sales"].map((id) =>
 /** With `connectors`, the page opens the connectors, as the right-click menu of the CRM rail button does. */
 function CrmStory(props: { seed: MockCrmSeed; connectors?: boolean }) {
   const [connectors, setConnectors] = createSignal(props.connectors === true);
-  const previousApi = window.openbot;
-  const mock = createMockOpenBot({ crm: props.seed });
-  window.openbot = mock.api;
+  const previousApi = window.pokebots;
+  const mock = createMockPokebots({ crm: props.seed });
+  window.pokebots = mock.api;
   onCleanup(() => {
     mock.dispose();
-    window.openbot = previousApi;
+    window.pokebots = previousApi;
   });
   return (
     <PlatformProvider>

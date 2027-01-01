@@ -1,7 +1,7 @@
 // Drives the MCP probe and McpOAuth against a local MCP server for issue #5440.
 // bun scripts/mcp-sign-in-client-metadata-document-e2e.ts
 // The authorization server acts as ElevenLabs' does: it has no registration endpoint and sets
-// `client_id_metadata_document_supported`. OpenBot must send its client metadata document URL as
+// `client_id_metadata_document_supported`. Pokebots must send its client metadata document URL as
 // the `client_id`, with no secret, and keep a record that the encrypted store can read again after
 // a restart. A server that offers registration as well must keep the registration. A server that
 // refuses each registration, as Railway does (#7855), must get the document instead. A server that
@@ -608,7 +608,7 @@ async function main(): Promise<void> {
     report.cases.push(noDocument);
 
     // YNAB refuses `127.0.0.1` and `localhost` with `invalid_redirect_uri`. It lists the document, but
-    // refuses it too, on its sign-in page, where OpenBot cannot see the refusal (#12367). With or
+    // refuses it too, on its sign-in page, where Pokebots cannot see the refusal (#12367). With or
     // without the document, the sign-in says so in plain words and opens no page.
     for (const document of [true, false]) {
       const redirect = await runCase(

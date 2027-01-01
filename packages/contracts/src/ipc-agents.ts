@@ -62,7 +62,7 @@ export type AgentDefaults = Record<AgentDefaultKey, boolean> & {
    * script that loops from spending the user's provider quota.
    */
   automationRunsPerHour: number;
-  /** Agents end each git commit message that they write with `OPENBOT_COMMIT_TRAILER`, for all agents. */
+  /** Agents end each git commit message that they write with `POKEBOTS_COMMIT_TRAILER`, for all agents. */
   commitCoAuthor: boolean;
 };
 
@@ -71,7 +71,7 @@ export type AgentDefaults = Record<AgentDefaultKey, boolean> & {
  * of the `pokebotsapp[bot]` account (user id 360799014), so GitHub links the co-author to the Pokebots app.
  * The symbol keeps its released name.
  */
-export const OPENBOT_COMMIT_TRAILER = "Co-authored-by: Pokebots <360799014+pokebotsapp[bot]@users.noreply.github.com>";
+export const POKEBOTS_COMMIT_TRAILER = "Co-authored-by: Pokebots <360799014+pokebotsapp[bot]@users.noreply.github.com>";
 
 /**
  * The trailer that earlier releases added, for the `openbotgit[bot]` account (user id 335604065). Commits
@@ -332,17 +332,17 @@ export interface AgentSummary {
   /**
    * The named browser profile that the tabs of the agent use. Local-only, like `access`. It comes
    * before `ownBrowserSession`; see `agentBrowserProfile`. The agent store also sets
-   * `ownBrowserSession` with it, so an older OpenBot opens the agent's own session, never the shared one.
+   * `ownBrowserSession` with it, so an older Pokebots opens the agent's own session, never the shared one.
    */
   browserProfileId?: string;
   /**
    * Whether the agent asks its provider (Codex or Claude) for the fast service tier of its model. Local-only, like `access`.
-   * Absent means that OpenBot leaves the tier to the provider. A provider change turns it off.
+   * Absent means that Pokebots leaves the tier to the provider. A provider change turns it off.
    */
   fastMode?: boolean;
   /**
    * With `fastMode`, the agent asks for the Ultrafast tier in place of Fast. Local-only, like `access`.
-   * A model without the tier runs at the standard tier. An older OpenBot ignores it and runs Fast.
+   * A model without the tier runs at the standard tier. An older Pokebots ignores it and runs Fast.
    */
   ultrafast?: boolean;
   /**
@@ -416,7 +416,7 @@ export function isAgentSummary(value: unknown): value is AgentSummary {
 }
 
 /**
- * An agent that a client reads from a host. A newer host can run it on a provider that this OpenBot
+ * An agent that a client reads from a host. A newer host can run it on a provider that this Pokebots
  * does not know; the agent stays listed, and its chat works because the host runs it.
  */
 export type ClientAgentSummary = Omit<AgentSummary, "provider"> & { provider: AgentProviderRef };

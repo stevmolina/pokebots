@@ -1,5 +1,5 @@
 import { type ChildProcess, type ExecFileException, execFile } from "node:child_process";
-import { createOpenBotLogger } from "@pokebots/logging";
+import { createPokebotsLogger } from "@pokebots/logging";
 import { Effect, Fiber, Schema } from "effect";
 
 /**
@@ -11,7 +11,7 @@ class ProcessTreeFailed extends Schema.TaggedError<ProcessTreeFailed>()("Process
   cause: Schema.Defect(),
 }) {}
 
-const logger = createOpenBotLogger("windows-process-tree");
+const logger = createPokebotsLogger("windows-process-tree");
 
 /** Runs `taskkill /T /F` on a tree. Its error, or null when it stopped each process of the tree. */
 const taskkillTree = (pid: number) =>

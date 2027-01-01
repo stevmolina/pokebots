@@ -12,7 +12,7 @@ import { ConversationRuntime } from "../src/backend/agent/conversation-runtime";
 import { ProviderRuntime } from "../src/backend/agent/provider-runtime";
 import { AgentStore } from "../src/backend/agent-store";
 import { runCauseEffect } from "../src/backend/effect-boundary";
-import { OpenBotDatabase } from "../src/backend/openbot-database";
+import { PokebotsDatabase } from "../src/backend/pokebots-database";
 import { BUILT_IN_PROVIDER_DRIVERS, NO_PROVIDER_CREDENTIALS } from "../src/backend/provider-drivers";
 
 const OUT = resolve(import.meta.dirname, "../.openbot-build/muse-sign-in-reason-e2e");
@@ -95,7 +95,7 @@ const root = await mkdtemp(join(tmpdir(), "openbot-muse-sign-in-reason-e2e-"));
 const executable = join(root, "bin", "muse");
 const saved = { OPENBOT_MUSE_PATH: process.env.OPENBOT_MUSE_PATH, FAKE_MUSE_DIR: process.env.FAKE_MUSE_DIR };
 process.env.OPENBOT_MUSE_PATH = executable;
-const store = new AgentStore(join(root, "profile"), join(root, "home"), new OpenBotDatabase(join(root, "profile")));
+const store = new AgentStore(join(root, "profile"), join(root, "home"), new PokebotsDatabase(join(root, "profile")));
 const report: {
   passed: boolean;
   cases: { name: string; state?: string; message?: string | null; opened: string[]; error?: string }[];

@@ -130,7 +130,7 @@ import { answerAcpRunner } from "./runner-client/acp-setup";
 import { CLAUDE_THREAD_SETUP, isClaudeThreadSetupInput } from "./runner-client/claude-thread-setup";
 import type { ProviderRunner } from "./runner-client/provider-runner";
 
-/** One command OpenBot runs against a provider's own CLI, waiting for the process to exit. */
+/** One command Pokebots runs against a provider's own CLI, waiting for the process to exit. */
 interface ProviderCliCommand {
   readonly argv: readonly string[];
   readonly env: (cli: AgentCliInfo) => Record<string, string>;
@@ -147,11 +147,11 @@ interface ProviderCliCommand {
    */
   readonly acpLogout?: true | AcpExtensionMethod;
   /**
-   * On Windows, a sign-in at this computer also gives its page to OpenBot (`signInPageByOpenBot`).
+   * On Windows, a sign-in at this computer also gives its page to Pokebots (`signInPageByPokebots`).
    * Only for a sign-in, and for a CLI that runs `BROWSER` with the page and then waits without a word
    * when its own browser launch opens nothing.
    */
-  readonly windowsPageByOpenBot?: true;
+  readonly windowsPageByPokebots?: true;
   /**
    * Reads the end of a failed sign-in's output, and gives a safe message for the user when it knows
    * the reason, or null. Only for a sign-in: the process then writes to pipes (`waitForSignInProcess`).
@@ -213,7 +213,7 @@ export interface ProviderHomeAccountSupport {
 
 /**
  * For a CLI that keeps one sign-in for each computer user, with no folder variable: each account
- * after the first is one API key of the provider, which OpenBot stores (`ProviderAccountKeys`). No
+ * after the first is one API key of the provider, which Pokebots stores (`ProviderAccountKeys`). No
  * browser sign-in and no CLI sign-out apply to it, and it reports no usage.
  */
 export interface ProviderKeyAccountSupport {
@@ -274,7 +274,7 @@ const CLAUDE_SIGN_IN: ProviderCliCommand = {
   argv: ["auth", "login", "--claudeai"],
   env: CLAUDE_COMMAND_ENV,
   timeoutMs: CLI_LOGIN_TIMEOUT_MS,
-  windowsPageByOpenBot: true,
+  windowsPageByPokebots: true,
   failureText: claudeSignInFailure,
 };
 
@@ -285,7 +285,7 @@ const CLAUDE_SIGN_IN: ProviderCliCommand = {
  * `OPENCODE_API_KEY` for its free tier too, and a key there replaced the free tier's own key: a
  * refused key then failed each free model with "provider authentication required" (#7550).
  * `OPENCODE_DISABLE_AUTOUPDATE` is not optional on a managed install -- a CLI that updates itself
- * past the pin fails the exact-version compare in `verifyInstalledRuntime`, and OpenBot would then
+ * past the pin fails the exact-version compare in `verifyInstalledRuntime`, and Pokebots would then
  * keep re-downloading a runtime it already has.
  */
 function opencodeEnv(cli: AgentCliInfo): Record<string, string> {
@@ -299,23 +299,23 @@ function opencodeEnv(cli: AgentCliInfo): Record<string, string> {
  * answer say what it is, and a new arm is a compile error at both sites rather than a wrong login.
  */
 type ProviderSignIn =
-  /** The provider's own protocol hands back a URL for OpenBot to open. */
+  /** The provider's own protocol hands back a URL for Pokebots to open. */
   | { kind: "browser" }
-  /** OpenBot spawns the provider's CLI and waits for the process to exit. */
+  /** Pokebots spawns the provider's CLI and waits for the process to exit. */
   | { kind: "cli-command"; command: ProviderSignInCommand }
-  /** The user signs in with the CLI themselves; OpenBot only re-probes the provider afterwards. */
+  /** The user signs in with the CLI themselves; Pokebots only re-probes the provider afterwards. */
   | { kind: "external" }
   /** The host opens an interactive terminal and refreshes the account when it closes. */
   | { kind: "terminal"; timeoutMs: number }
   /**
-   * OpenBot starts the `muse serve` device sign-in and opens its page, which holds the code.
+   * Pokebots starts the `muse serve` device sign-in and opens its page, which holds the code.
    * `muse login` with no terminal only prints that page and never opens it.
    */
   | { kind: "muse-device"; timeoutMs: number }
   | AcpAuthenticateSignIn;
 
 /**
- * OpenBot starts the ACP server and calls `authenticate` with this method, which opens a browser
+ * Pokebots starts the ACP server and calls `authenticate` with this method, which opens a browser
  * from the server. Only the sign-in process calls it: in a status probe it would open a browser.
  */
 interface AcpAuthenticateSignIn {
@@ -332,7 +332,7 @@ interface AcpAuthenticateSignIn {
  * host asks Meta for. `cli` spawns the provider's CLI and reads its link: `device` prints a code the
  * user confirms, `paste` waits for the code the provider's page shows, which the user copies back,
  * and `link` is a page that signs the CLI in by itself. `acp-delegated` is an ACP sign-in whose server
- * gives its page to OpenBot instead of a browser, as a `link`.
+ * gives its page to Pokebots instead of a browser, as a `link`.
  */
 type ProviderCodeSignIn =
   | { kind: "codex-device" }
@@ -427,7 +427,7 @@ function antigravityAppDataDir(context: ProviderClientContext): string {
 /**
  * The CLI ignores `GEMINI_HOME` and takes its folders as flags: the Gemini home as an absolute path,
  * and the app data folder relative to the Gemini home. A relative Gemini home logs "must be an
- * absolute path", and on Windows no relative path reaches another drive. OpenBot keeps each
+ * absolute path", and on Windows no relative path reaches another drive. Pokebots keeps each
  * account's folder in `GEMINI_HOME` for itself and passes it here.
  */
 const antigravityArgv = (
@@ -441,7 +441,7 @@ const antigravityArgv = (
 
 /**
  * The sandbox paths of a Gemini process: in the account's `GEMINI_HOME` when it has one. The
- * sandbox cannot create the folders in a new account's home, so OpenBot makes them.
+ * sandbox cannot create the folders in a new account's home, so Pokebots makes them.
  */
 function antigravityAccountStatePaths(context: ProviderClientContext) {
   const state = antigravityStatePaths({ ...process.env, ...context.accountEnvironment });
@@ -455,7 +455,7 @@ const GEMINI_API_KEY_METHOD = "gemini-api-key";
 /**
  * The Windows Antigravity server unpacks about 310 MB into the temporary folder at each start, and a
  * process that is stopped or times out leaves that copy behind. Each process gets a folder that
- * OpenBot removes (`provider-temp.ts`).
+ * Pokebots removes (`provider-temp.ts`).
  */
 export function antigravityTemp(context: Pick<ProviderClientContext, "providerTempDirectory" | "availableDiskBytes">) {
   return context.providerTempDirectory
@@ -479,7 +479,7 @@ const CLINE_ARGV: readonly string[] = ["--acp"];
 
 /**
  * By default, the Cline CLI runs its sessions in a hub process that it detaches and that other Cline
- * processes share. That process would outlive OpenBot and would escape a Workspace only sandbox, so
+ * processes share. That process would outlive Pokebots and would escape a Workspace only sandbox, so
  * every Cline process runs its sessions in itself. The managed CLI must not replace itself.
  */
 const CLINE_ENV: Readonly<Record<string, string>> = {
@@ -489,7 +489,7 @@ const CLINE_ENV: Readonly<Record<string, string>> = {
 
 /**
  * The sandbox lets a Cline process write in its data folder, not create `~/.cline` itself. A CLI
- * that only `CLINE_API_KEY` signs in has not made that folder yet, so OpenBot makes it.
+ * that only `CLINE_API_KEY` signs in has not made that folder yet, so Pokebots makes it.
  */
 function confineClineTarget(target: SpawnTarget, confinement: ProcessConfinement): SpawnTarget {
   const state = clineStatePaths();
@@ -517,7 +517,7 @@ function requireHermesProvider(_connection: ClientSideConnection, initialization
     : Effect.void;
 }
 
-/** The sandbox lets a Hermes process write in its folder, not create it, so OpenBot makes it. */
+/** The sandbox lets a Hermes process write in its folder, not create it, so Pokebots makes it. */
 function confineHermesTarget(
   target: SpawnTarget,
   confinement: ProcessConfinement,
@@ -564,7 +564,7 @@ function kimiProcessEnv(
 }
 
 /**
- * The sandbox lets a process write in its state folders, not create them, so OpenBot makes them.
+ * The sandbox lets a process write in its state folders, not create them, so Pokebots makes them.
  * The agent's own environment can move them: `KIMI_SHARE_DIR` for Kimi, the XDG variables for Devin.
  */
 function confineWithState(
@@ -631,7 +631,7 @@ export interface ProviderClientContext {
    */
   readonly reportMcpDrops?: McpDropReporter;
   /**
-   * What OpenBot downloaded for the MCP servers, read at spawn like everything else here. Optional
+   * What Pokebots downloaded for the MCP servers, read at spawn like everything else here. Optional
    * for the same reason as `reportMcpDrops`: a driver without one sees the machine as it is.
    */
   readonly mcpToolRuntimes?: McpToolRuntimeSource;
@@ -658,7 +658,7 @@ export interface ProviderClientContext {
    */
   readonly mcpOAuthProxySettings?: McpOAuthProxySettingsStore;
   /**
-   * The OpenBot version that the OAuth proxy names to a server it signed in to. Optional: without it
+   * The Pokebots version that the OAuth proxy names to a server it signed in to. Optional: without it
    * the proxy passes on the provider's own `clientInfo`.
    */
   readonly appVersion?: string;
@@ -669,12 +669,12 @@ export interface ProviderClientContext {
    */
   servesModel?(modelId: string): boolean;
   /**
-   * A folder OpenBot owns for files it gives a provider process, outside every root an agent can
+   * A folder Pokebots owns for files it gives a provider process, outside every root an agent can
    * write. Optional for the same reason as `reportMcpDrops`.
    */
   readonly providerStateDirectory?: string;
   /**
-   * A folder OpenBot owns for the temporary files of provider processes, emptied at each launch.
+   * A folder Pokebots owns for the temporary files of provider processes, emptied at each launch.
    * Optional for the same reason as `reportMcpDrops`: without it a process uses the system folder.
    * The app gives it on Windows only.
    */
@@ -739,12 +739,12 @@ export interface ProviderClientContext {
   readonly providerRunner?: ProviderRunner;
   /**
    * The environment variables of a provider on this server, read at each spawn. Each process of the
-   * provider gets them after OpenBot's own values, except the names that the host refuses
+   * provider gets them after Pokebots's own values, except the names that the host refuses
    * (`PROVIDER_ENVIRONMENT_RESERVED_NAMES`). Optional for the same reason as `reportMcpDrops`.
    */
   readonly providerEnvironment?: (provider: ProviderEnvironmentProvider) => Readonly<Record<string, string>>;
   /**
-   * The HTTP requests that OpenBot itself sends to a provider's service, such as the Gemini quota
+   * The HTTP requests that Pokebots itself sends to a provider's service, such as the Gemini quota
    * read. The app gives Chromium's network stack, which uses the computer's proxy settings; Node
    * `fetch` ignores them (#11278). Optional: without it the read uses Node `fetch`.
    */
@@ -904,8 +904,8 @@ export interface BuiltInProviderDriver {
   signIn: ProviderSignIn;
   /**
    * The files that give the provider's CLI its sign-in or its keys. The host checks the account
-   * again when one of them changes, so a sign-in done outside OpenBot, such as over SSH, needs no
-   * restart. Absent for a provider that OpenBot always signs in itself.
+   * again when one of them changes, so a sign-in done outside Pokebots, such as over SSH, needs no
+   * restart. Absent for a provider that Pokebots always signs in itself.
    */
   signInFiles?(): readonly string[];
   /** Absent for a provider that has no sign-in on another device. */
@@ -1023,7 +1023,7 @@ export const BUILT_IN_PROVIDER_DRIVERS: readonly BuiltInProviderDriver[] = [
   },
   {
     id: "inception",
-    // The key is pasted into OpenBot. Pi's own sign-in stays on the Pi row.
+    // The key is pasted into Pokebots. Pi's own sign-in stays on the Pi row.
     signIn: { kind: "external" },
     cliProvider: "pi",
     resolveCli: resolvePiCli,
@@ -1034,7 +1034,7 @@ export const BUILT_IN_PROVIDER_DRIVERS: readonly BuiltInProviderDriver[] = [
   },
   {
     id: "deepseek",
-    // The key is pasted into OpenBot. Pi's own sign-in stays on the Pi row.
+    // The key is pasted into Pokebots. Pi's own sign-in stays on the Pi row.
     signIn: { kind: "external" },
     cliProvider: "pi",
     resolveCli: resolvePiCli,
@@ -1045,7 +1045,7 @@ export const BUILT_IN_PROVIDER_DRIVERS: readonly BuiltInProviderDriver[] = [
   },
   {
     id: "openrouter",
-    // The key is pasted into OpenBot. Pi's own sign-in stays on the Pi row.
+    // The key is pasted into Pokebots. Pi's own sign-in stays on the Pi row.
     signIn: { kind: "external" },
     cliProvider: "pi",
     resolveCli: resolvePiCli,
@@ -1059,7 +1059,7 @@ export const BUILT_IN_PROVIDER_DRIVERS: readonly BuiltInProviderDriver[] = [
     signIn: { kind: "muse-device", timeoutMs: CLI_LOGIN_TIMEOUT_MS },
     // On this computer only: no Team API protocol carries a Muse code sign-in.
     codeSignIn: { kind: "muse-device", timeoutMs: CLI_LOGIN_TIMEOUT_MS },
-    // Removes the saved Meta account or key. OpenBot's own key is in `META_API_KEY`, which stays.
+    // Removes the saved Meta account or key. Pokebots's own key is in `META_API_KEY`, which stays.
     signOut: { argv: ["logout"], env: () => ({ MUSE_NO_AUTO_UPDATE: "1" }), timeoutMs: 30_000 },
     resolveCli: resolveMuseCli,
     createClient: (cli, timeout, context, confinement) =>
@@ -1124,8 +1124,8 @@ export const BUILT_IN_PROVIDER_DRIVERS: readonly BuiltInProviderDriver[] = [
       // Codex reads the system roots itself and skips a root that it cannot parse. With
       // `SSL_CERT_FILE` it reads only that file and stops at start on one such root, such as a GOST
       // root on Windows, with "workspace routing discovery failed" (#8112). So Codex does not get
-      // OpenBot's file. A file that the user set is not in `serverEnvironment` and still applies.
-      const { SSL_CERT_FILE: _openBotRoots, ...serverEnvironment } = context.serverEnvironment ?? {};
+      // Pokebots's file. A file that the user set is not in `serverEnvironment` and still applies.
+      const { SSL_CERT_FILE: _pokebotsRoots, ...serverEnvironment } = context.serverEnvironment ?? {};
       // The variables go in the spawn environment: the app-server is one process for every agent.
       // Codex leaves a name with KEY, SECRET or TOKEN out of the shells that its agents run.
       const variables = context.providerEnvironment?.("codex") ?? {};
@@ -1176,11 +1176,11 @@ export const BUILT_IN_PROVIDER_DRIVERS: readonly BuiltInProviderDriver[] = [
   {
     id: "claude",
     // On Windows the CLI opens its page with `rundll32`. When that opens nothing, it waits for the
-    // whole timeout, and its link goes to an output that OpenBot does not read (#8454).
+    // whole timeout, and its link goes to an output that Pokebots does not read (#8454).
     signIn: { kind: "cli-command", command: CLAUDE_SIGN_IN },
     codeSignIn: { kind: "cli", flow: "paste", command: CLAUDE_CODE_SIGN_IN },
     // On macOS the CLI keeps the credential in a keychain item named after the folder, so the
-    // sign-out removes that item before OpenBot removes the folder.
+    // sign-out removes that item before Pokebots removes the folder.
     accounts: {
       homeVariable: "CLAUDE_CONFIG_DIR",
       signIn: CLAUDE_SIGN_IN,
@@ -1323,7 +1323,7 @@ export const BUILT_IN_PROVIDER_DRIVERS: readonly BuiltInProviderDriver[] = [
   {
     id: "opencode",
     // `opencode auth login` is an interactive terminal UI and cannot be spawned headless, so the
-    // optional OpenCode Go key is pasted into OpenBot instead. Nothing is required to sign in:
+    // optional OpenCode Go key is pasted into Pokebots instead. Nothing is required to sign in:
     // with no credential at all the CLI still lists the free models and answers a turn.
     signIn: { kind: "external" },
     // The free tier stays in the picker when discovery fails or answers empty. OpenCode 2.2.5 and
@@ -1825,7 +1825,7 @@ export const BUILT_IN_PROVIDER_DRIVERS: readonly BuiltInProviderDriver[] = [
       timeoutMs: CLI_LOGIN_TIMEOUT_MS,
     },
     // A joined server has no browser that the user sees. Vibe 3.1.0's `browser-auth-delegated` gives
-    // the Mistral page to OpenBot, and asks Mistral until the user finishes there, on any device.
+    // the Mistral page to Pokebots, and asks Mistral until the user finishes there, on any device.
     codeSignIn: {
       kind: "acp-delegated",
       methodId: "browser-auth-delegated",
@@ -1914,7 +1914,7 @@ export const BUILT_IN_PROVIDER_DRIVERS: readonly BuiltInProviderDriver[] = [
                 confineHermesTarget(target, confinement, { ...process.env, ...context.agentEnvironment?.() }),
             }
           : {}),
-        // The OpenBot settings (`hermes-settings.ts`) for the Hermes folder that the process uses.
+        // The Pokebots settings (`hermes-settings.ts`) for the Hermes folder that the process uses.
         extraEnv: () => {
           const agentEnvironment = context.agentEnvironment?.() ?? {};
           return {
@@ -1948,7 +1948,7 @@ export const BUILT_IN_PROVIDER_DRIVERS: readonly BuiltInProviderDriver[] = [
   },
   {
     id: "acp",
-    // Each custom agent signs in its own way, in its own CLI. OpenBot only checks it again.
+    // Each custom agent signs in its own way, in its own CLI. Pokebots only checks it again.
     signIn: { kind: "external" },
     // A custom agent can need more than 5 s to start and open a probe session in `initialize` and
     // again in `model/list`: Claude Agent ACP with a few plugins and MCP servers does.
@@ -2035,7 +2035,7 @@ function customAgentChild(
       : {
           // A variable the user saved on this agent wins over the GitHub connection's. The
           // `GIT_CONFIG_*` entries count on from the user's own, so they always apply. A certificate
-          // folder saved here also keeps out OpenBot's `SSL_CERT_FILE`: `httpx` reads the file first.
+          // folder saved here also keeps out Pokebots's `SSL_CERT_FILE`: `httpx` reads the file first.
           extraEnv: () =>
             Object.fromEntries(
               Object.entries(context.agentEnvironment?.({ ...process.env, ...env }) ?? {}).filter(

@@ -17,7 +17,7 @@ import type { ConversationMessage } from "@pokebots/contracts/ipc";
 import { AgentStore } from "../src/backend/agent-store";
 import { databaseRows, requiredNumberColumn } from "../src/backend/database/database-rows";
 import { runCauseEffect } from "../src/backend/effect-boundary";
-import { OpenBotDatabase } from "../src/backend/openbot-database";
+import { PokebotsDatabase } from "../src/backend/pokebots-database";
 
 const OUT = resolve(import.meta.dirname, "../.openbot-build/conversation-update-supersede-e2e");
 const UPDATED = "conversation.snapshot-updated";
@@ -146,7 +146,7 @@ const cases: Array<{ name: string; expectedUpdateEvents: number; run: (write: Wr
 
 async function runCase(name: string, expectedUpdateEvents: number, run: (write: Write) => void): Promise<CaseReport> {
   const root = await mkdtemp(join(tmpdir(), "openbot-update-supersede-"));
-  const database = new OpenBotDatabase(join(root, "state"));
+  const database = new PokebotsDatabase(join(root, "state"));
   const store = new AgentStore(join(root, "state"), join(root, "home"), database);
   try {
     await runCauseEffect(store.initialize());

@@ -1,6 +1,6 @@
 /**
  * The Telegram settings of a trigger and of an output card. A Telegram trigger starts a run when a person
- * starts a conversation with OpenBot in a linked group chat. A Telegram output replies to that message,
+ * starts a conversation with Pokebots in a linked group chat. A Telegram output replies to that message,
  * adds a reaction to it, or posts in a chat.
  */
 

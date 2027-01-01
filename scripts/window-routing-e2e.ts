@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { EventEmitter } from "node:events";
 import { mkdir, writeFile } from "node:fs/promises";
 import { runInNewContext } from "node:vm";
-import { IPC_ENDPOINTS, type OpenBotDesktopApi } from "@pokebots/contracts/ipc";
+import { IPC_ENDPOINTS, type PokebotsDesktopApi } from "@pokebots/contracts/ipc";
 
 const bundle = await Bun.build({
   entrypoints: ["src/preload/index.ts"],
@@ -36,10 +36,10 @@ function summaries(active: string, ids = ["local", "east", "west"], connectionSe
 function desktop(search: string) {
   const events = new EventEmitter();
   const calls: { channel: string; input: unknown; reply: (value: unknown) => void }[] = [];
-  const worlds = new Map<string, OpenBotDesktopApi>();
+  const worlds = new Map<string, PokebotsDesktopApi>();
   const electron = {
     contextBridge: {
-      exposeInMainWorld: (name: string, api: OpenBotDesktopApi) => worlds.set(name, api),
+      exposeInMainWorld: (name: string, api: PokebotsDesktopApi) => worlds.set(name, api),
       executeInMainWorld: () => undefined,
     },
     ipcRenderer: Object.assign(events, {

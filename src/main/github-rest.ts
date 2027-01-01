@@ -1,4 +1,4 @@
-// The GitHub REST calls of workflows: the changes of GitHub outputs, made as the OpenBot GitHub App's
+// The GitHub REST calls of workflows: the changes of GitHub outputs, made as the Pokebots GitHub App's
 // bot, the labels and people that an output can choose, and the newest events of a repository for
 // "Run with last event". The backend keeps the rules; this adapter keeps the tokens and the HTTP.
 

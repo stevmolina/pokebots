@@ -2,7 +2,7 @@
 // Instructions page. The folders and the Instructions page also work for a joined server's agent,
 // through `agent-folders-v1` and `agent-instructions-v1`.
 
-import { agentFolderParent, type OpenBotDesktopApi } from "@pokebots/contracts/ipc";
+import { agentFolderParent, type PokebotsDesktopApi } from "@pokebots/contracts/ipc";
 import type { AgentFolderCalls } from "@pokebots/ui/features/conversation/AgentFolders";
 import type {
   AgentInstructionsCalls,
@@ -10,18 +10,18 @@ import type {
 } from "@pokebots/ui/features/conversation/AgentInstructionsView";
 import type { HostFolderPickMode } from "@pokebots/ui/features/conversation/HostFolderPicker";
 
-/** Read on each call: tests and stories replace `window.openbot` per case. */
+/** Read on each call: tests and stories replace `window.pokebots` per case. */
 export function agentFolderCalls(): AgentFolderCalls {
   return {
-    list: (agentId) => window.openbot.agent.listAgentFolders(agentId),
+    list: (agentId) => window.pokebots.agent.listAgentFolders(agentId),
     choose: (agentId, replace) =>
-      window.openbot.agent.chooseAgentFolder(replace === undefined ? { agentId } : { agentId, replace }),
-    add: (agentId, path) => window.openbot.agent.addAgentFolder({ agentId, path }),
-    remove: (agentId, path) => window.openbot.agent.removeAgentFolder({ agentId, path }),
-    drop: (agentId, folder) => window.openbot.agent.addDroppedAgentFolder(agentId, folder),
-    exclude: (agentId) => window.openbot.agent.chooseAgentExclusion(agentId),
-    addExclusion: (agentId, path) => window.openbot.agent.addAgentExclusion({ agentId, path }),
-    include: (agentId, path) => window.openbot.agent.removeAgentExclusion({ agentId, path }),
+      window.pokebots.agent.chooseAgentFolder(replace === undefined ? { agentId } : { agentId, replace }),
+    add: (agentId, path) => window.pokebots.agent.addAgentFolder({ agentId, path }),
+    remove: (agentId, path) => window.pokebots.agent.removeAgentFolder({ agentId, path }),
+    drop: (agentId, folder) => window.pokebots.agent.addDroppedAgentFolder(agentId, folder),
+    exclude: (agentId) => window.pokebots.agent.chooseAgentExclusion(agentId),
+    addExclusion: (agentId, path) => window.pokebots.agent.addAgentExclusion({ agentId, path }),
+    include: (agentId, path) => window.pokebots.agent.removeAgentExclusion({ agentId, path }),
   };
 }
 
@@ -34,7 +34,7 @@ export type HostFolderPickFn = (
 
 /** The host calls behind a joined server's folders. The desktop sends them through preload. */
 export type AgentFoldersApi = Pick<
-  OpenBotDesktopApi["agent"],
+  PokebotsDesktopApi["agent"],
   | "listAgentFolders"
   | "addAgentFolder"
   | "removeAgentFolder"
@@ -44,7 +44,7 @@ export type AgentFoldersApi = Pick<
 >;
 
 /** The host calls behind a joined server's Instructions page. The desktop sends them through preload. */
-export type AgentInstructionsApi = Pick<OpenBotDesktopApi["agent"], "readAgentInstructions" | "saveAgentInstructions">;
+export type AgentInstructionsApi = Pick<PokebotsDesktopApi["agent"], "readAgentInstructions" | "saveAgentInstructions">;
 
 /**
  * The folders of an agent on a joined server. The native picker shows only this computer, so `pick`
@@ -56,7 +56,7 @@ export function remoteAgentFolderCalls(
   pick: HostFolderPickFn,
   api?: AgentFoldersApi,
 ): AgentFolderCalls {
-  const agent = () => api ?? window.openbot.agent;
+  const agent = () => api ?? window.pokebots.agent;
   const list = (agentId: string) => agent().listAgentFolders(agentId, serverId);
   return {
     list,
@@ -88,7 +88,7 @@ export function remoteAgentFolderCalls(
 
 /** The folders in one folder of a joined server's computer, for the host folder browser. */
 export function browseHostFolders(serverId: string, agentId: string, path: string | null, api?: AgentFoldersApi) {
-  return (api ?? window.openbot.agent).browseAgentFolders({ agentId, path }, serverId);
+  return (api ?? window.pokebots.agent).browseAgentFolders({ agentId, path }, serverId);
 }
 
 type InstructionsWatcher = Parameters<AgentInstructionsFileCalls["watch"]>[0];
@@ -118,7 +118,7 @@ export function agentInstructionsCalls(
   api?: AgentInstructionsApi,
 ): Omit<AgentInstructionsCalls, "openLink"> {
   const watchers = watchersOf(serverId ?? "");
-  const agent = () => api ?? window.openbot.agent;
+  const agent = () => api ?? window.pokebots.agent;
   return {
     read: (agentId) => agent().readAgentInstructions(agentId, serverId),
     save: async (agentId, text, expected) => {
@@ -130,6 +130,6 @@ export function agentInstructionsCalls(
       watchers.add(watcher);
       return () => watchers.delete(watcher);
     },
-    reveal: serverId === undefined ? (agentId) => window.openbot.agent.revealAgentInstructions(agentId) : undefined,
+    reveal: serverId === undefined ? (agentId) => window.pokebots.agent.revealAgentInstructions(agentId) : undefined,
   };
 }

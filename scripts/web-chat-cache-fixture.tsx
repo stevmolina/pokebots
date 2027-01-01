@@ -9,7 +9,7 @@ import type { WebRuntimeFactory } from "../src/renderer/src/features/web-client/
 import { WebHostRequestError } from "../src/renderer/src/features/web-client/web-host-connections";
 import type { WebWorkspaceRuntime } from "../src/renderer/src/features/web-client/web-runtime";
 import { requireFixture, STORY_AGENT_SUMMARIES } from "../src/renderer/src/preview/fixtures";
-import { createMockOpenBot } from "../src/renderer/src/preview/mock-openbot";
+import { createMockPokebots } from "../src/renderer/src/preview/mock-pokebots";
 import { mockWebRuntimeFor } from "../src/renderer/src/preview/mock-web-runtime";
 import "../src/renderer/src/features/web-client/web-client.css";
 
@@ -50,7 +50,7 @@ function messages(agentId: string): ConversationMessage[] {
 // They stay when the workspace mounts again after a sign-in, as the real hosts do.
 const hosts = HOST_IDS.map((hostId) => {
   const agents = agentsOf(hostId);
-  const mock = createMockOpenBot({ agents });
+  const mock = createMockPokebots({ agents });
   for (const agent of agents)
     mock.updateConversationSnapshot(agent.id, (snapshot) => {
       snapshot.threadId = agent.threadId;

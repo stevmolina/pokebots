@@ -104,7 +104,7 @@ import {
   isSessionMachines,
   isSessionPlacementResult,
   LOCAL_SERVER_ID,
-  type OpenBotDesktopApi,
+  type PokebotsDesktopApi,
   parseThreadAutoArchiveSetting,
   type RequestEndpoint,
   type ServerScope,
@@ -707,7 +707,7 @@ window.addEventListener("paste", (event) => {
 });
 window.addEventListener("change", (event) => {
   const input = event.target;
-  if (!(input instanceof HTMLInputElement) || input.dataset.openbotAttachmentPicker !== "true") return;
+  if (!(input instanceof HTMLInputElement) || input.dataset.pokebotsAttachmentPicker !== "true") return;
   void importFiles([...(input.files ?? [])]);
 });
 
@@ -890,7 +890,7 @@ async function readServers(request: Promise<ServerSummary[]>): Promise<ServerSum
   return publishServers(await request, revision);
 }
 
-const openbotApi: OpenBotDesktopApi = {
+const pokebotsApi: PokebotsDesktopApi = {
   ...bridgeGroup(IPC_ENDPOINTS.app, {
     getAppInfo: decodeAppInfo,
     getSetupState: decodeAppSetupState,
@@ -1931,4 +1931,4 @@ const openbotApi: OpenBotDesktopApi = {
   }),
 };
 
-contextBridge.exposeInMainWorld("openbot", openbotApi);
+contextBridge.exposeInMainWorld("openbot", pokebotsApi);

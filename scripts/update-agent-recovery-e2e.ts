@@ -56,7 +56,7 @@ const { AgentStore } = await import("../src/backend/agent-store");
 const { ClaudeAgentClient } = await import("../src/backend/claude-client");
 const { runCauseEffect } = await import("../src/backend/effect-boundary");
 const { MailboxStore } = await import("../src/backend/mailbox-store");
-const { OpenBotDatabase } = await import("../src/backend/openbot-database");
+const { PokebotsDatabase } = await import("../src/backend/pokebots-database");
 
 const STAND_IN_CLAUDE = `#!${process.execPath}
 const fs = require("node:fs");
@@ -188,7 +188,7 @@ const browser: AgentBrowserHost = {
 };
 
 function openService(claude: boolean) {
-  const database = new OpenBotDatabase(userData);
+  const database = new PokebotsDatabase(userData);
   const store = new AgentStore(userData, home, database);
   const mailbox = new MailboxStore(userData, store.sharedRoot, store.database);
   const service = new AgentService({
@@ -618,7 +618,7 @@ try {
     await quitIntoUpdate();
 
     // Record a provider turn that reached SQLite after the checkpoint. It has no mailbox request.
-    const database = new OpenBotDatabase(userData);
+    const database = new PokebotsDatabase(userData);
     try {
       await runCauseEffect(database.initialize());
       const turnId = crypto.randomUUID();

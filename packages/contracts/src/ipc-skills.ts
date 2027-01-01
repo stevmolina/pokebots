@@ -41,7 +41,7 @@ export interface MarketplaceSkillSummary {
   version: number;
   installs: number;
   featured: boolean;
-  /** OpenBot checked the skill beyond the listing review. Absent from a Worker that has no such flag. */
+  /** Pokebots checked the skill beyond the listing review. Absent from a Worker that has no such flag. */
   verified?: boolean;
   iconUrl: string | null;
   updatedAt: string;
@@ -110,7 +110,7 @@ export interface SubmitSkillInput {
 
 /**
  * `workspace` is a skill folder in `.agents/skills`, `.claude/skills` or `.opencode/skills` of the
- * agent workspace that OpenBot did not install. OpenBot lists it read-only and never writes to it.
+ * agent workspace that Pokebots did not install. Pokebots lists it read-only and never writes to it.
  */
 export const INSTALLED_SKILL_ORIGINS = ["marketplace", "managed", "local", "workspace"] as const;
 
@@ -163,7 +163,7 @@ export interface InstalledSkill {
  * apply the same rules, so the count and the cap of one agent are the same in both.
  */
 
-/** A skill that OpenBot puts on the agent. The user does not remove it. */
+/** A skill that Pokebots puts on the agent. The user does not remove it. */
 export function isBuiltInSkill(skill: InstalledSkill): boolean {
   return (
     skill.origin === "managed" ||
@@ -172,7 +172,7 @@ export function isBuiltInSkill(skill: InstalledSkill): boolean {
   );
 }
 
-/** A skill in a skill folder that OpenBot lists but does not manage. */
+/** A skill in a skill folder that Pokebots lists but does not manage. */
 export function isFolderSkill(skill: InstalledSkill): boolean {
   return skill.origin === "workspace";
 }
@@ -181,7 +181,7 @@ export function isSkillEnabled(skill: InstalledSkill): boolean {
   return skill.enabled !== false;
 }
 
-/** A skill that OpenBot can remove from the agent: not built in, not in a folder, not a home skill. */
+/** A skill that Pokebots can remove from the agent: not built in, not in a folder, not a home skill. */
 export function isRemovableSkill(skill: InstalledSkill): boolean {
   return !isBuiltInSkill(skill) && !isFolderSkill(skill) && !isHomeSkillId(skill.skillId);
 }
@@ -196,7 +196,7 @@ export function userAssignedSkills(skills: readonly InstalledSkill[]): Installed
   return skills.filter(isUserAssignedSkill).sort((left, right) => left.name.localeCompare(right.name));
 }
 
-/** A skill in a folder OpenBot did not write is not an assignment, so it does not count toward the cap. */
+/** A skill in a folder Pokebots did not write is not an assignment, so it does not count toward the cap. */
 export function assignedSkillCount(skills: readonly InstalledSkill[]): number {
   return skills.filter((skill) => !isBuiltInSkill(skill) && !isFolderSkill(skill)).length;
 }

@@ -28,5 +28,5 @@ export const DISCORD_GATEWAY_INTENTS = (1 << 0) | (1 << 9) | (1 << 12);
  */
 export const DISCORD_MESSAGE_CONTENT_INTENT = 1 << 15;
 
-/** The avatar of the Discord Orchestrator agent that OpenBot adds. */
+/** The avatar of the Discord Orchestrator agent that Pokebots adds. */
 export const DISCORD_ORCHESTRATOR_AVATAR = { avatarSeed: "discord-orchestrator", avatarHue: 245 } as const;

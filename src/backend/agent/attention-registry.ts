@@ -44,7 +44,7 @@ import {
   validateUiBlockResponse,
 } from "@pokebots/contracts/ui-blocks";
 import { sourceText } from "@pokebots/i18n/source";
-import { createOpenBotLogger, redactText, registerSecretValue, toLogValue } from "@pokebots/logging";
+import { createPokebotsLogger, redactText, registerSecretValue, toLogValue } from "@pokebots/logging";
 import { Deferred, Effect, Option, Result, Schema } from "effect";
 import { getDomain } from "tldts";
 import type { AgentApiKeys, SavedApiKey } from "../agent-api-keys";
@@ -120,7 +120,7 @@ import {
 import { compactRuntimeApproval, compactRuntimeQuestion } from "./runtime-snapshot";
 import { isDynamicToolCall } from "./thread-items";
 
-const logger = createOpenBotLogger("attention-registry");
+const logger = createPokebotsLogger("attention-registry");
 
 /**
  * How long a call of the agent waits for a person. Then the call gets an answer that nobody answered yet,
@@ -495,11 +495,11 @@ interface PendingBrowserTakeover {
   submitting?: boolean;
   /** The card is on the screen, so the call waits for the person. */
   shown?: true;
-  /** The saved login that OpenBot filled without the card, so the agent does not credit the user. */
+  /** The saved login that Pokebots filled without the card, so the agent does not credit the user. */
   vaultLoginId?: string;
-  /** Why OpenBot did not fill a saved login, so the agent can tell the user and correct its call. */
+  /** Why Pokebots did not fill a saved login, so the agent can tell the user and correct its call. */
   vaultSkipped?: string;
-  /** The person selected Done after they used the page. A secret that OpenBot entered is not this. */
+  /** The person selected Done after they used the page. A secret that Pokebots entered is not this. */
   personCompleted?: true;
   /** A member selected Done on another device, not in the window of this computer. */
   memberCompleted?: true;
@@ -507,7 +507,7 @@ interface PendingBrowserTakeover {
   personCancelled?: true;
   /** The user asked to save the typed password, but the secure input failed, so nothing was saved (#10462). */
   vaultNotSaved?: true;
-  /** OpenBot could not finish the secure fill, so the user got the page: the fixed reason, or "" (#10536). */
+  /** Pokebots could not finish the secure fill, so the user got the page: the fixed reason, or "" (#10536). */
   secureInputFailed?: string;
   params: DynamicToolCallParams;
   request: BrowserTakeoverRequest;
@@ -620,7 +620,7 @@ export interface AttentionRegistryOptions {
   emitError(code: string, error: unknown, agentId?: string): void;
   emitRuntimeSnapshot(): void;
   /**
-   * The vault the user shared with OpenBot, or null. A password or authenticator request for a login
+   * The vault the user shared with Pokebots, or null. A password or authenticator request for a login
    * saved there is filled without a card: putting the login in the shared vault is the consent.
    */
   passwordVault?: PasswordVault | null | undefined;
@@ -636,7 +636,7 @@ export interface AttentionRegistryOptions {
   apiKeys?: AgentApiKeys | null | undefined;
   /**
    * The agent, provider thread and turn that started a running Codex subagent, by the subagent's own
-   * thread. A subagent asks for consent from that thread, which OpenBot did not start.
+   * thread. A subagent asks for consent from that thread, which Pokebots did not start.
    */
   codexSubagentParent?(childThreadId: string): CodexSubagentParent | undefined;
   /**
@@ -657,7 +657,7 @@ export interface AttentionRegistryOptions {
   personWaitMs?: number | undefined;
   /**
    * Whether this turn runs a routine. Its run shows "needs attention" while a question waits, so its calls
-   * wait with no limit of OpenBot: a detached question would let the run end as if it were done.
+   * wait with no limit of Pokebots: a detached question would let the run end as if it were done.
    */
   routineTurn?(turnId: string): boolean;
   /** A person closed a question of the host with Skip, so no answer comes. */
@@ -872,7 +872,7 @@ export class AttentionRegistry {
         .map((pending) => ({
           requestId: this.#localHandle(pending),
           questions: structuredClone(pending.questions),
-          requiresOpenBot: pending.questions.some(localQuestionNeedsOpenBot),
+          requiresOpenBot: pending.questions.some(localQuestionNeedsPokebots),
         })),
       approvals: [...this.#approvals.values()]
         .filter((pending) => pending.approval.agentId === agentId)
@@ -892,7 +892,7 @@ export class AttentionRegistry {
       const pending = [...this.#prompts.values()].find(
         (entry) => entry.agentId === agentId && this.#localHandles.get(entry) === input.requestId,
       );
-      if (!pending || pending.questions.some(localQuestionNeedsOpenBot)) {
+      if (!pending || pending.questions.some(localQuestionNeedsPokebots)) {
         return yield* attentionStep(() => {
           throw new InactiveAttentionRequest(sourceText("error.backend.promptInactive"));
         });
@@ -1370,7 +1370,7 @@ export class AttentionRegistry {
   }
 
   /**
-   * The one rule for every approval OpenBot could answer itself: the agent has Full access. A
+   * The one rule for every approval Pokebots could answer itself: the agent has Full access. A
    * Workspace only agent asks to go outside the limit the user chose, so its approvals reach the user,
    * except a file change that its confined process may already write (`#confinedWrite`). An agent at
    * Ask first has no standing grant.
@@ -1683,7 +1683,7 @@ export class AttentionRegistry {
     this.#takeovers.set(requestId, pending);
     const show = Effect.gen({ self: this }, function* () {
       // The card is only shown once the tab has actually been handed over -- references invalidated,
-      // diagnostics cleared, any recording stopped. Asking the user for control OpenBot then failed to
+      // diagnostics cleared, any recording stopped. Asking the user for control Pokebots then failed to
       // give them would leave the agent acting on the page underneath them.
       const prepare = Effect.gen({ self: this }, function* () {
         if (params.tool === "submit_secret") {
@@ -1896,7 +1896,7 @@ export class AttentionRegistry {
   /**
    * Answers `request_link_payment`: asks Link for a one-time card, and waits while the user approves or
    * declines the payment in Link. The answer names the card for `fill_card`, never its number or code.
-   * Link's approval is the user's consent, so OpenBot asks nothing more here.
+   * Link's approval is the user's consent, so Pokebots asks nothing more here.
    */
   readonly requestLinkPayment = Effect.fn("AttentionRegistry.requestLinkPayment")(function* (
     this: AttentionRegistry,
@@ -2122,7 +2122,7 @@ export class AttentionRegistry {
     );
     const args = Result.isSuccess(call) && call.success.tool === "submit_secret" ? call.success.args : undefined;
     // A call with a `loginId` has no username. The password then goes to that login's username, so a
-    // saved login that OpenBot did not fill gets the new password and no second login is made (#8053).
+    // saved login that Pokebots did not fill gets the new password and no second login is made (#8053).
     const loginId = args?.loginId;
     const chosen =
       loginId && this.#passwordVault
@@ -2527,7 +2527,7 @@ export class AttentionRegistry {
 
   /**
    * Only the consent that Codex marks is covered, a tool set to ask every time included. A form, a
-   * hand-off, a sign-in and any request that OpenBot does not know still reach the user. A Workspace
+   * hand-off, a sign-in and any request that Pokebots does not know still reach the user. A Workspace
    * only agent keeps its card: it asks to go outside the limit the user chose. Computer Use is
    * covered too: its own switch already lets the agent control apps, and Full access means no card.
    */
@@ -3364,7 +3364,7 @@ class AttentionOperationFailed extends Schema.TaggedError<AttentionOperationFail
 }) {}
 
 /** Redacted choice labels and IDs cannot be sent back as the provider's original values. */
-function localQuestionNeedsOpenBot(question: AgentPromptQuestion): boolean {
+function localQuestionNeedsPokebots(question: AgentPromptQuestion): boolean {
   return (
     question.isSecret ||
     redactText(question.id) !== question.id ||

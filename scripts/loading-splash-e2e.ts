@@ -25,7 +25,7 @@ import assert from "node:assert/strict";
 import { execFileSync, spawn } from "node:child_process";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
-import { createOpenBotLogger } from "@pokebots/logging";
+import { createPokebotsLogger } from "@pokebots/logging";
 import type { CDPSession, Page } from "playwright-core";
 import { argument, WAIT_MS } from "./channel-e2e-support";
 import { type AutomationSession, assertMutationAllowed, connectToDevApp } from "./dev-automation/cdp-client";
@@ -45,7 +45,7 @@ const accountWaitS = Number(argument("account-wait") ?? "6");
 assert.ok(Number.isFinite(accountWaitS) && accountWaitS > 0, "--account-wait takes a number of seconds.");
 assert.match(label, /^\w[\w.-]*$/, "--label takes a folder name, not a path.");
 const OUT = resolve(ROOT, ".openbot-build", NAME, label);
-const logger = createOpenBotLogger(NAME);
+const logger = createPokebotsLogger(NAME);
 
 interface SplashLog {
   /** Each pile screen when it showed: ms after the page start, the age of its pile when it mounted, and its parents. */
@@ -125,13 +125,13 @@ const RECORDER = `(() => {
     if (reading) return;
     reading = true;
     try {
-      const remote = (await window.openbot.servers.list()).find((server) => server.kind === "remote");
+      const remote = (await window.pokebots.servers.list()).find((server) => server.kind === "remote");
       const last = log.states[log.states.length - 1];
       const state = remote?.state ?? "none";
       const issue = remote?.issue?.code ?? null;
       if (!last || last.state !== state || last.issue !== issue)
         log.states.push({ at: Math.round(performance.now()), state, issue });
-      const status = (await window.openbot.auth.getState()).status;
+      const status = (await window.pokebots.auth.getState()).status;
       if (log.auth[log.auth.length - 1]?.status !== status) log.auth.push({ at: Math.round(performance.now()), status });
     } finally {
       reading = false;
@@ -255,10 +255,10 @@ async function selectRemoteServer(instance: DevInstanceRecord): Promise<void> {
   const session = await connect(instance);
   try {
     const selected = await session.page.evaluate(`(async () => {
-      const servers = await window.openbot.servers.list();
+      const servers = await window.pokebots.servers.list();
       const remote = servers.find((server) => server.kind === "remote");
       if (!remote) return null;
-      if (!remote.active) await window.openbot.servers.select(remote.id);
+      if (!remote.active) await window.pokebots.servers.select(remote.id);
       return remote.name;
     })()`);
     assert.ok(selected, "The test client has no remote server. Restart the test client after the host registers.");
@@ -380,9 +380,9 @@ async function checkAccountWait(instance: DevInstanceRecord): Promise<RunReport>
     const page = session.page;
     await page.addInitScript(RECORDER);
     resume = pause("The account service", -accountServiceGroup(), accountWaitS);
-    await page.evaluate("void window.openbot.auth.retry().catch(() => undefined)");
+    await page.evaluate("void window.pokebots.auth.retry().catch(() => undefined)");
     await poll("main loads the account", async () =>
-      (await page.evaluate("window.openbot.auth.getState().then((state) => state.status)")) === "loading" ? true : null,
+      (await page.evaluate("window.pokebots.auth.getState().then((state) => state.status)")) === "loading" ? true : null,
     );
     await page.reload({ waitUntil: "commit" });
     await waitForWorkspace(page, "the workspace shows after the account loads");

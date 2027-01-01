@@ -219,7 +219,7 @@ export class WhatsAppConnect implements WhatsAppPolicy {
    * The form of a contact's number that WhatsApp has, so that posts reach the contact. With `typed`,
    * it fails when WhatsApp answers that no form has an account. The number as it was typed when the
    * number is not connected, when WhatsApp does not answer in time, when WhatsApp names an account in
-   * a form that OpenBot does not know, or, without `typed`, when the number has only one form or no
+   * a form that Pokebots does not know, or, without `typed`, when the number has only one form or no
    * form has an account.
    */
   #registeredNumber(

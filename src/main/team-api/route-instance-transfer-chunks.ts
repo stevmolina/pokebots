@@ -32,7 +32,7 @@ function querySha256(value: string | null): string {
 }
 
 /**
- * An OpenBot transfer file to or from the host in parts, so it can be larger than one WebRTC file
+ * A Pokebots transfer file to or from the host in parts, so it can be larger than one WebRTC file
  * transfer. Only an owner or an admin, as for `instance-transfer-v1`, and each id is the caller's
  * own. The token that finish answers goes to `instance-transfer-v1` apply and discard. Frozen by
  * `instance-transfer-chunks-v1`, and its export start with each part chosen by

@@ -1,5 +1,5 @@
-// Drives the real Windows installers on a Windows computer that has no OpenBot, such as a CI
-// runner. It removes every OpenBot installation, %USERPROFILE%\OpenBot and the OpenBot registry
+// Drives the real Windows installers on a Windows computer that has no Pokebots, such as a CI
+// runner. It removes every Pokebots installation, %USERPROFILE%\OpenBot and the Pokebots registry
 // entries of this user, so do not run it on a computer that you use.
 //
 // An installation in %USERPROFILE%\OpenBot shares its folder with the agent workspaces. An update
@@ -12,7 +12,7 @@
 //   4. The new installer updates the installation in %USERPROFILE%\OpenBot: it installs in the
 //      default folder, keeps the workspaces, and removes only the earlier app.
 //   5. An installation in the default folder that lost its registry entry and was installed again
-//      in an OpenBot subfolder: the new installer removes the earlier, incomplete app from the
+//      in a Pokebots subfolder: the new installer removes the earlier, incomplete app from the
 //      default folder, keeps the other files there, and points the login item at the new copy.
 //   6. A visible update, as the app starts it, shows only the progress page and closes by itself.
 //      It runs without --force-run, so that it does not start the app on the runner.
@@ -24,9 +24,9 @@ import { copyFile, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promi
 import { homedir, tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { isDynamicRecord, isString } from "@pokebots/contracts/runtime-values";
-import { createOpenBotLogger } from "@pokebots/logging";
+import { createPokebotsLogger } from "@pokebots/logging";
 
-const logger = createOpenBotLogger("windows-home-install-update-e2e");
+const logger = createPokebotsLogger("windows-home-install-update-e2e");
 
 if (process.platform !== "win32") throw new Error("This test drives the Windows installers and must run on Windows.");
 // It deletes %USERPROFILE%\OpenBot, so it runs only on a GitHub Actions runner.

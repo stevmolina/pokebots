@@ -10,7 +10,7 @@ import type {
 import { render } from "@solidjs/web";
 import "../src/renderer/src/styles.css";
 import { App } from "../src/renderer/src/App";
-import { createMockOpenBot } from "../src/renderer/src/preview/mock-openbot";
+import { createMockPokebots } from "../src/renderer/src/preview/mock-pokebots";
 
 declare global {
   interface Window {
@@ -27,7 +27,7 @@ declare global {
   }
 }
 
-const mock = createMockOpenBot({ servers: await window.e2eServers(), updateStatus: await window.e2eAppStatus() });
+const mock = createMockPokebots({ servers: await window.e2eServers(), updateStatus: await window.e2eAppStatus() });
 const { api } = mock;
 api.servers.list = () => window.e2eServers();
 const listeners = new Set<(servers: ServerSummary[]) => void>();
@@ -43,7 +43,7 @@ api.hostAdmin.checkForUpdate = (serverId) => window.e2eHost("check", serverId ??
 api.hostAdmin.startUpdate = (mode, serverId) => window.e2eHost("start", serverId ?? "", mode);
 api.hostAdmin.getUpdateProgress = (serverId) => window.e2eProgress(serverId ?? "");
 api.update.install = () => window.e2eAppInstall();
-window.openbot = api;
+window.pokebots = api;
 
 const root = document.getElementById("root");
 if (!root) throw new Error("The page has no root element.");

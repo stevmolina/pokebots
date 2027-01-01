@@ -1,4 +1,4 @@
-// The one list of provider pages: what OpenBot does with each coding agent it runs.
+// The one list of provider pages: what Pokebots does with each coding agent it runs.
 // Like the comparisons, the sitemap, the feed, the head tags and the build-time
 // image generator read it, and the page is drawn from the data in src/content/providers.
 //

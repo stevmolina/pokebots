@@ -3,7 +3,7 @@
 // it. A program that only reads the file also leaves one when it opens the file after the close, or
 // when it holds the file open during the close. A reader that opens the file only while the log exists
 // does not. Each case runs the app and the reader in processes of their own on a temporary profile,
-// with the real `OpenBotDatabase` and `TeardownRegistry`. No app, provider, account or network is started.
+// with the real `PokebotsDatabase` and `TeardownRegistry`. No app, provider, account or network is started.
 //
 // It runs on Node, whose `node:sqlite` Electron uses. Under Bun, `close` leaves the log.
 //
@@ -18,7 +18,7 @@ import { join, resolve } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { Effect } from "effect";
 import { runCauseEffect } from "../src/backend/effect-boundary";
-import { OpenBotDatabase } from "../src/backend/openbot-database";
+import { PokebotsDatabase } from "../src/backend/pokebots-database";
 import { TeardownRegistry } from "../src/main/teardown-registry";
 
 const OUT = resolve(import.meta.dirname, "../.openbot-build/database-clean-stop-e2e");
@@ -34,10 +34,10 @@ const walBytes = (profile: string) =>
   statSync(join(profile, "openbot.db-wal"), { throwIfNoEntry: false })?.size ?? null;
 
 /** Opens the database as a start of the app does. `checked` says whether it asked for the check. */
-async function open(profile: string): Promise<{ database: OpenBotDatabase; start: Start }> {
+async function open(profile: string): Promise<{ database: PokebotsDatabase; start: Start }> {
   const before = walBytes(profile);
   let checked = false;
-  const database = new OpenBotDatabase(profile, () =>
+  const database = new PokebotsDatabase(profile, () =>
     Effect.sync(() => {
       checked = true;
       return null; // The check then runs on this thread, as when the host process cannot run it.
@@ -52,7 +52,7 @@ async function open(profile: string): Promise<{ database: OpenBotDatabase; start
 }
 
 /** Writes through the event log, as the app does. */
-function write(database: OpenBotDatabase, id: string, megabytes: number): void {
+function write(database: PokebotsDatabase, id: string, megabytes: number): void {
   for (let index = 0; index < megabytes; index += 1)
     database.dispatch(
       `${id}:${index}`,

@@ -23,7 +23,7 @@ import type { GeneratedAttachmentSource, MailboxStore } from "../mailbox-store";
 import { isWithin, rebaseLegacyWorkspacePath, sharedPathFromInput, workspacePathFromInput } from "../workspace-paths";
 import type { ConversationRuntime } from "./conversation-runtime";
 import { type AgentLibraryFolders, placeInLibraryFolder } from "./library-folder-tools";
-import { type OpenBotToolResponse, openBotToolResult } from "./routine-tools";
+import { type PokebotsToolResponse, pokebotsToolResult } from "./routine-tools";
 
 export interface AttachmentGatewayHooks {
   emit(event: AgentEvent): void;
@@ -34,7 +34,7 @@ export interface AttachmentGatewayHooks {
  * Where a path a tool named is allowed to point.
  *
  * The default is the attachment policy: the file must resolve inside this agent's own workspace or the
- * OpenBot shared directory, and a symlink anywhere on the way is refused outright.
+ * Pokebots shared directory, and a symlink anywhere on the way is refused outright.
  *
  * `allowAnyReadablePath` is the browser-upload policy. `pokebots_browser.upload_files` hands a local
  * file to a page, and the file the user names is almost never one the agent already copied into its
@@ -107,7 +107,7 @@ export class AttachmentGateway {
   readonly #sharedRoot: string;
   readonly #libraryFolders: AgentLibraryFolders | null;
   readonly #hooks: AttachmentGatewayHooks;
-  readonly #inFlight = new Map<string, Deferred.Deferred<OpenBotToolResponse, AttachmentOperationError>>();
+  readonly #inFlight = new Map<string, Deferred.Deferred<PokebotsToolResponse, AttachmentOperationError>>();
 
   constructor(options: AttachmentGatewayOptions) {
     this.#conversation = options.conversation;
@@ -127,7 +127,7 @@ export class AttachmentGateway {
   ) {
     const inFlight = this.#inFlight.get(messageId);
     if (inFlight) return yield* Deferred.await(inFlight);
-    const completion = Deferred.makeUnsafe<OpenBotToolResponse, AttachmentOperationError>();
+    const completion = Deferred.makeUnsafe<PokebotsToolResponse, AttachmentOperationError>();
     this.#inFlight.set(messageId, completion);
     const exit = yield* Effect.exit(this.#attachFilesToResponse(senderAgentId, params, paths, messageId, folder));
     yield* Deferred.done(completion, exit);
@@ -257,7 +257,7 @@ export class AttachmentGateway {
     return { attachments, shown };
   });
 
-  pendingCommands(): Effect.Effect<OpenBotToolResponse, AttachmentOperationError>[] {
+  pendingCommands(): Effect.Effect<PokebotsToolResponse, AttachmentOperationError>[] {
     return [...this.#inFlight.values()].map(Deferred.await);
   }
 
@@ -272,7 +272,7 @@ export class AttachmentGateway {
     paths: string[],
     messageId: string,
     folder: string | undefined,
-  ): Effect.fn.Return<OpenBotToolResponse, AttachmentOperationError> {
+  ): Effect.fn.Return<PokebotsToolResponse, AttachmentOperationError> {
     const publicThreadId = this.#conversation.publicThreadId(senderAgentId, params.threadId);
     const snapshot = this.#conversation.ensureSnapshot(senderAgentId, publicThreadId);
     const existing = snapshot.messages.find((message) => message.id === messageId);
@@ -358,7 +358,7 @@ export class AttachmentGateway {
     attachments: readonly { id: string; name: string }[],
     alreadyShown: readonly { id: string; name: string }[],
     folder: string | undefined,
-  ): Effect.fn.Return<OpenBotToolResponse, AttachmentOperationError> {
+  ): Effect.fn.Return<PokebotsToolResponse, AttachmentOperationError> {
     // A file that the answer already shows goes into the folder also: the agent asked for it there.
     const placed =
       folder === undefined
@@ -370,7 +370,7 @@ export class AttachmentGateway {
             [...attachments, ...alreadyShown].map((attachment) => attachment.id),
           );
     return yield* attachmentCall(() =>
-      openBotToolResult({
+      pokebotsToolResult({
         status: "attached",
         ...(messageId === null ? {} : { messageId }),
         attachments: attachments.map((attachment) => ({ id: attachment.id, name: attachment.name })),

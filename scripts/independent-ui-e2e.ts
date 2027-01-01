@@ -35,7 +35,7 @@ export async function captureNative(url: string, agentId: string, token: string)
     try {
       const page = await app.firstWindow();
       page.setDefaultTimeout(12000);
-      assert(await page.evaluate(() => Boolean(window.openbot?.independent?.request)), "Missing production preload");
+      assert(await page.evaluate(() => Boolean(window.pokebots?.independent?.request)), "Missing production preload");
       await page.getByRole("button", { name: /Run on/ }).click();
       await page.getByText("Open Contabo chats").click();
       await login(page);

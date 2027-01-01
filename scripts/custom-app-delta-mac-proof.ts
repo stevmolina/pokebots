@@ -32,11 +32,11 @@ import { homedir, tmpdir } from "node:os";
 import { join, relative, resolve } from "node:path";
 import { promisify } from "node:util";
 import { extractFile, listPackage, uncacheAll } from "@electron/asar";
-import { createOpenBotLogger } from "@pokebots/logging";
+import { createPokebotsLogger } from "@pokebots/logging";
 import { macResourceFolders, signUpdate } from "./publish-update-manifest";
 
 const run = promisify(execFile);
-const logger = createOpenBotLogger("custom-app-delta-mac-proof");
+const logger = createPokebotsLogger("custom-app-delta-mac-proof");
 const repo = resolve(import.meta.dirname, "..");
 const app = "/Applications/Pokebots.app";
 const out = join(repo, ".openbot-build", "custom-app-delta-mac-proof");

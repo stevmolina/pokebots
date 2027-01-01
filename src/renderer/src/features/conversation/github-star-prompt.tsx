@@ -10,7 +10,7 @@ const TOAST_ID = "github-star-prompt";
 
 let shownThisSession = false;
 
-/** Pokebots does not ask its users to star the OpenBot repository. */
+/** Pokebots does not ask its users to star the Pokebots repository. */
 const PROMPT_ENABLED: boolean = false;
 
 /** True after the star toast showed in this app session. Other prompts then wait for a later one. */

@@ -219,7 +219,7 @@ async function joinCommand(args: string[]): Promise<void> {
     pairedAt: new Date().toISOString(),
   });
   process.stdout.write(
-    `Paired ${name} with ${homeUrl} as ${kind}.\nStart it with: bun scripts/openbot-runner.ts run --dir ${dir}\n`,
+    `Paired ${name} with ${homeUrl} as ${kind}.\nStart it with: bun scripts/pokebots-runner.ts run --dir ${dir}\n`,
   );
 }
 

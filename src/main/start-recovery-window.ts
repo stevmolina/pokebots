@@ -6,7 +6,7 @@
 // latest release in its place.
 import type { AppTranslate, TranslatedLocale } from "@pokebots/i18n";
 import { localeDirection } from "@pokebots/i18n";
-import { createOpenBotLogger, toLogValue } from "@pokebots/logging";
+import { createPokebotsLogger, toLogValue } from "@pokebots/logging";
 import { app, BrowserWindow, nativeTheme, session, shell } from "electron";
 import { runCauseEffect } from "../backend/effect-boundary";
 import { DOWNLOAD_URL, RELEASES_URL } from "./download-url";
@@ -14,7 +14,7 @@ import { exportStartDiagnostics } from "./maintenance-service";
 import type { StartAttemptsSummary } from "./start-attempts";
 import { recoveryPlushSvg } from "./start-recovery-plush";
 
-const logger = createOpenBotLogger("start-recovery");
+const logger = createPokebotsLogger("start-recovery");
 // `.invalid` never resolves (RFC 2606), so a link that the handler did not stop goes nowhere.
 const ACTION_ORIGIN = "https://openbot.invalid";
 const ACTIONS = [

@@ -16,7 +16,7 @@ import { createEffect, createSignal, Show, untrack } from "solid-js";
 import { type HostPersonalityCalls, rememberServerPersonality } from "./server-personality";
 
 export interface ServerPersonalityOptions {
-  /** The calls of a client with no `window.openbot`, such as the web client. */
+  /** The calls of a client with no `window.pokebots`, such as the web client. */
   calls?: HostPersonalityCalls;
 }
 
@@ -34,7 +34,7 @@ export function ServerPersonalitySetting(
   },
 ) {
   const { t, errorMessage } = useText();
-  const calls = (): HostPersonalityCalls => props.calls ?? window.openbot.hostAdmin;
+  const calls = (): HostPersonalityCalls => props.calls ?? window.pokebots.hostAdmin;
   const [settings, setSettings] = createSignal<HostPersonality | null>(null);
   const [loadError, setLoadError] = createSignal<string | null>(null);
   /** Bumped for each server, so an answer for an earlier one is dropped. */

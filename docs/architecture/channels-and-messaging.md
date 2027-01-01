@@ -499,7 +499,7 @@ the person asks for another member or for help, or when a part clearly needs ano
   review does. When the lead's provider or model is not available, the summary uses the model of
   another visible member (#3957).
 - An isolated channel (`Channel.isolated`, off by default, in `channel_json`, so no migration) keeps
-  what its members learn there (#4332). `OpenBotToolRouter` saves `openbot.remember` of a channel turn
+  what its members learn there (#4332). `PokebotsToolRouter` saves `openbot.remember` of a channel turn
   as a channel memory (`channel_remember`), and refuses a `memoryId`, so a channel cannot change an
   agent memory. Agent memories still reach the channel. The packet gives `isolated: true` in the
   channel facts with a rule line, and a line when a person turns it off. A save without the field
@@ -507,7 +507,7 @@ the person asks for another member or for help, or when a part clearly needs ano
   (`src/main/agent-import-manifest.ts`) has no field for it, so an imported channel starts with it off.
 - The Browser setting of a channel (`Channel.browser`, in `channel_json`, so no migration) says which
   members can use the browser there (#4135): every member (absent, or `{ kind: "members" }`), one
-  member (`{ kind: "member", agentId }`), or no member (`{ kind: "none" }`). `OpenBotToolRouter`
+  member (`{ kind: "member", agentId }`), or no member (`{ kind: "none" }`). `PokebotsToolRouter`
   refuses an `openbot_browser` call of a channel thread that the setting forbids, and the answer tells
   the agent to give the browser step to the browser member with `channel_assign`. The packet gives
   `browser` in the channel facts with a rule line for each member, and a line when a person gives the
@@ -756,7 +756,7 @@ transport for its events. `messaging-types.ts` is the seam; the core never reads
   `MessagingService.#receive` names each user mention (`InboundMessage.mentionedUserIds`) with the
   adapter's name cache; the adapters do the same for context messages.
 - **Tools.** `messaging_remember`, `messaging_forget_memory` and `messaging_history` are deferred
-  `openbot` tools. `OpenBotToolRouter` finds the link from the calling turn's execution thread and
+  `openbot` tools. `PokebotsToolRouter` finds the link from the calling turn's execution thread and
   refuses a call from any other thread; no argument names a connection or a channel. The history
   tool calls the adapter's `recent` through `MessagingThreads.setHistorySource`. A fact is not saved
   from a direct message. The two outbound tools, `messaging_list_places` and `messaging_post`, are

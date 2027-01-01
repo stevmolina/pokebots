@@ -32,7 +32,7 @@ import {
 import { RoutineInputError } from "@pokebots/team-client/routine-schedule";
 import { Effect } from "effect";
 import { z } from "zod";
-import { openBotToolFailure, openBotToolResult } from "../agent/routine-tools";
+import { pokebotsToolFailure, pokebotsToolResult } from "../agent/routine-tools";
 import { ToolOperationFailed, toolStep } from "../agent/tool-operation";
 import { githubTriggerRepositories } from "./github-matching";
 import { runtimeFields } from "./workflow-graph";
@@ -660,7 +660,7 @@ export const handleWorkflowTool = Effect.fn("WorkflowTools.handle")(function* (
     if (tool === "list_workflows") {
       yield* toolStep(() => listSchema.parse(args ?? {}));
       const summaries = yield* workflows.list();
-      return openBotToolResult(
+      return pokebotsToolResult(
         summaries.map((summary) => ({
           workflowId: summary.id,
           title: summary.title,
@@ -672,7 +672,7 @@ export const handleWorkflowTool = Effect.fn("WorkflowTools.handle")(function* (
     if (tool === "read_workflow") {
       const input = yield* toolStep(() => readSchema.parse(args));
       const detail = yield* workflows.get(input.workflowId);
-      return openBotToolResult({
+      return pokebotsToolResult({
         title: detail.summary.title,
         revision: detail.revision,
         ...compactGraph(detail.graph, input.layout === true),
@@ -691,14 +691,14 @@ export const handleWorkflowTool = Effect.fn("WorkflowTools.handle")(function* (
       const workflowId = input.workflowId;
       // A new workflow is made with its graph in one step, so a refused op leaves no empty workflow.
       if (workflowId === undefined) {
-        if (input.title === undefined) return openBotToolFailure("A new workflow needs a title.");
+        if (input.title === undefined) return pokebotsToolFailure("A new workflow needs a title.");
         const applied = yield* toolStep(() =>
           applyWorkflowOps({ nodes: [], edges: [], strokes: [] }, ops, agentIds, tidy),
         );
         const problem = graphProblem(applied.graph);
-        if (problem) return openBotToolFailure(problem);
+        if (problem) return pokebotsToolFailure(problem);
         const created = yield* workflows.create({ title: input.title, graph: applied.graph }, callerId);
-        return openBotToolResult({
+        return pokebotsToolResult({
           workflowId: created.summary.id,
           revision: created.revision,
           ...(Object.keys(applied.ids).length > 0 ? { ids: applied.ids } : {}),
@@ -707,8 +707,8 @@ export const handleWorkflowTool = Effect.fn("WorkflowTools.handle")(function* (
       // The rename comes after the ops, so a refused edit changes nothing.
       const saved = ops.length > 0 || tidy ? yield* save(workflowId, ops, tidy) : null;
       if (input.title !== undefined) yield* workflows.rename({ workflowId, title: input.title });
-      if (!saved) return openBotToolResult({ workflowId });
-      return openBotToolResult({
+      if (!saved) return pokebotsToolResult({ workflowId });
+      return pokebotsToolResult({
         workflowId,
         revision: saved.revision,
         ...(Object.keys(saved.ids).length > 0 ? { ids: saved.ids } : {}),
@@ -718,9 +718,9 @@ export const handleWorkflowTool = Effect.fn("WorkflowTools.handle")(function* (
       const input = yield* toolStep(() => deleteSchema.parse(args));
       const detail = yield* workflows.get(input.workflowId);
       if (!(yield* confirmDelete(detail.summary.title)))
-        return openBotToolFailure("The user declined the delete. Do not try again unless they ask.");
+        return pokebotsToolFailure("The user declined the delete. Do not try again unless they ask.");
       yield* workflows.remove(input.workflowId);
-      return openBotToolResult({ removed: input.workflowId });
+      return pokebotsToolResult({ removed: input.workflowId });
     }
     if (tool === "run_workflow") {
       const input = yield* toolStep(() => runSchema.parse(args));
@@ -729,7 +729,7 @@ export const handleWorkflowTool = Effect.fn("WorkflowTools.handle")(function* (
         // reach the next steps. A run from a trigger runs that trigger with the input.
         const from = (yield* workflows.get(input.workflowId)).graph.nodes.find((node) => node.id === input.fromNodeId);
         if (from !== undefined && from.kind !== "trigger")
-          return openBotToolFailure(
+          return pokebotsToolFailure(
             "input needs a full run or a run from a trigger. Leave out fromNodeId, or leave out input.",
           );
       }
@@ -741,29 +741,29 @@ export const handleWorkflowTool = Effect.fn("WorkflowTools.handle")(function* (
         },
         input.input,
       );
-      return openBotToolResult({ runId: detail.run.id, number: detail.run.number, status: detail.run.status });
+      return pokebotsToolResult({ runId: detail.run.id, number: detail.run.number, status: detail.run.status });
     }
     const input = yield* toolStep(() => runsSchema.parse(args));
     const nodes = new Map((yield* workflows.get(input.workflowId)).graph.nodes.map((node) => [node.id, node]));
     if (input.runId !== undefined) {
       const detail = yield* workflows.run(input.runId);
       if (detail.run.workflowId !== input.workflowId)
-        return openBotToolFailure(`No run ${input.runId} in this workflow.`);
-      return openBotToolResult(compactRun(detail, nodes));
+        return pokebotsToolFailure(`No run ${input.runId} in this workflow.`);
+      return pokebotsToolResult(compactRun(detail, nodes));
     }
     const page = yield* workflows.runs({ workflowId: input.workflowId, limit: input.limit ?? 1 });
-    return openBotToolResult({ runs: page.runs.map((detail) => compactRun(detail, nodes)) });
+    return pokebotsToolResult({ runs: page.runs.map((detail) => compactRun(detail, nodes)) });
   });
 
   return yield* operation.pipe(
     Effect.catchTag("WorkflowFailed", (failure) =>
       failure.cause instanceof WorkflowStoreError || failure.cause instanceof RoutineInputError
-        ? Effect.succeed(openBotToolFailure(failure.cause.message))
+        ? Effect.succeed(pokebotsToolFailure(failure.cause.message))
         : Effect.fail(new ToolOperationFailed({ cause: failure.cause })),
     ),
     Effect.catchTag("ToolOperationFailed", (failure) =>
       failure.cause instanceof WorkflowEditRefused
-        ? Effect.succeed(openBotToolFailure(failure.cause.message))
+        ? Effect.succeed(pokebotsToolFailure(failure.cause.message))
         : Effect.fail(failure),
     ),
   );

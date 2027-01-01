@@ -49,7 +49,7 @@ try {
   // leave Solid's old context owners halted until the dev page is reloaded.
   await page.reload();
   await page.getByRole("navigation", { name: "Chat list", exact: true }).waitFor();
-  const before = await page.evaluate(() => window.openbot.agent.listAgents());
+  const before = await page.evaluate(() => window.pokebots.agent.listAgents());
   assert.ok(before.length > 0, "The worktree needs seeded agents.");
   for (const portrait of POKEBOTS_PORTRAITS) {
     const bytes = await readFile(join(root, `packages/brand/src/assets/pokebots/${portrait}.webp`));
@@ -171,7 +171,7 @@ try {
   assert.ok(photoAgent, "No default agent is available for the photo round trip.");
   appearanceAgent = photoAgent;
   const legacy = await page.evaluate(
-    (agentId) => window.openbot.agent.updateAgent({ agentId, avatarColor: "#a8324e" }),
+    (agentId) => window.pokebots.agent.updateAgent({ agentId, avatarColor: "#a8324e" }),
     appearanceAgent.id,
   );
   const row = page
@@ -186,7 +186,7 @@ try {
   const selected = editorColors.locator('button[aria-pressed="true"]');
   assert.equal(await selected.count(), 1);
   const savedOnOpen = await page.evaluate(
-    async (id) => (await window.openbot.agent.listAgents()).find((agent) => agent.id === id),
+    async (id) => (await window.pokebots.agent.listAgents()).find((agent) => agent.id === id),
     appearanceAgent.id,
   );
   assert.equal(savedOnOpen?.avatarHue, legacy.avatarHue);
@@ -209,7 +209,7 @@ try {
     await editorColors.getByRole("button", { name: `${name} avatar color`, exact: true }).click();
     await page.waitForFunction(
       async ({ id, hue }) => {
-        const agent = (await window.openbot.agent.listAgents()).find((entry) => entry.id === id);
+        const agent = (await window.pokebots.agent.listAgents()).find((entry) => entry.id === id);
         return agent?.avatarHue === hue && !agent.avatarColor;
       },
       { id: appearanceAgent.id, hue },
@@ -219,13 +219,13 @@ try {
   await page.getByRole("group", { name: "Avatar shapes", exact: true }).locator('button[aria-pressed="true"]').click();
   await page.waitForFunction(
     async (id) =>
-      /:face:\d+$/.test((await window.openbot.agent.listAgents()).find((agent) => agent.id === id)?.avatarSeed ?? ""),
+      /:face:\d+$/.test((await window.pokebots.agent.listAgents()).find((agent) => agent.id === id)?.avatarSeed ?? ""),
     appearanceAgent.id,
   );
   assert.equal(await editorColors.getByRole("button").count(), 18);
   await page.getByRole("button", { name: "Reset to ID", exact: true }).click();
   await page.waitForFunction(
-    async (id) => (await window.openbot.agent.listAgents()).find((agent) => agent.id === id)?.avatarSeed === id,
+    async (id) => (await window.pokebots.agent.listAgents()).find((agent) => agent.id === id)?.avatarSeed === id,
     appearanceAgent.id,
   );
   assert.equal(await editorColors.getByRole("button").count(), 5);
@@ -233,7 +233,7 @@ try {
   await page.screenshot({ path: join(out, "settings-reset-robot.png") });
   await page.evaluate(
     (agent) =>
-      window.openbot.agent.updateAgent({
+      window.pokebots.agent.updateAgent({
         agentId: agent.id,
         avatarSeed: agent.avatarSeed,
         avatarHue: agent.avatarHue,
@@ -251,7 +251,7 @@ try {
   const bytes = await readFile(join(root, "packages/ui/src/features/agents/assets/pokebots/dev.webp"));
   const uploaded = await page.evaluate(
     ({ agentId, image }) =>
-      window.openbot.agent.setAvatar({ agentId, image: { mimeType: "image/webp", bytes: new Uint8Array(image) } }),
+      window.pokebots.agent.setAvatar({ agentId, image: { mimeType: "image/webp", bytes: new Uint8Array(image) } }),
     { agentId: photoAgent.id, image: Array.from(bytes) },
   );
   photoSet = true;
@@ -263,13 +263,13 @@ try {
   );
   await page.screenshot({ path: join(out, "custom-photo.png") });
   report.checks.push("A custom photo loads in the real app without changing the agent identity or saved settings.");
-  await page.evaluate((agentId) => window.openbot.agent.setAvatar({ agentId, image: null }), photoAgent.id);
+  await page.evaluate((agentId) => window.pokebots.agent.setAvatar({ agentId, image: null }), photoAgent.id);
   photoSet = false;
   await page.waitForFunction(
     (url) => !Array.from(document.images).some((image) => image.src === url),
     uploaded.avatarUrl,
   );
-  const after = await page.evaluate(() => window.openbot.agent.listAgents());
+  const after = await page.evaluate(() => window.pokebots.agent.listAgents());
   assert.deepEqual(after.map(identity), before.map(identity));
   assert.deepEqual(
     after.map((agent) => agent.avatarUrl),
@@ -285,7 +285,7 @@ try {
   if (appearanceAgent)
     await page.evaluate(
       (agent) =>
-        window.openbot.agent.updateAgent({
+        window.pokebots.agent.updateAgent({
           agentId: agent.id,
           avatarSeed: agent.avatarSeed,
           avatarHue: agent.avatarHue,
@@ -294,7 +294,7 @@ try {
       appearanceAgent,
     );
   if (photoSet && photoAgent) {
-    await page.evaluate((agentId) => window.openbot.agent.setAvatar({ agentId, image: null }), photoAgent.id);
+    await page.evaluate((agentId) => window.pokebots.agent.setAvatar({ agentId, image: null }), photoAgent.id);
   }
   await writeFile(join(out, "report.json"), `${JSON.stringify(report, null, 2)}\n`);
   await session.close();

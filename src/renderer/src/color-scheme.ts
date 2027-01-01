@@ -7,7 +7,7 @@ const LIGHT_QUERY = "(prefers-color-scheme: light)";
  * Code that cannot use the tokens in CSS reads the attribute through `@pokebots/ui/document-color-scheme`.
  */
 function applyColorScheme(scheme: "light" | "dark"): void {
-  document.documentElement.dataset.openbotColorScheme = scheme;
+  document.documentElement.dataset.pokebotsColorScheme = scheme;
 }
 
 /**
@@ -28,7 +28,7 @@ export function syncColorScheme(choice: () => AppAppearance) {
     refresh,
     stop() {
       query.removeEventListener("change", refresh);
-      delete document.documentElement.dataset.openbotColorScheme;
+      delete document.documentElement.dataset.pokebotsColorScheme;
     },
   };
 }

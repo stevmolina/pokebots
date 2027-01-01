@@ -30,7 +30,7 @@ import {
   teamProtocolV2AuthenticationTranscript,
 } from "@pokebots/contracts/team-protocol/v2";
 import { TEAM_PROTOCOL_V9 } from "@pokebots/contracts/team-protocol/v9";
-import { createOpenBotLogger } from "@pokebots/logging";
+import { createPokebotsLogger } from "@pokebots/logging";
 import { errorReference } from "@pokebots/user-errors/reference";
 import { plugin } from "bun";
 import { Effect } from "effect";
@@ -38,7 +38,7 @@ import { argument } from "./channel-e2e-support";
 
 const NAME = "stalled-machine-read-e2e";
 const OUT = resolve(import.meta.dirname, "..", ".openbot-build", NAME);
-const logger = createOpenBotLogger(NAME);
+const logger = createPokebotsLogger(NAME);
 const waitMs = Number(argument("wait-seconds") ?? "45") * 1000;
 assert.ok(Number.isFinite(waitMs) && waitMs > 0, "--wait-seconds takes a number.");
 

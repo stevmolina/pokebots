@@ -1,4 +1,4 @@
-import { createOpenBotLogger } from "@pokebots/logging";
+import { createPokebotsLogger } from "@pokebots/logging";
 import { Effect } from "effect";
 import type { RuntimeRefreshReason } from "../backend/agent/thread-lifecycle";
 import type { AgentLifecycleFailed } from "../backend/agent-service";
@@ -9,7 +9,7 @@ import type { AccountIntegration, IntegrationHolder, NativeIntegrationAccess } f
  * access closes them at once. Tools that are unavailable for now, or new, wait for background work.
  */
 
-const logger = createOpenBotLogger("native-integrations");
+const logger = createPokebotsLogger("native-integrations");
 
 const INTEGRATIONS: readonly AccountIntegration[] = ["brain", "rooms", "computer"];
 

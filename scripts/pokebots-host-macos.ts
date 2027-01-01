@@ -36,7 +36,7 @@ import {
   verifySharedAppParent,
   verifySignature,
 } from "./host-manager-macos";
-import { type HostAdminOperations, type HostTenant, validateHostNames } from "./openbot-host-service";
+import { type HostAdminOperations, type HostTenant, validateHostNames } from "./pokebots-host-service";
 
 const exec = promisify(execFile);
 const createdSchema = z

@@ -40,7 +40,7 @@ import { createLandingPreviewOptions } from "../src/preview/landing-fixtures";
 import { mockAccountCatalogFetch } from "../src/preview/mock-account-catalog";
 import { mockBrainRequest } from "../src/preview/mock-brain";
 import { MOCK_HOSTED_SERVER_CATALOG } from "../src/preview/mock-hosted-servers";
-import { createMockOpenBot } from "../src/preview/mock-openbot";
+import { createMockPokebots } from "../src/preview/mock-pokebots";
 import { createMockWebRuntime, mockWebRuntimeFor } from "../src/preview/mock-web-runtime";
 import { AGENT_ID, TABS_KEY, THREAD_OPTIONS } from "./agent-threads-fixtures";
 import { steerWaitOptions } from "./steer-wait-fixtures";
@@ -78,7 +78,7 @@ type Story = StoryObj<typeof meta>;
 export const Connected: Story = {};
 
 const steerWaitRuntime: WebRuntimeFactory = (_accountId, events) =>
-  mockWebRuntimeFor(createMockOpenBot(steerWaitOptions()), events);
+  mockWebRuntimeFor(createMockPokebots(steerWaitOptions()), events);
 
 /** A message sent while a long step runs, on a host with `agent-steer-waits-v1`. */
 export const SteerWaiting: Story = {
@@ -134,7 +134,7 @@ const SLOW_CONNECT_MS = 6_000;
 
 /** The last visit saved a frame of the workspace, and the host answers slowly. */
 const savedFrameSlowRuntime: WebRuntimeFactory = (accountId, events) => {
-  const mock = createMockOpenBot();
+  const mock = createMockPokebots();
   const runtime = mockWebRuntimeFor(mock, events);
   const saved = mock.api.agent.listAgents().then((agents) => {
     saveRemoteWorkspaceFrame(accountId, "preview-host", { agents, selectedAgentId: agents[0]?.id ?? null });
@@ -205,7 +205,7 @@ const NEW_SERVER_ID = "cloud-server";
  */
 const newServerRuntime: WebRuntimeFactory = (accountId, events, accountFetch) => {
   const base = createMockWebRuntime(accountId, events, accountFetch);
-  const team = createMockOpenBot();
+  const team = createMockPokebots();
   let status: AgentStatus = {
     phase: "blocked",
     cliVersion: null,
@@ -295,7 +295,7 @@ export const NewServer: Story = {
 
 /** A host with side threads: the agent-tasks routes, and rename and delete through `agent-threads-v1`. */
 const threadsRuntime: WebRuntimeFactory = (_accountId, events) => {
-  const mock = createMockOpenBot(THREAD_OPTIONS);
+  const mock = createMockPokebots(THREAD_OPTIONS);
   const base = mockWebRuntimeFor(mock, events);
   const agent = mock.api.agent;
   const answers: Record<string, (body: Record<string, string>) => Promise<unknown>> = {
@@ -520,7 +520,7 @@ const phoneListRuntime: WebRuntimeFactory = (_accountId, events) => {
     };
   });
   const folderOf = (index: number) => LIST_FOLDERS[index - 4]?.id;
-  const mock = createMockOpenBot({
+  const mock = createMockPokebots({
     agents,
     // Two replies that the person has not read, in the chat that sits below the first screen.
     snapshots: {
@@ -600,7 +600,7 @@ const PREVIEW_ROOMS: readonly RoomSummary[] = ROOM_NAMES.map((name, index) => ({
 
 /** A host that has the Rooms route. It answers from four rooms; each room has two messages. */
 const roomsRuntime: WebRuntimeFactory = (_accountId, events) => {
-  const base = mockWebRuntimeFor(createMockOpenBot(), events);
+  const base = mockWebRuntimeFor(createMockPokebots(), events);
   const field = (body: unknown, key: string): string | undefined => {
     const value = isDynamicRecord(body) ? body[key] : undefined;
     return typeof value === "string" ? value : undefined;
@@ -645,7 +645,7 @@ const roomsRuntime: WebRuntimeFactory = (_accountId, events) => {
   return {
     ...base,
     connect: async (...args) => [...(await base.connect(...args)), ROOMS_CAPABILITY],
-    admin: { request, download: request, team: createMockOpenBot().api.host },
+    admin: { request, download: request, team: createMockPokebots().api.host },
   };
 };
 
@@ -656,7 +656,7 @@ export const Rooms: Story = {
 
 const standaloneToolsRuntime: WebRuntimeFactory = (...args) => {
   const rooms = roomsRuntime(...args);
-  const mock = createMockOpenBot();
+  const mock = createMockPokebots();
   const computer = mock.api.agentComputer;
   const serverId = "preview-host";
   const connected = computer.connect("cmk_example", serverId);
@@ -756,7 +756,7 @@ const bridgedRuntime: WebRuntimeFactory = (_accountId, events) => {
   const channelId = "channel-launch";
   const options = createLandingPreviewOptions(now);
   const base = mockWebRuntimeFor(
-    createMockOpenBot({
+    createMockPokebots({
       ...options,
       channels: [
         {

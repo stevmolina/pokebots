@@ -7,10 +7,10 @@ import assert from "node:assert/strict";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { isAppLanguage } from "@pokebots/contracts/app-language";
-import type { OpenBotDesktopApi } from "@pokebots/contracts/ipc";
+import type { PokebotsDesktopApi } from "@pokebots/contracts/ipc";
 import { en, TRANSLATED_LOCALES, type TranslatedLocale, translateFor } from "@pokebots/i18n";
 import { type AppLanguage, appLanguageOption } from "@pokebots/i18n/languages";
-import { createOpenBotLogger } from "@pokebots/logging";
+import { createPokebotsLogger } from "@pokebots/logging";
 import { userErrorMessage } from "@pokebots/user-errors";
 import type { Page } from "playwright-core";
 import { assertMutationAllowed, connectToDevApp } from "./dev-automation/cdp-client";
@@ -20,7 +20,7 @@ import { type FitProblem, measureFit } from "./i18n-fit-probe";
 // The page functions below run in the app window, where the preload bridge sets this.
 declare global {
   interface Window {
-    openbot: OpenBotDesktopApi;
+    pokebots: PokebotsDesktopApi;
   }
 }
 
@@ -41,14 +41,14 @@ assertMutationAllowed({
   instanceNamed: true,
   target: instance.instanceId,
 });
-const logger = createOpenBotLogger("i18n-e2e");
+const logger = createPokebotsLogger("i18n-e2e");
 const session = await connectToDevApp(instance.remoteDebuggingPort, logger, {
   expectedRendererPort: instance.rendererPort,
   ownerPid: instance.pid,
 });
 
 async function savedLanguage(page: Page): Promise<AppLanguage> {
-  const preference = await page.evaluate(() => window.openbot.getAppLanguagePreference());
+  const preference = await page.evaluate(() => window.pokebots.getAppLanguagePreference());
   assert.ok(isAppLanguage(preference.language));
   return preference.language;
 }
@@ -103,7 +103,7 @@ async function newFitProblems(page: Page, english: readonly FitProblem[]): Promi
 async function hostError(page: Page): Promise<string> {
   const message = await page.evaluate(async () => {
     try {
-      await window.openbot.skills.setEnabled({ agentId: "i18n-e2e-missing-agent", skillId: "none", enabled: true });
+      await window.pokebots.skills.setEnabled({ agentId: "i18n-e2e-missing-agent", skillId: "none", enabled: true });
       return null;
     } catch (error) {
       return error instanceof Error ? error.message : String(error);
@@ -120,7 +120,7 @@ const results = [];
 let shown: TranslatedLocale = "en";
 try {
   // Start from English, so the first Settings lookup knows the names it looks for.
-  if (original !== "en") await page.evaluate(() => window.openbot.setAppLanguagePreference({ language: "en" }));
+  if (original !== "en") await page.evaluate(() => window.pokebots.setAppLanguagePreference({ language: "en" }));
   await page.waitForFunction(() => document.documentElement.lang === "en");
   await openSettings(page, "en");
   const englishSettings = await page.evaluate(measureFit, "body");
@@ -153,7 +153,7 @@ try {
     assert.equal(errorShown, t("error.skill.chooseLocalAgent"), `The host error is not translated to ${locale}.`);
   }
 } finally {
-  await page.evaluate((language) => window.openbot.setAppLanguagePreference({ language }), original);
+  await page.evaluate((language) => window.pokebots.setAppLanguagePreference({ language }), original);
   writeFileSync(resolve(OUT, "report.json"), `${JSON.stringify({ original, results }, null, 2)}\n`);
   await session.close();
 }

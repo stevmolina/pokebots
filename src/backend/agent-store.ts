@@ -71,13 +71,13 @@ import {
 import { type DynamicRecord, isBoolean, isNumber, isOneOf, isString } from "@pokebots/contracts/runtime-values";
 import { isGeneratedAgentId, isUuidV4, legacyAgentId } from "@pokebots/contracts/validation";
 import { sourceText } from "@pokebots/i18n/source";
-import { createOpenBotLogger, toLogValue } from "@pokebots/logging";
+import { createPokebotsLogger, toLogValue } from "@pokebots/logging";
 import { Effect, Result, Semaphore, Stream } from "effect";
 import { ProfileCreationRecovery } from "./agent/profile-creation-recovery";
 import { isEmptyStoredFile, parseStoredJson, writeFileAtomically } from "./atomic-json-file";
 import { automationRoot } from "./automation-command";
 import type { AgentModelChange } from "./database/agent-roster";
-import { type OpenBotDatabase, type ProviderSession, stableThreadId } from "./openbot-database";
+import { type PokebotsDatabase, type ProviderSession, stableThreadId } from "./pokebots-database";
 import { isPathInside } from "./path-containment";
 import { isRecord } from "./protocol";
 import { StoredStateFailure, storedIO, storedSync } from "./stored-state-effects";
@@ -103,11 +103,11 @@ type PersistedStoredAgent = Omit<StoredAgent, "avatarUrl" | "provider" | "access
   // Absent on every agent stored before the setting existed, which keeps its tabs in the shared browser session.
   ownBrowserSession?: boolean;
   // Absent on every agent stored before named browser profiles existed. Stored with
-  // `ownBrowserSession: true`, so an older OpenBot opens the agent's own session instead.
+  // `ownBrowserSession: true`, so an older Pokebots opens the agent's own session instead.
   browserProfileId?: string;
   // Absent on every agent stored before the setting existed, which leaves the service tier to Codex.
   fastMode?: boolean;
-  // Only with `fastMode: true`. An older OpenBot drops it and runs the Fast tier.
+  // Only with `fastMode: true`. An older Pokebots drops it and runs the Fast tier.
   ultrafast?: boolean;
   // Absent means the app default, as for every agent stored before the setting existed.
   busyMessageMode?: BusyMessageMode;
@@ -183,7 +183,7 @@ const LEGACY_AGENTS_IMPORT_COMMAND_ID = "legacy-import:bots:v1";
 // again, so the id never changes.
 const CLAUDE_FAST_MODE_RESET_COMMAND_ID = "agent-fast-mode:claude-reset:v1";
 
-const logger = createOpenBotLogger("agent-store");
+const logger = createPokebotsLogger("agent-store");
 
 // Windows answers `EBUSY` or `EPERM` while a file in the tree is still open: a provider process that
 // is exiting after its session closed, an antivirus scan or the search indexer. Node retries these
@@ -204,7 +204,7 @@ export class AgentStore {
   readonly #duplicationsRoot: string;
   readonly #automationRoot: string;
   readonly #profileCreationRecovery: ProfileCreationRecovery;
-  readonly #database: OpenBotDatabase;
+  readonly #database: PokebotsDatabase;
   #state: StoredState = { version: 2, examplesInitialized: false, agents: [] };
   readonly #avatarUpdateQueue = Semaphore.makeUnsafe(1);
   readonly #creationQueue = Semaphore.makeUnsafe(1);
@@ -215,7 +215,7 @@ export class AgentStore {
     userDataPath: string,
     homePath: string,
     /** The one connection of the process to `openbot.db`. The caller owns it; the store does not open one. */
-    database: OpenBotDatabase,
+    database: PokebotsDatabase,
     agentDefaults: () => AgentDefaults = () => DEFAULT_AGENT_DEFAULTS,
     /** The folder of the agents, shared files and downloads. A local server has its own. */
     openbotRoot = join(homePath, "OpenBot"),
@@ -242,7 +242,7 @@ export class AgentStore {
     return this.#agentDefaults();
   }
 
-  get database(): OpenBotDatabase {
+  get database(): PokebotsDatabase {
     return this.#database;
   }
 
@@ -1287,7 +1287,7 @@ export class AgentStore {
    * computer, or restored for another user, keeps the full workspace path of that home, and the folder
    * cannot be made here: Windows refuses `mkdir` under another user's folder with `EPERM`, so the agent has
    * no workspace and no screen can change it. Only an application-made path is changed -- `Agents/<id>` or
-   * `Bots/<id>` outside this computer's OpenBot root -- and only when nothing is there, so a path the
+   * `Bots/<id>` outside this computer's Pokebots root -- and only when nothing is there, so a path the
    * user can still reach keeps its files. No file is moved or deleted.
    */
   #rebaseForeignWorkspaceEffect = Effect.fn("AgentStore.rebaseForeignWorkspace")(function* (

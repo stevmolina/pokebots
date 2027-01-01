@@ -27,7 +27,7 @@ const preview: Preview = {
   initialGlobals: { locale: "en", colorScheme: "dark" },
   decorators: [
     (Story, context) => {
-      document.documentElement.dataset.openbotColorScheme = context.globals.colorScheme === "light" ? "light" : "dark";
+      document.documentElement.dataset.pokebotsColorScheme = context.globals.colorScheme === "light" ? "light" : "dark";
       return (
         <StaticI18nProvider locale={isTranslatedLocale(context.globals.locale) ? context.globals.locale : "en"}>
           <Story />

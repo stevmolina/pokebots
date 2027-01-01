@@ -62,7 +62,7 @@ const agent = {
   listHiddenAgents: async () => ({ agents: [] }),
   getSidebarLayout: async () => ({ revision: 1, sections: [], order: [], agentAssignments: {}, agentOrder: [] }),
 };
-Object.assign(globalThis, { window: { openbot: { agent } } });
+Object.assign(globalThis, { window: { pokebots: { agent } } });
 const { store, dispose } = createRoot((dispose) => {
   const store = createMachinesStore(options);
   createEffect(active, (id, previous) => {

@@ -7,7 +7,7 @@ import {
   type AttachmentPoster,
   decodeAttachmentPoster,
 } from "@pokebots/contracts/team-protocol/attachment-poster-v1";
-import { createOpenBotLogger } from "@pokebots/logging";
+import { createPokebotsLogger } from "@pokebots/logging";
 import { Deferred, Effect, Schema, Semaphore } from "effect";
 import { BrowserWindow, session as electronSession } from "electron";
 import { runCauseEffect } from "../backend/effect-boundary";
@@ -84,7 +84,7 @@ const DecodeResult = Schema.NullOr(
  * first frame is the picture, so Play continues from it. A first frame of one color, such as a fade
  * from black, says nothing about the video, so a later frame replaces it.
  */
-const DECODER_SCRIPT = `window.openbotPoster = async (url, edge, targetBytes) => {
+const DECODER_SCRIPT = `window.pokebotsPoster = async (url, edge, targetBytes) => {
   const video = document.createElement("video");
   video.muted = true;
   video.preload = "auto";
@@ -147,7 +147,7 @@ export interface VideoPostersOptions {
 
 export class VideoPosters {
   readonly #options: VideoPostersOptions;
-  readonly #logger = createOpenBotLogger("video-posters");
+  readonly #logger = createPokebotsLogger("video-posters");
   readonly #decodes = Semaphore.makeUnsafe(1);
   readonly #pending = new Map<string, Deferred.Deferred<AttachmentPoster | null, VideoPosterBusy>>();
   readonly #prepared = new Set<string>();

@@ -1,10 +1,10 @@
-// End-to-end check of OpenBot's clean-room Signal implementation for the WhatsApp connector
+// End-to-end check of Pokebots's clean-room Signal implementation for the WhatsApp connector
 // (`packages/whatsapp/src/signal`, `packages/whatsapp/src/signal-repository.ts`).
 //
 // 1. Known-answer vectors in `packages/whatsapp/test-vectors`: X25519, signatures, pairwise sessions
 //    (as receiver and as byte-exact sender), out-of-order delivery, forward limit and sender keys.
-// 2. Parties that run through `makeOpenBotSignalRepository` with the Baileys transaction layer over
-//    an in-memory key store that stores values as the OpenBot auth store does (BufferJSON).
+// 2. Parties that run through `makePokebotsSignalRepository` with the Baileys transaction layer over
+//    an in-memory key store that stores values as the Pokebots auth store does (BufferJSON).
 // 3. When `OPENBOT_WA_ORACLE` names a reference implementation, a differential conversation against
 //    it in both directions. CI has no oracle, so the report marks it as skipped.
 //
@@ -18,7 +18,7 @@ import { existsSync } from "node:fs";
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { createOpenBotLogger } from "@pokebots/logging";
+import { createPokebotsLogger } from "@pokebots/logging";
 import {
   type AuthenticationCreds,
   addTransactionCapability,
@@ -37,7 +37,7 @@ import {
   unpadRandomMax16,
   writeRandomPadMax16,
 } from "@pokebots/whatsapp/baileys";
-import { makeOpenBotSignalRepository } from "@pokebots/whatsapp/signal-repository";
+import { makePokebotsSignalRepository } from "@pokebots/whatsapp/signal-repository";
 import { Schema } from "effect";
 import { addressToString, jidToAddress } from "../packages/whatsapp/src/signal/address";
 import { publicKeyOf, sharedKey, sign, verify, withKeyType } from "../packages/whatsapp/src/signal/curve";
@@ -78,7 +78,7 @@ import x25519Vectors from "../packages/whatsapp/test-vectors/x25519.json";
 const REPORT = resolve(import.meta.dirname, "../.openbot-build/whatsapp-signal-e2e.json");
 /** The reference oracle, only from an explicit path: a fixed path in `/tmp` could hold anyone's file. */
 const ORACLE = process.env.OPENBOT_WA_ORACLE ?? "";
-const log = createOpenBotLogger("whatsapp-signal-e2e");
+const log = createPokebotsLogger("whatsapp-signal-e2e");
 
 type BaileysLogger = SocketConfig["logger"];
 type E2ESession = Parameters<SignalRepository["injectE2ESession"]>[0]["session"];
@@ -423,7 +423,7 @@ async function checkSenderKeyVectors(): Promise<void> {
 // ---------------------------------------------------------------------------------------------
 // Repository parties
 
-/** Stores each value as JSON text with BufferJSON, as the OpenBot auth store does. */
+/** Stores each value as JSON text with BufferJSON, as the Pokebots auth store does. */
 class MemoryKeyStore implements SignalKeyStore {
   readonly #values = new Map<string, string>();
 
@@ -459,7 +459,7 @@ interface Party {
 
 function openRepository(store: MemoryKeyStore, creds: AuthenticationCreds): SignalRepositoryWithLIDStore {
   const keys = addTransactionCapability(store, silentLogger, { maxCommitRetries: 1, delayBetweenTriesMs: 0 });
-  return makeOpenBotSignalRepository({ creds, keys }, silentLogger);
+  return makePokebotsSignalRepository({ creds, keys }, silentLogger);
 }
 
 function makeParty(jid: string): Party {
@@ -946,7 +946,7 @@ async function checkOracleDifferential(): Promise<"ran" | "skipped"> {
       const ourAddress = addressToString(jidToAddress(us.jid));
       const group = "120363000000000099@g.us";
 
-      // Oracle -> OpenBot.
+      // Oracle -> Pokebots.
       const created = oracle(
         "skdm-create",
         {
@@ -980,7 +980,7 @@ async function checkOracleDifferential(): Promise<"ran" | "skipped"> {
         assert.equal(new TextDecoder().decode(plaintext), message.text);
       }
 
-      // OpenBot -> oracle.
+      // Pokebots -> oracle.
       const ours: Array<{ text: string; ciphertext: Uint8Array; senderKeyDistributionMessage: Uint8Array }> = [];
       for (const text of ["h0", "h1", "h2", "h3"]) {
         ours.push({ text, ...(await us.repo.encryptGroupMessage({ group, data: utf8(text), meId: us.jid })) });

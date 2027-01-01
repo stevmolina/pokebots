@@ -64,8 +64,8 @@ try {
   const editor = page.getByRole("textbox", { name: "Message Chief", exact: true });
   await editor.waitFor();
   await page.evaluate(() => {
-    const send = window.openbot.agent.sendMessage;
-    window.openbot.agent.sendMessage = async (input, serverId) => {
+    const send = window.pokebots.agent.sendMessage;
+    window.pokebots.agent.sendMessage = async (input, serverId) => {
       await window.recordArtifactSend(input);
       return send(input, serverId);
     };

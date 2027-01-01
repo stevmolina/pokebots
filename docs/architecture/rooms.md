@@ -263,7 +263,7 @@ The chat says one time that a request was not taken. Requests of the server owne
 | They do not see the room in `rooms-v1`, or its files in storage and downloads | `route-rooms.ts`, `route-storage.ts`, `team-api-server.ts` |
 | The room cannot be unlinked, and it does not move to another server | `channel-bridge-service.ts`, `instance-transfer-service.ts` |
 | Rooms listening starts no turn for the room | `rooms-listener.ts` |
-| Threads of the room get no essential memory, and `remember` uses only the channel memory | `thread-lifecycle.ts`, `openbot-tool-router.ts` |
+| Threads of the room get no essential memory, and `remember` uses only the channel memory | `thread-lifecycle.ts`, `pokebots-tool-router.ts` |
 
 An agent with the Rooms MCP app can read each room of its Rooms account, a shared room too. The app
 permissions of the server control who can use it.

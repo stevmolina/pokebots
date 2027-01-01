@@ -36,7 +36,7 @@ import {
   type BrowserViewViewport,
 } from "@pokebots/contracts/team-protocol/browser-view-v1";
 import { sourceText } from "@pokebots/i18n/source";
-import { createOpenBotLogger, redactText, toLogValue } from "@pokebots/logging";
+import { createPokebotsLogger, redactText, toLogValue } from "@pokebots/logging";
 import { Deferred, Effect, Exit, Fiber, Option, Result, Scope, Semaphore } from "effect";
 import {
   app,
@@ -255,7 +255,7 @@ const OPEN_REDIRECT_WAIT_MS = 5_000;
 /** A page dialog holds a script. The sign-in then loads the page again with the cookies only. */
 const SIGN_IN_STORAGE_WRITE_TIMEOUT_MS = 5_000;
 /**
- * How long OpenBot waits for the loads of a site after an agent script there ends, before it deletes
+ * How long Pokebots waits for the loads of a site after an agent script there ends, before it deletes
  * the site's service workers. A fill does not wait for this.
  */
 const SERVICE_WORKER_CLEAR_WAIT_MS = 10_000;
@@ -419,7 +419,7 @@ interface BrowserConsoleMessageDetails {
   sourceId: string;
 }
 
-const logger = createOpenBotLogger("browser-host");
+const logger = createPokebotsLogger("browser-host");
 const BROWSER_WEB_PREFERENCES = {
   sandbox: true,
   contextIsolation: true,
@@ -2179,9 +2179,9 @@ export class BrowserHost {
   }
 
   /**
-   * Whether agent code can read what OpenBot fills into the tab's fields of these origins. A page that
+   * Whether agent code can read what Pokebots fills into the tab's fields of these origins. A page that
    * a service worker served could run code that a script put in Cache Storage, so that page must
-   * reload after OpenBot clears the origin's Cache Storage and service workers. When no other page of
+   * reload after Pokebots clears the origin's Cache Storage and service workers. When no other page of
    * the origin is open in the session, nothing can write that cache again and the origin is clean.
    */
   readonly #agentCodeCanRead = Effect.fn("BrowserHost.agentCodeCanRead")(function* (
@@ -4782,7 +4782,7 @@ export class BrowserHost {
       : window;
   }
 
-  /** On macOS, focusing a page also focuses its window, which would bring OpenBot to the front. */
+  /** On macOS, focusing a page also focuses its window, which would bring Pokebots to the front. */
   #inBackgroundWindow(view: WebContentsView): boolean {
     const window = this.#mountedViews.get(view);
     return window !== undefined && this.#nativeParent(window) !== window;
@@ -4791,7 +4791,7 @@ export class BrowserHost {
   /** Moves the main window's views to the background window or back. True when they moved. */
   #syncBackgroundWindow(): boolean {
     const window = this.#window;
-    // Hide OpenBot (⌘H) also hides the background window. Showing it then would show OpenBot again.
+    // Hide Pokebots (⌘H) also hides the background window. Showing it then would show Pokebots again.
     if (
       !USES_BACKGROUND_WINDOW ||
       window.isDestroyed() ||

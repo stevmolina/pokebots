@@ -3,7 +3,7 @@ import type { SidebarLayoutAction } from "@pokebots/contracts/ipc";
 import { Effect } from "effect";
 import { z } from "zod";
 import type { SidebarLayoutStore } from "../sidebar-layout-store";
-import { openBotToolFailure, openBotToolResult } from "./routine-tools";
+import { pokebotsToolFailure, pokebotsToolResult } from "./routine-tools";
 import { ToolOperationFailed, toolStep, toToolOperationFailed } from "./tool-operation";
 
 const sectionId = z.string().min(1).max(INPUT_LIMITS.identifier);
@@ -46,7 +46,7 @@ export const handleSidebarTool = Effect.fn("SidebarTools.handle")(function* (
     case "assign_agent_section": {
       const assignment = yield* toolStep(() => assignAgentSectionToolSchema.parse(args));
       if (!agentIds().has(assignment.agentId) && !channelIds().has(assignment.agentId))
-        return openBotToolFailure(
+        return pokebotsToolFailure(
           "Unknown agent or channel. Use an id from pokebots.list_agents or pokebots.list_channels.",
         );
       action = { type: "assign", ...assignment };
@@ -60,5 +60,5 @@ export const handleSidebarTool = Effect.fn("SidebarTools.handle")(function* (
   const layout = action
     ? yield* sidebar.mutate(action, new Set([...agentIds(), ...channelIds()])).pipe(toToolOperationFailed)
     : sidebar.getSnapshot();
-  return openBotToolResult(layout);
+  return pokebotsToolResult(layout);
 });

@@ -155,7 +155,7 @@ import {
   nextBrowserProfileHue,
   normalizeMcpConfig,
   type OpenAttachmentInput,
-  type OpenBotDesktopApi,
+  type PokebotsDesktopApi,
   type OpenSharedFileInput,
   type OpenWorkspaceFileInput,
   type PinnedMessage,
@@ -291,7 +291,7 @@ import { createMockVoice, type MockVoiceOptions } from "./mock-voice";
 import { type MockWorkflowSeed, mockWorkflows } from "./mock-workflows";
 import { createShiplyMock, previewShiply, type ShiplyMockOptions } from "./shiply-mock";
 
-export interface MockOpenBotOptions
+export interface MockPokebotsOptions
   extends MockProviderRuntimeOptions,
     MockVoiceOptions,
     MockLocalAccessOptions,
@@ -434,8 +434,8 @@ function mockCustomProviderModels(provider: CustomProviderSummary): ClientAgentM
   });
 }
 
-export interface MockOpenBotControls {
-  api: OpenBotDesktopApi;
+export interface MockPokebotsControls {
+  api: PokebotsDesktopApi;
   emitAgentEvent: (event: AgentEvent) => void;
   onLatestConversationOpened: (listener: (agentId: string) => void) => () => void;
   onLatestDirectConversationOpened: (listener: (memberId: string) => void) => () => void;
@@ -537,7 +537,7 @@ const MOCK_MCP_TOOL_COUNTS: Record<string, number> = { "Local SQLite": 12, Linea
 /** The one address that asks for a sign-in until it has one, so the preview shows Save signing in. */
 const MOCK_MCP_SIGN_IN_URL = "https://mcp.granola.ai/mcp";
 
-export function createMockOpenBot(options: MockOpenBotOptions = {}): MockOpenBotControls {
+export function createMockPokebots(options: MockPokebotsOptions = {}): MockPokebotsControls {
   const appInfo = clone(options.appInfo ?? STORY_APP_INFO);
   let setupState = clone<AppSetupState>(
     options.setupState ?? { completed: true, preferredProvider: "codex", preferredModel: null },
@@ -1463,7 +1463,7 @@ export function createMockOpenBot(options: MockOpenBotOptions = {}): MockOpenBot
     }
   }
 
-  const api: OpenBotDesktopApi = {
+  const api: PokebotsDesktopApi = {
     getAppInfo: async () => clone(appInfo),
     getSetupState: async () => clone(setupState),
     saveSetup: async ({ preferredProvider, preferredModel }) => {
@@ -4436,7 +4436,7 @@ export function createMockOpenBot(options: MockOpenBotOptions = {}): MockOpenBot
  * The Device pane in the preview: a simulator and a cloud iPhone, with a dot where the last touch
  * landed, so a story shows the picker, the stream and the input together.
  */
-function previewDevice(): OpenBotDesktopApi["device"] {
+function previewDevice(): PokebotsDesktopApi["device"] {
   const simulator = {
     id: "PREVIEW-IPHONE",
     name: "iPhone 18 Pro",

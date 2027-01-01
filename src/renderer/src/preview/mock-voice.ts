@@ -9,7 +9,7 @@ import {
   isLocalVoiceModelId,
   learnVoiceDictionaryFromEdit,
   normalizeVoiceDictionary,
-  type OpenBotDesktopApi,
+  type PokebotsDesktopApi,
   SPEECH_MODEL_ID,
   type SpeechKeyProvider,
   type SpeechModelStatus,
@@ -178,7 +178,7 @@ export function createMockVoice(options: MockVoiceOptions, { emit, schedule }: M
     }
   };
 
-  const voice: OpenBotDesktopApi["voice"] = {
+  const voice: PokebotsDesktopApi["voice"] = {
     getModelStatus: async () => status(settings.modelId),
     getModelStatuses: async () => VOICE_MODEL_IDS.map(status),
     prepareModel: () => download(settings.modelId),

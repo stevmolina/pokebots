@@ -23,7 +23,7 @@ import {
 } from "@pokebots/contracts/team-protocol/session-runner-v1";
 import { SESSION_RUNNER_V2_ROUTES } from "@pokebots/contracts/team-protocol/session-runner-v2";
 import { sourceText } from "@pokebots/i18n/source";
-import { createOpenBotLogger, redactSecrets, redactText, toLogValue } from "@pokebots/logging";
+import { createPokebotsLogger, redactSecrets, redactText, toLogValue } from "@pokebots/logging";
 import { Cause, Effect } from "effect";
 import { readCapturedSteps } from "../backend/agent/handoff-tool-steps";
 import {
@@ -65,9 +65,9 @@ import { fetchSessionWork, pushSessionWork, sessionWorkFolder } from "./session-
 // A call from a server whose switch is off is refused, so a host cannot use a computer that the user did
 // not offer. No Electron import: scripts and tests load this file.
 
-const logger = createOpenBotLogger("session-runner-client");
+const logger = createPokebotsLogger("session-runner-client");
 // The provider log records counts only. The payload can contain provider output.
-const recoveryLogger = createOpenBotLogger("session-runner-recovery");
+const recoveryLogger = createPokebotsLogger("session-runner-recovery");
 
 /** The most UTF-16 units of one `out` body, under the host's 1 MiB body limit. */
 const OUT_BODY_MAX_LENGTH = 800_000;

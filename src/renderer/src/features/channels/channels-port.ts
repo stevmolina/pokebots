@@ -1,4 +1,4 @@
-import type { AttachmentSummary, FilePreview, OpenBotDesktopApi } from "@pokebots/contracts/ipc";
+import type { AttachmentSummary, FilePreview, PokebotsDesktopApi } from "@pokebots/contracts/ipc";
 import type { AttachmentMediaSource } from "@pokebots/ui/features/conversation/AttachmentCards";
 import type { ChannelMemoriesApi } from "../conversation/memories-port";
 import type { EventRoutinesApi } from "../conversation/routine-webhooks-api";
@@ -12,7 +12,7 @@ import type { ChannelRoutinesApi } from "../conversation/routines-port";
  */
 export interface ChannelsPort {
   agent: Pick<
-    OpenBotDesktopApi["agent"],
+    PokebotsDesktopApi["agent"],
     | "channelCommand"
     | "chooseAttachments"
     | "listChannels"
@@ -25,16 +25,16 @@ export interface ChannelsPort {
   > &
     ChannelMemoriesApi &
     ChannelRoutinesApi &
-    Partial<Pick<OpenBotDesktopApi["agent"], "discardDraftAttachment" | "downloadAttachments">> &
+    Partial<Pick<PokebotsDesktopApi["agent"], "discardDraftAttachment" | "downloadAttachments">> &
     /** Deletes one message of a channel. Missing from a client that cannot reach the host's route. */
-    Partial<Pick<OpenBotDesktopApi["agent"], "deleteChannelMessage">> &
+    Partial<Pick<PokebotsDesktopApi["agent"], "deleteChannelMessage">> &
     /** Only the desktop has it: the Team API does not carry a channel picture. */
-    Partial<Pick<OpenBotDesktopApi["agent"], "setChannelImage">> &
+    Partial<Pick<PokebotsDesktopApi["agent"], "setChannelImage">> &
     /** Only the desktop has them: the Team API has no route to clear, compact or delete a channel's history. */
-    Partial<Pick<OpenBotDesktopApi["agent"], "clearChannelContext" | "compactChannelContext" | "deleteChannelHistory">>;
+    Partial<Pick<PokebotsDesktopApi["agent"], "clearChannelContext" | "compactChannelContext" | "deleteChannelHistory">>;
   eventRoutines?: EventRoutinesApi | undefined;
-  browser: Pick<OpenBotDesktopApi["browser"], "capturePreview">;
-  openUrl: OpenBotDesktopApi["openUrl"];
+  browser: Pick<PokebotsDesktopApi["browser"], "capturePreview">;
+  openUrl: PokebotsDesktopApi["openUrl"];
   /** `browser` has no file manager to reveal a file in, so that action is hidden. */
   fileActions: "native" | "browser";
   /** Replaces the preview read from `previewUrl`, which a browser client never receives. */
@@ -49,12 +49,12 @@ export interface ChannelsPort {
   /** Uploads dropped or pasted files as drafts. Only a browser client has it; the desktop preload imports them. */
   importAttachments?: (files: File[]) => Promise<AttachmentSummary[]>;
   /** Reports the files the desktop preload imports from a drop or a paste. Only the desktop has it. */
-  onAttachmentImport?: OpenBotDesktopApi["agent"]["onAttachmentImport"];
+  onAttachmentImport?: PokebotsDesktopApi["agent"]["onAttachmentImport"];
 }
 
-/** Read on each call: tests and stories replace `window.openbot` per case. */
+/** Read on each call: tests and stories replace `window.pokebots` per case. */
 export function channelsPort(): ChannelsPort {
-  const api = window.openbot;
+  const api = window.pokebots;
   return {
     agent: api.agent,
     browser: api.browser,

@@ -14,7 +14,7 @@ import type {
 import { appPort } from "../../app-port";
 
 /**
- * The CRM of one server. The desktop reads it through main (`window.openbot.crm`); the web client
+ * The CRM of one server. The desktop reads it through main (`window.pokebots.crm`); the web client
  * reads it through the `crm-v1` routes of the connected host.
  */
 export interface CrmHost {
@@ -43,7 +43,7 @@ export interface CrmHost {
 
 /** The CRM of `serverId` on the desktop. Main answers a joined server through `crm-v1`. */
 export function desktopCrmHost(serverId: string): CrmHost {
-  const api = () => window.openbot.crm;
+  const api = () => window.pokebots.crm;
   return {
     overview: () => api().overview(serverId),
     customers: (after) => api().customers(after === undefined ? {} : { after }, serverId),
@@ -57,12 +57,12 @@ export function desktopCrmHost(serverId: string): CrmHost {
     setSettings: (input) => api().setSettings(input, serverId),
     openUrl: (url) => void appPort().openUrl(url),
     onChanged(listener) {
-      const events = window.openbot.agent.onScopedEvent((scoped) => {
+      const events = window.pokebots.agent.onScopedEvent((scoped) => {
         if (scoped.serverId === serverId && scoped.event.type === "crm-changed") listener();
       });
       // A change while the server was offline sends no event, so the CRM reads again when it is back.
       let online: boolean | undefined;
-      const reconnect = window.openbot.servers.onEvent((servers) => {
+      const reconnect = window.pokebots.servers.onEvent((servers) => {
         const now = servers.some((server) => server.id === serverId && server.state === "online");
         if (now && online === false) listener();
         online = now;

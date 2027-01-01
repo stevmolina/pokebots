@@ -10,7 +10,7 @@ import { AgentStore } from "../agent-store";
 import { AgentThreadStore } from "../agent-threads/agent-thread-store";
 import { runCauseEffect } from "../effect-boundary";
 import { MailboxStore } from "../mailbox-store";
-import { OpenBotDatabase } from "../openbot-database";
+import { PokebotsDatabase } from "../pokebots-database";
 import type { DynamicToolCallParams } from "../protocol";
 import { AgentTasks, type AgentTasksHooks } from "./agent-tasks";
 
@@ -24,7 +24,7 @@ async function fixture(
   archiveHooks: Pick<AgentTasksHooks, "waitsForPerson" | "backgroundWorkRunning"> = {},
 ) {
   const root = await mkdtemp(join(tmpdir(), "openbot-task-tool-"));
-  const database = new OpenBotDatabase(root);
+  const database = new PokebotsDatabase(root);
   cleanup.push(async () => {
     database.close();
     await rm(root, { recursive: true, force: true });

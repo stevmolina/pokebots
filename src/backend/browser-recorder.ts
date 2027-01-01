@@ -20,7 +20,7 @@ const recorderResultSchema = Schema.Struct({
   error: Schema.optional(Schema.NullOr(Schema.String)),
 });
 const recorderStartErrorSchema = Schema.Struct({
-  __openbotRecorderError: Schema.Literal(true),
+  __pokebotsRecorderError: Schema.Literal(true),
   name: Schema.String,
   message: Schema.String,
 });

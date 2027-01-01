@@ -7,7 +7,7 @@
 // sessions whose import failed 2.1% (half of their turns not imported), Grok 1.7% (half of its turns
 // imported as records only). Three items are 11 MB, as the largest item of that server.
 //
-// Then it compacts the existing rows in a child process, through `OpenBotDatabase` and the batch loop
+// Then it compacts the existing rows in a child process, through `PokebotsDatabase` and the batch loop
 // that a start runs, and samples the free disk and the WAL. A second child runs the loop again, as the
 // next start does. The script checks each row: an imported Codex or Claude row holds the hash of its
 // old JSON, and every other row is unchanged. `--vacuum` also measures a VACUUM of the file.
@@ -25,7 +25,7 @@ import { Duration, Effect } from "effect";
 import { AgentStore } from "../src/backend/agent-store";
 import { compactedItemJson } from "../src/backend/database/provider-history-store";
 import { runCauseEffect } from "../src/backend/effect-boundary";
-import { OpenBotDatabase, type ProviderHistoryCompactionBatch } from "../src/backend/openbot-database";
+import { PokebotsDatabase, type ProviderHistoryCompactionBatch } from "../src/backend/pokebots-database";
 import { compactImportedProviderHistory } from "../src/backend/provider-history-import";
 
 const OUT = resolve(import.meta.dirname, "../.openbot-build/provider-history-compaction-large");
@@ -77,7 +77,7 @@ interface ChildResult {
 }
 
 async function runCompactionChild(root: string, pauseMs: number): Promise<ChildResult> {
-  const database = new OpenBotDatabase(root);
+  const database = new PokebotsDatabase(root);
   await runCauseEffect(database.initialize());
   const batchTimes: number[] = [];
   let slowestBatch = { index: -1, rows: 0, bytes: 0 };
@@ -199,7 +199,7 @@ interface Generated {
 
 async function generate(): Promise<Generated> {
   const started = performance.now();
-  const database = new OpenBotDatabase(root);
+  const database = new PokebotsDatabase(root);
   const agentStore = new AgentStore(root, home, database);
   await runCauseEffect(agentStore.initialize());
   const agent = await runCauseEffect(agentStore.getOrCreate("compaction-agent", "Compaction", "Compaction"));

@@ -9,10 +9,10 @@
 import assert from "node:assert/strict";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
-import type { OpenBotDesktopApi } from "@pokebots/contracts/ipc";
+import type { PokebotsDesktopApi } from "@pokebots/contracts/ipc";
 import type { EventRoutineOwner, SaveEventRoutineInput } from "@pokebots/contracts/ipc-events";
 import { WEBHOOK_TESTS_CAPABILITY } from "@pokebots/contracts/team-protocol/webhook-tests-v1";
-import { createOpenBotLogger } from "@pokebots/logging";
+import { createPokebotsLogger } from "@pokebots/logging";
 import type { Page } from "playwright-core";
 import { assertMutationAllowed, connectToDevApp } from "./dev-automation/cdp-client";
 import { type DevInstanceRecord, readDevInstanceRecords } from "./dev-automation/instance-registry";
@@ -20,7 +20,7 @@ import { type DevInstanceRecord, readDevInstanceRecords } from "./dev-automation
 // The page functions below run in the app window, where the preload bridge sets this.
 declare global {
   interface Window {
-    openbot: OpenBotDesktopApi;
+    pokebots: PokebotsDesktopApi;
   }
 }
 
@@ -48,7 +48,7 @@ function worktreeInstance(service: DevInstanceRecord["service"]): DevInstanceRec
   return record;
 }
 
-const logger = createOpenBotLogger("webhook-test-event-e2e");
+const logger = createPokebotsLogger("webhook-test-event-e2e");
 const checks: Check[] = [];
 const check = (name: string, passed: boolean, detail: unknown = null) => checks.push({ name, passed, detail });
 
@@ -57,7 +57,7 @@ function refusal(page: Page, id: string, owner: EventRoutineOwner, serverId: str
   return page.evaluate(
     async ([routineId, routineOwner, server]) => {
       try {
-        await window.openbot.events.sendTestEvent({ id: routineId, owner: routineOwner }, server);
+        await window.pokebots.events.sendTestEvent({ id: routineId, owner: routineOwner }, server);
         return null;
       } catch (error) {
         return error instanceof Error ? error.message : String(error);
@@ -68,7 +68,7 @@ function refusal(page: Page, id: string, owner: EventRoutineOwner, serverId: str
 }
 
 async function runChecks(page: Page, serverId: string, label: string): Promise<void> {
-  const agents = await page.evaluate((id) => window.openbot.agent.listAgents(id), serverId);
+  const agents = await page.evaluate((id) => window.pokebots.agent.listAgents(id), serverId);
   const agent = agents[0];
   assert.ok(agent, `The ${label} host has no agent. Add one on the host first.`);
   const owner = { kind: "agent", id: agent.id } as const;
@@ -82,11 +82,11 @@ async function runChecks(page: Page, serverId: string, label: string): Promise<v
   } satisfies SaveEventRoutineInput;
   const created: string[] = [];
   const save = (input: SaveEventRoutineInput) =>
-    page.evaluate(async ([value, id]) => window.openbot.events.saveRoutine(value, id), [input, serverId] as const);
+    page.evaluate(async ([value, id]) => window.pokebots.events.saveRoutine(value, id), [input, serverId] as const);
   const send = (id: string) =>
     page.evaluate(
       async ([routineId, routineOwner, server]) =>
-        window.openbot.events.sendTestEvent({ id: routineId, owner: routineOwner }, server),
+        window.pokebots.events.sendTestEvent({ id: routineId, owner: routineOwner }, server),
       [id, owner, serverId] as const,
     );
   try {
@@ -116,7 +116,7 @@ async function runChecks(page: Page, serverId: string, label: string): Promise<v
 
     const activity = await page.evaluate(
       ([routineId, routineOwner, server]) =>
-        window.openbot.events.listActivity({ owner: routineOwner, routineId }, server),
+        window.pokebots.events.listActivity({ owner: routineOwner, routineId }, server),
       [saved.routine.id, owner, serverId] as const,
     );
     const tests = activity.filter((receipt) => receipt.deliveryId.startsWith("openbot-test-"));
@@ -137,7 +137,7 @@ async function runChecks(page: Page, serverId: string, label: string): Promise<v
       await page
         .evaluate(
           ([routineId, routineOwner, server]) =>
-            window.openbot.events.deleteRoutine({ id: routineId, owner: routineOwner }, server),
+            window.pokebots.events.deleteRoutine({ id: routineId, owner: routineOwner }, server),
           [id, owner, serverId] as const,
         )
         .catch((error: unknown) => logger.error("Could not delete an E2E routine.", { error }));
@@ -153,7 +153,7 @@ try {
     ownerPid: host.pid,
   });
   try {
-    const servers = await hostSession.page.evaluate(() => window.openbot.servers.list());
+    const servers = await hostSession.page.evaluate(() => window.pokebots.servers.list());
     const local = servers.find((item) => item.kind === "local");
     assert.ok(local, "The host app has no local server.");
     await runChecks(hostSession.page, local.id, "local IPC");
@@ -167,7 +167,7 @@ try {
     ownerPid: client.pid,
   });
   try {
-    const servers = await clientSession.page.evaluate(() => window.openbot.servers.list());
+    const servers = await clientSession.page.evaluate(() => window.pokebots.servers.list());
     const remote = servers.find(
       (item) => item.kind === "remote" && item.compatibility?.capabilities.includes(WEBHOOK_TESTS_CAPABILITY) === true,
     );

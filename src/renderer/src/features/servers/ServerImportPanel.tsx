@@ -3,7 +3,7 @@ import type {
   AgentImportResult,
   AgentImportSkillSource,
   HermesImportPreview,
-  OpenBotDesktopApi,
+  PokebotsDesktopApi,
 } from "@pokebots/contracts/ipc";
 import { classifyFailure } from "@pokebots/telemetry";
 import { AgentImportSources } from "@pokebots/ui/features/import/AgentImportSources";
@@ -58,15 +58,15 @@ function readSetup(source: AgentImportSkillSource, folder: boolean): AgentImport
 
 type HermesCall = "readHermes" | "chooseHermes" | "applyHermes" | "discardHermes";
 
-export type AgentImportCalls = Omit<OpenBotDesktopApi["agentImport"], HermesCall> & {
+export type AgentImportCalls = Omit<PokebotsDesktopApi["agentImport"], HermesCall> & {
   /** Opens the ready export agent's Grok Bot page. */
   openExportAgent(): void;
   /**
    * The Hermes folder calls: the server reads its own Hermes folder. `chooseHermes` opens the folder
    * dialog of this computer, so only the desktop has it.
    */
-  hermes?: Pick<OpenBotDesktopApi["agentImport"], Exclude<HermesCall, "chooseHermes">> &
-    Partial<Pick<OpenBotDesktopApi["agentImport"], "chooseHermes">>;
+  hermes?: Pick<PokebotsDesktopApi["agentImport"], Exclude<HermesCall, "chooseHermes">> &
+    Partial<Pick<PokebotsDesktopApi["agentImport"], "chooseHermes">>;
 };
 
 /**
@@ -79,14 +79,14 @@ export interface ServerImportOptions {
   onOpenAgent: (agentId: string) => void;
   /** Closes the settings the panel is in. */
   onClose: () => void;
-  /** The calls of a client with no `window.openbot`, such as the web client. */
+  /** The calls of a client with no `window.pokebots`, such as the web client. */
   calls?: AgentImportCalls;
 }
 
 const desktopCalls = (): AgentImportCalls => ({
-  ...window.openbot.agentImport,
-  openExportAgent: () => void window.openbot.openExternal("grok-bot-export"),
-  hermes: window.openbot.agentImport,
+  ...window.pokebots.agentImport,
+  openExportAgent: () => void window.pokebots.openExternal("grok-bot-export"),
+  hermes: window.pokebots.agentImport,
 });
 
 interface ImportState {
@@ -105,7 +105,7 @@ interface HermesState {
 
 /**
  * Server settings > Import. The user chooses where the agents are now: Hermes Agent, Grok Bot, or
- * another OpenBot computer. An export file from Grok Bot or Hermes takes the same steps: main opens
+ * another Pokebots computer. An export file from Grok Bot or Hermes takes the same steps: main opens
  * the file dialog and the host keeps the export under a token, so the panel holds the preview and
  * never a path. Hermes on this computer can also be read from its folder, item by item. A preview
  * left open when the panel closes is released.

@@ -11,7 +11,7 @@ import {
 } from "../database/database-rows";
 import { withTransaction } from "../database/sqlite-transaction";
 import { cachedStatement } from "../database/statement-cache";
-import type { OpenBotDatabase } from "../openbot-database";
+import type { PokebotsDatabase } from "../pokebots-database";
 
 /** One workspace of a platform, where every agent of this computer can answer. */
 export interface MessagingConnectionRecord {
@@ -43,7 +43,7 @@ export interface MessagingLink {
   updatedAt: string;
 }
 
-/** A role whose members can use OpenBot in one connection, by the name the user chose it from. */
+/** A role whose members can use Pokebots in one connection, by the name the user chose it from. */
 export interface MessagingAllowedRole {
   id: string;
   name: string;
@@ -97,9 +97,9 @@ const LINK_LIST_LIMIT = 200;
  * payload holds ids only: the event log is append-only and must not keep external text.
  */
 export class MessagingStore {
-  readonly #database: OpenBotDatabase;
+  readonly #database: PokebotsDatabase;
 
-  constructor(database: OpenBotDatabase) {
+  constructor(database: PokebotsDatabase) {
     this.#database = database;
   }
 
@@ -173,7 +173,7 @@ export class MessagingStore {
       );
   }
 
-  /** The roles whose members can use OpenBot here. Empty lets everyone. */
+  /** The roles whose members can use Pokebots here. Empty lets everyone. */
   allowedRoles(connectionId: string): MessagingAllowedRole[] {
     return databaseRows(
       this.#database.connection

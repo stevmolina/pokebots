@@ -13,8 +13,8 @@
 //   6. A second account's revoked token shows only that account as signed out, until its next sign-in.
 //   7. On a runner, a failed turn and a refused start name that computer and leave this server signed in.
 //      Each note states that computer as a value.
-//   8. Codex's `unauthorized` code with a sentence that OpenBot does not know gets the note.
-//   9. Claude's `authentication_failed` with a sentence that OpenBot does not know gets the note.
+//   8. Codex's `unauthorized` code with a sentence that Pokebots does not know gets the note.
+//   9. Claude's `authentication_failed` with a sentence that Pokebots does not know gets the note.
 //  10. That code with an API key or with Cloudflare's block page, and a 401 of a tool, get no note.
 //  11. A Claude turn on a runner gets a note that names that computer.
 //  12. The notes keep their values after a restart of the server.
@@ -47,7 +47,7 @@ const codexHome = join(root, "codex-home");
 const authPath = join(codexHome, "auth.json");
 const release = join(root, "release-codex");
 const executable = join(root, "codex");
-// In a hosted OpenBot these would reserve screens of the live server for the test agents.
+// In a hosted Pokebots these would reserve screens of the live server for the test agents.
 delete process.env.OPENBOT_AGENT_SCREEN_BIN;
 process.env.CODEX_HOME = codexHome;
 process.env.OPENBOT_CODEX_PATH = executable;
@@ -344,7 +344,7 @@ try {
   pass("a refused start on a runner names that computer");
   assert.ok(existsSync(authPath));
 
-  // ---- the codes of the provider, with sentences that OpenBot does not know ----
+  // ---- the codes of the provider, with sentences that Pokebots does not know ----
   await runCauseEffect(h.service.updateSessionPlacement({ agentId: writer, taskId: null, runOn: null }));
   const before = (await notes(writer)).length;
   assert.deepEqual(await h.send(writer, "say [unauthorized]"), { status: "failed", error: EXPIRED });

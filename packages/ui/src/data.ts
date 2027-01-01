@@ -220,7 +220,7 @@ export type ChatActionMarkerModel =
    * server. `name` is the name that the command gives it; `expiresAt` is in milliseconds since the epoch.
    */
   | { kind: "server-install"; name: string | null; expiresAt: number; timestamp: string }
-  /** The OpenBot team got the user's feedback. The chat shows a thank-you card with the issue link. */
+  /** The Pokebots team got the user's feedback. The chat shows a thank-you card with the issue link. */
   | {
       kind: "feedback-sent";
       /** The thank-you card, for its Remove action. */

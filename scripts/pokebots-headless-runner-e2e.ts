@@ -1,6 +1,6 @@
 // Short real CLI smoke for the headless runner: a real loopback home
 // (routeSessionRunnerV2 with a real SessionRunnerHost and pairing store)
-// plus the real CLI in scripts/openbot-runner.ts. No providers, no run.
+// plus the real CLI in scripts/pokebots-runner.ts. No providers, no run.
 // Writes only boolean facts to .openbot-build/runner-cli.json.
 import { execFile as execFileCb } from "node:child_process";
 import { mkdirSync, mkdtempSync, readdirSync, statSync, writeFileSync } from "node:fs";
@@ -14,7 +14,7 @@ import { SessionRunnerHost } from "../src/main/session-runner-host";
 import { routeSessionRunnerV2 } from "../src/main/team-api/route-session-runner-v2";
 
 const OUT = resolve(import.meta.dirname, "../.openbot-build/runner-cli.json");
-const CLI = resolve(import.meta.dirname, "openbot-runner.ts");
+const CLI = resolve(import.meta.dirname, "pokebots-runner.ts");
 
 interface CliResult {
   ok: boolean;

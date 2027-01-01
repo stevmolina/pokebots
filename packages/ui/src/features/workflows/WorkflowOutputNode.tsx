@@ -24,7 +24,7 @@ import { TELEGRAM_OUTPUT_DEFAULTS, TelegramIcon, TelegramOutputRows } from "./wo
 
 type OutputTarget = "channel" | "file" | "notify" | "github" | "discord" | "telegram" | "slack" | "chat-channel";
 
-/** One "Channel" target for both channel targets: its row then chooses an OpenBot channel or a messaging place. */
+/** One "Channel" target for both channel targets: its row then chooses a Pokebots channel or a messaging place. */
 const TARGETS = (t: AppTranslate): readonly Choice<OutputTarget>[] => [
   { value: "channel", label: t("workflow.node.place.channel"), icon: () => <Hash aria-hidden="true" /> },
   { value: "file", label: t("workflow.output.target.file"), icon: () => <FileText aria-hidden="true" /> },
@@ -81,7 +81,7 @@ export function OutputNode(props: {
     untrack(() => props.target ?? "channel"),
     oneOf(TARGET_TYPES),
   );
-  /** An OpenBot channel or a messaging place: the card shows both as Channel. */
+  /** A Pokebots channel or a messaging place: the card shows both as Channel. */
   const isChannel = () => target() === "channel" || target() === "chat-channel";
   /**
    * A new GitHub, Discord, Telegram or Slack output stores the fields that its rows show, so the host reads the
@@ -89,7 +89,7 @@ export function OutputNode(props: {
    */
   const chooseTarget = (value: OutputTarget) => {
     if (value === "channel" && isChannel()) return;
-    // With no messaging place, Channel goes back to the OpenBot channel of the card, or starts on the first one.
+    // With no messaging place, Channel goes back to the Pokebots channel of the card, or starts on the first one.
     const channels = board.catalogs().channels ?? [];
     const stored = board.field(props.id, "channelId");
     const channel = channels.some((entry) => entry.id === stored) ? stored : channels[0]?.id;
@@ -104,7 +104,7 @@ export function OutputNode(props: {
   const offered = (value: OutputTarget) => {
     const outputs = board.features()?.outputs;
     if (value === target()) return true;
-    // Channel shows for messaging places and for OpenBot channels.
+    // Channel shows for messaging places and for Pokebots channels.
     if (value === "channel" && (isChannel() || outputs?.includes("chat-channel"))) return true;
     return HOST_TARGETS.includes(value) ? outputs?.includes(value) === true : (outputs?.includes(value) ?? true);
   };
@@ -164,7 +164,7 @@ export function OutputNode(props: {
         <Show when={isChannel()}>
           <OutputChannelRow
             id={props.id}
-            openbot={target() === "chat-channel"}
+            pokebots={target() === "chat-channel"}
             connectionId={untrack(() => props.connectionId)}
             placeId={untrack(() => props.placeId)}
             disabled={locked()}

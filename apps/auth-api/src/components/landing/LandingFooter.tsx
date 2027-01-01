@@ -4,7 +4,7 @@ import { SOCIAL_NETWORKS, type SocialNetworkId } from "@pokebots/ui/features/soc
 import type { JSX } from "@solidjs/web";
 import { Link } from "@tanstack/solid-router";
 import { For, Show } from "solid-js";
-import { EXTERNAL_LINK_REL, FOOTER_COLUMNS, type FooterLink, OPENBOT_LINKS } from "../../lib/landing-links";
+import { EXTERNAL_LINK_REL, FOOTER_COLUMNS, type FooterLink, POKEBOTS_LINKS } from "../../lib/landing-links";
 import { localizedPath } from "../../lib/site-paths";
 import { createLandingReveal } from "./createLandingReveal";
 import { LandingIcon } from "./LandingIcon";
@@ -44,12 +44,12 @@ function pathMark(path: string) {
 }
 
 const SOCIALS: readonly FooterSocial[] = [
-  { label: "GitHub", href: OPENBOT_LINKS.repository, Mark: pathMark(GITHUB_MARK_PATH) },
-  { label: "X", href: OPENBOT_LINKS.x, Mark: pathMark(X_MARK_PATH) },
-  { label: "Discord", href: OPENBOT_LINKS.discord, Mark: pathMark(DISCORD_MARK_PATH) },
+  { label: "GitHub", href: POKEBOTS_LINKS.repository, Mark: pathMark(GITHUB_MARK_PATH) },
+  { label: "X", href: POKEBOTS_LINKS.x, Mark: pathMark(X_MARK_PATH) },
+  { label: "Discord", href: POKEBOTS_LINKS.discord, Mark: pathMark(DISCORD_MARK_PATH) },
   ...OTHER_NETWORKS.map((network) => ({
     label: SOCIAL_NETWORKS[network].name,
-    href: OPENBOT_LINKS[network],
+    href: POKEBOTS_LINKS[network],
     Mark: () => <SocialNetworkMark network={network} />,
   })),
 ];

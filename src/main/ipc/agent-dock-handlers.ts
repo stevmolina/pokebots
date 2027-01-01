@@ -28,7 +28,7 @@ export interface AgentDockIpcDependencies {
     | "listDisplays"
     | "drag"
   >;
-  /** On Wayland, starts OpenBot again on XWayland at each start, or stops that. */
+  /** On Wayland, starts Pokebots again on XWayland at each start, or stops that. */
   setXWayland: (enabled: boolean) => Effect.Effect<void, { readonly cause: unknown }>;
 }
 
