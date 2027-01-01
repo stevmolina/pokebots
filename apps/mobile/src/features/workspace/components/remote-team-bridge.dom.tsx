@@ -3,6 +3,7 @@
 import { isDynamicRecord, isString } from "@pokebots/contracts/runtime-values";
 import { TEAM_WEB_CLIENT_PROTOCOL } from "@pokebots/contracts/team-protocol/current";
 import { sourceText } from "@pokebots/i18n/source";
+import { parseSavedDirectOrigin } from "@pokebots/team-client/direct-phone-resume";
 import {
   createRemoteTeamPeer,
   decodeRemoteTeamCommand,
@@ -48,6 +49,11 @@ export type RemoteTeamBridgeHandle = {
    * `{ hostId, hints }`. The native side sends it before the first commands of a page.
    */
   hostHints: (value: BridgeJson) => void;
+  /**
+   * The saved direct origin for this server, as `{ hostId, origin }`. The page checks the origin
+   * again. Server data cannot set it.
+   */
+  directOrigin: (value: BridgeJson) => void;
 };
 
 interface RemoteTeamBridgeProps extends RemoteTeamPeerActions {
@@ -119,11 +125,18 @@ export default function RemoteTeamBridge({
     });
   const hintStore = hints.current;
   const runtime = useRef<ReturnType<typeof createRemoteTeamPeer> | null>(null);
+  // The native side and this page do not share memory. The handle fills this after the page is ready.
+  const directOriginRef = useRef<{ hostId: string; origin: string } | null>(null);
   // The workspace speaks protocol 10 with a host of protocol 10, and protocol 9 with an older host.
   if (!runtime.current)
     runtime.current = createRemoteTeamPeer(actions, {
       clientProtocol: TEAM_WEB_CLIENT_PROTOCOL,
       hostProtocols: hintStore,
+      directResume: {
+        enabled: true,
+        originForHost: (hostId) =>
+          directOriginRef.current?.hostId === hostId ? directOriginRef.current.origin : null,
+      },
     });
   const peer = runtime.current;
   if (!browserView.current)
@@ -193,6 +206,14 @@ export default function RemoteTeamBridge({
     const decoded = decodePeerHints(value.hints);
     if (decoded) hintStore.load(value.hostId, decoded);
   }).current;
+  const directOrigin = useRef((value: unknown) => {
+    if (!isDynamicRecord(value) || !isString(value.hostId) || !isString(value.origin)) {
+      directOriginRef.current = null;
+      return;
+    }
+    const origin = parseSavedDirectOrigin(value.origin);
+    directOriginRef.current = origin ? { hostId: value.hostId, origin } : null;
+  }).current;
 
   useDOMImperativeHandle<RemoteTeamBridgeHandle>(
     ref ?? null,
@@ -204,8 +225,9 @@ export default function RemoteTeamBridge({
       networkChanged,
       cancelUpload,
       hostHints,
+      directOrigin,
     }),
-    [views, desktopStreams, teamCommands, setActive, networkChanged, cancelUpload, hostHints],
+    [views, desktopStreams, teamCommands, setActive, networkChanged, cancelUpload, hostHints, directOrigin],
   );
 
   // After the handle effect above, so the native side knows the handle before it sends the commands.

@@ -69,6 +69,7 @@ import { base64ToBytes, base64UrlToBytes, bytesToBase64Url } from "./base64";
 import { canInflateResponses, capabilityListKey, inflateRpcBody } from "./compact-rpc";
 import { shortConnectionId } from "./connection-log";
 import { ConversationPageReuse, type PageRead } from "./conversation-page-reuse";
+import { connectDirectResume, type DirectRpcLink, type DirectSocket, raceDirectResume } from "./direct-phone-resume";
 import { createEd25519Identity, type Ed25519Identity, signEd25519, verifyEd25519Pem } from "./ed25519";
 import {
   filterIncomingSdpCandidates,
@@ -773,6 +774,15 @@ export function createRemoteTeamPeer(
     hostProtocols?: RemoteHostProtocols;
     clientProtocol?: TeamProtocolSupportV1["protocol"];
     iceTransportPolicy?: RTCIceTransportPolicy;
+    /**
+     * Opt-in direct resume. `originForHost` returns null until the phone has an explicit saved
+     * address, and then no socket opens.
+     */
+    directResume?: {
+      enabled: boolean;
+      originForHost: (hostId: string) => string | null;
+      openSocket?: (url: string) => DirectSocket;
+    } | null;
   } = {},
 ) {
   const runtime = ManagedRuntime.make(RemotePeerIO.layer(actions));
@@ -796,6 +806,10 @@ export function createRemoteTeamPeer(
   // Keep the rate-limit wait when recovery replaces a peer or the app returns to the foreground.
   let signalRetryAt = 0;
   let generation = 0;
+  const directResume = options.directResume ?? null;
+  let directLink: DirectRpcLink | null = null;
+  let directRace: { abort: AbortController; generation: number } | null = null;
+  let existingResume: { generation: number; resolve: () => void } | null = null;
   const pendingRequests = new Map<string, PendingRequest>();
   const files = createRemoteFileSender(
     (data) =>
@@ -1122,9 +1136,100 @@ export function createRemoteTeamPeer(
    * socket, because the old one can be half-open after a network change; its `ready` restarts ICE
    * again. Only the grace deadline replaces the peer.
    */
+  function dropDirectResume(): void {
+    const race = directRace;
+    const link = directLink;
+    directRace = null;
+    directLink = null;
+    existingResume = null;
+    race?.abort.abort();
+    link?.close();
+  }
+
+  function noteExistingReady(state: PeerState): void {
+    if (existingResume?.generation === state.generation) existingResume.resolve();
+  }
+
+  /** A bad direct frame drops that socket only. It must not fail the signed-in peer. */
+  function bindDirectLink(state: PeerState, link: DirectRpcLink, actions: ActionsRef): void {
+    link.onFrame((frame) => {
+      if (directLink !== link || peer !== state || state.closed) return;
+      let response = false;
+      try {
+        const parsed: unknown = JSON.parse(frame);
+        response = isDynamicRecord(parsed) && parsed.type === "response";
+      } catch {
+        response = false;
+      }
+      if (!response) {
+        link.close();
+        if (directLink === link) directLink = null;
+        return;
+      }
+      void runPeerEffect(handleChannelData(state, "rpc", frame, actions)).catch(() => {
+        link.close();
+        if (directLink === link) directLink = null;
+      });
+    });
+    link.onClose(() => {
+      if (directLink === link) directLink = null;
+    });
+  }
+
+  function armDirectResume(state: PeerState, actions: ActionsRef): void {
+    if (!directResume?.enabled || !state.authenticated || state.closed || peer !== state) return;
+    if (directLink?.generation === state.generation || directRace?.generation === state.generation) return;
+    const origin = directResume.originForHost(state.hostId);
+    if (!origin) return;
+    const abort = new AbortController();
+    const raceGeneration = state.generation;
+    directRace = { abort, generation: raceGeneration };
+    let resolveExisting = (): void => undefined;
+    const existingReady = new Promise<void>((resolve) => {
+      resolveExisting = resolve;
+    });
+    existingResume = { generation: raceGeneration, resolve: resolveExisting };
+    if (isPeerOnline(state)) resolveExisting();
+    const openSocket = directResume.openSocket;
+    void raceDirectResume({
+      existingReady,
+      signal: abort.signal,
+      startDirect: (signal, onOpen) =>
+        connectDirectResume({
+          hostId: state.hostId,
+          sessionId: state.sessionId,
+          hostPublicKey: state.hostPublicKey,
+          clientPublicKey: state.clientPublicKey,
+          secretKey: state.identity.secretKey,
+          peerGeneration: state.generation,
+          origin,
+          ...(openSocket ? { openSocket } : {}),
+          signal,
+          onOpen,
+        }),
+    }).then(
+      (result) => {
+        if (directRace?.generation === raceGeneration) directRace = null;
+        if (existingResume?.generation === raceGeneration) existingResume = null;
+        if (peer !== state || state.closed || state.generation !== raceGeneration) {
+          result.link?.close();
+          return;
+        }
+        if (result.winner === "direct" && result.link) {
+          directLink = result.link;
+          bindDirectLink(state, result.link, actions);
+        }
+      },
+      () => {
+        if (directRace?.generation === raceGeneration) directRace = null;
+      },
+    );
+  }
+
   function recoverIce(state: PeerState, actions: ActionsRef, delay: number): void {
     scheduleDisconnectedCheck(state, actions);
     if (!active || state.iceRecoveryTimer !== null) return;
+    armDirectResume(state, actions);
     diagnose(state, "ice-recovery", `in ${delay} ms`);
     // A restart moves the state to `connecting`, so wait for `online`, not for `disconnected`.
     const canContinue = () => active && !state.closed && peer === state && state.authenticated && !isPeerOnline(state);
@@ -2045,6 +2150,7 @@ export function createRemoteTeamPeer(
         state.iceRecoveryTimer = null;
       }
       if (isPeerOnline(state)) {
+        noteExistingReady(state);
         if (active && state.turnRefreshTimer === null) resumeTurnRefresh(state);
         settleConnected(state);
         resyncIfNeeded(state, actions);
@@ -2883,6 +2989,17 @@ export function createRemoteTeamPeer(
       void,
       RemotePeerError | RpcBulkClosedError
     > {
+      if (
+        (kind === "rpc" || kind === "rpc-bulk") &&
+        typeof data === "string" &&
+        directLink?.generation === state.generation &&
+        directRpcCanLeave(data)
+      ) {
+        const link = directLink;
+        if (link.sendRpc(data)) return;
+        link.close();
+        if (directLink === link) directLink = null;
+      }
       const channel = kind === "rpc-bulk" ? state.bulkChannel : state.channels[kind];
       if (channel?.readyState !== "open") {
         if (kind === "rpc-bulk") return yield* Effect.fail(new RpcBulkClosedError());
@@ -3096,6 +3213,7 @@ export function createRemoteTeamPeer(
     code?: RemoteTeamConnectionUpdate["code"],
   ): void {
     if (state.closed || peer !== state) return;
+    dropDirectResume();
     closeOpenStages(state);
     // A host that did not confirm requests sent with `auth-complete` gets them after it confirms next time.
     if (state.awaitingConfirmation) rememberCompactRpc(state.hostId, false);
@@ -3221,6 +3339,7 @@ export function createRemoteTeamPeer(
 
   function closePeer(endSession: (sessionId: string) => Promise<void>, retainSession = false) {
     return Effect.fn("RemotePeer.closePeer")(function* () {
+      dropDirectResume();
       files.cancel();
       downloads.clear();
       const state = peer;
@@ -3341,6 +3460,19 @@ export function createRemoteTeamPeer(
 
   function randomBase64Url(size: number): string {
     return bytesToBase64Url(crypto.getRandomValues(new Uint8Array(size)));
+  }
+}
+
+function directRpcCanLeave(data: string): boolean {
+  if (isAuthFrameText(data)) return false;
+  try {
+    const parsed: unknown = JSON.parse(data);
+    if (!isDynamicRecord(parsed) || parsed.type !== "request") return false;
+    const payload = parsed.payload;
+    if (isDynamicRecord(payload) && payload.bodyTransferId !== undefined) return false;
+    return true;
+  } catch {
+    return false;
   }
 }
 

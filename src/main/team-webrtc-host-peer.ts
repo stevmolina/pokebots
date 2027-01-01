@@ -131,6 +131,7 @@ import {
 } from "@pokebots/contracts/team-protocol/v10";
 import { sourceText } from "@pokebots/i18n/source";
 import { createOpenBotLogger, type Logger } from "@pokebots/logging";
+import type { DirectLeaseTable } from "@pokebots/team-client/direct-phone-resume";
 import {
   buildTimingResponseHeaders,
   evaluateServerSlowRpc,
@@ -176,6 +177,16 @@ const MAXIMUM_DESKTOP_STREAMS = 6;
 
 const slowCallLogger = createOpenBotLogger("slow-call");
 
+function directReplyRequestId(payload: string): string | null {
+  try {
+    const parsed: unknown = JSON.parse(payload);
+    if (!isDynamicRecord(parsed) || !isString(parsed.requestId)) return null;
+    return parsed.requestId;
+  } catch {
+    return null;
+  }
+}
+
 export interface TeamWebRtcHostPeerOptions {
   bridge: TeamWebRtcBridge;
   store: TeamStore;
@@ -194,6 +205,10 @@ export interface TeamWebRtcHostPeerOptions {
   verifyClientTicket?:
     | ((ticket: string) => Effect.Effect<VerifiedRemoteSessionTicket, RemoteWorkflowError>)
     | undefined;
+  /** Set only when the host opted in to the direct phone resume. */
+  directLeases?: DirectLeaseTable | undefined;
+  /** False while the host is private-network only. The direct route stays closed. */
+  allowDirect?: () => boolean;
 }
 
 export interface IncomingConnection {
@@ -273,6 +288,10 @@ export class TeamWebRtcHostPeer {
     clientNonce: string;
     hostNonce: string;
   } | null = null;
+  readonly #directLeases: DirectLeaseTable | null;
+  readonly #allowDirect: () => boolean;
+  /** Replies for RPC frames that arrived on the direct socket, keyed by request id. */
+  readonly #directReplies = new Map<string, (payload: string | null) => void>();
 
   constructor(options: TeamWebRtcHostPeerOptions, input: { peerId: string; hostId: string; localApiPort: number }) {
     this.#peerId = input.peerId;
@@ -307,6 +326,8 @@ export class TeamWebRtcHostPeer {
     this.#unknownMemberConnected = options.unknownMemberConnected ?? (() => undefined);
     this.#peerMemberChanged = options.peerMemberChanged ?? (() => undefined);
     this.#verifyClientTicket = options.verifyClientTicket ?? null;
+    this.#directLeases = options.directLeases ?? null;
+    this.#allowDirect = options.allowDirect ?? (() => false);
     this.#bridge.on("connected", this.#onConnected);
     this.#bridge.on("data", this.#onData);
     this.#bridge.on("disconnected", this.#onDisconnected);
@@ -686,6 +707,7 @@ export class TeamWebRtcHostPeer {
     check.step = "send-confirmation";
     this.#sessionBinding = { ...this.#peerBinding };
     this.#setPeerAuthenticated(peerId, true);
+    this.#grantDirectLease(completion.claims);
     noteDevicePeerAuthenticated(peerId);
     yield* HostPeerTransport.use((transport) =>
       transport.send(
@@ -701,6 +723,76 @@ export class TeamWebRtcHostPeer {
     );
     this.#pendingConnection = null;
   });
+
+  /** The WebRTC handshake is the only grant. A direct proof cannot create this lease. */
+  #grantDirectLease(claims: VerifiedRemoteSessionTicket): void {
+    const leases = this.#directLeases;
+    if (!leases || !this.#allowDirect()) return;
+    const identity = this.#store.getIdentity();
+    if (!identity) return;
+    const sessionExpiresAt = claims.sessionExpiresAt * 1_000;
+    if (sessionExpiresAt <= Date.now()) return;
+    leases.grant({
+      hostId: this.#hostId,
+      sessionId: claims.sessionId,
+      membershipId: claims.membershipId,
+      authEpoch: claims.authEpoch,
+      clientPublicKey: claims.clientPublicKey,
+      hostPublicKey: identity.publicKey,
+      sessionExpiresAt,
+      deliver: (frame, reply) => this.submitDirectFrame(frame, reply),
+    });
+  }
+
+  /**
+   * One Team RPC frame from the direct socket. A bad frame does not close the WebRTC peer.
+   * The reply runs once: the response, or null when the authorizer refuses.
+   */
+  submitDirectFrame(frameText: string, reply: (payload: string | null) => void): void {
+    let answered = false;
+    const once = (payload: string | null) => {
+      if (answered) return;
+      answered = true;
+      try {
+        reply(payload);
+      } catch {
+        // The direct socket must not take down the signed-in peer.
+      }
+    };
+    let parsed: unknown;
+    try {
+      parsed = JSON.parse(frameText);
+    } catch {
+      once(null);
+      return;
+    }
+    if (!isDynamicRecord(parsed) || parsed.type !== "request" || !isString(parsed.requestId)) {
+      once(null);
+      return;
+    }
+    const body = parsed.payload;
+    if (isDynamicRecord(body) && body.bodyTransferId !== undefined) {
+      once(null);
+      return;
+    }
+    const requestId = parsed.requestId;
+    if (this.#directReplies.has(requestId)) {
+      once(null);
+      return;
+    }
+    this.#directReplies.set(requestId, once);
+    this.#dispatch(
+      this.#handleRpc(parsed, Buffer.byteLength(frameText, "utf8"), "rpc").pipe(
+        Effect.ensuring(
+          Effect.sync(() => {
+            this.#directReplies.delete(requestId);
+            once(null);
+          }),
+        ),
+        Effect.catchCause(() => Effect.void),
+      ),
+    );
+  }
 
   readonly #handleRpc = Effect.fn("TeamHostPeer.handleRpc")(function* (
     this: TeamWebRtcHostPeer,
@@ -801,6 +893,13 @@ export class TeamWebRtcHostPeer {
     channel: "rpc" | "rpc-bulk",
     payload: string,
   ): Effect.fn.Return<void, RemoteWorkflowError, HostPeerTransport> {
+    const requestId = directReplyRequestId(payload);
+    const directReply = requestId ? this.#directReplies.get(requestId) : undefined;
+    if (directReply) {
+      this.#directReplies.delete(requestId);
+      directReply(payload);
+      return;
+    }
     if (channel === "rpc") {
       yield* HostPeerTransport.use((transport) => transport.send(peerId, "rpc", payload));
       return;
@@ -1497,6 +1596,7 @@ export class TeamWebRtcHostPeer {
     endLogicalSession = true,
   ) {
     const closingSessionId = this.#localSessionId;
+    if (closingSessionId) this.#directLeases?.drop(closingSessionId);
     if (this.#peerId) this.#setPeerAuthenticated(this.#peerId, false);
     if (this.#sessionExpirationTimer) clearTimeout(this.#sessionExpirationTimer);
     this.#sessionExpirationTimer = null;
