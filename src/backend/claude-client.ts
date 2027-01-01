@@ -418,7 +418,7 @@ function claudeToolServers(legacyToolNames: boolean) {
  * history. Claude Code runs the tool of the current name for it. The model's tool list has only the
  * current names.
  */
-export function claudeToolAliases(channelTools: boolean): Record<string, string> {
+function claudeToolAliases(channelTools: boolean): Record<string, string> {
   const main = [
     ...visibleToolDefinitions("claude").map((definition) => definition.name),
     ...(channelTools ? CLAUDE_TERMINAL_CHANNEL_TOOLS : []),
