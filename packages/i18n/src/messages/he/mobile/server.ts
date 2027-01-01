@@ -1074,7 +1074,7 @@ export const messages = {
   // {workspace} is the Slack workspace name.
   "mobile.server.connectors.slack.title": "Slack",
   "mobile.server.connectors.slack.description":
-    "אנשים מזכירים את @OpenBot ב-Slack או שולחים לו הודעה ישירה. Slack Orchestrator פונה לסוכן המתאים ועונה.",
+    "אנשים מזכירים את @{botName} ב-Slack או שולחים לו הודעה ישירה. Slack Orchestrator פונה לסוכן המתאים ועונה.",
   "mobile.server.connectors.slack.attention": {
     one: "סביבת עבודה אחת דורשת טיפול",
     two: "שתי סביבות עבודה דורשות טיפול",
@@ -1082,7 +1082,7 @@ export const messages = {
   },
   "mobile.server.connectors.slack.connect": "חיבור Slack",
   "mobile.server.connectors.slack.connectFooter":
-    "Slack נפתח בדפדפן. יש לבחור את סביבת העבודה בפינה הימנית העליונה, ואז Allow. Pokebots מתקין אפליקציה אחת בשם “OpenBot”, והיא מצטרפת לכל ערוץ ציבורי.",
+    "Slack נפתח בדפדפן. יש לבחור את סביבת העבודה בפינה הימנית העליונה, ואז Allow. Pokebots מתקין אפליקציה אחת בשם “{botName}”, והיא מצטרפת לכל ערוץ ציבורי.",
   "mobile.server.connectors.slack.add": "הוספת סביבת עבודה",
   "mobile.server.connectors.slack.limit": {
     one: "אפשר לחבר לכל היותר סביבת עבודה אחת.",
@@ -1090,7 +1090,7 @@ export const messages = {
     other: "אפשר לחבר לכל היותר {count} סביבות עבודה.",
   },
   "mobile.server.connectors.slack.workspaceTitle": "סביבת עבודה",
-  "mobile.server.connectors.slack.workspaceDescription": "אנשים מזכירים את @OpenBot או שולחים לו הודעה ישירה.",
+  "mobile.server.connectors.slack.workspaceDescription": "אנשים מזכירים את @{botName} או שולחים לו הודעה ישירה.",
   // {scopes} lists Slack permissions, such as "chat:write and users:read".
   "mobile.server.connectors.slack.missingScopes":
     "ל-Pokebots אין את ההרשאות האלה ב-Slack: {scopes}. יש לנתק את סביבת העבודה ולחבר אותה שוב.",
@@ -1110,7 +1110,7 @@ export const messages = {
   "mobile.server.connectors.slack.orchestratorNone": "יש להוסיף את Slack Orchestrator, אחרת Slack לא יקבל תשובה.",
   "mobile.server.connectors.slack.addAgent": "הוספת Slack Orchestrator",
   "mobile.server.connectors.slack.note":
-    "Pokebots מצטרף בעצמו לכל ערוץ ציבורי, ולכל ערוץ חדש. לערוץ פרטי יש להזמין אותו: /invite @OpenBot.",
+    "Pokebots מצטרף בעצמו לכל ערוץ ציבורי, ולכל ערוץ חדש. לערוץ פרטי יש להזמין אותו: /invite @{botName}.",
   "mobile.server.connectors.slack.disconnectTitle": "לנתק את {workspace}?",
   "mobile.server.connectors.slack.disconnectBody":
     "Pokebots מפסיק לענות ב-{workspace} ומסיר את אסימון Slack שלו מ-{host}.",
@@ -1118,13 +1118,13 @@ export const messages = {
   "mobile.server.connectors.slack.disconnectDeleted": "Slack Orchestrator והשיחות שלו נמחקים מ-Pokebots.",
   "mobile.server.connectors.slack.agentPromptTitle": "להוסיף את Slack Orchestrator?",
   "mobile.server.connectors.slack.agentPromptBody":
-    "הסוכן החדש הזה עונה על כל מה שאנשים שולחים אל @OpenBot ב-{workspace}.",
+    "הסוכן החדש הזה עונה על כל מה שאנשים שולחים אל @{botName} ב-{workspace}.",
   "mobile.server.connectors.slack.installFailed": "Slack לא סיים את ההתקנה. אפשר לנסות שוב.",
   // Discord: a Discord server adds the one OpenBot bot. Always write "Discord server": "server" alone
   // is an OpenBot server. {workspace} is the Discord server name.
   "mobile.server.connectors.discord.title": "Discord",
   "mobile.server.connectors.discord.description":
-    "אנשים מזכירים את @OpenBot בערוץ של שרת Discord. Discord Orchestrator פונה לסוכן המתאים ועונה.",
+    "אנשים מזכירים את @{botName} בערוץ של שרת Discord. Discord Orchestrator פונה לסוכן המתאים ועונה.",
   "mobile.server.connectors.discord.attention": {
     one: "שרת Discord אחד דורש טיפול",
     two: "שני שרתי Discord דורשים טיפול",
@@ -1132,7 +1132,7 @@ export const messages = {
   },
   "mobile.server.connectors.discord.connect": "חיבור Discord",
   "mobile.server.connectors.discord.connectFooter":
-    "Discord נפתח בדפדפן. יש לבחור את שרת Discord, ואז Authorize. Pokebots מוסיף בוט אחד בשם “OpenBot”.",
+    "Discord נפתח בדפדפן. יש לבחור את שרת Discord, ואז Authorize. Pokebots מוסיף בוט אחד בשם “{botName}”.",
   "mobile.server.connectors.discord.add": "הוספת שרת Discord",
   "mobile.server.connectors.discord.limit": {
     one: "אפשר לחבר לכל היותר שרת Discord אחד.",
@@ -1141,7 +1141,7 @@ export const messages = {
   },
   "mobile.server.connectors.discord.workspaceTitle": "שרת Discord",
   "mobile.server.connectors.discord.workspaceDescription":
-    "יש להזכיר את @OpenBot בערוץ. כדי להמשיך, משיבים ל-“OpenBot”.",
+    "יש להזכיר את @{botName} בערוץ. כדי להמשיך, משיבים ל-“{botName}”.",
   // {scopes} lists Discord permissions.
   "mobile.server.connectors.discord.missingScopes":
     "ל-Pokebots אין את ההרשאות האלה ב-Discord: {scopes}. יש לנתק את שרת Discord ולחבר אותו שוב.",
@@ -1168,7 +1168,7 @@ export const messages = {
   "mobile.server.connectors.discord.disconnectDeleted": "Discord Orchestrator והשיחות שלו נמחקים מ-Pokebots.",
   "mobile.server.connectors.discord.agentPromptTitle": "להוסיף את Discord Orchestrator?",
   "mobile.server.connectors.discord.agentPromptBody":
-    "הסוכן החדש הזה עונה על כל מה שאנשים שולחים אל @OpenBot ב-{workspace}.",
+    "הסוכן החדש הזה עונה על כל מה שאנשים שולחים אל @{botName} ב-{workspace}.",
   "mobile.server.connectors.discord.installFailed": "Discord לא סיים את ההרשאה. אפשר לנסות שוב.",
   // Telegram: each chat adds the one OpenBot bot, and the Telegram Orchestrator answers all chats.
   // {chat} is the Telegram chat name.

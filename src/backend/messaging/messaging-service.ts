@@ -1484,6 +1484,7 @@ export class MessagingService {
       state,
       workspaceName: isAdditionalSlack(record) ? `${record.workspaceName} (${record.appId})` : record.workspaceName,
       botUserId: record.botUserId,
+      ...(live?.identity?.botName ? { botName: live.identity.botName } : {}),
       missingScopes: live?.identity?.missingScopes ?? [],
       retryAt: state === "rate_limited" ? (live?.retryAt ?? null) : null,
       credentials,

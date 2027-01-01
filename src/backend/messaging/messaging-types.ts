@@ -141,6 +141,8 @@ export interface ConnectionIdentity {
   workspaceId: string;
   workspaceName: string;
   botUserId: string;
+  /** The name that people see for the bot, when the platform gave one. */
+  botName?: string | undefined;
   appId: string;
   missingScopes: string[];
 }

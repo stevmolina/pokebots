@@ -1,6 +1,6 @@
 /**
  * Messaging connections: a chat platform workspace, such as a Slack workspace or a Discord guild that
- * installed the OpenBot app, a Telegram chat that added the OpenBot bot, or a WhatsApp number linked as
+ * installed the Pokebots app, a Telegram chat that added the Pokebots bot, or a WhatsApp number linked as
  * a device of this computer, where the agents of this computer answer. Each new conversation goes to the
  * workspace's orchestrator agent, which asks its teammates and answers. The connection belongs to the
  * computer that runs the agents. Tokens travel only towards that host; no result carries one.
@@ -71,14 +71,29 @@ export interface MessagingConnection {
   enabled: boolean;
   state: MessagingConnectionState;
   workspaceName: string;
-  /** The platform user that OpenBot posts as. */
+  /** The platform user that Pokebots posts as. */
   botUserId: string | null;
+  /**
+   * The name that people see for that user, as the platform gave it. Absent while the host does not
+   * know it: the connection is not running, the platform gives none, or the host is older.
+   */
+  botName?: string | undefined;
   missingScopes: string[];
   /** When the connection tries again after a rate limit, as an ISO time. */
   retryAt: string | null;
   credentials: MessagingCredentialState;
   /** The agent that receives every new conversation. Null until the user adds it: nothing answers. */
   orchestratorAgentId: string | null;
+}
+
+/** The bot's name where no connection gives one: before a connect, or with an older host. */
+export const DEFAULT_MESSAGING_BOT_NAME = "Pokebots";
+
+/** The name that people see for the bot. One app serves every workspace of a platform. */
+export function messagingBotName(
+  connections: readonly (Pick<MessagingConnection, "botName"> | null | undefined)[] = [],
+): string {
+  return connections.find((connection) => connection?.botName)?.botName ?? DEFAULT_MESSAGING_BOT_NAME;
 }
 
 /** The workspaces of one platform connected on this computer. */
@@ -249,6 +264,7 @@ export function isMessagingConnection(value: unknown): value is MessagingConnect
     isOneOf(MESSAGING_CONNECTION_STATES, value.state) &&
     isBoundedString(value.workspaceName, MESSAGING_LIMITS.name) &&
     isNullableBoundedString(value.botUserId, MESSAGING_LIMITS.name) &&
+    (value.botName === undefined || isBoundedString(value.botName, MESSAGING_LIMITS.name)) &&
     isScopeList(value.missingScopes) &&
     isNullableBoundedString(value.retryAt, 64) &&
     isOneOf(MESSAGING_CREDENTIAL_STATES, value.credentials) &&

@@ -1,4 +1,5 @@
 import { readFile } from "node:fs/promises";
+import { DEFAULT_MESSAGING_BOT_NAME, MESSAGING_LIMITS } from "@pokebots/contracts/ipc";
 import { type DynamicRecord, isDynamicRecord, isString } from "@pokebots/contracts/runtime-values";
 import { SLACK_BOT_SCOPES } from "@pokebots/contracts/slack-app";
 import { sourceText } from "@pokebots/i18n/source";
@@ -76,6 +77,8 @@ class SlackAdapter implements MessagingAdapter {
   readonly #names = new Map<string, Deferred.Deferred<string>>();
   readonly #places = new Map<string, Deferred.Deferred<string>>();
   #botUserId = "";
+  /** The name that Slack shows for the bot, which the app's settings can change at any time. */
+  #botName: string | undefined;
 
   constructor(credentials: Record<string, string>, options: MessagingDriverOptions & { origin?: string | undefined }) {
     this.#installation = credentials;
@@ -106,15 +109,32 @@ class SlackAdapter implements MessagingAdapter {
       appId = isDynamicRecord(bot.bot) && isString(bot.bot.app_id) ? bot.bot.app_id : "";
     }
     this.#botUserId = botUserId;
+    this.#botName = yield* this.#readBotName(botUserId, payload.user);
     return {
       workspaceId,
       workspaceName: isString(payload.team) ? payload.team : workspaceId,
       botUserId,
+      ...(this.#botName ? { botName: this.#botName } : {}),
       appId,
       missingScopes: (installationId ? ["app_mentions:read", "chat:write"] : SLACK_BOT_SCOPES).filter(
         (scope) => !scopes.includes(scope),
       ),
     };
+  });
+
+  /**
+   * The bot's display name. An app without `users:read` cannot read it, so the handle of `auth.test`
+   * stands in. A failed or rate-limited read never stops the connection.
+   */
+  readonly #readBotName = Effect.fnUntraced(function* (this: SlackAdapter, botUserId: string, handle: unknown) {
+    const response = yield* this.#api
+      .call("users.info", { user: botUserId }, { rateLimitRetries: 0 })
+      .pipe(Effect.catch(() => Effect.succeed(null)));
+    const user = response && isDynamicRecord(response.user) ? response.user : {};
+    const profile = isDynamicRecord(user.profile) ? user.profile : {};
+    for (const candidate of [profile.display_name, profile.real_name, user.real_name, handle])
+      if (isString(candidate) && candidate.trim()) return candidate.trim().slice(0, MESSAGING_LIMITS.name);
+    return undefined;
   });
 
   readonly post = Effect.fnUntraced(function* (
@@ -381,7 +401,7 @@ class SlackAdapter implements MessagingAdapter {
   });
 
   readonly #author = Effect.fnUntraced(function* (this: SlackAdapter, message: DynamicRecord) {
-    if (message.user === this.#botUserId) return "OpenBot";
+    if (message.user === this.#botUserId) return this.#botName ?? DEFAULT_MESSAGING_BOT_NAME;
     if (message.bot_id !== undefined || !isString(message.user)) {
       const profile = isDynamicRecord(message.bot_profile) ? message.bot_profile.name : undefined;
       const name = isString(message.username) ? message.username : isString(profile) ? profile : "a bot";
