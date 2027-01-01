@@ -165,7 +165,7 @@ export const MUSE_COMPARISON: Comparison = {
     {
       title: "Data and privacy",
       pokebots:
-        "Pokebots keeps workspaces, conversations, attachments and browser data in a SQLite database on the computer that runs it. Pokebots keeps no other copy. On a hosted server, the database is on that server in the EU. An account holds only your profile, team memberships, invitations, sign-in sessions and the settings that let devices find each other.",
+        "Pokebots keeps workspaces, conversations, attachments and browser data in a SQLite database on the computer that runs it. Pokebots keeps no other copy. An account holds only your profile, team memberships, invitations, sign-in sessions and the settings that let devices find each other.",
       rival:
         "Muse keeps your data on your cloud computer at Meta. A separate agent, Sentinel, must approve each action through a connected service and all network traffic, and Muse asks you before sensitive actions such as an email or a purchase. By default, Meta can use your conversations to train its models; you can turn this off in Settings. Meta says it does not give Muse conversations or VM data to its ad systems. A Confidential VM that stops Meta from reading the data in your VM is planned for later in 2026.",
       better: "pokebots",
@@ -214,12 +214,12 @@ export const MUSE_COMPARISON: Comparison = {
     {
       question: "Do agents keep working when my laptop is closed?",
       answer:
-        "Yes, with both. With Pokebots, run it on a desktop or a server that stays on, or on a hosted server, and connect from your laptop or phone. Only that computer must stay on. Muse keeps working on its cloud computer after you close the app.",
+        "Yes, with both. With Pokebots, run it on a desktop or a server that stays on, and connect from your laptop or phone. Only that computer must stay on. Muse keeps working on its cloud computer after you close the app.",
     },
     {
       question: "Can I use Muse in Europe?",
       answer:
-        "Not for now. Meta offers Muse in the US and Canada, to people aged 18 or more, and says it is working to bring Muse to more markets, with no countries or dates. Pokebots has no country limit: it runs on your computer in any country, hosted servers run in the EU, and each provider tool follows its own availability.",
+        "Not for now. Meta offers Muse in the US and Canada, to people aged 18 or more, and says it is working to bring Muse to more markets, with no countries or dates. Pokebots has no country limit: it runs on your computer in any country, and each provider tool follows its own availability.",
     },
     {
       question: "How much do Pokebots and Muse cost?",

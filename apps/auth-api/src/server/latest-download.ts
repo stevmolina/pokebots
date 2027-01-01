@@ -17,24 +17,22 @@ interface DownloadManifestConfig {
    * Compared against a lowercased asset name, so it must be lowercase itself. The Linux asset is
    * published as `.AppImage`.
    */
-  extension: ".appimage" | ".dmg" | ".exe";
+  extension: ".appimage" | ".exe";
   manifest: "latest-linux-arm64.yml" | "latest-linux.yml" | "latest-mac.yml" | "latest.yml";
 }
 
 const RELEASES_BASE_URL = "https://github.com/nightly-labs/openbot/releases";
+// macOS downloads are Pokebots' own. Windows and Linux still come from the releases above.
+const MAC_RELEASES_URL = "https://github.com/stevmolina/pokebots/releases";
 
 const DOWNLOAD_PLATFORMS = ["linux", "macos", "windows"] as const satisfies readonly AvailableDownloadPlatform[];
 
-function downloadManifest(
-  platform: AvailableDownloadPlatform,
-  architecture: DownloadArchitecture,
-): DownloadManifestConfig {
+function downloadManifest(platform: "linux" | "windows", architecture: DownloadArchitecture): DownloadManifestConfig {
   if (platform === "linux")
     return {
       extension: ".appimage",
       manifest: architecture === "arm64" ? "latest-linux-arm64.yml" : "latest-linux.yml",
     };
-  if (platform === "macos") return { extension: ".dmg", manifest: "latest-mac.yml" };
   return { extension: ".exe", manifest: "latest.yml" };
 }
 
@@ -62,17 +60,11 @@ function redirect(location: string): Response {
   });
 }
 
-function findInstaller(
-  manifest: string,
-  extension: DownloadManifestConfig["extension"],
-  macArchitecture: DownloadArchitecture | undefined,
-): string | undefined {
+function findInstaller(manifest: string, extension: string): string | undefined {
   const assetLines = manifest.matchAll(/^\s*-\s+url:\s*["']?([^\s"']+)["']?\s*$/gim);
   for (const match of assetLines) {
     const asset = match[1];
-    if (!asset?.toLowerCase().endsWith(extension) || !/^[a-z0-9][a-z0-9._+-]+$/i.test(asset)) continue;
-    if (macArchitecture && asset.toLowerCase().includes("arm64") !== (macArchitecture === "arm64")) continue;
-    return asset;
+    if (asset?.toLowerCase().endsWith(extension) && /^[a-z0-9][a-z0-9._+-]+$/i.test(asset)) return asset;
   }
   return undefined;
 }
@@ -95,35 +87,47 @@ export function androidApkResponse(): Response {
  */
 function fallbackToReleases(platform: AvailableDownloadPlatform, reason: string): Response {
   console.warn(`latest-download: serving the releases page for ${platform} (${reason})`);
-  return redirect(POKEBOTS_LINKS.releases);
+  return redirect(platform === "macos" ? `${MAC_RELEASES_URL}/latest` : POKEBOTS_LINKS.releases);
 }
 
 class DownloadManifestError extends Schema.TaggedError<DownloadManifestError>()("DownloadManifestError", {}) {}
+
+const request = (fetcher: typeof fetch, url: string, init: RequestInit) =>
+  Effect.tryPromise({
+    try: (signal) => fetcher(url, { ...init, signal: AbortSignal.any([signal, AbortSignal.timeout(5_000)]) }),
+    catch: () => new DownloadManifestError({}),
+  });
 
 const latestDownload = Effect.fn("LatestDownload.resolve")(function* (
   platform: AvailableDownloadPlatform,
   fetcher: typeof fetch,
   architecture: DownloadArchitecture,
 ) {
-  const config = downloadManifest(platform, architecture);
-  const manifestUrl = `${RELEASES_BASE_URL}/latest/download/${config.manifest}`;
-  const response = yield* Effect.tryPromise({
-    try: (signal) =>
-      fetcher(manifestUrl, {
-        headers: { accept: "text/yaml, text/plain" },
-        signal: AbortSignal.any([signal, AbortSignal.timeout(5_000)]),
-      }),
-    catch: () => new DownloadManifestError({}),
+  // Pokebots has no Intel Mac build, so the releases page answers and not another product's installer.
+  if (platform === "macos" && architecture === "x64") return fallbackToReleases(platform, "no Intel build");
+  const base = platform === "macos" ? MAC_RELEASES_URL : RELEASES_BASE_URL;
+  const config = platform === "macos" ? undefined : downloadManifest(platform, architecture);
+  const response = yield* request(fetcher, `${base}/latest/download/${config?.manifest ?? "latest-mac.yml"}`, {
+    headers: { accept: "text/yaml, text/plain" },
   });
   if (!response.ok) return fallbackToReleases(platform, `manifest status ${response.status}`);
   const manifest = yield* Effect.tryPromise({
     try: () => response.text(),
     catch: () => new DownloadManifestError({}),
   });
-  // Only the macOS manifest lists two architectures.
-  const installer = findInstaller(manifest, config.extension, platform === "macos" ? architecture : undefined);
-  if (!installer) return fallbackToReleases(platform, `no ${config.extension} asset in the manifest`);
-  return redirect(`${RELEASES_BASE_URL}/latest/download/${encodeURIComponent(installer)}`);
+  if (config) {
+    const installer = findInstaller(manifest, config.extension);
+    if (!installer) return fallbackToReleases(platform, `no ${config.extension} asset in the manifest`);
+    return redirect(`${base}/latest/download/${encodeURIComponent(installer)}`);
+  }
+  // The macOS manifest lists only the update ZIP. The release holds the DMG with the same name, so ask
+  // for it before a visitor goes there.
+  const zip = findInstaller(manifest, "-arm64.zip");
+  if (!zip) return fallbackToReleases(platform, "no arm64 asset in the manifest");
+  const dmg = `${base}/latest/download/${encodeURIComponent(zip.replace(/\.zip$/i, ".dmg"))}`;
+  const found = yield* request(fetcher, dmg, { method: "HEAD" });
+  if (!found.ok) return fallbackToReleases(platform, `DMG status ${found.status}`);
+  return redirect(dmg);
 });
 
 export function latestDownloadResponse(

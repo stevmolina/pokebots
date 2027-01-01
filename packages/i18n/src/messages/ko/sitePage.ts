@@ -76,14 +76,13 @@ export const messages = {
   "sitePage.report.sentBody": "감사합니다. 신고를 받았어요.",
   "sitePage.report.home": "홈 페이지로 이동",
   "sitePage.pricing.title": "Pokebots 요금",
-  "sitePage.pricing.description": "호스팅 서버와 팀용 라이선스. 내 컴퓨터에서 개인용으로 사용하면 Pokebots은 무료예요.",
+  "sitePage.pricing.description": "팀을 위한 라이선스. 본인 컴퓨터에서 개인적으로 사용하면 Pokebots는 무료입니다.",
   "sitePage.pricing.heading": "요금",
   "sitePage.pricing.personal.title": "개인 사용은 무료예요",
   "sitePage.pricing.personal.body":
     "모든 기능을 내 컴퓨터에서, 이미 결제 중인 AI 요금제로 사용할 수 있어요. 서버도 라이선스도 필요 없어요.",
   "sitePage.pricing.enterprise.title": "Enterprise",
-  "sitePage.pricing.enterprise.body":
-    "더 큰 서버, {count}명이 넘는 멤버 등 필요한 것은 무엇이든 제공해요. 엔터프라이즈 지원도 포함돼요.",
+  "sitePage.pricing.enterprise.body": "{count}명이 넘는 인원이나 그 밖에 필요한 사항이 있다면 알려 주세요.",
   "sitePage.pricing.enterprise.contact": "영업팀에 문의",
   "sitePage.pricing.consent.statement": "{policy}, {terms}에 동의합니다.",
   "sitePage.pricing.consent.policy": "개인정보 처리방침",

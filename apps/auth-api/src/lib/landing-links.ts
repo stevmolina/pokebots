@@ -34,10 +34,8 @@ export const POKEBOTS_DOWNLOAD_PAGE_LINKS = {
 export const POKEBOTS_LINKS = {
   /** The contact form page. */
   contact: "/contact",
-  x: "https://x.com/OpenBot_",
   threads: "https://www.threads.com/@openbot.run",
   linkedin: "https://www.linkedin.com/company/openbot-si/",
-  reddit: "https://www.reddit.com/r/OpenBot_/",
   instagram: "https://www.instagram.com/openbot.run/",
   tiktok: "https://www.tiktok.com/@openbot.run",
   facebook: "https://www.facebook.com/profile.php?id=61595425259628",

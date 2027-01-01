@@ -1,5 +1,4 @@
 import type { AppTranslate } from "@pokebots/i18n";
-import type { TeamsSetupId } from "../../lib/teams-page";
 import { slot } from "../../lib/text-slots";
 
 /*
@@ -19,26 +18,6 @@ export function teamsPageText(t: AppTranslate) {
     slot("team"),
   );
   const hero = splitLastWord(heroBefore.trim());
-  const [closingBefore = "", closingAfter = ""] = t("sitePage.teams.closing.heading", {
-    accent: slot("accent"),
-  }).split(slot("accent"));
-  const setups: Record<TeamsSetupId, { label: string; title: string; description: string }> = {
-    local: {
-      label: t("sitePage.teams.setups.local.label"),
-      title: t("sitePage.teams.setups.local.title"),
-      description: t("sitePage.teams.setups.local.description"),
-    },
-    managed: {
-      label: t("sitePage.teams.setups.managed.label"),
-      title: t("sitePage.teams.setups.managed.title"),
-      description: t("sitePage.teams.setups.managed.description"),
-    },
-    custom: {
-      label: t("sitePage.teams.setups.custom.label"),
-      title: t("sitePage.teams.setups.custom.title"),
-      description: t("sitePage.teams.setups.custom.description"),
-    },
-  };
   return {
     title: t("sitePage.teams.title"),
     description: t("sitePage.teams.description"),
@@ -50,12 +29,7 @@ export function teamsPageText(t: AppTranslate) {
       keep: hero.last,
       rest: heroAfter.trim(),
     },
-    setups,
-    setupsSection: {
-      heading: t("sitePage.teams.setups.heading"),
-      question: t("sitePage.teams.setups.question"),
-      action: t("sitePage.teams.setups.action"),
-    },
+    download: t("billing.order.cta.download"),
     /** In the order of `TEAMS_BENEFIT_ICONS`. */
     benefits: [
       {
@@ -75,17 +49,6 @@ export function teamsPageText(t: AppTranslate) {
         description: t("sitePage.teams.benefits.anywhere.description"),
       },
     ],
-    custom: {
-      heading: t("sitePage.teams.custom.heading"),
-      intro: t("sitePage.teams.custom.intro"),
-      items: [
-        t("sitePage.teams.custom.infrastructure"),
-        t("sitePage.teams.custom.agents"),
-        t("sitePage.teams.custom.integrations"),
-        t("sitePage.teams.custom.features"),
-        t("sitePage.teams.custom.support"),
-      ],
-    },
     audience: {
       heading: t("sitePage.teams.audience.heading"),
       items: [
@@ -93,26 +56,9 @@ export function teamsPageText(t: AppTranslate) {
         t("sitePage.teams.audience.agencies"),
         t("sitePage.teams.audience.allDay"),
         t("sitePage.teams.audience.integrations"),
-        t("sitePage.teams.audience.support"),
       ],
-    },
-    closing: {
-      /** The heading in words. Each word has `accent` when it is in the accent key. */
-      words: [
-        ...words(closingBefore, false),
-        ...words(t("sitePage.teams.closing.accent"), true),
-        ...words(closingAfter, false),
-      ],
-      action: t("sitePage.teams.closing.action"),
     },
   };
-}
-
-function words(text: string, accent: boolean) {
-  return text
-    .split(" ")
-    .filter((word) => word.length > 0)
-    .map((word) => ({ word, accent }));
 }
 
 export type TeamsPageText = ReturnType<typeof teamsPageText>;

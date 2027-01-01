@@ -11,9 +11,8 @@ export const POKEBOTS_SITE_TITLE = "Pokebots: Run a team of AI agents on your co
 export const POKEBOTS_SITE_DESCRIPTION =
   "A free desktop app that runs AI agents as a team on your own computer, with the ChatGPT, Claude, Gemini or Grok plan you already pay for, or your own model.";
 export const POKEBOTS_SOCIAL_IMAGE_URL = `${POKEBOTS_SITE_URL}openbot-social.png`;
-/** The account `POKEBOTS_LINKS.x` opens, which a shared card names. */
+/** The X account that a shared card names. It is the original project's account. */
 export const OPENBOT_X_HANDLE = "@OpenBot_";
-const OPENBOT_X_URL = "https://x.com/OpenBot_";
 const POKEBOTS_REPOSITORY_URL = "https://github.com/stevmolina/pokebots";
 const OPENBOT_PRODUCT_HUNT_URL = "https://www.producthunt.com/products/openbot-3";
 const POKEBOTS_LICENSE_URL = "https://polyformproject.org/licenses/noncommercial/1.0.0/";
@@ -161,10 +160,8 @@ const POKEBOTS_ORGANIZATION = {
   logo: POKEBOTS_LOGO_URL,
   sameAs: [
     POKEBOTS_REPOSITORY_URL,
-    OPENBOT_X_URL,
     POKEBOTS_LINKS.threads,
     POKEBOTS_LINKS.linkedin,
-    POKEBOTS_LINKS.reddit,
     POKEBOTS_LINKS.instagram,
     POKEBOTS_LINKS.tiktok,
     POKEBOTS_LINKS.facebook,

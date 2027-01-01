@@ -163,7 +163,7 @@ export const DEVIN_COMPARISON: Comparison = {
     {
       title: "Data and privacy",
       pokebots:
-        "Pokebots keeps workspaces, conversations, attachments and browser data in a SQLite database on the computer that runs it. Pokebots keeps no other copy. On a hosted server, the database is on that server in the EU. An account holds your profile, team memberships, invitations, sign-in sessions, the settings that let devices find each other, and any agent templates that you publish. Product analytics, which never include chat content, are on by default and linked to your account when you sign in; you can turn them off in Settings.",
+        "Pokebots keeps workspaces, conversations, attachments and browser data in a SQLite database on the computer that runs it. Pokebots keeps no other copy. An account holds your profile, team memberships, invitations, sign-in sessions, the settings that let devices find each other, and any agent templates that you publish. Product analytics, which never include chat content, are on by default and linked to your account when you sign in; you can turn them off in Settings.",
       rival:
         "Devin processes your code and sessions in Cognition's cloud on AWS, and keeps the data for as long as you are a customer. By default, Cognition can use your data for model training; on a paid plan you can opt out, and on Enterprise it trains only with your written consent. Cognition is SOC 2 Type II certified. A deployment in your own cloud is only for Enterprise.",
       better: "pokebots",
@@ -202,7 +202,7 @@ export const DEVIN_COMPARISON: Comparison = {
     {
       question: "Do agents keep working when my laptop is closed?",
       answer:
-        "Yes, with both. Devin Cloud works in Cognition's cloud, so no computer of yours must stay on. Pokebots agents work on the computer or server that runs Pokebots: keep that computer on, or use a hosted server, and connect from your laptop or phone.",
+        "Yes, with both. Devin Cloud works in Cognition's cloud, so no computer of yours must stay on. Pokebots agents work on the computer or server that runs Pokebots: keep that computer on, and connect from your laptop or phone.",
     },
     {
       question: "How much do Pokebots and Devin cost?",

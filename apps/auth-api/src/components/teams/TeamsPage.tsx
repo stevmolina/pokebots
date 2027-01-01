@@ -2,13 +2,12 @@ import type { JSX } from "@solidjs/web";
 import { createSignal, For, lazy, onCleanup, onSettled, Show } from "solid-js";
 import { landingAnalytics } from "../../lib/analytics";
 import { LANDING_TEAM, type LandingTeammate } from "../../lib/landing-content";
-import { TEAMS_BENEFIT_ICONS, TEAMS_ROUTE, TEAMS_SETUP_IDS, type TeamsSetupId } from "../../lib/teams-page";
+import { TEAMS_BENEFIT_ICONS, TEAMS_ROUTE } from "../../lib/teams-page";
 import { createLandingReveal } from "../landing/createLandingReveal";
 import { LandingFooter } from "../landing/LandingFooter";
 import { LandingGlow } from "../landing/LandingGlow";
 import { LandingIcon, type LandingIconName } from "../landing/LandingIcon";
 import { SiteHeader } from "../landing/SiteHeader";
-import { useSitePath } from "../landing/SiteText";
 import { ButtonLink } from "../ui/button";
 import type { TeamsPageText } from "./teams-page-text";
 
@@ -17,32 +16,20 @@ const AgentAvatar = lazy(() =>
   import("@pokebots/ui/features/agents/AgentAvatar").then((module) => ({ default: module.AgentAvatar })),
 );
 
-const SETUP_ICONS: Record<TeamsSetupId, LandingIconName> = {
-  local: "laptop",
-  managed: "cloud",
-  custom: "blocks",
-};
-
-/** One icon for each step of the custom project, in the order of the page text. */
-const CUSTOM_ICONS = ["cpu", "users", "puzzle", "blocks", "clock"] as const satisfies readonly LandingIconName[];
-
 /** One icon for each audience item, in the order of the page text. */
-const AUDIENCE_ICONS = ["users", "globe", "clock", "puzzle", "contact"] as const satisfies readonly LandingIconName[];
+const AUDIENCE_ICONS = ["users", "globe", "clock", "puzzle"] as const satisfies readonly LandingIconName[];
 
 /** The two marquee rows, as indexes of the audience items. Each row repeats its items, so the loop has no gap. */
 const MARQUEE_ROWS = [
-  [0, 1, 2, 0, 1, 2],
-  [3, 4, 3, 4, 3, 4],
+  [0, 1, 0, 1, 0, 1],
+  [2, 3, 2, 3, 2, 3],
 ] as const;
-
-const pad = (value: number) => String(value).padStart(2, "0");
 
 /** A random number from `min` to `max`. */
 const between = (min: number, max: number) => min + Math.random() * (max - min);
 
-// The page for companies: the team in the title, the setups in the colours of the Teams cards on the
-// landing page, what a server adds, the steps of a custom project, who it is for, and one closing call.
-// Each button opens the contact form.
+// The page for companies: the team in the title, what a server adds and who it is for. Pokebots sells no managed
+// server and no custom project, so the page offers the download only.
 export function TeamsPage(props: { lang: string; text: TeamsPageText }) {
   onSettled(() => landingAnalytics.start(document, window.location.hostname, TEAMS_ROUTE));
 
@@ -52,32 +39,6 @@ export function TeamsPage(props: { lang: string; text: TeamsPageText }) {
 
       <main class="teams-main">
         <TeamsHero text={props.text} />
-
-        <RevealSection id="setups" labelledBy="teams-setups-title">
-          <header class="teams-heading teams-heading-center">
-            <h2 id="teams-setups-title">{props.text.setupsSection.heading}</h2>
-          </header>
-          <ol class="teams-setups">
-            <For each={TEAMS_SETUP_IDS}>
-              {(id) => (
-                <li class="teams-setup" data-setup={id}>
-                  <div class="landing-download-card-top">
-                    <LandingIcon name={SETUP_ICONS[id]} class="teams-setup-icon" />
-                    <span class="landing-download-status">{props.text.setups[id].label}</span>
-                  </div>
-                  <div class="landing-download-card-copy">
-                    <h3>{props.text.setups[id].title}</h3>
-                    <p>{props.text.setups[id].description}</p>
-                  </div>
-                </li>
-              )}
-            </For>
-          </ol>
-          <p class="teams-help">
-            {props.text.setupsSection.question}
-            <ContactButton label={props.text.setupsSection.action} size="sm" variant="secondary" />
-          </p>
-        </RevealSection>
 
         <RevealSection id="benefits">
           <ul class="teams-bento">
@@ -97,25 +58,12 @@ export function TeamsPage(props: { lang: string; text: TeamsPageText }) {
           </ul>
         </RevealSection>
 
-        <CustomTimeline text={props.text.custom} />
-
         <AudienceMarquee text={props.text.audience} />
-
-        <ClosingSection text={props.text.closing} />
       </main>
 
       <LandingFooter />
       <LandingGlow />
     </div>
-  );
-}
-
-function ContactButton(props: { label: string; size?: "sm" | "lg"; variant?: "primary" | "secondary" }) {
-  const path = useSitePath();
-  return (
-    <ButtonLink to={path("/contact")} variant={props.variant ?? "primary"} size={props.size ?? "lg"} icon="contact">
-      {props.label}
-    </ButtonLink>
   );
 }
 
@@ -152,7 +100,7 @@ function TeamsHero(props: { text: TeamsPageText }) {
       <div class="landing-hero-copy">
         <p class="teams-pill landing-hero-line" style={{ "--landing-hero-line": 0 }}>
           <span class="teams-pill-dots" aria-hidden="true">
-            <For each={TEAMS_SETUP_IDS}>{(id) => <span data-setup={id} />}</For>
+            <For each={[0, 1, 2]}>{(tile) => <span data-tile={tile} />}</For>
           </span>
           <span class="teams-pill-label">{props.text.title}</span>
         </p>
@@ -170,7 +118,9 @@ function TeamsHero(props: { text: TeamsPageText }) {
           {props.text.description}
         </p>
         <div class="landing-actions landing-hero-line" style={{ "--landing-hero-line": 3 }}>
-          <ContactButton label={props.text.closing.action} />
+          <ButtonLink to="/download" variant="primary" size="lg" icon="download">
+            {props.text.download}
+          </ButtonLink>
         </div>
       </div>
     </section>
@@ -320,42 +270,6 @@ function Cursor(props: { teammate: LandingTeammate; index: number }) {
   );
 }
 
-// The custom-deployment section ---------------------------------------------------------------
-
-/** The five items are the steps of one project. One time, a spark runs along the line and lights each step. */
-function CustomTimeline(props: { text: TeamsPageText["custom"] }) {
-  let timeline: HTMLDivElement | undefined;
-  const playing = createLandingReveal(() => timeline, { rootMargin: "0px 0px -25% 0px" });
-
-  return (
-    <RevealSection id="custom" labelledBy="teams-custom-title">
-      <header class="teams-heading teams-heading-center">
-        <h2 id="teams-custom-title">{props.text.heading}</h2>
-        <p>{props.text.intro}</p>
-      </header>
-      <div ref={timeline} class="teams-timeline" data-play={playing() ? "true" : "false"}>
-        <span class="teams-timeline-line" aria-hidden="true">
-          <span class="teams-timeline-fill" />
-          <span class="teams-timeline-spark" />
-        </span>
-        <ol class="teams-timeline-track">
-          <For each={props.text.items}>
-            {(item, index) => (
-              <li class="teams-step" data-tile={index() % 4} style={{ "--teams-index": index() }}>
-                <span class="teams-step-node">
-                  <LandingIcon name={CUSTOM_ICONS[index()] ?? "check"} />
-                </span>
-                <span class="teams-step-number">{pad(index() + 1)}</span>
-                <span class="teams-step-title">{item}</span>
-              </li>
-            )}
-          </For>
-        </ol>
-      </div>
-    </RevealSection>
-  );
-}
-
 // The audience section --------------------------------------------------------------------------
 
 /** "Companies introducing AI agents …" gives "Companies" and "introducing AI agents …". */
@@ -408,100 +322,5 @@ function AudienceMarquee(props: { text: TeamsPageText["audience"] }) {
         </For>
       </div>
     </RevealSection>
-  );
-}
-
-// The closing section ---------------------------------------------------------------------------
-
-/** Each word of the title becomes bright as you scroll. A coloured grid follows the pointer. */
-function ClosingSection(props: { text: TeamsPageText["closing"] }) {
-  let section: HTMLElement | undefined;
-  let heading: HTMLHeadingElement | undefined;
-  let spot: HTMLDivElement | undefined;
-  let stop = () => {};
-
-  onSettled(() => {
-    if (!section || !heading) return;
-    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
-      section.style.setProperty("--teams-progress", "1");
-      section.dataset.done = "true";
-      return;
-    }
-    // The scroll sets a target: 0 when the title top is at 92% of the window, 1 at 38%. The shown value
-    // follows the target with inertia, so a fast scroll or a wheel step does not make the words jump.
-    let target = 0;
-    let shown = 0;
-    let frame = 0;
-    let last = 0;
-    const draw = () => {
-      if (!section) return;
-      section.style.setProperty("--teams-progress", shown.toFixed(4));
-      // Two limits, so the glow does not turn on and off at the edge.
-      if (shown > 0.99) section.dataset.done = "true";
-      else if (shown < 0.9) section.dataset.done = "false";
-    };
-    const step = (now: number) => {
-      const dt = Math.min(0.05, (now - last) / 1000);
-      last = now;
-      shown += (target - shown) * (1 - Math.exp(-dt * 7));
-      if (Math.abs(target - shown) < 0.0005) shown = target;
-      draw();
-      frame = shown === target ? 0 : requestAnimationFrame(step);
-    };
-    const update = () => {
-      if (!heading) return;
-      const top = heading.getBoundingClientRect().top;
-      target = Math.max(0, Math.min(1, (window.innerHeight * 0.92 - top) / (window.innerHeight * 0.54)));
-      if (frame || target === shown) return;
-      last = performance.now();
-      frame = requestAnimationFrame(step);
-    };
-    document.addEventListener("scroll", update, { capture: true, passive: true });
-    window.addEventListener("resize", update);
-    update();
-    shown = target;
-    draw();
-    stop = () => {
-      cancelAnimationFrame(frame);
-      document.removeEventListener("scroll", update, { capture: true });
-      window.removeEventListener("resize", update);
-    };
-  });
-  onCleanup(() => stop());
-
-  return (
-    <section
-      ref={section}
-      id="contact"
-      class="teams-section teams-closing"
-      aria-labelledby="teams-closing-title"
-      onPointerMove={(event) => {
-        const box = spot?.getBoundingClientRect();
-        if (!box) return;
-        spot?.style.setProperty("--teams-x", `${event.clientX - box.left}px`);
-        spot?.style.setProperty("--teams-y", `${event.clientY - box.top}px`);
-      }}
-    >
-      <div class="landing-hero-grid" aria-hidden="true" />
-      <div ref={spot} class="landing-hero-grid teams-closing-spot" aria-hidden="true" />
-      <h2 ref={heading} id="teams-closing-title" style={{ "--teams-count": props.text.words.length }}>
-        <For each={props.text.words}>
-          {(word, index) => (
-            <>
-              <span
-                class="teams-closing-word"
-                data-accent={word.accent ? "true" : undefined}
-                style={{ "--teams-word": index() }}
-              >
-                {word.word}
-              </span>{" "}
-            </>
-          )}
-        </For>
-      </h2>
-      <span class="teams-closing-action">
-        <ContactButton label={props.text.action} />
-      </span>
-    </section>
   );
 }
