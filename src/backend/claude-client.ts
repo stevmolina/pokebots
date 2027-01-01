@@ -407,7 +407,7 @@ function claudeTerminalTools(channelTools: boolean): readonly string[] {
 }
 
 /** The server names of Pokebots' tools in one query. A host from before the rename declares `openbot`. */
-function claudeToolServers(legacyToolNames: boolean): { main: string; browser: string } {
+function claudeToolServers(legacyToolNames: boolean) {
   return legacyToolNames
     ? { main: LEGACY_TOOL_NAMESPACE, browser: LEGACY_BROWSER_TOOL_NAMESPACE }
     : { main: TOOL_NAMESPACE, browser: OPENBOT_BROWSER_NAMESPACE };
