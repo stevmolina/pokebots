@@ -9,7 +9,7 @@
 // A small marker file inside the folder records the state, so a start after a crash finishes the move,
 // and a rollback stays a rollback.
 
-import { execFileSync } from "node:child_process";
+import { spawnSync } from "node:child_process";
 import {
   existsSync,
   lstatSync,
@@ -358,21 +358,24 @@ export function usedByAnotherProcess(folder: string, platform: NodeJS.Platform =
         });
       });
   }
-  try {
-    const listing = execFileSync("/usr/sbin/lsof", ["-w", "-Fpn", "-u", String(process.getuid?.() ?? 0)], {
-      encoding: "utf8",
-      maxBuffer: 256 * 1024 * 1024,
-      timeout: 30_000,
-    });
-    let pid = 0;
-    return listing.split("\n").some((line) => {
-      if (line.startsWith("p")) pid = Number(line.slice(1));
-      return line.startsWith("n") && pid !== process.pid && uses(line.slice(1));
-    });
-  } catch {
-    // Without an answer the folder counts as in use, and a later start tries again.
-    return true;
-  }
+  const listing = spawnSync("/usr/sbin/lsof", ["-w", "-Fpn", "-u", String(process.getuid?.() ?? 0)], {
+    encoding: "utf8",
+    maxBuffer: 256 * 1024 * 1024,
+    timeout: 30_000,
+  });
+  // `lsof` also ends with 1 after a warning, with a full list. Without a list the folder counts as in
+  // use, and a later start tries again.
+  if (listing.error || listing.signal || !listing.stdout) return true;
+  return listedInside(listing.stdout, uses);
+}
+
+/** Whether `lsof -Fpn` output names a path of another process that `uses` accepts. */
+export function listedInside(listing: string, uses: (path: string) => boolean): boolean {
+  let pid = 0;
+  return listing.split("\n").some((line) => {
+    if (line.startsWith("p")) pid = Number(line.slice(1));
+    return line.startsWith("n") && pid !== process.pid && uses(line.slice(1));
+  });
 }
 
 /** True for a mount point, and for a folder that has one inside. */

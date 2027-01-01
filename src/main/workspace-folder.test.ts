@@ -17,6 +17,7 @@ import { MailboxStore } from "../backend/mailbox-store";
 import { OpenBotDatabase } from "../backend/openbot-database";
 import { sharedPathFromInput, workspacePathFromInput } from "../backend/workspace-paths";
 import {
+  listedInside,
   mounted,
   PREVIOUS_WORKSPACE_FOLDER_NAME as OLD,
   prepareWorkspaceFolder,
@@ -340,4 +341,10 @@ it("reads the shared folder and an agent folder under the new and the old name",
     expect(sharedPathFromInput("/shared", `~/${name}/Shared/a.txt`)).toBe(join("/shared", "a.txt"));
     expect(workspacePathFromInput("/agent", "chief", `~/${name}/Agents/chief/a.txt`)).toBe(join("/agent", "a.txt"));
   }
+});
+
+it("reads the macOS list of open files, without this process", () => {
+  const uses = (path: string) => path.startsWith("/home/a/work/");
+  expect(listedInside("p42\nfcwd\nn/home/a/work/Agents/chief\n", uses)).toBe(true);
+  expect(listedInside(`p${process.pid}\nn/home/a/work/x\np43\nn/home/a/other\n`, uses)).toBe(false);
 });
