@@ -759,7 +759,7 @@ export class VideoReader implements VideoReaderHost {
     // A picture that does not decode leaves the details and the transcript for the agent.
     if (media.video && frameCount > 0) {
       const result = yield* script(
-        `openbotVideo.frames(${JSON.stringify(`${origin}/video`)}, ${frameCount}, ${knownDuration ?? 0}, ${FRAME_LONG_SIDE})`,
+        `pokebotsVideo.frames(${JSON.stringify(`${origin}/video`)}, ${frameCount}, ${knownDuration ?? 0}, ${FRAME_LONG_SIDE})`,
         FramesResult,
         "Pokebots cannot decode the picture of this video.",
       ).pipe(Effect.catchTag("VideoReadFailed", (error) => Effect.succeed(error)));
@@ -776,7 +776,7 @@ export class VideoReader implements VideoReaderHost {
       transcriptNote = "The video has no sound.";
     } else {
       const decoded = yield* script(
-        `openbotVideo.sound(${JSON.stringify(`${origin}/audio`)}, ${SAMPLE_RATE}, ${MAX_TRANSCRIPT_SECONDS})`,
+        `pokebotsVideo.sound(${JSON.stringify(`${origin}/audio`)}, ${SAMPLE_RATE}, ${MAX_TRANSCRIPT_SECONDS})`,
         Schema.Number,
         "Pokebots cannot decode the sound of this video.",
       ).pipe(Effect.catchTag("VideoReadFailed", (error) => Effect.succeed(error)));
@@ -791,7 +791,7 @@ export class VideoReader implements VideoReaderHost {
       const partLength = TRANSCRIPT_PART_SECONDS * SAMPLE_RATE;
       for (let start = 0; start < heard; start += partLength) {
         const encoded = yield* script(
-          `openbotVideo.part(${start}, ${partLength})`,
+          `pokebotsVideo.part(${start}, ${partLength})`,
           Schema.String,
           "Pokebots cannot decode the sound of this video.",
         ).pipe(Effect.catchTag("VideoReadFailed", (error) => Effect.succeed(error)));

@@ -290,7 +290,7 @@ export class VideoPosters {
               this.#stopDecode = () => reject(new Error("The window closed."));
               window.webContents
                 .executeJavaScript(
-                  `openbotPoster(${JSON.stringify(`${ORIGIN}/${token}`)}, ${ATTACHMENT_POSTER_EDGE}, ${POSTER_TARGET_BYTES})`,
+                  `pokebotsPoster(${JSON.stringify(`${ORIGIN}/${token}`)}, ${ATTACHMENT_POSTER_EDGE}, ${POSTER_TARGET_BYTES})`,
                 )
                 .then(resolve, reject);
             }),

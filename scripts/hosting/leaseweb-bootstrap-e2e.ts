@@ -70,7 +70,7 @@ mail_rejects() { nft list chain inet openbot_egress output | sed -n 's/.*tcp dpo
 monotonic() { systemctl show "$1" -p "$2" --value; }
 echo "bootId=$(</proc/sys/kernel/random/boot_id)"
 echo "serviceUser=$user"
-echo "openbotPid=$(systemctl show openbot.service -p MainPID --value)"
+echo "pokebotsPid=$(systemctl show openbot.service -p MainPID --value)"
 echo "openbot=$(systemctl is-active openbot.service)"
 echo "rules=$(systemctl is-active openbot-egress-firewall.service)"
 echo "updates=$(systemctl is-active unattended-upgrades.service)"

@@ -118,7 +118,7 @@ check(valuesWithAddress > 0, "No catalog value keeps an openbot.run or openbot:/
 const literals: { file: string; expected: string; found: boolean }[] = [];
 for (const [file, expected] of [
   ["packages/contracts/src/feedback.ts", 'FEEDBACK_REPOSITORY = "stevmolina/pokebots"'],
-  ["apps/auth-api/src/lib/site-metadata.ts", 'OPENBOT_SITE_URL = "https://pokebots.xyz/"'],
+  ["apps/auth-api/src/lib/site-metadata.ts", 'POKEBOTS_SITE_URL = "https://pokebots.xyz/"'],
   ["packages/brand/src/pokebots-avatar.ts", "POKEBOTS_LANDING_ARTWORK = true"],
   ["packages/ui/src/features/account/AccountLogin.tsx", 'PRODUCT_NAME = "Pokebots"'],
   ["packages/ui/src/features/account/LanguageWheel.tsx", 'PRODUCT_NAME = "Pokebots"'],
