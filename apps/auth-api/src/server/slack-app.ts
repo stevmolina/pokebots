@@ -1,3 +1,4 @@
+import { APP_LINK_SCHEME } from "@pokebots/contracts/link-schemes";
 import type { RemoteFailure } from "./remote-control-plane";
 // The OpenBot Slack app's OAuth install. One app serves every workspace: a workspace member installs
 // it once, and the workspace is linked to one OpenBot host, which answers all of its messages. The
@@ -48,6 +49,8 @@ const StatePayload = Schema.Struct({
   e: Schema.Number,
   r: Schema.optional(Schema.String),
   a: Schema.optional(Schema.String),
+  /** The scheme of the link that returns the install to the app. Without it, the released one. */
+  s: Schema.optional(Schema.Literal(APP_LINK_SCHEME)),
 });
 type StatePayload = typeof StatePayload.Type;
 const AdditionalApps = Schema.Record(
@@ -143,6 +146,7 @@ export class SlackAppService {
       redirectUri: string;
       returnUrl?: string;
       appId?: string;
+      appScheme?: typeof APP_LINK_SCHEME;
     },
   ): Effect.fn.Return<string, SlackAppError | SlackOperationError> {
     if (!NONCE_PATTERN.test(input.hostNonce) || !isRawP256PublicKey(input.hostPublicKey)) {
@@ -175,6 +179,7 @@ export class SlackAppService {
       k: input.hostPublicKey,
       e: this.#now() + STATE_TTL_MS,
       ...(input.returnUrl ? { r: input.returnUrl } : {}),
+      ...(input.appScheme ? { s: input.appScheme } : {}),
     });
     const url = new URL("https://slack.com/oauth/v2/authorize");
     url.searchParams.set("client_id", credentials.clientId);
@@ -200,7 +205,10 @@ export class SlackAppService {
       state: string;
       redirectUri: string;
     },
-  ): Effect.fn.Return<{ nonce: string; grant: string; returnUrl?: string }, SlackAppError | SlackOperationError> {
+  ): Effect.fn.Return<
+    { nonce: string; grant: string; returnUrl?: string; appScheme?: typeof APP_LINK_SCHEME },
+    SlackAppError | SlackOperationError
+  > {
     const state = yield* this.#verifyState(input.state);
     const app = state.a ? this.#additionalApps.get(state.a) : undefined;
     const credentials = state.a ? app : this.#defaultApp;
@@ -292,6 +300,7 @@ export class SlackAppService {
     }
     return {
       ...(state.r ? { returnUrl: state.r } : {}),
+      ...(state.s ? { appScheme: state.s } : {}),
       nonce: state.n,
       grant: yield* slackCall(() =>
         sealSlackWorkspaceGrant(state.k, state.n, {

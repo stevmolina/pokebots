@@ -496,6 +496,11 @@ try {
   assert.equal(await runApiEffect(emailAuth.authenticate(mobileSession.sessionToken)), null);
   assert.equal(await scalar("SELECT count(*) total FROM mobile_auth_sessions"), 1);
   checks.push("mobile surface binding, mobile session, replacement and earlier session revocation");
+  const ownSchemeStart = await start("pokebots://company-sign-in", "phone@example.test");
+  const ownSchemeReturn = await callback(ownSchemeStart.authorizationUrl);
+  assert.equal(ownSchemeReturn.target?.protocol, "pokebots:");
+  assert(ownSchemeReturn.target.searchParams.get("code"));
+  checks.push("mobile return in the pokebots scheme");
 
   const browserHeaders = { "Content-Type": "application/json", Origin: origin, "X-OpenBot-Browser": "1" };
   const browserStart = await fetch(`${origin}/api/browser/workos/start`, {

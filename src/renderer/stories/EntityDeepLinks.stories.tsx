@@ -1,11 +1,11 @@
-import { createOpenBotEntityUrl } from "@pokebots/contracts/entity-links";
+import { createPokebotsEntityUrl } from "@pokebots/contracts/entity-links";
 import { AgentSessions } from "@pokebots/ui/features/conversation/threads/AgentSessions";
 import { MAIN_THREAD_ID } from "@pokebots/ui/features/conversation/threads/thread-types";
 import { OpenInAppBanner } from "@pokebots/ui/features/mobile-app/OpenInAppBanner";
 import { createSignal } from "solid-js";
 import type { Meta, StoryObj } from "storybook-solidjs-vite";
 
-const SAMPLE_LINK = createOpenBotEntityUrl({
+const SAMPLE_LINK = createPokebotsEntityUrl({
   serverId: "demo-server-01",
   agentId: "agent-atlas",
   sessionId: "session-42",

@@ -167,6 +167,8 @@ function singleTargetIosConfig(config) {
   const { appleTeamId: _team, associatedDomains: _domains, ...ios } = branded.ios ?? {};
   const singleTarget = {
     ...branded,
+    // The Pokebots build also opens `pokebots://` links, which its web pages write.
+    ...(pokebots ? { scheme: ["openbot", "pokebots"] } : {}),
     name: process.env[PERSONAL_NAME_ENV] || config.name,
     ios: {
       ...ios,

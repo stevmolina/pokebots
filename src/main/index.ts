@@ -140,6 +140,7 @@ import { voiceIpcHandlers } from "./ipc/voice-handlers";
 import { workflowIpcHandlers } from "./ipc/workflow-handlers";
 import { KeepAwake } from "./keep-awake";
 import { updateKeepsAgents } from "./keeper-mode";
+import { registerLinkSchemes } from "./link-scheme-registration";
 import { stopAppImageCrashpadHandlerAtExit } from "./linux-appimage-crashpad";
 import { relaunchApp } from "./linux-appimage-relaunch";
 import { installLinuxDesktopEntry } from "./linux-desktop-entry";
@@ -1410,7 +1411,7 @@ function requestDesktopNotificationPermission(
 }
 
 /** `null` for every state but a signed-in one, matching what the two principal trackers store. */
-/** The Dock tile, the Linux desktop entry and the `openbot://` scheme. A local server has none of them. */
+/** The Dock tile, the Linux desktop entry and the link schemes. A local server has none of them. */
 /**
  * A server stops its start loop: it records the reason and exits with `START_LOOP_EXIT_CODE` after
  * the teardown, and systemd does not start it again (`server-start-halt.ts`).
@@ -1498,8 +1499,11 @@ async function presentApplication(): Promise<void> {
     (policy) => app.setActivationPolicy(policy),
     () => app.dock?.show() ?? Promise.resolve(),
   );
-  // The beta has its own launcher and must leave the existing protocol handler alone.
-  if (desktopBeta) return;
+  // The beta has its own launcher. It registers its own scheme and leaves `openbot` alone.
+  if (desktopBeta) {
+    if (app.isPackaged) registerLinks("beta");
+    return;
+  }
   // Linux registers the scheme through xdg-settings, which can only name a desktop entry that
   // exists, so an AppImage writes its own first. On Windows the NSIS installer writes the scheme
   // (`build/installer.nsh`), and each start writes it again for installs from before that script.
@@ -1514,9 +1518,13 @@ async function presentApplication(): Promise<void> {
     process.platform === "linux" ||
     ((process.platform === "darwin" || process.platform === "win32") && app.isPackaged)
   ) {
-    if (!app.setAsDefaultProtocolClient("openbot")) {
-      logger.warn("Unable to register the openbot:// scheme. Invitation links will not open Pokebots.");
-    }
+    registerLinks(readOwnDataFolderName(app.getAppPath()) ? "pokebots" : "released");
+  }
+}
+
+function registerLinks(build: "released" | "pokebots" | "beta"): void {
+  for (const scheme of registerLinkSchemes(app, build)) {
+    logger.warn(`Unable to register the ${scheme}:// scheme. Links of this scheme will not open Pokebots.`);
   }
 }
 

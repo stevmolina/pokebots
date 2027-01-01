@@ -158,6 +158,7 @@ import {
   threadSettlementKey,
 } from "@pokebots/contracts/ipc";
 import { decodeRecord, requiredString } from "@pokebots/contracts/ipc-decoding";
+import { APP_LINK_SCHEME } from "@pokebots/contracts/link-schemes";
 import { isValidSemver } from "@pokebots/contracts/release-version";
 import { CHANNEL_ROUTES } from "@pokebots/contracts/team-protocol/channels-v1";
 import { applyVoiceDictionaryCleanup, extractWorkspaceTerms } from "@pokebots/contracts/voice-dictionary";
@@ -1231,7 +1232,7 @@ async function createMessagingServices({
       }),
     ),
     slackApp: {
-      authorize: (input) =>
+      authorize: ({ opensPage, ...input }) =>
         Effect.suspend(() => {
           const hostId = readHostId();
           if (!hostId)
@@ -1247,6 +1248,7 @@ async function createMessagingServices({
                 body: JSON.stringify({
                   hostId,
                   ...input,
+                  ...installReturnScheme(opensPage),
                   ...(developmentSlackCallbackPort > 0
                     ? { returnUrl: `http://127.0.0.1:${developmentSlackCallbackPort}${SLACK_DEV_CALLBACK_PATH}` }
                     : {}),
@@ -1266,7 +1268,7 @@ async function createMessagingServices({
       openExternal: openLink,
     },
     discordApp: {
-      authorize: (input) =>
+      authorize: ({ opensPage, ...input }) =>
         Effect.suspend(() => {
           const hostId = readHostId();
           if (!hostId)
@@ -1279,7 +1281,7 @@ async function createMessagingServices({
               {
                 method: "POST",
                 headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({ hostId, ...input }),
+                body: JSON.stringify({ hostId, ...input, ...installReturnScheme(opensPage) }),
               },
               (value) => requiredString(decodeRecord(value, "Discord sign-in"), "authorizeUrl"),
             )
@@ -6378,6 +6380,15 @@ function earliestTime(left: number | null, right: number | null): number | null 
  * agents that use it from a joined server. The host name when there is none.
  */
 let cachedComputerName: string | null = null;
+/**
+ * Asks the account service to return a Slack or Discord install in this app's own scheme, when this
+ * computer opens the page and handles that scheme. A joined client that opens it itself may be an
+ * older app, so the host then asks for nothing and the page uses the released scheme.
+ */
+function installReturnScheme(opensPage: boolean): { appScheme?: string } {
+  return opensPage && app.isDefaultProtocolClient(APP_LINK_SCHEME) ? { appScheme: APP_LINK_SCHEME } : {};
+}
+
 function localComputerName(): string {
   if (cachedComputerName === null) cachedComputerName = readComputerName();
   return cachedComputerName;

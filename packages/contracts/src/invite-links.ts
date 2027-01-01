@@ -1,3 +1,4 @@
+import { isAppLinkProtocol, LEGACY_LINK_SCHEME, WEB_BUTTON_LINK_SCHEME } from "./link-schemes";
 import { isOpenBotTeamApiHostname } from "./validation";
 
 export const OPENBOT_INVITE_ORIGIN = "https://openbot.run";
@@ -80,21 +81,24 @@ export function selfHostedApiOrigin(apiUrl: string | undefined): string | undefi
 export function createInviteUrl(payload: InviteLinkPayload, options: InviteLinkOptions = {}): string {
   validatePayload(payload, options);
   // Our website does not open a self-hosted invitation, and must not receive its token.
-  if (isSelfHostedApiUrl(new URL(payload.apiUrl), options)) return createOpenBotInviteUrl(payload, options);
+  // People paste a shared invitation into apps that are already installed, so it keeps the released scheme.
+  if (isSelfHostedApiUrl(new URL(payload.apiUrl), options))
+    return createAppInviteUrl(LEGACY_LINK_SCHEME, payload, options);
   const url = new URL(OPENBOT_INVITE_PATH, OPENBOT_INVITE_ORIGIN);
   writePayload(url, payload);
   return url.toString();
 }
 
-export function createOpenBotInviteUrl(payload: InviteLinkPayload, options: InviteLinkOptions = {}): string {
-  validatePayload(payload, options);
-  const url = new URL("openbot://join");
-  writePayload(url, payload);
-  return url.toString();
+/** The link that opens an invitation in this app, from a page that shows it. */
+export function toPokebotsInviteUrl(value: string, options: InviteLinkOptions = {}): string {
+  return createAppInviteUrl(WEB_BUTTON_LINK_SCHEME, parseInviteUrl(value, options), options);
 }
 
-export function toOpenBotInviteUrl(value: string, options: InviteLinkOptions = {}): string {
-  return createOpenBotInviteUrl(parseInviteUrl(value, options), options);
+function createAppInviteUrl(scheme: string, payload: InviteLinkPayload, options: InviteLinkOptions): string {
+  validatePayload(payload, options);
+  const url = new URL(`${scheme}://join`);
+  writePayload(url, payload);
+  return url.toString();
 }
 
 /**
@@ -147,9 +151,7 @@ export function parseInviteUrl(value: string, options: InviteLinkOptions = {}): 
   const canonical =
     url.protocol === "https:" && url.origin === OPENBOT_INVITE_ORIGIN && url.pathname === OPENBOT_INVITE_PATH;
   const customScheme =
-    (url.protocol === "openbot:" || url.protocol === "pokebots:") &&
-    url.hostname === "join" &&
-    (url.pathname === "" || url.pathname === "/");
+    isAppLinkProtocol(url.protocol) && url.hostname === "join" && (url.pathname === "" || url.pathname === "/");
   if (
     (!canonical && !customScheme) ||
     url.username !== "" ||
