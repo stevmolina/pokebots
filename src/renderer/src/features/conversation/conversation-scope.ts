@@ -3254,7 +3254,7 @@ export function createConversationViewScope(props: ConversationProps) {
       if (fresh && !target) {
         const runtime = props.threads?.runtime?.current;
         const runOn = props.threads?.draftRunOn;
-        const input = { agentId, ...(runtime ? { runtime } : {}), ...(runOn ? { runOn } : {}) };
+        const input = { agentId, ...(runtime ? { runtime } : {}), ...(runOn !== undefined ? { runOn } : {}) };
         const taskId = props.runtime
           ? await props.runtime.reserveLiveThread?.(input)
           : await window.pokebots.voice.reserveLiveThread(input, serverId);

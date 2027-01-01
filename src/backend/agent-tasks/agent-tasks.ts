@@ -89,7 +89,14 @@ export const START_AGENT_TASK_TOOL = "start_agent_task";
 export const WORKER_TAKEOVER_TOOL = "worker_takeover";
 export const STOP_AGENT_TASK_TOOL = "stop_agent_task";
 
+const identifier = z.string().trim().min(1).max(INPUT_LIMITS.identifier);
+
 const threadOptions = {
+  machine: identifier
+    .optional()
+    .describe(
+      'Leave out: Pokebots chooses the machine (Auto). Name one only when the work needs its files, programs or sign-ins: "home" (the only machine with your workspace files) or a server\'s name, such as OVH. All are equal choices.',
+    ),
   provider: z.enum(AGENT_PROVIDERS).optional(),
   model: z.string().trim().min(1).max(INPUT_LIMITS.modelName).optional(),
   reasoningEffort: z.enum(AGENT_REASONING_EFFORTS).optional(),
@@ -100,8 +107,6 @@ export const startTaskToolSchema = z.strictObject({
   title: z.string().trim().min(1).max(INPUT_LIMITS.agentTaskTitle),
   brief: z.string().trim().min(1).max(INPUT_LIMITS.messageText),
 });
-
-const identifier = z.string().trim().min(1).max(INPUT_LIMITS.identifier);
 
 export const startAgentTaskToolSchema = z.strictObject({
   ...threadOptions,
@@ -128,6 +133,8 @@ export interface AgentTasksHooks {
   defaultTaskLimit(): number;
   resolveRuntime?(agent: AgentSummary, input: Partial<AgentTaskRuntime>): Effect.Effect<AgentTaskRuntime, string>;
   applyRuntime?(task: AgentThreadRecord, runtime: AgentTaskRuntime): Effect.Effect<void, string>;
+  /** Puts a new thread on the machine that the tool call named. Without this hook, no machine can be named. */
+  applyMachine?(task: AgentThreadRecord, machine: string): Effect.Effect<void, string>;
   /** Why the drain holds the next message of this task, as the drain names it, or null. Read late. */
   hold(agentId: string, taskId: string): string | null;
   /** A message is queued in a task: the queue and the drain take it. */
@@ -593,6 +600,7 @@ export class AgentTasks implements TaskLanes {
   ): AgentThreadRecord {
     const titleSource = origin === "agent" ? "agent" : "auto";
     const task = this.#store.create({ agentId, origin, title, titleSource, ownerOnly, link, reservedId });
+    this.#store.defaultToAuto(task.threadId);
     this.#conversation.registerTaskThread(agentId, task.threadId);
     this.#hooks.agentActivityChanged?.(agentId);
     return task;
@@ -618,6 +626,7 @@ export class AgentTasks implements TaskLanes {
           }
           if (!title) return null;
           const task = this.#store.create({ agentId, origin: "agent", title, titleSource: "agent", routineId });
+          // A routine can depend on state files in its home workspace.
           this.#conversation.registerTaskThread(agentId, task.threadId);
           this.changed(agentId);
           this.#hooks.agentActivityChanged?.(agentId);
@@ -743,6 +752,7 @@ export class AgentTasks implements TaskLanes {
       // Copies that no committed branch names are removed.
       Effect.onError(() => this.#mailbox.discardStagedGeneratedAttachments(staged).pipe(Effect.ignore)),
     );
+    this.#store.defaultToAuto(record.threadId);
     this.#conversation.registerTaskThread(record.agentId, record.threadId);
     this.#hooks.agentActivityChanged?.(record.agentId);
     return record;
@@ -1713,16 +1723,21 @@ export class AgentTasks implements TaskLanes {
     const thread = admitted.threads[0];
     if (!thread) return pokebotsToolFailure(sourceText("error.backend.taskStartFailed"));
     const { task, archived } = thread;
-    if (runtime && this.#hooks.applyRuntime) {
-      const applied = yield* this.#hooks.applyRuntime(task, runtime).pipe(Effect.result);
-      if (Result.isFailure(applied)) {
-        this.discard(task);
-        if (archived.length > 0) {
-          yield* this.#hooks.archived(targetId, archived);
-          this.changed(targetId);
-        }
-        return pokebotsToolFailure(applied.failure);
+    // The runtime goes first: the machine check reads the provider of the thread.
+    const setup = Effect.gen({ self: this }, function* () {
+      if (runtime && this.#hooks.applyRuntime) yield* this.#hooks.applyRuntime(task, runtime);
+      if (input.machine === undefined) return;
+      if (!this.#hooks.applyMachine) return yield* Effect.fail(sourceText("error.backend.taskStartFailed"));
+      yield* this.#hooks.applyMachine(task, input.machine);
+    });
+    const applied = yield* setup.pipe(Effect.result);
+    if (Result.isFailure(applied)) {
+      this.discard(task);
+      if (archived.length > 0) {
+        yield* this.#hooks.archived(targetId, archived);
+        this.changed(targetId);
       }
+      return pokebotsToolFailure(applied.failure);
     }
     const accountComputer = coding ? caller.computer?.() : undefined;
     const context = accountComputer

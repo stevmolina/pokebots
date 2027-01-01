@@ -21,6 +21,7 @@ import {
   SESSION_RUNNER_V2_CODECS,
   SESSION_RUNNER_V2_POLL_MS,
   SESSION_RUNNER_V2_ROUTES,
+  type SessionRunnerAccounts,
   type SessionRunnerLoad,
   type SessionRunnerReadiness,
 } from "@pokebots/contracts/team-protocol/session-runner-v2";
@@ -45,6 +46,8 @@ interface RunnerV2Host {
       load?: SessionRunnerLoad;
       readiness?: SessionRunnerReadiness;
       busy?: boolean;
+      sharedWorkspaces?: boolean;
+      accounts?: SessionRunnerAccounts;
     },
     opts?: { paired?: boolean },
   ): boolean;
@@ -249,6 +252,8 @@ async function authedRunner(
         ...(decoded.load === undefined ? {} : { load: decoded.load }),
         ...(decoded.readiness === undefined ? {} : { readiness: decoded.readiness }),
         ...(decoded.busy === undefined ? {} : { busy: decoded.busy }),
+        ...(decoded.sharedWorkspaces === true ? { sharedWorkspaces: true } : {}),
+        ...(decoded.accounts === undefined ? {} : { accounts: decoded.accounts }),
       },
       { paired: true },
     );

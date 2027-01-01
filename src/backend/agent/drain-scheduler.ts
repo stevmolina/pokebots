@@ -221,6 +221,8 @@ export interface DrainHooks {
   /** The criteria of open coding work for this chat, when its provider session does not have them. */
   codingBlock?(agentId: string, taskId: string | null, providerThreadId: string): CodingTurnBlock | null;
   /** Where the first turn of a task that waits for Auto can start now. No side effects. */
+  mainPlacement?(agentId: string): AutoPlacement | null;
+  placeMain?(agentId: string, runOn: string | null): Effect.Effect<boolean>;
   autoPlacement(agentId: string, taskId: string): AutoPlacement;
   /** Saves the machine that Auto chose, just before the first turn of the task starts. */
   commitAutoPlacement(agentId: string, taskId: string, runOn: string | null): void;
@@ -464,6 +466,10 @@ export class DrainScheduler {
   /** The Auto answer for the task of this lane while it waits for a machine, or null. */
   #autoPlacement(lane: Lane): AutoPlacement | null {
     const taskId = laneTaskId(lane);
+    if (lane.taskId === null) {
+      const head = this.#mailbox.nextQueued(lane.agentId, null);
+      return head && !this.#runsInOwnSession(head) ? (this.#hooks.mainPlacement?.(lane.agentId) ?? null) : null;
+    }
     // A lane with nothing queued asks for no machine.
     if (taskId === null || !this.#mailbox.nextQueued(lane.agentId, taskId) || !this.#awaitsAuto(taskId)) return null;
     return this.#hooks.autoPlacement(lane.agentId, taskId);
@@ -496,6 +502,8 @@ export class DrainScheduler {
       const head = this.#mailbox.nextQueued(agentId, null);
       // So does a routine run in its own session.
       if (head && this.#runsInOwnSession(head)) return null;
+      const placement = this.#autoPlacement(lane);
+      if (placement) return placement.state === "ready" ? placement.runOn : undefined;
       return sessionRunOn(this.#store.database, agentId, null);
     }
     const auto = this.#autoPlacement(lane);
@@ -1191,6 +1199,13 @@ export class DrainScheduler {
       }
       // Right before the start reads the placement, so a person can choose a machine until now.
       const auto = this.#autoPlacement(lane);
+      if (auto && taskId === null && this.#hooks.placeMain) {
+        if (auto.state !== "ready") {
+          this.#slotWaiters.add(key);
+          return;
+        }
+        if (!(yield* this.#hooks.placeMain(agentId, auto.runOn))) return;
+      }
       if (auto && ownTaskId !== null) {
         // The answer can differ from the one of the check above.
         if (auto.state !== "ready") {

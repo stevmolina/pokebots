@@ -219,6 +219,27 @@ export interface SessionRunnerV2State {
   readiness?: SessionRunnerReadiness;
   /** Absent from a runner of before this field. */
   program?: SessionRunnerProgram;
+  /**
+   * A keyed digest of the account that each CLI of the runner is signed in to, so the home can
+   * compare it with the account that a chat chose. A provider with no reliable account ID is absent,
+   * as is the field from a runner of before it. An older home ignores it.
+   */
+  sharedWorkspaces?: boolean;
+  accounts?: SessionRunnerAccounts;
+}
+
+/** Hex HMAC-SHA256, keyed by a secret of the pairing. */
+export interface SessionRunnerAccounts {
+  claude?: string;
+  codex?: string;
+}
+
+export function isSessionRunnerAccounts(value: unknown): value is SessionRunnerAccounts {
+  return (
+    isDynamicRecord(value) &&
+    (value.claude === undefined || isString(value.claude)) &&
+    (value.codex === undefined || isString(value.codex))
+  );
 }
 
 export function isSessionRunnerV2State(value: unknown): value is SessionRunnerV2State {
@@ -235,7 +256,9 @@ export function isSessionRunnerV2State(value: unknown): value is SessionRunnerV2
     (state.load === undefined || isSessionRunnerLoad(state.load)) &&
     (state.busy === undefined || typeof state.busy === "boolean") &&
     (state.readiness === undefined || isSessionRunnerReadiness(state.readiness)) &&
-    (state.program === undefined || isSessionRunnerProgram(state.program))
+    (state.program === undefined || isSessionRunnerProgram(state.program)) &&
+    (state.sharedWorkspaces === undefined || typeof state.sharedWorkspaces === "boolean") &&
+    (state.accounts === undefined || isSessionRunnerAccounts(state.accounts))
   );
 }
 
@@ -309,7 +332,14 @@ const stateRequest = fields(
     providers: list(string(64), SESSION_RUNNER_PROVIDERS_MAX),
     kind: oneOf(...SESSION_RUNNER_V2_KINDS),
   },
-  { load, busy: boolean, readiness, program },
+  {
+    load,
+    busy: boolean,
+    readiness,
+    program,
+    sharedWorkspaces: boolean,
+    accounts: fields({}, { claude: string(64), codex: string(64) }),
+  },
 );
 
 /** One machine of `machinesV2`: the v1 shape, plus the v2 metadata when the host knows it. */
@@ -327,6 +357,7 @@ const machineV2 = fields(
     load,
     busy: boolean,
     suggestedMachineId: identifier,
+    sameAccounts: list(string(160), 64),
   },
 );
 

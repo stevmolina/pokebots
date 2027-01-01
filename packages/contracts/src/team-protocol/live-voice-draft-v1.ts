@@ -40,10 +40,11 @@ export function decodeVoiceDraftInput(value: unknown): VoiceDraftInput {
     throw new Error("Invalid voice machine.");
   if (runtime !== undefined && (!isAgentTaskRuntime(runtime) || (runOn && runtime.providerAccountId)))
     throw new Error("Invalid voice runtime.");
-  return { agentId, ...(runOn ? { runOn } : {}), ...(runtime ? { runtime } : {}) };
+  return { agentId, ...(runOn !== undefined ? { runOn } : {}), ...(runtime ? { runtime } : {}) };
 }
 
 export function voiceDraftBody({ agentId, runOn, runtime }: VoiceDraftInput) {
+  // The released codec takes no null, so a chosen home is left out and the host applies its default.
   return { agentId, ...(runOn ? { runOn } : {}), ...(runtime ? { runtime: { ...runtime } } : {}) };
 }
 

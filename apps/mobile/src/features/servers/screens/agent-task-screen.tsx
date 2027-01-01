@@ -13,6 +13,7 @@ import { AppState, Keyboard, Pressable, useColorScheme, View } from "react-nativ
 import { KeyboardGestureArea } from "react-native-keyboard-controller";
 import Animated, { useSharedValue } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { runOnOf } from "@/features/agents/model/run-on";
 import { useAgentSteers } from "@/features/agents/model/use-agent-steers";
 import { useMobileSession, useQueryScope } from "@/features/auth/context/mobile-session-context";
 import { useBrowserFeature } from "@/features/browser/components/use-browser-feature";
@@ -841,7 +842,8 @@ function AgentTaskChat({
       const runtime = draftThreadRuntime(serverId, agentId, localId);
       const runOn = draftMachineId(draftRunOn(serverId, agentId, localId), canAutoPlaceSession(serverId));
       const id = await reserveLiveThread(
-        { agentId, ...(runtime ? { runtime } : {}), ...(runOn ? { runOn } : {}) },
+        // The home is sent as null, so a host with Auto keeps the choice of the person.
+        { agentId, ...(runtime ? { runtime } : {}), runOn: runOnOf(runOn) },
         serverId,
       );
       setReserved(id);

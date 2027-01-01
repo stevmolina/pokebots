@@ -352,13 +352,19 @@ async function deliverTaskMessage(
               ? draftThreadRuntime(serverId, agentId)
               : undefined;
           const pick = target.runOn ?? HOME_MACHINE_ID;
-          // An account is signed in on the server, so a thread with its own account starts there.
+          // Null is a chosen home. A message with no saved choice, or a host without Auto, names no machine.
           const runOn =
             !runtime?.providerAccountId && workspace.canChooseSessionMachine(serverId)
               ? runOnOf(draftMachineId(pick, workspace.canAutoPlaceSession(serverId)))
               : null;
+          const names =
+            runOn !== null ||
+            (target.runOn === HOME_MACHINE_ID &&
+              !runtime?.providerAccountId &&
+              workspace.canChooseSessionMachine(serverId) &&
+              workspace.canAutoPlaceSession(serverId));
           const task = await workspace.startAgentTask(
-            { ...input, ...(runtime ? { runtime } : {}), ...(runOn ? { runOn } : {}) },
+            { ...input, ...(runtime ? { runtime } : {}), ...(names ? { runOn } : {}) },
             serverId,
           );
           if (!target.localId && runtime) setDraftThreadRuntime(serverId, agentId, null);

@@ -1762,7 +1762,8 @@ export function createHostRequestActions({
       ),
     startAgentTask: async (input, serverId) => {
       const task = await runTeamRequest(
-        input.runOn
+        // Null is a chosen home, which only the placement route says.
+        input.runOn !== undefined && input.runtime?.providerAccountId === undefined
           ? startAgentTask(threadPlacementApi(serverId), input)
           : input.runtime
             ? startAgentTask(

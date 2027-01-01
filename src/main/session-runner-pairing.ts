@@ -371,6 +371,11 @@ export class RunnerPairingStore {
   }
 
   /** True while the id is paired and not revoked. */
+  /** The key of the account digests of this runner (`runnerAccountKey`): the hash of its token. */
+  accountDigestKey(runnerId: string): string | null {
+    return this.#read().runners.find((runner) => runner.runnerId === runnerId)?.tokenHash ?? null;
+  }
+
   isPaired(runnerId: string): boolean {
     if (!isValidRunnerId(runnerId)) return false;
     const file = this.#read();
