@@ -2,6 +2,21 @@ import { connect } from "node:http2";
 
 const MAX_APNS_RESPONSE_BYTES = 16 * 1024;
 
+function ignoreLateError(): void {
+  // Keep a stateless error listener attached during and after teardown so late
+  // HTTP/2 stream or session errors cannot crash the process or retain request state.
+}
+
+function destroySafely(target: { readonly destroyed: boolean; destroy(): unknown }): void {
+  if (!target.destroyed) {
+    try {
+      target.destroy();
+    } catch {
+      // Ignore teardown errors on already-closing streams and sessions.
+    }
+  }
+}
+
 interface ApnsHttp2Stream {
   readonly destroyed: boolean;
   on(event: "response", listener: (headers: Record<string, number | string | string[] | undefined>) => void): unknown;
@@ -118,32 +133,25 @@ export function createApnsFetch(
         }
         signal?.removeEventListener("abort", onAbort);
         chunks.length = 0;
-        if (stream) {
-          stream.off("response", onResponse);
-          stream.off("data", onData);
-          stream.off("end", onEnd);
-          stream.off("error", onStreamError);
-          stream.off("aborted", onStreamAborted);
-          stream.off("close", onStreamClose);
-          stream.off("timeout", onTimeout);
-          if (!stream.destroyed) {
-            try {
-              stream.destroy();
-            } catch {
-              // Ignore teardown errors on already-closing streams.
-            }
-          }
+        const activeStream = stream;
+        if (activeStream) {
+          activeStream.on("error", ignoreLateError);
+          activeStream.off("response", onResponse);
+          activeStream.off("data", onData);
+          activeStream.off("end", onEnd);
+          activeStream.off("error", onStreamError);
+          activeStream.off("aborted", onStreamAborted);
+          activeStream.off("close", onStreamClose);
+          activeStream.off("timeout", onTimeout);
         }
+        session.on("error", ignoreLateError);
         session.off("error", onSessionError);
         session.off("close", onSessionClose);
         session.off("timeout", onTimeout);
-        if (!session.destroyed) {
-          try {
-            session.destroy();
-          } catch {
-            // Ignore teardown errors on already-closing sessions.
-          }
+        if (activeStream) {
+          destroySafely(activeStream);
         }
+        destroySafely(session);
       };
 
       const fail = (error: Error) => {
@@ -153,26 +161,34 @@ export function createApnsFetch(
         reject(error);
       };
 
-      signal?.addEventListener("abort", onAbort, { once: true });
       session.on("error", onSessionError);
       session.on("close", onSessionClose);
       session.on("timeout", onTimeout);
+      signal?.addEventListener("abort", onAbort, { once: true });
 
+      let requestedStream: ApnsHttp2Stream;
       try {
         const headers = Object.fromEntries(new Headers(init.headers));
-        stream = session.request({ ...headers, ":method": "POST", ":path": url.pathname });
+        requestedStream = session.request({ ...headers, ":method": "POST", ":path": url.pathname });
       } catch (error) {
         fail(error instanceof Error ? error : new Error("APNs request failed"));
         return;
       }
 
-      stream.on("response", onResponse);
-      stream.on("data", onData);
+      if (settled) {
+        requestedStream.on("error", ignoreLateError);
+        destroySafely(requestedStream);
+        return;
+      }
+
+      stream = requestedStream;
       stream.on("error", onStreamError);
+      stream.on("response", onResponse);
       stream.on("aborted", onStreamAborted);
       stream.on("close", onStreamClose);
       stream.on("timeout", onTimeout);
       stream.on("end", onEnd);
+      stream.on("data", onData);
 
       if (settled) return;
       try {

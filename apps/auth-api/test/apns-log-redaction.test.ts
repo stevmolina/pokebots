@@ -1,5 +1,6 @@
 import { generateKeyPairSync } from "node:crypto";
 import { EventEmitter } from "node:events";
+import { type ClientHttp2Session, connect, createServer, type ServerHttp2Session } from "node:http2";
 import type { LiveActivityRelayPush } from "@pokebots/contracts/live-activity-relay";
 import type { NotificationRelayPush } from "@pokebots/contracts/notification-relay";
 import { Effect } from "effect";
@@ -28,14 +29,18 @@ const BASE_CONFIG: ApnsConfig = {
 class FakeHttp2Stream extends EventEmitter {
   destroyed = false;
   destroyCalls = 0;
+  endCalls = 0;
   readonly endImpl: ((chunk?: string) => void) | null;
+  readonly destroyImpl: (() => void) | null;
 
-  constructor(endImpl: ((chunk?: string) => void) | null = null) {
+  constructor(endImpl: ((chunk?: string) => void) | null = null, destroyImpl: (() => void) | null = null) {
     super();
     this.endImpl = endImpl;
+    this.destroyImpl = destroyImpl;
   }
 
   end(chunk?: string): this {
+    this.endCalls += 1;
     this.endImpl?.(chunk);
     return this;
   }
@@ -43,6 +48,7 @@ class FakeHttp2Stream extends EventEmitter {
   destroy(): this {
     this.destroyed = true;
     this.destroyCalls += 1;
+    this.destroyImpl?.();
     return this;
   }
 }
@@ -52,14 +58,24 @@ class FakeHttp2Session extends EventEmitter {
   destroyCalls = 0;
   readonly stream: FakeHttp2Stream;
   readonly requestThrows: Error | null;
+  readonly requestImpl: ((session: FakeHttp2Session, stream: FakeHttp2Stream) => void) | null;
+  readonly destroyImpl: (() => void) | null;
 
-  constructor(stream: FakeHttp2Stream, requestThrows: Error | null = null) {
+  constructor(
+    stream: FakeHttp2Stream,
+    requestThrows: Error | null = null,
+    requestImpl: ((session: FakeHttp2Session, stream: FakeHttp2Stream) => void) | null = null,
+    destroyImpl: (() => void) | null = null,
+  ) {
     super();
     this.stream = stream;
     this.requestThrows = requestThrows;
+    this.requestImpl = requestImpl;
+    this.destroyImpl = destroyImpl;
   }
 
   request(_headers: Record<string, string>): FakeHttp2Stream {
+    this.requestImpl?.(this, this.stream);
     if (this.requestThrows) throw this.requestThrows;
     return this.stream;
   }
@@ -67,12 +83,35 @@ class FakeHttp2Session extends EventEmitter {
   destroy(): this {
     this.destroyed = true;
     this.destroyCalls += 1;
+    this.destroyImpl?.();
     return this;
   }
 }
 
-function assertAllListenersRemoved(emitter: EventEmitter): void {
-  expect(emitter.eventNames()).toEqual([]);
+function assertInertErrorListenerOnly(emitter: EventEmitter): void {
+  expect(emitter.eventNames()).toEqual(["error"]);
+  const listeners = emitter.listeners("error");
+  expect(listeners).toHaveLength(1);
+  const [handler] = listeners;
+  expect(typeof handler).toBe("function");
+  expect(() => {
+    emitter.emit("error", new Error("late ECONNRESET 1"));
+    emitter.emit("error", new Error("late ECONNRESET 2"));
+  }).not.toThrow();
+  expect(emitter.listeners("error")).toEqual([handler]);
+}
+
+function assertSharedInertErrorHandler(first: EventEmitter, second: EventEmitter): void {
+  assertInertErrorListenerOnly(first);
+  assertInertErrorListenerOnly(second);
+  expect(first.listeners("error")[0]).toBe(second.listeners("error")[0]);
+}
+
+function trackSessionClose(session: ClientHttp2Session): Promise<void> {
+  if (session.closed) return Promise.resolve();
+  return new Promise((resolve) => {
+    session.once("close", () => resolve());
+  });
 }
 
 function makeNotification(environment: "production" | "development"): NotificationRelayPush {
@@ -290,8 +329,7 @@ describe("APNs alert status log redaction", () => {
       await expect(pending).rejects.toThrow(/^APNs request cancelled$/);
       expect(stream.destroyed).toBe(true);
       expect(session.destroyed).toBe(true);
-      assertAllListenersRemoved(stream);
-      assertAllListenersRemoved(session);
+      assertSharedInertErrorHandler(stream, session);
       expect(addSpy).toHaveBeenCalledTimes(1);
       expect(removeSpy).toHaveBeenCalledTimes(1);
       // Late data after settle does not throw or re-settle.
@@ -310,8 +348,7 @@ describe("APNs alert status log redaction", () => {
       await expect(pending).rejects.toThrow(/^APNs request timed out$/);
       expect(stream.destroyed).toBe(true);
       expect(session.destroyed).toBe(true);
-      assertAllListenersRemoved(stream);
-      assertAllListenersRemoved(session);
+      assertSharedInertErrorHandler(stream, session);
       expect(removeSpy).toHaveBeenCalledTimes(1);
     }
 
@@ -326,8 +363,7 @@ describe("APNs alert status log redaction", () => {
       await expect(pending).rejects.toThrow(/^APNs request timed out$/);
       expect(stream.destroyed).toBe(true);
       expect(session.destroyed).toBe(true);
-      assertAllListenersRemoved(stream);
-      assertAllListenersRemoved(session);
+      assertSharedInertErrorHandler(stream, session);
       expect(removeSpy).toHaveBeenCalledTimes(1);
     }
 
@@ -341,7 +377,7 @@ describe("APNs alert status log redaction", () => {
         createApnsFetch(() => session)(APNS_TEST_URL, { method: "POST", signal: controller.signal }),
       ).rejects.toThrow(/^session closed$/);
       expect(session.destroyed).toBe(true);
-      assertAllListenersRemoved(session);
+      assertInertErrorListenerOnly(session);
       expect(removeSpy).toHaveBeenCalledTimes(1);
     }
 
@@ -354,8 +390,7 @@ describe("APNs alert status log redaction", () => {
       await expect(pending).rejects.toThrow(/^connection reset$/);
       expect(stream.destroyed).toBe(true);
       expect(session.destroyed).toBe(true);
-      assertAllListenersRemoved(stream);
-      assertAllListenersRemoved(session);
+      assertSharedInertErrorHandler(stream, session);
     }
 
     // Stream error cleans up stream, session, and listeners.
@@ -367,8 +402,7 @@ describe("APNs alert status log redaction", () => {
       await expect(pending).rejects.toThrow(/^stream reset$/);
       expect(stream.destroyed).toBe(true);
       expect(session.destroyed).toBe(true);
-      assertAllListenersRemoved(stream);
-      assertAllListenersRemoved(session);
+      assertSharedInertErrorHandler(stream, session);
     }
 
     // Synchronous stream.end throw rejects cleanly and cleans up stream, session, and signal listener.
@@ -384,8 +418,7 @@ describe("APNs alert status log redaction", () => {
       ).rejects.toThrow(/^write after end$/);
       expect(stream.destroyed).toBe(true);
       expect(session.destroyed).toBe(true);
-      assertAllListenersRemoved(stream);
-      assertAllListenersRemoved(session);
+      assertSharedInertErrorHandler(stream, session);
       expect(removeSpy).toHaveBeenCalledTimes(1);
     }
   });
@@ -402,8 +435,7 @@ describe("APNs alert status log redaction", () => {
       await expect(pending).rejects.toThrow(/^APNs stream closed before end$/);
       expect(stream.destroyed).toBe(true);
       expect(session.destroyed).toBe(true);
-      assertAllListenersRemoved(stream);
-      assertAllListenersRemoved(session);
+      assertSharedInertErrorHandler(stream, session);
     }
 
     // Session close-only before end rejects and cleans up.
@@ -415,8 +447,7 @@ describe("APNs alert status log redaction", () => {
       await expect(pending).rejects.toThrow(/^APNs session closed before end$/);
       expect(stream.destroyed).toBe(true);
       expect(session.destroyed).toBe(true);
-      assertAllListenersRemoved(stream);
-      assertAllListenersRemoved(session);
+      assertSharedInertErrorHandler(stream, session);
     }
 
     // Harmless GOAWAY with an outstanding stream still resolves the completed response.
@@ -437,8 +468,7 @@ describe("APNs alert status log redaction", () => {
       session.emit("close");
       expect(stream.destroyed).toBe(true);
       expect(session.destroyed).toBe(true);
-      assertAllListenersRemoved(stream);
-      assertAllListenersRemoved(session);
+      assertSharedInertErrorHandler(stream, session);
     }
 
     // Completed response whose stream `end` is queued in nextTick survives an immediate session `close`.
@@ -455,8 +485,206 @@ describe("APNs alert status log redaction", () => {
       expect(await response.json()).toEqual({ reason: "BadTopic" });
       expect(stream.destroyed).toBe(true);
       expect(session.destroyed).toBe(true);
-      assertAllListenersRemoved(stream);
-      assertAllListenersRemoved(session);
+      assertSharedInertErrorHandler(stream, session);
+    }
+  });
+
+  it("keeps one shared module-level inert error handler on stream and session across 200, failures, abort, and sync settle", async () => {
+    // Two separate 200 completions share the exact same stateless error listener (no retained closures).
+    const firstStream = new FakeHttp2Stream();
+    const firstSession = new FakeHttp2Session(firstStream);
+    {
+      const pending = createApnsFetch(() => firstSession)(APNS_TEST_URL, { method: "POST", body: "{}" });
+      firstStream.emit("response", { ":status": 200 });
+      firstStream.emit("end");
+      const response = await pending;
+      expect(response.status).toBe(200);
+      assertSharedInertErrorHandler(firstStream, firstSession);
+    }
+    {
+      const stream = new FakeHttp2Stream();
+      const session = new FakeHttp2Session(stream);
+      const pending = createApnsFetch(() => session)(APNS_TEST_URL, { method: "POST", body: "{}" });
+      stream.emit("response", { ":status": 200 });
+      stream.emit("end");
+      const response = await pending;
+      expect(response.status).toBe(200);
+      assertSharedInertErrorHandler(stream, session);
+      assertSharedInertErrorHandler(firstStream, stream);
+    }
+
+    // Stream aborted and oversized response keep the same inert error handler and survive late errors.
+    {
+      const stream = new FakeHttp2Stream();
+      const session = new FakeHttp2Session(stream);
+      const pending = createApnsFetch(() => session)(APNS_TEST_URL, { method: "POST" });
+      stream.emit("aborted");
+      await expect(pending).rejects.toThrow(/^APNs stream aborted$/);
+      assertSharedInertErrorHandler(stream, session);
+      assertSharedInertErrorHandler(firstStream, stream);
+    }
+    {
+      const stream = new FakeHttp2Stream();
+      const session = new FakeHttp2Session(stream);
+      const pending = createApnsFetch(() => session)(APNS_TEST_URL, { method: "POST" });
+      stream.emit("response", { ":status": 400 });
+      stream.emit("data", Buffer.alloc(17 * 1024, "x"));
+      await expect(pending).rejects.toThrow(/^APNs response too large$/);
+      assertSharedInertErrorHandler(stream, session);
+      assertSharedInertErrorHandler(firstStream, stream);
+    }
+
+    // Synchronous errors emitted during destroy() on either emitter cannot crash or re-enter request callbacks.
+    {
+      let sessionRef: FakeHttp2Session | null = null;
+      const stream = new FakeHttp2Stream(null, () => {
+        stream.emit("error", new Error("sync stream destroy error"));
+        sessionRef?.emit("error", new Error("sync session error during stream destroy"));
+      });
+      const session = new FakeHttp2Session(stream, null, null, () => {
+        session.emit("error", new Error("sync session destroy error"));
+        stream.emit("error", new Error("sync stream error during session destroy"));
+      });
+      sessionRef = session;
+      const pending = createApnsFetch(() => session)(APNS_TEST_URL, { method: "POST" });
+      stream.emit("response", { ":status": 200 });
+      stream.emit("end");
+      const response = await pending;
+      expect(response.status).toBe(200);
+      assertSharedInertErrorHandler(stream, session);
+      assertSharedInertErrorHandler(firstStream, stream);
+    }
+
+    // Sync settle via session error during session.request destroys returned stream without attaching request listeners.
+    {
+      const stream = new FakeHttp2Stream();
+      const session = new FakeHttp2Session(stream, null, (activeSession) => {
+        activeSession.emit("error", new Error("sync session error during request"));
+      });
+      const addListenerSpy = vi.spyOn(stream, "on");
+      await expect(createApnsFetch(() => session)(APNS_TEST_URL, { method: "POST", body: "{}" })).rejects.toThrow(
+        /^sync session error during request$/,
+      );
+      expect(stream.destroyed).toBe(true);
+      expect(stream.destroyCalls).toBe(1);
+      expect(stream.endCalls).toBe(0);
+      expect(session.destroyed).toBe(true);
+      expect(addListenerSpy.mock.calls.map(([event]) => event)).toEqual(["error"]);
+      assertSharedInertErrorHandler(stream, session);
+      assertSharedInertErrorHandler(firstStream, stream);
+    }
+
+    // Sync settle via AbortSignal during session.request safely swallows stream.destroy() throws.
+    {
+      const controller = new AbortController();
+      const stream = new FakeHttp2Stream(null, () => {
+        throw new Error("destroy boom");
+      });
+      const session = new FakeHttp2Session(stream, null, () => {
+        controller.abort();
+      });
+      await expect(
+        createApnsFetch(() => session)(APNS_TEST_URL, { method: "POST", body: "{}", signal: controller.signal }),
+      ).rejects.toThrow(/^APNs request cancelled$/);
+      expect(stream.destroyed).toBe(true);
+      expect(stream.destroyCalls).toBe(1);
+      expect(stream.endCalls).toBe(0);
+      expect(session.destroyed).toBe(true);
+      assertSharedInertErrorHandler(stream, session);
+      assertSharedInertErrorHandler(firstStream, stream);
+    }
+
+    // Sync settle via session timeout during session.request still installs inert error handler on already-destroyed stream.
+    {
+      const stream = new FakeHttp2Stream();
+      stream.destroyed = true;
+      const session = new FakeHttp2Session(stream, null, (activeSession) => {
+        activeSession.emit("timeout");
+      });
+      await expect(createApnsFetch(() => session)(APNS_TEST_URL, { method: "POST", body: "{}" })).rejects.toThrow(
+        /^APNs request timed out$/,
+      );
+      expect(stream.destroyCalls).toBe(0);
+      expect(stream.endCalls).toBe(0);
+      assertSharedInertErrorHandler(stream, session);
+      assertSharedInertErrorHandler(firstStream, stream);
+    }
+  });
+
+  it("survives realistic HTTP/2 TCP reset after response and mid-flight abort without uncaught exceptions", async () => {
+    const uncaught: unknown[] = [];
+    const onUncaught = (error: unknown) => {
+      uncaught.push(error);
+    };
+    process.on("uncaughtException", onUncaught);
+
+    let mode: "reset-after-200" | "abort-and-reset" = "reset-after-200";
+    let heldReadyResolve: (() => void) | null = null;
+    const heldReady = new Promise<void>((resolve) => {
+      heldReadyResolve = resolve;
+    });
+    const serverSessions = new Set<ServerHttp2Session>();
+    const server = createServer((req, res) => {
+      if (mode === "reset-after-200") {
+        res.writeHead(200, { "content-type": "application/json" });
+        res.end("ok");
+        req.stream.session?.socket?.resetAndDestroy();
+        return;
+      }
+      res.writeHead(200, { "content-type": "application/json" });
+      res.write("partial");
+      const serverSession = req.stream.session;
+      req.stream.once("close", () => {
+        serverSession?.socket?.resetAndDestroy();
+      });
+      heldReadyResolve?.();
+    });
+    server.on("session", (serverSession) => {
+      serverSessions.add(serverSession);
+      serverSession.once("close", () => serverSessions.delete(serverSession));
+    });
+
+    try {
+      await new Promise<void>((done) => server.listen(0, "127.0.0.1", done));
+      const address = server.address();
+      expect(address && typeof address === "object").toBe(true);
+      if (!address || typeof address !== "object") return;
+
+      const sessionClosedPromises: Promise<void>[] = [];
+      const apnsFetch = createApnsFetch(() => {
+        const session = connect(`http://127.0.0.1:${address.port}`);
+        sessionClosedPromises.push(trackSessionClose(session));
+        return session;
+      });
+
+      // Reset immediately after 200 response: may resolve 200 or reject on ECONNRESET, never crash.
+      for (let i = 0; i < 3; i += 1) {
+        const result = await apnsFetch(APNS_TEST_URL, { method: "POST", body: "{}" }).catch((error: unknown) => error);
+        if (result instanceof Response) {
+          expect(result.status).toBe(200);
+        } else {
+          expect(result).toBeInstanceOf(Error);
+        }
+        await sessionClosedPromises.at(-1);
+      }
+
+      // Mid-flight abort followed by TCP RST from server: rejects cancelled, never crashes.
+      mode = "abort-and-reset";
+      const controller = new AbortController();
+      const pending = apnsFetch(APNS_TEST_URL, { method: "POST", body: "{}", signal: controller.signal });
+      await heldReady;
+      controller.abort();
+      await expect(pending).rejects.toThrow(/^APNs request cancelled$/);
+      await sessionClosedPromises.at(-1);
+      await new Promise<void>((resolve) => setImmediate(resolve));
+
+      expect(uncaught).toEqual([]);
+    } finally {
+      process.off("uncaughtException", onUncaught);
+      for (const serverSession of serverSessions) {
+        if (!serverSession.destroyed) serverSession.destroy();
+      }
+      await new Promise<void>((done) => server.close(() => done()));
     }
   });
 });

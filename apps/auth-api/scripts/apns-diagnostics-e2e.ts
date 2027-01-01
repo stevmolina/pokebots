@@ -14,7 +14,7 @@
 import assert from "node:assert/strict";
 import { generateKeyPairSync } from "node:crypto";
 import { mkdir, writeFile } from "node:fs/promises";
-import { connect, createServer, type Http2ServerResponse } from "node:http2";
+import { type ClientHttp2Session, connect, createServer, type Http2ServerResponse } from "node:http2";
 import { resolve } from "node:path";
 import type { LiveActivityRelayPush } from "@pokebots/contracts/live-activity-relay";
 import type { NotificationRelayPush } from "@pokebots/contracts/notification-relay";
@@ -41,6 +41,8 @@ interface MockResponse {
   destroyStream?: boolean;
   goawayBeforeResponse?: boolean;
   holdOpen?: boolean;
+  resetSocketAfterEnd?: boolean;
+  resetSocketOnClose?: boolean;
 }
 
 if (process.argv[2] === "run-child") {
@@ -74,10 +76,12 @@ if (process.argv[2] === "run-child") {
     { status: 400, body: JSON.stringify({ reason: "BadTopic" }) },
     // Harmless GOAWAY with an outstanding stream still resolves the response
     { status: 200, body: JSON.stringify({ reason: "ok" }), goawayBeforeResponse: true },
-    // Mid-flight AbortSignal cancellation while stream stays open
-    { status: 200, holdOpen: true },
+    // Mid-flight AbortSignal cancellation while stream stays open + TCP reset on close
+    { status: 200, holdOpen: true, resetSocketOnClose: true },
     // Oversized body check (> 16 KiB)
     { status: 400, body: "x".repeat(20 * 1024) },
+    // Immediate TCP RST after 200 response (verifies no uncaught ECONNRESET during teardown)
+    { status: 200, body: "ok", resetSocketAfterEnd: true },
   ];
 
   const receivedHeaders: Array<{ path: string; pushType: string; topic: string; auth: string }> = [];
@@ -107,6 +111,11 @@ if (process.argv[2] === "run-child") {
     if (next.holdOpen) {
       heldResponses.push(res);
       res.writeHead(200, { "content-type": "application/json" });
+      if (next.resetSocketOnClose) {
+        req.stream.once("close", () => {
+          req.stream.session?.socket?.resetAndDestroy();
+        });
+      }
       heldReadyResolve?.();
       return;
     }
@@ -115,15 +124,24 @@ if (process.argv[2] === "run-child") {
     }
     res.writeHead(next.status, { "content-type": "application/json" });
     res.end(next.body ?? "");
+    if (next.resetSocketAfterEnd) {
+      req.stream.session?.socket?.resetAndDestroy();
+    }
   });
   await new Promise<void>((done) => server.listen(0, "127.0.0.1", done));
   const address = server.address();
   assert(address && typeof address === "object");
 
   const requestedOrigins: string[] = [];
+  const clientSessions: Array<{ session: ClientHttp2Session; closed: Promise<void> }> = [];
   const apnsFetch = createApnsFetch((authority) => {
     requestedOrigins.push(authority);
-    return connect(`http://127.0.0.1:${address.port}`);
+    const session = connect(`http://127.0.0.1:${address.port}`);
+    const closed = session.closed
+      ? Promise.resolve()
+      : new Promise<void>((done) => session.once("close", () => done()));
+    clientSessions.push({ session, closed });
+    return session;
   });
 
   let nowMs = 1_767_045_297_000;
@@ -225,6 +243,22 @@ if (process.argv[2] === "run-child") {
       { message: "APNs response too large" },
     );
 
+    // Verify immediate TCP reset after 200 and late session error after teardown do not crash the process.
+    const resetResult = await apnsFetch(`https://api.push.apple.com/3/device/${DEVICE_TOKEN_PROD_1}`, {
+      method: "POST",
+      headers: { "apns-push-type": "alert" },
+      body: "{}",
+    }).catch((error: unknown) => error);
+    if (resetResult instanceof Response) {
+      assert.equal(resetResult.status, 200);
+    } else {
+      assert(resetResult instanceof Error);
+    }
+    const lastEntry = clientSessions.at(-1);
+    assert(lastEntry);
+    await lastEntry.closed;
+    lastEntry.session.emit("error", new Error("late ECONNRESET after teardown"));
+
     // Verify non-APNs origin rejection.
     await assert.rejects(apnsFetch(`https://example.com/3/device/${DEVICE_TOKEN_PROD_1}`, { method: "POST" }), {
       message: "Unexpected APNs origin",
@@ -323,7 +357,7 @@ if (process.argv[2] === "run-child") {
       "403 InvalidProviderToken clears cached JWT and logs allowlisted reason",
       "HTTP/2 stream abort logs status=unavailable reason=transport_error with no raw error",
       "Live Activity push emits zero alert log lines",
-      "createApnsFetch preserves response body and status including across harmless GOAWAY, aborts cleanly, caps response size, and rejects non-APNs origins",
+      "createApnsFetch preserves response body and status including across harmless GOAWAY, aborts cleanly, caps response size, survives TCP reset and late teardown errors without crashing, and rejects non-APNs origins",
       "self-hosted logging output contains zero tokens, IDs, secrets, URLs, payloads, or raw errors",
     ],
     infoLinesCount: infoLines.length,
