@@ -14,7 +14,7 @@ import { AgentStore } from "../backend/agent-store";
 import { AttachmentFiles } from "../backend/attachment-files";
 import { runCauseEffect } from "../backend/effect-boundary";
 import { MailboxStore } from "../backend/mailbox-store";
-import { OpenBotDatabase } from "../backend/openbot-database";
+import { PokebotsDatabase } from "../backend/pokebots-database";
 import { sharedPathFromInput, workspacePathFromInput } from "../backend/workspace-paths";
 import {
   listedInside,
@@ -55,7 +55,7 @@ async function computer() {
 type Computer = Awaited<ReturnType<typeof computer>>;
 
 async function open(pc: Computer, folder: string) {
-  const database = new OpenBotDatabase(pc.userData);
+  const database = new PokebotsDatabase(pc.userData);
   const store = new AgentStore(pc.userData, pc.home, database, undefined, folder);
   await runCauseEffect(store.initialize());
   const mailbox = new MailboxStore(pc.userData, store.sharedRoot, database);
