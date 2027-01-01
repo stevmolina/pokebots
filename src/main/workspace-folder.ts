@@ -29,15 +29,15 @@ import { dirname, join, relative, resolve, sep } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { legacyAgentId } from "@pokebots/contracts/validation";
 
-export const WORKSPACE_FOLDER_NAME = "Pokebots";
+const WORKSPACE_FOLDER_NAME = "Pokebots";
 export const PREVIOUS_WORKSPACE_FOLDER_NAME = "OpenBot";
-export const WORKSPACE_MARKER_FILE = ".pokebots-folder.json";
+const WORKSPACE_MARKER_FILE = ".pokebots-folder.json";
 
 /** A rename needs no space, but the database and the marker need some to be written after it. */
 const MINIMUM_FREE_BYTES = 100 * 1024 * 1024;
 const SUBFOLDERS = ["Agents", "Bots", "Servers", "Shared"];
 
-export type WorkspaceFolderStatus =
+type WorkspaceFolderStatus =
   /** A new install in `~/Pokebots`. */
   | "new"
   /** Already in `~/Pokebots`. */
@@ -76,7 +76,7 @@ export interface WorkspaceFolderOptions {
   /** The program that runs. A folder that holds it is not moved. */
   executablePath?: string;
   freeBytes?: (folder: string) => number;
-  usedByAnotherProcess?: (folder: string) => boolean;
+  usedByAnotherProcess?: ((folder: string) => boolean) | undefined;
   mounted?: (folder: string, home: string) => boolean;
   /** For tests of an interruption: a throw here stops the move as a crash does. */
   onStep?: (step: "marked" | "renamed" | "linked") => void;
