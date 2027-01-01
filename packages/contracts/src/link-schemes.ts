@@ -12,9 +12,9 @@ export const LEGACY_LINK_SCHEME = "openbot";
 /**
  * The scheme of the "open app" buttons on web pages. A page deploys at once, but an app that is already
  * installed reads only the released scheme, so its button would do nothing. Change this to
- * `APP_LINK_SCHEME` when the installed desktop and phone apps read both.
+ * "pokebots" when the installed desktop and phone apps read both.
  */
-export const WEB_BUTTON_LINK_SCHEME = LEGACY_LINK_SCHEME;
+export const WEB_BUTTON_LINK_SCHEME = "openbot";
 
 /** True for the `protocol` of a parsed URL in either scheme. */
 export function isAppLinkProtocol(protocol: string): boolean {
