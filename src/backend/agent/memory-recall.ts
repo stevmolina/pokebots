@@ -33,8 +33,8 @@ function messageConcepts(message: string): SearchConcept[] {
 
 /**
  * The relevance floor. A concept that many memories match says little, so it does not count. A memory
- * needs two other concepts (three for a long message), or one that almost no other memory matches, or
- * the only concept of the message when it is one of the related-word table.
+ * needs two other concepts (three for a long message), or one that almost no other memory matches or
+ * that its title names, or the only concept of the message when it is one of the related-word table.
  */
 function relevant(match: RankedAgentMemory, total: number, conceptCount: number): boolean {
   // A small set of memories has no common words: five of five can be about the question.
@@ -47,7 +47,7 @@ function relevant(match: RankedAgentMemory, total: number, conceptCount: number)
     // A short common word that happens to be rare here, such as "plan", is no sign of a topic.
     specific.some(
       (entry) =>
-        entry.memories <= 2 &&
+        (entry.memories <= 2 || entry.inTitle) &&
         (entry.concept.related.length > 0 || entry.concept.typed.some((word) => word.length >= 6)),
     )
   );

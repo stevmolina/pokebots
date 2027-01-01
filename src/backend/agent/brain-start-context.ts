@@ -1,6 +1,6 @@
 import { AGENT_WELCOME_ITEM_TYPE, type AgentSummary } from "@pokebots/contracts/ipc";
 import type { Effect } from "effect";
-import { searchConcepts } from "../memory-search-terms";
+import { topicKeys } from "../memory-search-terms";
 
 /**
  * Brain context at the start of a chat or of a new topic. Before the first turn of a new chat, before
@@ -67,7 +67,7 @@ function said(message: SnapshotMessage): boolean {
 
 /** True when a message brings a subject that the recent messages of the chat did not name. */
 function newTopic(recent: readonly SnapshotMessage[], question: string): boolean {
-  const topics = (text: string) => searchConcepts(text.slice(0, TOPIC_CHARS)).map((concept) => concept.key);
+  const topics = (text: string) => [...topicKeys(text.slice(0, TOPIC_CHARS))];
   const asked = topics(question);
   if (asked.length < TOPIC_WORDS) return false;
   const seen = new Set(recent.flatMap((message) => topics(message.text)));

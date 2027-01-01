@@ -13,11 +13,11 @@ const FILLER_WORDS = new Set(
   mine more most much must my need needs new no nope not now of off ok okay on once one only or other our ours out over
   own perfect please put right run said same say see seem send sends sent she should show so some something still such sure take tell
   than thank thanks that the their theirs them then there these they thing things think this those through to today
-  tomorrow too try two under until up us use used uses very want wants was way we well were what when where whether which while
+  tomorrow too try two under until up us use used uses using very want wants was way we well were what when where whether which while
   who whom whose why will with without work would yeah yep yes yesterday yet you your yours continue long longer shorter next
-  several short write writes wrote
+  several short write writes wrote explain explains explained simple simpler simply
 
-  adelante ahi ahora al algo alguien algun alguna alli ante antes aqui asi aun bien bueno cada casi como con contra
+  usando usar explica explicar explicame simple adelante ahi ahora al algo alguien algun alguna alli ante antes aqui asi aun bien bueno cada casi como con contra
   cual cuales cualquier cuando cuanta cuantas cuanto cuantos da dale dame de decir del desde dia dime donde dos el ella
   ellas ellos en entre era eran eres es esa esas ese eso esos esta estaba estamos estan estar estas este esto estos
   estoy fue fueron genial gracias ha haber habia hace hacemos hacen hacer haces hacia hago han has hasta hay haz hazlo
@@ -36,7 +36,7 @@ const FILLER_WORDS = new Set(
  * A phrase is allowed: the search matches it as written. Review each change: a wide group gives noise.
  */
 const RELATED_WORDS: readonly (readonly string[])[] = [
-  ["stats", "statistics", "metrics", "metric", "analytics", "usage", "using", "tracking", "telemetry"].concat([
+  ["stats", "statistics", "metrics", "metric", "analytics", "usage", "tracking", "telemetry"].concat([
     "numbers",
     "figures",
     "numeros",
@@ -44,7 +44,6 @@ const RELATED_WORDS: readonly (readonly string[])[] = [
     "estadisticas",
     "metricas",
     "uso",
-    "usando",
     "analitica",
   ]),
   ["deploy", "deploys", "deployment", "release", "releases", "publish", "published", "hosting", "production"].concat([
@@ -88,6 +87,9 @@ const RELATED_WORDS: readonly (readonly string[])[] = [
   ["chat", "chats", "conversation", "conversations", "conversacion", "conversaciones"],
 ];
 
+/** Words that fit almost any question about a product, so they say little about its topic. */
+const GENERAL_WORDS = new Set(["app", "user"]);
+
 /** Lower case with no Latin accents, only to compare with the two lists above. */
 function fold(word: string): string {
   return word
@@ -97,6 +99,9 @@ function fold(word: string): string {
     .normalize("NFC");
 }
 
+const GENERAL_GROUPS = new Set(
+  RELATED_WORDS.flatMap((words, index) => (words.some((word) => GENERAL_WORDS.has(word)) ? [index] : [])),
+);
 const GROUP_OF = new Map(RELATED_WORDS.flatMap((words, index) => words.map((word) => [word, index] as const)));
 
 export interface SearchConcept {
@@ -110,6 +115,8 @@ export interface SearchConcept {
   readonly related: readonly string[];
   /** The words as the message has them. */
   readonly typed: readonly string[];
+  /** True for a word such as "app" or "people", which counts less than a topic. */
+  readonly general: boolean;
 }
 
 function forms(term: string): string[] {
@@ -145,6 +152,30 @@ export function searchTerms(text: string): string[] {
  * empty. `keepFiller` is for a query that holds only filler words: then each word is a topic of its own.
  */
 export function searchConcepts(text: string, keepFiller = false): SearchConcept[] {
+  return [...topics(text, keepFiller)].map(([key, { typed, group }]) => {
+    const direct = [...new Set([...typed].flatMap(forms))];
+    const related =
+      group === undefined
+        ? []
+        : (RELATED_WORDS[group] ?? []).flatMap(inflections).filter((word) => !direct.includes(word));
+    const stems = [...typed].flatMap(stemPrefix);
+    return {
+      key,
+      direct,
+      stems,
+      related,
+      typed: [...typed],
+      general: group !== undefined && GENERAL_GROUPS.has(group),
+    };
+  });
+}
+
+/** Only the keys of the topics of a text: enough to compare two texts. */
+export function topicKeys(text: string): Set<string> {
+  return new Set(topics(text, false).keys());
+}
+
+function topics(text: string, keepFiller: boolean): Map<string, { typed: Set<string>; group: number | undefined }> {
   const joined = text.replace(/\b(sign|log)[\s-]+in\b/giu, "$1in");
   const concepts = new Map<string, { typed: Set<string>; group: number | undefined }>();
   for (const term of searchTerms(joined)) {
@@ -157,13 +188,5 @@ export function searchConcepts(text: string, keepFiller = false): SearchConcept[
     concept.typed.add(term.toLowerCase());
     concepts.set(key, concept);
   }
-  return [...concepts].map(([key, { typed, group }]) => {
-    const direct = [...new Set([...typed].flatMap(forms))];
-    const related =
-      group === undefined
-        ? []
-        : (RELATED_WORDS[group] ?? []).flatMap(inflections).filter((word) => !direct.includes(word));
-    const stems = [...typed].flatMap(stemPrefix);
-    return { key, direct, stems, related, typed: [...typed] };
-  });
+  return concepts;
 }

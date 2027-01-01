@@ -12,7 +12,7 @@ import { sourceText } from "@pokebots/i18n/source";
 import { Schema } from "effect";
 import { initializeAgentMemorySelection } from "./agent-memory-selection";
 import { databaseRows, requiredNumberColumn, requiredStringColumn } from "./database/database-rows";
-import { type SearchConcept, searchConcepts, searchTerms } from "./memory-search-terms";
+import { type SearchConcept, searchConcepts, searchTerms, topicKeys } from "./memory-search-terms";
 import { MemoryStore, type MemoryTables, memorySitesForHost, type SaveMemoryInput } from "./memory-store";
 import type { OpenBotDatabase } from "./openbot-database";
 
@@ -59,12 +59,17 @@ export interface AgentMemoryListPage extends AgentMemorySearchResult {
 
 /** How much a related word counts, against 1 for a word of the query. */
 const RELATED_WORD_WEIGHT = 0.6;
+/** How much more a concept counts in the first words of a memory, which say what it is about. */
+const TITLE_WEIGHT = 2;
+const TITLE_CHARS = 60;
+/** How much a word such as "app" or "people" counts, against 1 for a topic. */
+const GENERAL_WORD_WEIGHT = 0.5;
 
 export interface RankedAgentMemory {
   memoryId: string;
   score: number;
-  /** The concepts that this memory matches, each with how many memories of the agent match it. */
-  matches: { concept: SearchConcept; direct: boolean; memories: number }[];
+  /** The concepts that this memory matches, each with how many memories of the agent match it that way. */
+  matches: { concept: SearchConcept; direct: boolean; inTitle: boolean; memories: number }[];
 }
 
 /** FTS5 words and prefixes, each in quotes. */
@@ -353,6 +358,15 @@ export class AgentMemoryStore extends MemoryStore {
       found.set(memoryId, match);
       return match;
     };
+    const titles = new Map(
+      databaseRows(
+        this.database.connection
+          .prepare(
+            `SELECT memory_id, substr(text, 1, ${TITLE_CHARS}) AS title FROM projection_agent_memories WHERE agent_id = ?`,
+          )
+          .all(agentId),
+      ).map((row) => [requiredStringColumn(row, "memory_id"), topicKeys(requiredStringColumn(row, "title"))]),
+    );
     const words = concepts.flatMap((concept) => [...concept.direct, ...concept.related]);
     for (const id of matching(
       words,
@@ -362,11 +376,22 @@ export class AgentMemoryStore extends MemoryStore {
     for (const concept of concepts) {
       const direct = new Set([...matching(concept.direct), ...substrings(concept.typed)]);
       const all = new Set([...direct, ...matching(concept.related, concept.stems)]);
-      const rarity = Math.log(1 + total / all.size);
+      // A word of the query can be rare when its group is common: "android" says more than "phone". Take
+      // the middle of both, so that one memory with the exact word does not hide the rest of the group.
+      const rarity = (memories: number) =>
+        Math.log(1 + total / Math.max(1, memories)) * (concept.general ? GENERAL_WORD_WEIGHT : 1);
+      const directScore = (rarity(direct.size) + rarity(all.size)) / 2;
+      const relatedScore = rarity(all.size) * RELATED_WORD_WEIGHT;
       for (const id of all) {
         const match = enter(id);
-        match.score += direct.has(id) ? rarity : rarity * RELATED_WORD_WEIGHT;
-        match.matches.push({ concept, direct: direct.has(id), memories: all.size });
+        const inTitle = titles.get(id)?.has(concept.key) === true;
+        match.score += (direct.has(id) ? directScore : relatedScore) * (inTitle ? TITLE_WEIGHT : 1);
+        match.matches.push({
+          concept,
+          direct: direct.has(id),
+          inTitle,
+          memories: direct.has(id) ? direct.size : all.size,
+        });
       }
     }
     return {

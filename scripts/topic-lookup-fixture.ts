@@ -22,7 +22,7 @@ export const MEMORIES = {
   prProof: "Every PR needs real proof: a screenshot or the output of a test run.",
   releaseNotes: "Release notes go in changelog.d, one file per branch.",
   testing: "Tests: use end-to-end scripts in scripts/; no new unit tests for user flows.",
-  language: "Steven writes in English and Spanish and prefers short answers in plain words.",
+  language: "Dana writes in English and Spanish and prefers short answers in plain words.",
   schedule: "Dana works in two blocks, from 08:00 to 11:00 and from 14:00 to 18:00.",
   bank: "The company bank account is at Sample Bank; invoices are uploaded on the first Friday.",
   domain: "DNS for pokebots.example is managed in Cloudflare; the registrar is Sample Registrar.",
@@ -49,6 +49,9 @@ export const MEMORIES = {
   backup: "Backups of the VPS run every night at 03:00 and keep seven copies.",
   referral: "A referral program was discussed and put on hold until January.",
   legal: "The terms of service page was last reviewed by a lawyer in October.",
+  // Ordinary words of a question ("using", "people", "application") that say nothing about its topic.
+  windowSize: "The desktop application opens at the last size, using the position of the previous screen.",
+  guests: "Guests in a room are real people; the bots answer them using the rules of that room.",
 } as const;
 
 export type MemoryKey = keyof typeof MEMORIES;
