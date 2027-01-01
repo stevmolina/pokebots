@@ -94,6 +94,7 @@ import {
   groupExchangeMarkers,
   groupRoutineRunMarkers,
   indexChatMessages,
+  type RoutineMarker,
 } from "@/features/chat/model/chat-messages";
 import type { TurnStepsSummary } from "@/features/chat/model/turn-thinking";
 import { CalmBubbleContext } from "@/features/design-preview/model/calm-look";
@@ -313,6 +314,30 @@ function ChatBubble({
   );
 }
 
+/** The saved page needs a notice only when the server is unreachable or a refresh failed. */
+export function ChatHistoryNotice({
+  state,
+  retry,
+}: {
+  state: "waiting" | "failed" | "gone" | null;
+  retry: () => void;
+}) {
+  const { t } = useText();
+  if (state !== "waiting" && state !== "failed") return null;
+  return (
+    <View className="flex-row items-center justify-center gap-2 px-4 py-1">
+      <Typography.Paragraph type="body-xs" accessibilityLiveRegion="polite" className="shrink text-text-secondary">
+        {t(state === "waiting" ? "mobile.chat.history.savedWaiting" : "mobile.chat.history.savedFailed")}
+      </Typography.Paragraph>
+      {state === "failed" ? (
+        <Button size="sm" variant="tertiary" onPress={retry}>
+          <Button.Label>{t("common.tryAgain")}</Button.Label>
+        </Button>
+      ) : null}
+    </View>
+  );
+}
+
 interface ChatMessageListProps {
   target: ChatTarget;
   /**
@@ -364,7 +389,7 @@ interface ChatMessageListProps {
   /** Opens the form of an open question, in a channel where several agents can ask. */
   onSelectQuestion?: (messageId: string) => void;
   /** Rows under the activity, such as the tasks that the agent works on. */
-  activityAccessory?: ReactNode;
+  activityAccessory?: ReactNode | ((routine: RoutineMarker | null) => ReactNode);
   /** The approvals that this chat's agents wait on, shown below the activity as on the desktop. */
   approvals?: readonly PendingApproval[];
   /** The browser requests that this chat's agents wait on. The phone shows them above the composer. */
@@ -488,6 +513,7 @@ interface MessageRowShared {
    * with see-through bubbles, which keep the translucent fill.
    */
   plainBubbleFill: string | undefined;
+  backdropShown: boolean;
   /** Solid bubbles: the surface that a member color mixes onto. Unset with see-through bubbles. */
   solidBubbleSurface: string | undefined;
   firstMessageStyle: ComponentProps<typeof Animated.View>["style"];
@@ -943,9 +969,15 @@ const MessageRow = memo(function MessageRow({
   };
   // The wrappers keep their identity while their inputs stay, so `ChatMarkdown` and its table blocks
   // keep their memo when the row renders again for another reason, such as its actions.
+  // Keep the fill over custom backdrops, where the image can obscure plain text.
+  const plainReply = message.kind === "message" && message.author === "agent" && !personBubble && !shared.backdropShown;
   const bubbleFor = useCallback(
     (children: ReactNode, key?: string) =>
-      message.kind === "message" ? (
+      plainReply ? (
+        <View key={key} className="self-stretch py-1">
+          {children}
+        </View>
+      ) : message.kind === "message" ? (
         <ChatBubble
           key={key}
           agent={message.author === "agent" && !personBubble}
@@ -984,6 +1016,7 @@ const MessageRow = memo(function MessageRow({
     [
       message,
       personBubble,
+      plainReply,
       shared.textReveal,
       shared.listWidth,
       userBubbleStyle,
@@ -1068,7 +1101,11 @@ const MessageRow = memo(function MessageRow({
           arriving && !isFirstUser ? (message.author === "user" ? USER_MESSAGE_ENTRANCE : undefined) : undefined
         }
         className={
-          message.author === "user" ? "max-w-full items-end self-end gap-2" : "max-w-full items-start self-start gap-2"
+          message.author === "user"
+            ? "max-w-full items-end self-end gap-2"
+            : plainReply
+              ? "items-start self-stretch gap-2"
+              : "max-w-full items-start self-start gap-2"
         }
         style={[{ borderCurve: "circular" }, isFirstUser ? firstMessageStyle : undefined]}
       >
@@ -1235,11 +1272,13 @@ const MessageRow = memo(function MessageRow({
       className={
         personBubble && !message.attachments?.length
           ? "max-w-[92%] self-start gap-1"
-          : message.author === "agent"
-            ? "max-w-full self-start gap-1"
-            : message.attachments?.length
-              ? "max-w-full self-end gap-1"
-              : "max-w-[92%] self-end gap-1"
+          : plainReply
+            ? "self-stretch gap-1"
+            : message.author === "agent"
+              ? "max-w-full self-start gap-1"
+              : message.attachments?.length
+                ? "max-w-full self-end gap-1"
+                : "max-w-[92%] self-end gap-1"
       }
     >
       {message.replyToMessageId ? (
@@ -1258,6 +1297,7 @@ const MessageRow = memo(function MessageRow({
       ) : null}
       {message.author === "agent" ? (
         <ChatMessageGesture
+          align={plainReply ? "stretch" : "start"}
           selecting={selecting}
           // A progress update is a step of its turn: it takes no reply, as on desktop.
           onReply={shared.canReply && !message.progress ? () => actions.reply(message) : undefined}
@@ -1863,7 +1903,7 @@ export const ChatMessageList = memo(function ChatMessageList({
   const userBubbleStyle = useMemo(() => ({ backgroundColor: userBubbleColor }), [userBubbleColor]);
 
   const rowShown = useChatRowShown(turnSummaries);
-  const visibleMessages = useMemo(
+  const groupedMessages = useMemo(
     () =>
       groupRoutineRunMarkers(
         groupExchangeMarkers(
@@ -1883,6 +1923,22 @@ export const ChatMessageList = memo(function ChatMessageList({
         },
       ),
     [messages, rowShown, unreadLineMessageIds, focusMessageId, focusUnread, branchDivider?.afterId],
+  );
+  // Fold only a standalone marker at the actual end. A group, a hidden later row, a
+  // search target or a divider must keep its original place in the history.
+  const last = groupedMessages.at(-1);
+  const inlineRoutine =
+    typeof activityAccessory === "function" &&
+    last?.kind === "routine" &&
+    last === messages.at(-1) &&
+    !focusMessageId &&
+    last.id !== branchDivider?.afterId &&
+    (!unreadLineMessageIds || firstChatRowOf(groupedMessages, unreadLineMessageIds) !== groupedMessages.length - 1)
+      ? last
+      : null;
+  const visibleMessages = useMemo(
+    () => (inlineRoutine ? groupedMessages.slice(0, -1) : groupedMessages),
+    [groupedMessages, inlineRoutine],
   );
   // One pass over the loaded rows when they change; the rows read their label from the context.
   // It also stamps the time between groups of messages that are an hour apart, in a quiet gray.
@@ -2103,6 +2159,7 @@ export const ChatMessageList = memo(function ChatMessageList({
       foreground,
       userForeground,
       userBubbleStyle: coloredMessages ? userBubbleStyle : undefined,
+      backdropShown,
       plainBubbleFill,
       solidBubbleSurface,
       attachmentTint: coloredMessages ? { color: userBubbleColor, foreground: userForeground } : undefined,
@@ -2150,6 +2207,7 @@ export const ChatMessageList = memo(function ChatMessageList({
       userBubbleStyle,
       userBubbleColor,
       coloredMessages,
+      backdropShown,
       plainBubbleFill,
       solidBubbleSurface,
       motion.firstMessageStyle,
@@ -2526,7 +2584,7 @@ export const ChatMessageList = memo(function ChatMessageList({
           />
         ))}
       </Animated.View>
-      {activityAccessory}
+      {typeof activityAccessory === "function" ? activityAccessory(inlineRoutine) : activityAccessory}
       {onRespondApproval && approvals.length ? (
         <View className="gap-3 pb-3">
           {approvals.map((approval) => (

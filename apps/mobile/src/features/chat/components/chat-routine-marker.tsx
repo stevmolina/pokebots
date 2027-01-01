@@ -11,7 +11,7 @@ import Clock3 from "lucide-react-native/icons/clock-3";
 import LoaderCircle from "lucide-react-native/icons/loader-circle";
 import TriangleAlert from "lucide-react-native/icons/triangle-alert";
 import { createContext, useContext, useEffect, useRef, useState } from "react";
-import { View } from "react-native";
+import { Pressable, View } from "react-native";
 import Animated, {
   cubicBezier,
   Easing,
@@ -96,13 +96,44 @@ function MarkerIcon({ event, colors }: { event: RoutineMarkerEvent; colors: Acti
 export function RoutineMarkerRow({ message }: { message: RoutineMarker }) {
   const { t } = useText();
   const colors = useActivityColors();
+  const [expanded, setExpanded] = useState(false);
+  const label = t(message.label);
   return (
-    <ChatActivityLine
-      icon={<MarkerIcon event={message.event} colors={colors} />}
-      label={t(message.label)}
-      name={message.routineName}
-      accessibilityLabel={`${t(message.label)}, ${message.routineName}`}
-    />
+    <Pressable
+      accessibilityRole="button"
+      accessibilityState={{ expanded }}
+      accessibilityLabel={`${label}, ${message.routineName}`}
+      onPress={() => setExpanded(!expanded)}
+      style={({ pressed }) => ({
+        flexDirection: "row",
+        alignItems: "center",
+        gap: 6,
+        minHeight: 40,
+        paddingHorizontal: 4,
+        opacity: pressed ? 0.6 : 1,
+      })}
+    >
+      <MarkerIcon event={message.event} colors={colors} />
+      <View
+        style={{
+          flex: 1,
+          flexDirection: expanded ? "column" : "row",
+          alignItems: expanded ? "flex-start" : "center",
+          gap: 4,
+        }}
+      >
+        <Typography.Paragraph type="body-xs" style={{ color: colors.muted, flexShrink: 1 }}>
+          {label}
+        </Typography.Paragraph>
+        <Typography.Paragraph
+          type="body-xs"
+          numberOfLines={expanded ? undefined : 1}
+          style={{ color: colors.name, flex: expanded ? undefined : 1 }}
+        >
+          {expanded ? message.routineName : `· ${message.routineName}`}
+        </Typography.Paragraph>
+      </View>
+    </Pressable>
   );
 }
 

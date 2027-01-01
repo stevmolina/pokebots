@@ -28,7 +28,7 @@ import { ChatComposer } from "@/features/chat/components/chat-composer";
 import { ChatDelegatedWork } from "@/features/chat/components/chat-delegated-work";
 import { ChatEndPullRing, useChatEndPull } from "@/features/chat/components/chat-end-pull";
 import { ChatHeader } from "@/features/chat/components/chat-header";
-import { ChatMessageList } from "@/features/chat/components/chat-message-list";
+import { ChatHistoryNotice, ChatMessageList } from "@/features/chat/components/chat-message-list";
 import type { OutboxRowStatus } from "@/features/chat/components/chat-outbox-status";
 import {
   type ChatSignIn,
@@ -571,7 +571,7 @@ function AgentTaskChat({
           ? null
           : conversation.isError
             ? "failed"
-            : "saved";
+            : null;
   const rowsShown = useRowsAfterOpenTransition();
   const closed = task?.state === "closed";
   const canSend =
@@ -1218,22 +1218,7 @@ function AgentTaskChat({
         >
           {pullOn ? <ChatEndPullRing pull={endPull} target={target} /> : null}
           <View style={{ paddingLeft: insets.left, paddingRight: insets.right }}>
-            {savedCopy ? (
-              <Typography.Paragraph
-                type="body-xs"
-                numberOfLines={2}
-                accessibilityLiveRegion="polite"
-                className="py-1.5 text-text-secondary"
-              >
-                {t(
-                  savedCopy === "waiting"
-                    ? "mobile.chat.history.savedWaiting"
-                    : savedCopy === "failed"
-                      ? "mobile.chat.history.savedFailed"
-                      : "mobile.chat.history.saved",
-                )}
-              </Typography.Paragraph>
-            ) : null}
+            <ChatHistoryNotice state={savedCopy} retry={retryHistory} />
             <ConnectionStatus server={server} usable={canSend} />
           </View>
           {showBrowserRequests
