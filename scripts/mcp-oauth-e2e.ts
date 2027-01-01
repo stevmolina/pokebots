@@ -774,7 +774,7 @@ async function proxyCases(auth: Awaited<ReturnType<typeof startAuthorizationServ
       version: "9.9.9-e2e",
       websiteUrl: "https://openbot.run",
     });
-    assert.deepEqual(resource.clients.at(-1), pokebotsClient("OpenBot"));
+    assert.deepEqual(resource.clients.at(-1), pokebotsClient("Pokebots"));
     // n8n answers each `User-Agent` with "bot" in it with an empty 204 (#6497).
     assert.ok(upstream.every((hit) => !/bot/iu.test(hit.userAgent ?? "")));
     const titleOf = async (route: { url: string; bearer: string }) => {
@@ -794,7 +794,7 @@ async function proxyCases(auth: Awaited<ReturnType<typeof startAuthorizationServ
     assert.ok(research);
     research.name = "Renamed Bot";
     assert.equal(await titleOf(researchRoute), "Renamed Bot (Pokebots)");
-    assert.equal(await titleOf(await endpointOf(gateway, direct, "removed-agent")), "OpenBot");
+    assert.equal(await titleOf(await endpointOf(gateway, direct, "removed-agent")), "Pokebots");
     // The bearer of a route opens neither the same row for another agent nor the row with no agent.
     const hitsBeforeCross = resource.hits.length;
     assert.equal(await rawPost(researchRoute.url, { authorization: `Bearer ${directRoute.bearer}` }), 403);
@@ -802,11 +802,11 @@ async function proxyCases(auth: Awaited<ReturnType<typeof startAuthorizationServ
     assert.equal(await rawPost(chiefRoute.url, { authorization: `Bearer ${researchRoute.bearer}` }), 403);
     assert.equal(resource.hits.length, hitsBeforeCross, "A request with another route's bearer reached the server.");
     const clientIdentity = {
-      withoutAgent: "OpenBot",
+      withoutAgent: "Pokebots",
       agent: "Research Bot (Pokebots)",
       controlCharacters: "Ops Bot (Pokebots)",
       renamed: "Renamed Bot (Pokebots)",
-      unknownAgent: "OpenBot",
+      unknownAgent: "Pokebots",
       userAgentWithoutBot: true,
       crossAgentBearers: 403,
     };

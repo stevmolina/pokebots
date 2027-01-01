@@ -158,7 +158,7 @@ async function main(): Promise<void> {
       if (result.code !== 0) logger.error("The bootstrap failed.", { stderr: result.stderr.slice(-2000) });
     }
     const hardened = await probe(options.host);
-    expect("OpenBot keeps its process through the bootstrap", hardened.pokebotsPid, start.pokebotsPid ?? "");
+    expect("Pokebots keeps its process through the bootstrap", hardened.pokebotsPid, start.pokebotsPid ?? "");
     expectHardened(expect, "bootstrap", hardened, server);
     expect("SSH offers keys only", await offeredLoginMethods(options.host), "publickey");
     expect("an operator key signs in as root", await signIn(`root@${address}`, operator.path), "root");

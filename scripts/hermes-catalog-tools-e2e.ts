@@ -186,7 +186,7 @@ try {
   for (const name of ["channel_result", "channel_reply", "edit_workflow", "tool_call"])
     assert.ok(pokebotsNames.includes(name), `The openbot server lists ${name}.`);
   for (const name of ["tool_search", "tool_describe"])
-    assert.ok(!pokebotsNames.includes(name), `Hermes searches with its own tool, not with OpenBot's ${name}.`);
+    assert.ok(!pokebotsNames.includes(name), `Hermes searches with its own tool, not with Pokebots's ${name}.`);
   assert.ok(!pokebotsNames.includes("web_search"), "Hermes keeps its own web search.");
 
   await mkdir(OUT, { recursive: true });

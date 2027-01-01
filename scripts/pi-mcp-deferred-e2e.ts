@@ -204,7 +204,7 @@ try {
   assert.equal(external(second).length, 1, `tool_search did not load the user's tool: ${second.join(", ")}`);
   // A model that searched with Pi's tool_search for a Pokebots tool said the tool was missing (#10799).
   const pokebotsSearch = bridge(first).find((name) => name.endsWith("__tool_search"));
-  assert.ok(pokebotsSearch, `The first request has no OpenBot tool_search: ${first.join(", ")}`);
+  assert.ok(pokebotsSearch, `The first request has no Pokebots tool_search: ${first.join(", ")}`);
   assert.ok(
     report.toolResults?.includes(`find them with ${pokebotsSearch},`),
     `Pi's tool_search result does not name ${pokebotsSearch}: ${report.toolResults}`,
