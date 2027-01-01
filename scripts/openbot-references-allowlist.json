@@ -25,10 +25,6 @@
       "reason": "Documentation describes upstream OpenBot, the fork and the released identities."
     },
     {
-      "path": "AGENTS.md",
-      "reason": "Repository guidance explains the fork and its released identities."
-    },
-    {
       "path": "README.md",
       "reason": "Prose about the fork and upstream."
     },

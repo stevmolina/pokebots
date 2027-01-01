@@ -95,8 +95,8 @@ function PluginConnectStep(props: { step: SitePluginConnectStep; appCount: numbe
       <Show when={props.step.kind === "link"}>
         <h3 class="provider-step-title">{prefix()}Sign in</h3>
         <p class="provider-step-text">
-          Press Connect and finish the sign-in in your browser. OpenBot keeps the token on the computer that runs
-          OpenBot. You can disconnect at any time.
+          Press Connect and finish the sign-in in your browser. Pokebots keeps the token on the computer that runs
+          Pokebots. You can disconnect at any time.
         </p>
       </Show>
       <Show when={props.step.kind === "key" ? props.step : undefined}>
@@ -106,8 +106,8 @@ function PluginConnectStep(props: { step: SitePluginConnectStep; appCount: numbe
               {prefix()}Add your {step().fields.length > 1 ? "details" : step().fields[0]?.label}
             </h3>
             <p class="provider-step-text">
-              Press Connect and enter {step().fields.length > 1 ? "these values" : "this value"}. OpenBot keeps{" "}
-              {step().fields.length > 1 ? "them" : "it"} on the computer that runs OpenBot.
+              Press Connect and enter {step().fields.length > 1 ? "these values" : "this value"}. Pokebots keeps{" "}
+              {step().fields.length > 1 ? "them" : "it"} on the computer that runs Pokebots.
             </p>
             <ul class="plugin-connect-fields">
               <For each={step().fields}>
@@ -131,7 +131,7 @@ function PluginConnectStep(props: { step: SitePluginConnectStep; appCount: numbe
               {prefix()}Set up the {step().label}
             </h3>
             <p class="provider-step-text">
-              The server runs on the computer that runs OpenBot, so it needs the {step().label} first.
+              The server runs on the computer that runs Pokebots, so it needs the {step().label} first.
             </p>
             <ol class="plugin-connect-fields">
               <For each={step().steps}>{(line) => <li>{line}</li>}</For>
@@ -216,8 +216,8 @@ export function PluginPage(props: PluginPageProps) {
               <PluginOpenButtons
                 href={createOpenBotPluginUrl(props.plugin.slug)}
                 browserHref={createWebAppPluginPath(props.plugin.slug)}
-                label="Open in OpenBot"
-                downloadCopy={`${props.plugin.name} installs from inside OpenBot. Get the app, then open this plugin from its Apps tab.`}
+                label="Open in Pokebots"
+                downloadCopy={`${props.plugin.name} installs from inside Pokebots. Get the app, then open this plugin from its Apps tab.`}
               />
             </div>
           </header>
@@ -252,12 +252,12 @@ export function PluginPage(props: PluginPageProps) {
 
             {/* Built from the catalog's sign-in entries only, so it says what the install will ask.
                 The server address stays out, for the reason the comment on this component gives. */}
-            <PluginTextSection id="plugin-connect-title" title={`How to connect ${props.plugin.name} to OpenBot`}>
+            <PluginTextSection id="plugin-connect-title" title={`How to connect ${props.plugin.name} to Pokebots`}>
               <ol class="provider-steps plugin-connect">
                 <li class="provider-step">
-                  <h3 class="provider-step-title">Open {props.plugin.name} in OpenBot</h3>
+                  <h3 class="provider-step-title">Open {props.plugin.name} in Pokebots</h3>
                   <p class="provider-step-text">
-                    Press Open in OpenBot on this page, or find {props.plugin.name} in the app's Apps tab. Get the app
+                    Press Open in Pokebots on this page, or find {props.plugin.name} in the app's Apps tab. Get the app
                     first if it is not on this computer.
                   </p>
                 </li>
@@ -267,7 +267,9 @@ export function PluginPage(props: PluginPageProps) {
                 <li class="provider-step">
                   <h3 class="provider-step-title">Give an agent a task</h3>
                   <p class="provider-step-text">
-                    {connectSteps().length === 0 ? `OpenBot asks for no sign-in or key for ${props.plugin.name}. ` : ""}
+                    {connectSteps().length === 0
+                      ? `Pokebots asks for no sign-in or key for ${props.plugin.name}. `
+                      : ""}
                     Ask an agent for work that needs {props.plugin.name}
                     {props.plugin.prompts.length > 0 ? ", such as one of the example prompts below" : ""}. The agent
                     uses the plugin's tools to do it.

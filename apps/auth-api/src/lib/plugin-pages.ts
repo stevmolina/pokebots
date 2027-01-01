@@ -9,7 +9,7 @@ export const PLUGIN_INDEX_ROUTE = "/plugins";
 /** One social card for the page of every plugin. */
 export const PLUGIN_PAGE_SOCIAL_IMAGE: PageSocialImage = {
   path: "/social/plugin.jpg",
-  alt: "Plant an idea. Your agents do the rest. OpenBot agents among paper trees",
+  alt: "Plant an idea. Your agents do the rest. Pokebots agents among paper trees",
 };
 
 export function pluginPath(slug: string): string {

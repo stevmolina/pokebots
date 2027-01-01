@@ -14,7 +14,7 @@ export const OPENBOT_SOCIAL_IMAGE_URL = `${OPENBOT_SITE_URL}openbot-social.png`;
 /** The account `OPENBOT_LINKS.x` opens, which a shared card names. */
 export const OPENBOT_X_HANDLE = "@OpenBot_";
 const OPENBOT_X_URL = "https://x.com/OpenBot_";
-const OPENBOT_REPOSITORY_URL = "https://github.com/nightly-labs/openbot";
+const OPENBOT_REPOSITORY_URL = "https://github.com/stevmolina/pokebots";
 const OPENBOT_PRODUCT_HUNT_URL = "https://www.producthunt.com/products/openbot-3";
 const OPENBOT_LICENSE_URL = "https://polyformproject.org/licenses/noncommercial/1.0.0/";
 // One id for each entity, so that every page describes the same organization,
@@ -54,7 +54,7 @@ export interface PageSocialImage {
 /** The card of the terms, the privacy policy and the DPA. */
 export const OPENBOT_LEGAL_SOCIAL_IMAGE: PageSocialImage = {
   path: "/social/legal.jpg",
-  alt: "Plain terms. No surprises. OpenBot agents beside a paper map",
+  alt: "Plain terms. No surprises. Pokebots agents beside a paper map",
 };
 
 /**
@@ -227,7 +227,7 @@ export function openBotRootHead(interLatinFont: string) {
 /** The home page's own social card. Other pages without a card of their own keep the site's card. */
 const OPENBOT_HOME_SOCIAL_IMAGE: PageSocialImage = {
   path: "/social/home.jpg",
-  alt: "Models come and go. Your team stays. OpenBot agents on a paper planet",
+  alt: "Models come and go. Your team stays. Pokebots agents on a paper planet",
 };
 
 /** The text and the address of the home page in one language. */

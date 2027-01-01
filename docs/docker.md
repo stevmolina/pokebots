@@ -577,7 +577,7 @@ it changes to `/var/lib/openbot-vps-update/setup-backups/<time>/`. It removes th
 
 | Part | What it does |
 | --- | --- |
-| `openbot-vps-update-stage.timer` | Every 15 minutes, pulls `IMAGE_REF` and writes `<version> <commit> <commit time>` to `/var/lib/openbot-vps-update/status/staged.ready` when it is a newer build. It never replaces the container. It also makes the daily copy of the app state (see below). Before and after each pull it deletes the OpenBot images that lost their tag, and it downloads nothing when `/var/lib` has less than 6 GiB free (`PULL_MIN_FREE_BYTES`). |
+| `openbot-vps-update-stage.timer` | Every 15 minutes, pulls `IMAGE_REF` and writes `<version> <commit> <commit time>` to `/var/lib/openbot-vps-update/status/staged.ready` when it is a newer build. It never replaces the container. It also makes the daily copy of the app state (see below). Before and after each pull it deletes the Pokebots images that lost their tag, and it downloads nothing when `/var/lib` has less than 6 GiB free (`PULL_MIN_FREE_BYTES`). |
 | `openbot-vps-update.path` | Runs `openbot-vps-update request` as root when the app writes `update-stage` or `update-prepare` to `/var/lib/openbot-vps-update/requests`, a tmpfs of 64 KiB that the container can write. |
 | `openbot-vps-update-install.path` | The same for `update-install`. It has its own service, because systemd does not start a service that already runs: a stage request that still pulls would delay the install. |
 | `compose.update.yaml` | Runs the local tag `openbot-vps:current`, so a pull or a `docker compose up -d` never changes the image. Mounts the request folder, and the status folder read-only. Gives the server more processor and disk weight than other containers (see below). |

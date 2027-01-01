@@ -147,7 +147,7 @@ deployment dependencies keep their existing order. Local commands do not change.
 times on GitHub before claiming a time reduction; parallel steps share the runner's resources.
 
 The `Provider CLI canary` workflow is not a pull request check. It runs every six hours on the newest
-upstream provider CLIs, which reach users without an OpenBot release; see
+upstream provider CLIs, which reach users without a Pokebots release; see
 [Provider CLI updates](architecture/providers.md#provider-cli-updates).
 
 The `Provider live E2E` workflow is not a pull request check either. It runs only when somebody
@@ -458,11 +458,11 @@ baseline. Do not name the script `typecheck:*`:
 
 ### Agent context budget
 
-`bun run check:agent-context` holds the text that OpenBot adds to an agent's context to the byte
+`bun run check:agent-context` holds the text that Pokebots adds to an agent's context to the byte
 counts in `tools/agent-context/budget.json`. It uses the same rules as the type debt ratchet
 (`scripts/debt-ratchet.ts`): more bytes fail, and fewer bytes fail until `--write` lowers the
 baseline. A raise is a hand edit that a reviewer sees. The fixture agent has no memories, teammates,
-skills, or connected vault, so the counts measure only OpenBot's own text:
+skills, or connected vault, so the counts measure only Pokebots's own text:
 
 - `instructions.claude` and `instructions.codex`: `developerInstructions()` with the options of each
   provider.

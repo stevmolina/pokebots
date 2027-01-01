@@ -1,9 +1,9 @@
-# OpenBot
+# Pokebots
 
-[![CI](https://github.com/nightly-labs/openbot/actions/workflows/ci.yml/badge.svg)](https://github.com/nightly-labs/openbot/actions/workflows/ci.yml)
+[![CI](https://github.com/stevmolina/pokebots/actions/workflows/ci.yml/badge.svg)](https://github.com/stevmolina/pokebots/actions/workflows/ci.yml)
 [![License](https://img.shields.io/badge/license-PolyForm_Noncommercial_1.0.0-blue.svg)](LICENSE)
 
-OpenBot is a local-first desktop workspace for persistent AI teammates. It supports the local
+Pokebots is a local-first desktop workspace for persistent AI teammates. It supports the local
 [Codex App Server](https://learn.chatgpt.com/docs/app-server) and
 [Claude Code](https://code.claude.com/docs/en/overview), plus [Grok CLI](https://docs.x.ai/build/overview),
 OpenCode, Gemini, [Cursor CLI](https://cursor.com/cli), [Cline CLI](https://cline.bot/cli), [Kimi Code CLI](https://github.com/MoonshotAI/kimi-cli),
@@ -11,7 +11,7 @@ OpenCode, Gemini, [Cursor CLI](https://cursor.com/cli), [Cline CLI](https://clin
 conversation, and provides local queues, file transfers, an embedded browser, and agent-to-agent
 messaging in one desktop app.
 
-OpenBot is ready for production use. A new release ships almost every day.
+Pokebots is ready for production use. A new release ships almost every day.
 
 > [!WARNING]
 > Agents run with `danger-full-access` and `approvalPolicy: never`. They can read and modify files,
@@ -29,26 +29,29 @@ OpenBot is ready for production use. A new release ships almost every day.
 - Agent-to-agent messages, replies, reactions, images, and managed file transfers.
 - Shared desktop channel chats with one task owner, explicit delegation, shared history, and Stop, Resume, Reassign, Archive, and Restore controls.
 - A persistent embedded browser that agents can open, inspect, and control.
-- Optional Computer Use on macOS, Windows and Linux through the `cua-driver` binary in the release, which OpenBot starts as its own child process and gives to every provider.
+- Optional Computer Use on macOS, Windows and Linux through the `cua-driver` binary in the release, which Pokebots starts as its own child process and gives to every provider.
 - Per-agent model, reasoning, profile, notification, browser, and panel state.
 - A one-message Artifact mode in the Claude composer. Select Create an Artifact from +, or remove its chip before Send. It uses the host's Claude sign-in and does not enable connectors.
 - Local data and privacy-safe diagnostics exports from the account menu.
-- Optional OpenBot accounts through one-time email codes. The account API runs on Cloudflare Workers and D1.
+- Optional Pokebots accounts through one-time email codes. The account API runs on Cloudflare Workers and D1.
 
-OpenBot is local-first, not offline-only. Codex connects to OpenAI, Claude connects to Anthropic,
+Pokebots is local-first, not offline-only. Codex connects to OpenAI, Claude connects to Anthropic,
 Grok connects to xAI, Gemini connects to Google, Cursor connects to Cursor, Cline connects to Cline,
 Kimi connects to Moonshot AI, Devin connects to Cognition, GitHub Copilot connects to GitHub, Mistral connects to Mistral AI, Hermes connects to Nous Portal and to the providers you set up in Hermes,
 visited pages use the network, and installed plugins may connect to their own services.
 
 ## Install
 
-OpenBot supports macOS 13 or newer on Apple silicon or Intel, Windows 10 or newer on x64 systems, and x64
+Pokebots supports macOS 13 or newer on Apple silicon or Intel, Windows 10 or newer on x64 systems, and x64
 or arm64 Linux as an AppImage.
 
 ### macOS
 
-1. Download the latest `OpenBot-*-arm64.dmg` (or `OpenBot-*-x64.dmg` on an Intel Mac) from [GitHub Releases](https://github.com/nightly-labs/openbot/releases).
-2. Drag OpenBot to Applications and open it.
+1. Download the latest `Pokebots-*-arm64.dmg` from [GitHub Releases](https://github.com/stevmolina/pokebots/releases).
+2. Drag Pokebots to Applications and open it.
+
+Pokebots has no Intel Mac, Windows or Linux build yet. The downloads below, and the Linux server
+installer and Nix package further down, install upstream OpenBot.
 
 ### Windows
 
@@ -64,7 +67,7 @@ The AppImage does not need libfuse2, so it also runs on Arch Linux and Omarchy. 
 with `fusermount3` from the `fuse3` package.
 
 On Ubuntu 23.10 or newer and on Debian 13, unprivileged user namespaces are restricted by AppArmor
-and OpenBot exits during launch until you install an AppArmor profile:
+and Pokebots exits during launch until you install an AppArmor profile:
 
 ```bash
 sudo install -m 0644 build/linux/openbot.apparmor /etc/apparmor.d/openbot
@@ -72,19 +75,19 @@ sudo systemctl reload apparmor
 ```
 
 The same file ships inside the AppImage at `resources/linux/openbot.apparmor`. Edit the attachment
-path in the profile if you keep the AppImage outside the usual locations. Do not start OpenBot with
+path in the profile if you keep the AppImage outside the usual locations. Do not start Pokebots with
 `--no-sandbox`: that removes the boundary between a renderer and the rest of the computer.
 
-On the first start from an AppImage, OpenBot writes `~/.local/share/applications/openbot.desktop`
+On the first start from an AppImage, Pokebots writes `~/.local/share/applications/openbot.desktop`
 and `~/.local/share/icons/openbot.png`, which is what lets an `openbot://` link - an invitation, or
 a plugin listing - open the app and gives the launcher an icon that stays after the app exits. Delete the two files to undo it.
 
 #### Theme palette files
 
-OpenBot reads each `<name>.json` file in the `themes` folder of its data folder
+Pokebots reads each `<name>.json` file in the `themes` folder of its data folder
 (`~/.config/OpenBot/themes/` on Linux) and lists it under Settings > Appearance > Theme. Another
-program, such as an Omarchy theme script, can write the file. OpenBot follows each change to the
-file with no restart. Replace the file with a rename, so that OpenBot never reads half of it:
+program, such as an Omarchy theme script, can write the file. Pokebots follows each change to the
+file with no restart. Replace the file with a rename, so that Pokebots never reads half of it:
 
 ```json
 {
@@ -111,8 +114,8 @@ The file name is the palette id: lowercase letters, digits and `-`. `appearance`
 `dark`, and selects the base that the colors go over. In a dark palette, `surface` colors cards and
 controls. A light palette makes them lighter than `canvas`, as the light base does, because a light
 theme's `surface` is usually darker than its background. Each color is `#rrggbb` or `#rrggbbaa`.
-OpenBot ignores a file with a missing or different color, and then shows the saved light, dark or
-system choice. While no theme choice is saved, OpenBot shows the first palette.
+Pokebots ignores a file with a missing or different color, and then shows the saved light, dark or
+system choice. While no theme choice is saved, Pokebots shows the first palette.
 
 Remote desktop works on Linux x64 in an X11 session,
 such as Xorg or Xvfb. It does not work under Wayland, and the arm64 AppImage does not include it.
@@ -124,7 +127,7 @@ desktop session on the same host or VM. Google sends the callback to that host t
 
 #### Linux server with no screen
 
-To run OpenBot as an always-on server of your account on a VPS or home server (Ubuntu 24.04 or
+To run Pokebots as an always-on server of your account on a VPS or home server (Ubuntu 24.04 or
 26.04 with systemd), install it from a terminal and sign in with an email code:
 
 ```bash
@@ -146,11 +149,11 @@ The same server runs as a container (`linux/amd64` and `linux/arm64`). The secco
 Electron sandbox stay on:
 
 ```bash
-curl -fsSLO https://raw.githubusercontent.com/nightly-labs/openbot/main/docker/seccomp.json
+curl -fsSLO https://raw.githubusercontent.com/stevmolina/pokebots/main/docker/seccomp.json
 docker run -d --name openbot --restart unless-stopped \
   --security-opt seccomp=seccomp.json --security-opt no-new-privileges:true \
   --shm-size 1g --stop-timeout 60 -v openbot-data:/data \
-  ghcr.io/nightly-labs/openbot:latest
+  ghcr.io/stevmolina/pokebots:latest
 docker exec -it openbot openbot login
 ```
 
@@ -166,9 +169,9 @@ nix run github:nightly-labs/openbot
 nix profile install github:nightly-labs/openbot
 ```
 
-`overlays.default` adds `pkgs.openbot`. OpenBot is not free software, so your nixpkgs must allow it,
+`overlays.default` adds `pkgs.openbot`. Pokebots is not free software, so your nixpkgs must allow it,
 for example with `nixpkgs.config.allowUnfreePredicate = pkg: lib.getName pkg == "openbot";`.
-Nix installs OpenBot updates. OpenBot does not update itself from the Nix store. On Linux, the Nix
+Nix installs Pokebots updates. Pokebots does not update itself from the Nix store. On Linux, the Nix
 package does not include the remote desktop runtime, because nixpkgs does not have a library that it
 needs.
 
@@ -179,9 +182,9 @@ needs.
 
 ### Agent setup
 
-OpenBot can download a supported provider runtime when you select `Download` in onboarding,
-Settings, agent setup, or the model picker. OpenBot prefers its managed CLI. Explicit `OPENBOT_*_PATH` overrides take precedence; a compatible
-system CLI is used when no managed copy is available. OpenBot checks for a newer provider CLI
+Pokebots can download a supported provider runtime when you select `Download` in onboarding,
+Settings, agent setup, or the model picker. Pokebots prefers its managed CLI. Explicit `OPENBOT_*_PATH` overrides take precedence; a compatible
+system CLI is used when no managed copy is available. Pokebots checks for a newer provider CLI
 release at startup and every hour, and `Check for updates` in a provider's actions menu checks at
 once. Updates install the latest upstream release without changing the user’s system CLI; the
 version in `native-runtime.lock.json` is only the first-install fallback.
@@ -201,87 +204,87 @@ curl -fsSL https://claude.ai/install.sh | bash
 ```
 
 Install Grok CLI following the [Grok Build documentation](https://docs.x.ai/build/overview), then
-authenticate with `grok login` or set `XAI_API_KEY` in the environment used to launch OpenBot.
+authenticate with `grok login` or set `XAI_API_KEY` in the environment used to launch Pokebots.
 
-OpenBot downloads and pins the OpenCode CLI, like Codex, Claude, and Grok. OpenCode's free models
-need no account and no sign-in: select OpenCode, click Connect, and OpenBot reads the models that
+Pokebots downloads and pins the OpenCode CLI, like Codex, Claude, and Grok. OpenCode's free models
+need no account and no sign-in: select OpenCode, click Connect, and Pokebots reads the models that
 the CLI advertises. To use the paid OpenCode Go models, click Sign in on the OpenCode row and
-paste a Go key from [opencode.ai/auth](https://opencode.ai/auth). OpenBot encrypts the key on this
-computer and gives it only to the local CLI. OpenBot supports OpenCode Go only: the Zen models a
+paste a Go key from [opencode.ai/auth](https://opencode.ai/auth). Pokebots encrypts the key on this
+computer and gives it only to the local CLI. Pokebots supports OpenCode Go only: the Zen models a
 Go key does not buy stay out of the picker. Models with the Free label in the model picker need no
 sign-in. Other models need a sign-in with their provider: a Go key for the `opencode-go/` models, or
 `opencode auth login` in a terminal for OpenCode Zen and third-party providers. Without it, the turn
-fails with an error that names the provider. If you installed OpenCode yourself, OpenBot
+fails with an error that names the provider. If you installed OpenCode yourself, Pokebots
 keeps that install and offers no download. Set `OPENBOT_OPENCODE_PATH` to select an executable
 outside your shell's search path. Remote OpenCode agents require Team API v4; older clients do not
 show these agents.
 
-Gemini uses a Google AI Pro or Ultra plan. OpenBot downloads Google's Antigravity CLI on this
-computer when you select Download on the Gemini row, because Google's license does not let OpenBot
-include it. Sign in opens Google's sign-in page in your browser. OpenBot never uses an
+Gemini uses a Google AI Pro or Ultra plan. Pokebots downloads Google's Antigravity CLI on this
+computer when you select Download on the Gemini row, because Google's license does not let Pokebots
+include it. Sign in opens Google's sign-in page in your browser. Pokebots never uses an
 `antigravity` command on your search path, because the Antigravity editor installs a command with
 that name. Set `OPENBOT_ANTIGRAVITY_PATH` to select an Antigravity CLI 1.5.3 or later executable
-yourself. OpenBot reads its version with `--version`. When that path is set, OpenBot uses only
+yourself. Pokebots reads its version with `--version`. When that path is set, Pokebots uses only
 it. Connect remains available in the host's local Server settings > Providers screen. Remote
 settings cannot perform Google sign-in; use a browser on the host. See
 [Gemini setup and download recovery](docs/architecture/providers.md#gemini) for the required
 layout, the reported IPv6 download failure, and checks that do not change host networking.
 
-Cursor uses a Cursor plan or a Cursor API key. OpenBot downloads and pins the Cursor CLI
+Cursor uses a Cursor plan or a Cursor API key. Pokebots downloads and pins the Cursor CLI
 (`cursor-agent`) when you select Download on the Cursor row in More providers, and starts it with
 `cursor-agent acp`. Sign in opens Cursor's sign-in page in your browser. You can also set
-`CURSOR_API_KEY` in the environment used to launch OpenBot. If you installed `cursor-agent`
-yourself, OpenBot uses it until a download exists. OpenBot never uses the `cursor` command, which
+`CURSOR_API_KEY` in the environment used to launch Pokebots. If you installed `cursor-agent`
+yourself, Pokebots uses it until a download exists. Pokebots never uses the `cursor` command, which
 starts the Cursor editor. Set `OPENBOT_CURSOR_PATH` to select an executable yourself. Cursor
 agents stay on this computer: team members do not see them.
 
 Cline uses a Cline account, which has free models with limits for each model. The provider of a
 free model can use your prompts to train models. With a ClinePass subscription, select a model with
-"(ClinePass)" in its name: it runs on the subscription, and other paid models use Cline Credits. OpenBot downloads and pins the Cline CLI (`cline`) when you
+"(ClinePass)" in its name: it runs on the subscription, and other paid models use Cline Credits. Pokebots downloads and pins the Cline CLI (`cline`) when you
 select Download on the Cline row in More providers, and starts it with `cline --acp`. Sign in opens
 Cline's sign-in page in your browser. You can also set `CLINE_API_KEY` in the environment used to
-launch OpenBot. If you installed `cline` 3.0.68 or newer yourself, OpenBot uses it until a download
+launch Pokebots. If you installed `cline` 3.0.68 or newer yourself, Pokebots uses it until a download
 exists. Set `OPENBOT_CLINE_PATH` to select an executable yourself. Cline agents stay on this
 computer: team members do not see them.
 
-Kimi uses a Kimi Code account. OpenBot downloads and pins the Kimi Code CLI (`kimi`) when you select
+Kimi uses a Kimi Code account. Pokebots downloads and pins the Kimi Code CLI (`kimi`) when you select
 Download on the Kimi row in More providers, and starts it with `kimi acp`. Sign in runs `kimi login`,
 which opens Kimi's sign-in page in your browser. If you installed `kimi` 1.52.0 or newer yourself,
-OpenBot uses it until a download exists. Set `OPENBOT_KIMI_PATH` to select an executable yourself.
+Pokebots uses it until a download exists. Set `OPENBOT_KIMI_PATH` to select an executable yourself.
 When a Full access Kimi agent changes its model, the CLI saves that model as its default in
 `~/.kimi/config.toml`, so a Kimi session that you start in a terminal also uses it. Kimi agents run
 on this computer. Team members see them when their app supports Kimi.
 
-Devin uses a Devin account. OpenBot downloads and pins the Devin CLI (`devin`) when you select
+Devin uses a Devin account. Pokebots downloads and pins the Devin CLI (`devin`) when you select
 Download on the Devin row in More providers, and starts it with `devin acp`. Sign in opens Devin's
-sign-in page in your browser. If you installed `devin` yourself, OpenBot uses it until a download
+sign-in page in your browser. If you installed `devin` yourself, Pokebots uses it until a download
 exists. Set `OPENBOT_DEVIN_PATH` to select an executable yourself. Devin agents run on this computer.
 Team members see them when their app supports Devin.
 
-GitHub Copilot uses a GitHub account with a Copilot plan. OpenBot downloads and pins the GitHub
+GitHub Copilot uses a GitHub account with a Copilot plan. Pokebots downloads and pins the GitHub
 Copilot CLI (`copilot`) when you select Download on the GitHub Copilot row in More providers, and
 starts it with `copilot --acp`. Sign in opens GitHub's sign-in page in your browser. The CLI keeps
 the sign-in in the system keychain. If `COPILOT_GITHUB_TOKEN`, `GH_TOKEN` or `GITHUB_TOKEN` is set
-for OpenBot, the CLI uses that token instead, and Disconnect cannot remove it. If you installed
-`copilot` yourself, OpenBot uses it until a download exists. Set `OPENBOT_COPILOT_PATH` to select
+for Pokebots, the CLI uses that token instead, and Disconnect cannot remove it. If you installed
+`copilot` yourself, Pokebots uses it until a download exists. Set `OPENBOT_COPILOT_PATH` to select
 an executable yourself. Copilot agents run on this computer. Team members see them when their app
 supports GitHub Copilot.
 
-Mistral uses a Mistral account or a Mistral API key. OpenBot downloads and pins Mistral Vibe's ACP
+Mistral uses a Mistral account or a Mistral API key. Pokebots downloads and pins Mistral Vibe's ACP
 server (`vibe-acp`) when you select Download on the Mistral row in More providers. Sign in opens
 Mistral's sign-in page in your browser. Vibe saves an API key in the system keychain, or in
-`~/.vibe/.env` when there is no keychain. If `MISTRAL_API_KEY` is set for OpenBot, Vibe uses that key,
-and Disconnect cannot remove it. OpenBot turns off Vibe's telemetry, and turns on Vibe's model
+`~/.vibe/.env` when there is no keychain. If `MISTRAL_API_KEY` is set for Pokebots, Vibe uses that key,
+and Disconnect cannot remove it. Pokebots turns off Vibe's telemetry, and turns on Vibe's model
 catalogue, so the model picker shows the models of your Mistral account, not only Mistral Medium 3.5. If you installed `vibe-acp`
-yourself, OpenBot uses it until a download exists. Set `OPENBOT_MISTRAL_PATH` to select an executable
+yourself, Pokebots uses it until a download exists. Set `OPENBOT_MISTRAL_PATH` to select an executable
 yourself. When a Full access Mistral agent changes its model or thinking level, Vibe saves it as its
 default in `~/.vibe/config.toml`. Mistral agents run on this computer. Team members see them when
 their app supports Mistral.
 
 Hermes uses the Hermes Agent (`hermes`) that you install yourself, with your own `~/.hermes` (or
-`$HERMES_HOME`): its memories, skills, sign-ins and `SOUL.md` apply to OpenBot agents too. OpenBot
+`$HERMES_HOME`): its memories, skills, sign-ins and `SOUL.md` apply to Pokebots agents too. Pokebots
 does not update Hermes. When it is missing on macOS, Linux or a server, Download on the Hermes row runs
-the official Hermes installer; on Windows, the row opens the installation guide. OpenBot
+the official Hermes installer; on Windows, the row opens the installation guide. Pokebots
 starts it with `hermes acp`. Sign in runs `hermes auth add nous` for a Nous Portal plan, or run
 `hermes setup` in a terminal for other providers. The model menu lists the models of each provider
 that Hermes is signed in to. Hermes reads `AGENTS.md` only in a workspace with no `.hermes.md`, and
@@ -289,18 +292,18 @@ that Hermes is signed in to. Hermes reads `AGENTS.md` only in a workspace with n
 Team members see the host's Hermes agents when their app uses Team API protocol 8 or newer.
 
 On Windows, install the native CLI and make sure `codex`, `claude`, or `grok` is available in PowerShell.
-Claude Code also requires Git for Windows. Then authenticate the installed CLI and restart OpenBot.
+Claude Code also requires Git for Windows. Then authenticate the installed CLI and restart Pokebots.
 
 Bun and Node.js are not required when using an installed release. Optional Computer Use works on
 macOS, Windows and Linux, and the release carries the driver, so there is nothing to install. Only
 macOS asks for a permission for it: Screen Recording and Accessibility.
 
-OpenBot uses the existing local CLI login. It does not copy provider credentials. Grok's
+Pokebots uses the existing local CLI login. It does not copy provider credentials. Grok's
 `XAI_API_KEY` and per-session MCP bearer tokens are never persisted or logged. Each provider's terms
 apply to your sign-in. See [provider terms](docs/provider-terms.md) for Claude subscriptions.
 
 For setup problems, data reset, and uninstall instructions, see
-[Troubleshooting](docs/TROUBLESHOOTING.md). OpenBot's data and network behavior is documented in
+[Troubleshooting](docs/TROUBLESHOOTING.md). The app's data and network behavior is documented in
 [Privacy](PRIVACY.md). The services that Pokebots uses are in [docs/services.md](docs/services.md).
 
 ## Development
@@ -321,8 +324,8 @@ iex "& {$(irm https://bun.com/install.ps1)} -Version 1.4.2"
 ```
 
 ```bash
-git clone https://github.com/nightly-labs/openbot.git
-cd openbot
+git clone https://github.com/stevmolina/pokebots.git
+cd pokebots
 bun install --frozen-lockfile
 bun run codex:doctor
 bun run dev
@@ -373,7 +376,7 @@ Use `bun run dev:seed --dry-run` to inspect the target and fixture counts withou
 
 ### Marketplace launch catalog
 
-Seed the approved OpenBot team catalog locally with `bun run marketplace:seed:local`, then start or reuse `bun run dev`. Search **OpenBot** in Marketplace to review its Skills and Agents. This seed adds catalog records without resetting app data.
+Seed the approved Pokebots team catalog locally with `bun run marketplace:seed:local`, then start or reuse `bun run dev`. Search **Pokebots** in Marketplace to review its Skills and Agents. This seed adds catalog records without resetting app data.
 
 `bun run marketplace:build` creates the launch bundles. `bun run marketplace:publish:production` is a dry run; production writes require explicit flags and admin credentials. See the [catalog and publication guide](marketplace/production-catalog/README.md).
 
@@ -395,9 +398,9 @@ Optional scripts, references, and assets follow the Codex skill folder structure
 
 ## Import agents from Grok Bot
 
-Open **Server settings → Import** on this computer, or on a joined server in the desktop app or the browser client. Every member of a server can import, not only an owner or admin. Add the [OpenBot export agent](https://x.ai/bot/pOUBH2kQK8CKvM7nW8stG) to Grok Bot and say "Export my agents for OpenBot". It saves one `.zip` file to Downloads. Choose that file in OpenBot, select the agents, and import them.
+Open **Server settings → Import** on this computer, or on a joined server in the desktop app or the browser client. Every member of a server can import, not only an owner or admin. Add the [Pokebots export agent](https://x.ai/bot/pOUBH2kQK8CKvM7nW8stG) to Grok Bot and say "Export my agents for Pokebots". It saves one `.zip` file to Downloads. Choose that file in Pokebots, select the agents, and import them.
 
-The import adds each agent's name, instructions, avatar, skills, routines, and memories. Workspace files are copied to `imported/` in the agent's workspace if you included them. Chat history is not copied: the export agent keeps the important facts as memories. For this computer, the file is read here and is not uploaded, and it has no size limit: OpenBot reads it from disk one file at a time and skips an agent whose files do not fit in the free disk space. For a joined server, the file goes to the computer that runs that server through the encrypted host connection, in parts, so it has no size limit either; the server must have free disk space for it. A server on an older version of OpenBot takes a file of at most 100 MB. A member's import uses a skill that the server already has instead of changing it. The export skill and its format are in [`resources/agent-import/grok-bot/SKILL.md`](resources/agent-import/grok-bot/SKILL.md).
+The import adds each agent's name, instructions, avatar, skills, routines, and memories. Workspace files are copied to `imported/` in the agent's workspace if you included them. Chat history is not copied: the export agent keeps the important facts as memories. For this computer, the file is read here and is not uploaded, and it has no size limit: Pokebots reads it from disk one file at a time and skips an agent whose files do not fit in the free disk space. For a joined server, the file goes to the computer that runs that server through the encrypted host connection, in parts, so it has no size limit either; the server must have free disk space for it. A server on an older version of Pokebots takes a file of at most 100 MB. A member's import uses a skill that the server already has instead of changing it. The export skill and its format are in [`resources/agent-import/grok-bot/SKILL.md`](resources/agent-import/grok-bot/SKILL.md).
 
 ## Commands
 
@@ -417,7 +420,7 @@ See [web client delivery](docs/web-client.md) for the release gate and focused c
 | `bun run mobile:ios:build:local` | Build a production iOS `.ipa` locally for upload with Transporter. See [TestFlight setup](apps/mobile/README.md#local-testflight-build). |
 | `bun run mobile:ios:release:testflight` | Start the GitHub Actions iOS build from `main` and upload to TestFlight. Requires authenticated GitHub CLI. See [iOS release setup](apps/mobile/README.md#github-actions-testflight-release). |
 | `bun mobile:ios:rocketsim` | Start RocketSim and build and launch the iOS simulator app with RocketSim Connect. See [mobile setup](apps/mobile/README.md#development). |
-| `bun run mobile:go:tunnel` | Start the mobile app in Expo Go through a Metro tunnel and clear the cache. The OpenBot API and Signal still need their own reachable addresses. |
+| `bun run mobile:go:tunnel` | Start the mobile app in Expo Go through a Metro tunnel and clear the cache. The Pokebots API and Signal still need their own reachable addresses. |
 | `bun run dev:api` | Start the TanStack Start API and its local D1 database on `127.0.0.1:3100`. |
 | `bun run dev:apns-key -- <AuthKey_ID.p8> [KEY_ID]` | Save an Apple Push Notification service key in ignored development state, so the local Auth API sends iPhone Live Activity updates. The local server forwards them to Apple over HTTP/2. Restart `bun run dev` after it. |
 | `bun run api:start` | Build and preview the Cloudflare Worker locally. |
@@ -472,7 +475,7 @@ See [web client delivery](docs/web-client.md) for the release gate and focused c
 | `bun run test:browser` | Run the complete local embedded-browser smoke test, including cross-process persistence. Use `--scenario=controls`, `--scenario=tool-boundary`, `--scenario=evaluation`, `--scenario=wait-deadlines`, or `--scenario=popups` for one isolated scenario. |
 | `bun run test:codex` | Probe the real CLI handshake and account without starting a paid turn. |
 | `bun run test:durations` | Re-record how long each desktop test file takes. CI splits its shards by this table, so run it when the two shards stop finishing together. |
-| `bun run cua-driver:doctor` | Print, as JSON, which `cua-driver` binary OpenBot would use for Computer Use, and the driver's own `doctor` report. Read-only, and it starts no daemon. `OPENBOT_CUA_DRIVER_PATH` selects a different binary in a checkout; an installed application runs only the driver it was released with. |
+| `bun run cua-driver:doctor` | Print, as JSON, which `cua-driver` binary Pokebots would use for Computer Use, and the driver's own `doctor` report. Read-only, and it starts no daemon. `OPENBOT_CUA_DRIVER_PATH` selects a different binary in a checkout; an installed application runs only the driver it was released with. |
 | `bun run prepare:cua-driver` | Write the pinned Computer Use driver to `build/cua-driver/<platform>/<arch>`, verifying every SHA-256 in `native-runtime.lock.json`. Name another target with `bun scripts/install-cua-driver.ts <platform> <arch>`. Every packaging command runs this first. |
 | `bun run pin:cua-driver <version>` | Print a new `cuaDriver` block for `native-runtime.lock.json` from a published `cua-driver` release. Downloads the release assets of all five targets and hashes each shipped file. |
 | `bun run package` | Build an unpacked local application for the architecture of this Mac. |
@@ -482,7 +485,7 @@ See [web client delivery](docs/web-client.md) for the release gate and focused c
 | `bun run package:linux` | Build an unpacked local Linux x64 application on Linux. |
 | `bun run package:linux:arm64` | Build an unpacked local Linux arm64 application on arm64 Linux. |
 | `bun run package:linux:verify` | Build and verify the Linux x64 application on Linux. Run it under `xvfb-run -a` without a display. |
-| `bun scripts/create-github-app.ts [--org <org>]` | Create the OpenBot GitHub App from `scripts/github-app/manifest.json` with the manifest flow. Prints the Client ID for `src/main/github-connector-config.ts` and writes the app secrets to `~/.config/openbot/github-app-<slug>.json` (mode 0600). Enable Device Flow in the app settings after the run. |
+| `bun scripts/create-github-app.ts [--org <org>]` | Create the Pokebots GitHub App from `scripts/github-app/manifest.json` with the manifest flow. Prints the Client ID for `src/main/github-connector-config.ts` and writes the app secrets to `~/.config/openbot/github-app-<slug>.json` (mode 0600). Enable Device Flow in the app settings after the run. |
 | `bun run release:preflight` | Verify version, Git state, and GitHub release secrets before tagging. |
 | `bun run dist:mac` | Build unsigned local DMG and ZIP update artifacts for this Mac. |
 | `bun run dist:win` | Build an unsigned Windows x64 NSIS installer on Windows. |
@@ -506,7 +509,7 @@ See [web client delivery](docs/web-client.md) for the release gate and focused c
 | `bun run test:provider-detection` | Run local detection, Load models and endpoint Edit against fake OpenAI-compatible servers on this computer: no key in a scan, no redirect, the stored key only to its own origin. Offline; writes `.openbot-build/provider-detection-e2e/report.json`. |
 | `bun run test:storage-live` | **Online/manual:** verify isolated Codex and Claude turns in a temporary SQLite database. |
 
-Publishing never creates a second OpenBot instance. The host keeps its Team API on loopback. A hidden,
+Publishing never creates a second Pokebots instance. The host keeps its Team API on loopback. A hidden,
 sandboxed Electron page connects it to invited clients through WebRTC. Signal carries only connection
 setup messages. Team data uses direct DataChannels when possible and the project coturn service when
 direct ICE fails. Cloudflare stores accounts, configuration, memberships, invitations, logical session
@@ -517,7 +520,7 @@ LAN interface. Restart the runner after changing networks so newly generated QR 
 current address.
 
 Production mobile analytics setup and required OpenPanel credentials are documented in
-[OpenBot Mobile](apps/mobile/README.md#openpanel-product-analytics).
+[Pokebots Mobile](apps/mobile/README.md#openpanel-product-analytics).
 
 `mobile:go:tunnel` exposes only the Expo development server. It does not expose the local account
 API, Signal, or TURN. A phone on 5G cannot use the default LAN addresses. For a test across networks,
@@ -557,7 +560,7 @@ signed-in subscription and must not run in CI.
 
 Local agents run with the providers' unrestricted execution modes. Each agent starts in its own
 persistent `~/OpenBot/Agents/<agent-id>` workspace and also receives `~/OpenBot/Shared`; routine command
-and filesystem work in both locations runs without OpenBot adding another permission boundary.
+and filesystem work in both locations runs without Pokebots adding another permission boundary.
 Because these modes are intentionally unrestricted, they also permit host access outside those
 directories when the provider and operating system allow it.
 
@@ -573,7 +576,7 @@ After you publish a server on a Mac, an optional **Set up remote desktop** promp
 Use the permission buttons to open **System Settings → Privacy & Security** on the host. If Sunshine is
 missing from a list, select **Show Sunshine in Finder** and add the bundled `Sunshine.app` with the **+** button.
 macOS can attribute access to the application that starts Sunshine; enable the application named by the
-system prompt. Return to OpenBot to check again. If a restart is required, end remote sessions first.
+system prompt. Return to Pokebots to check again. If a restart is required, end remote sessions first.
 A check never restarts an active session.
 
 Select **Test on this Mac** for a local test. If native checks are unavailable, it tests video only and disables viewer input. After the checks pass, it can test mouse and keyboard too. Select **Test remote desktop** from another computer for a remote test.
@@ -619,7 +622,7 @@ rules for new modules.
 ## Chat attachments
 
 Attach MP3 audio and MOV video through the file picker or drag and drop. The limits are 100 MB per
-file, 250 MB per message, and 10 files per message. OpenBot gives the agent the original file; it does
+file, 250 MB per message, and 10 files per message. Pokebots gives the agent the original file; it does
 not play, decode, transcribe, or validate the recording during import. Damaged recordings can be
 attached for inspection. Analysis depends on the tools available to the agent. Other audio or video
 formats attach as files of other types do (see below). Remote hosts must advertise the
@@ -628,7 +631,7 @@ formats attach as files of other types do (see below). Remote hosts must adverti
 MP4 video uses the same limits and rules as MOV. Remote hosts must also advertise the
 `mp4-attachments` capability.
 
-ZIP archives use the same limits. OpenBot does not extract or inspect an archive: the agent gets the
+ZIP archives use the same limits. Pokebots does not extract or inspect an archive: the agent gets the
 original file and extracts it with its own tools. An agent sends a ZIP archive back with
 `openbot.attach_files_to_response`, and the user downloads it from the chat. Open shows a ZIP
 archive in the file manager instead of opening it. Remote hosts must advertise the `zip-attachments`
@@ -639,7 +642,7 @@ not as an image: providers take only raster images, so the agent reads the SVG t
 in the file manager. Remote hosts must advertise the `svg-attachments` capability.
 
 Files of all other types use the same limits, for example VPN profiles, certificates, and
-infrastructure configuration. OpenBot stores the file unchanged, with no preview, and the agent gets
+infrastructure configuration. Pokebots stores the file unchanged, with no preview, and the agent gets
 its path and reads it with its own tools. Open shows the file in the file manager. Remote hosts must
 advertise the `any-file-attachments` capability. An older host takes only the types above and its
 list of documents, text, data, and source files.
@@ -653,11 +656,11 @@ list of documents, text, data, and source files.
 - `~/OpenBot/Shared/Transfers` — managed message snapshots and generated files. Each transfer has
   an `.openbot-transfer.json` manifest with ownership, recipients, size, and SHA-256 metadata.
 - `~/OpenBot/Downloads` — embedded-browser downloads.
-- Electron `userData/openbot.db` — the canonical OpenBot event log and projections for agents,
+- Electron `userData/openbot.db` — the canonical Pokebots event log and projections for agents,
   conversations, provider session bindings, queues, reactions, and attachment indexes.
 - Electron `userData/legacy-backup-v1` — unchanged copies of imported `bots.json` and
   `mailbox.json` files, when these files existed before the SQLite migration.
-- `~/Library/Application Support/OpenBot/provider-runtimes` — the provider CLIs OpenBot downloads
+- `~/Library/Application Support/OpenBot/provider-runtimes` — the provider CLIs Pokebots downloads
   and pins. One store for the whole computer, outside any one profile, so every development profile
   and the packaged app read the same download. `--user-data-dir` keeps the store in that directory
   instead, so an explicitly named profile stays self-contained.
@@ -675,24 +678,24 @@ list of documents, text, data, and source files.
 - `~/.copilot` (or `$COPILOT_HOME`) — settings and session history managed exclusively by the GitHub
   Copilot CLI. Its sign-in is in the system keychain.
 - `~/.vibe` (or `$VIBE_HOME`) — settings, logs and session history managed exclusively by Mistral
-  Vibe. OpenBot makes an empty `trusted_folders.toml` there when it is missing. The sign-in is in the
+  Vibe. Pokebots makes an empty `trusted_folders.toml` there when it is missing. The sign-in is in the
   system keychain, or in `.env`.
 - `~/.hermes` (or `$HERMES_HOME`) — your own Hermes Agent settings, memories, skills, sign-ins and
-  session history. OpenBot reads only the change time of `auth.json`, `.env` and `config.yaml`, to
+  session history. Pokebots reads only the change time of `auth.json`, `.env` and `config.yaml`, to
   see a sign-in.
 
 Deleting an agent removes its workspace, owned generated attachments, and deliveries addressed only
 to that agent. A transfer remains when another agent still uses the same message.
 
-OpenBot keeps one stable local conversation when an agent changes between Codex, Grok, and Claude. Native
+Pokebots keeps one stable local conversation when an agent changes between Codex, Grok, and Claude. Native
 provider session identifiers stay private and are used only to resume provider runtime state.
 
 The Electron renderer is never exposed as a public website. It communicates with local CLI processes
-over stdio. When the owner publishes OpenBot, its authenticated Team API stays on localhost. WebRTC
+over stdio. When the owner publishes Pokebots, its authenticated Team API stays on localhost. WebRTC
 protocol v3 carries RPC, events, and binary files to desktop and mobile clients. Expo Go hosts the
 mobile `RTCPeerConnection` in a hidden Expo DOM component, so mobile uses the same encrypted transport
 without a custom native development build. The account flow connects to
-the configured HTTPS Cloudflare API. The client stores only an encrypted OpenBot session token. One-time codes expire after
+the configured HTTPS Cloudflare API. The client stores only an encrypted Pokebots session token. One-time codes expire after
 10 minutes and are stored only as hashes. A daily maintenance task removes expired or consumed
 authentication records from D1. The embedded browser uses a separate sandboxed Electron session and
 cannot access `window.openbot` or managed local attachments.
@@ -741,7 +744,7 @@ Team for 2 to 10 users), or contact [licenses@openbot.run](mailto:licenses@openb
 available under Apache-2.0.
 See [NOTICE](NOTICE) for attribution and third-party notices.
 
-OpenBot is an independent source-available project and is not affiliated with, endorsed by, or
+Pokebots is an independent source-available project and is not affiliated with, endorsed by, or
 sponsored by OpenAI. OpenAI, ChatGPT, and Codex are used only to describe compatibility with their
 respective products and services.
 

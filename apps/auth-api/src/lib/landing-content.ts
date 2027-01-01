@@ -141,7 +141,7 @@ export const LANDING_NETWORK_AGENTS: readonly { teammate: LandingTeammate; provi
 ];
 
 /** The name under the mark at the centre of the network picture. */
-export const LANDING_NETWORK_HUB = "OpenBot";
+export const LANDING_NETWORK_HUB = "Pokebots";
 
 export interface LandingProvider {
   provider: ProviderLogoVariant;

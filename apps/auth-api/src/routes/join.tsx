@@ -6,7 +6,7 @@ import { OPENBOT_X_HANDLE, type PageSocialImage, pageSocialImageMeta } from "../
 
 const JOIN_SOCIAL_IMAGE: PageSocialImage = {
   path: "/social/join.jpg",
-  alt: "Good ideas. Made together. OpenBot agents around a glass table",
+  alt: "Good ideas. Made together. Pokebots agents around a glass table",
 };
 
 export const Route = createFileRoute("/join")({
