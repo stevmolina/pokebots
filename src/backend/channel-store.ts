@@ -40,7 +40,7 @@ import {
 } from "./database/database-rows";
 import { withTransaction } from "./database/sqlite-transaction";
 import { cachedStatement } from "./database/statement-cache";
-import type { OpenBotDatabase } from "./openbot-database";
+import type { PokebotsDatabase } from "./pokebots-database";
 import { stampThreads } from "./shared-room-threads";
 import { revokeRoutineWebhooks } from "./webhook-route-store";
 
@@ -134,7 +134,7 @@ export class ChannelStore {
   /** By channel: how many times a message changed in place after it was complete, in this process. */
   readonly #completedMessageChanges = new Map<string, number>();
 
-  constructor(readonly database: OpenBotDatabase) {}
+  constructor(readonly database: PokebotsDatabase) {}
 
   /** A packet built before this count changed can show a message as it was before. */
   completedMessageChanges(channelId: string): number {

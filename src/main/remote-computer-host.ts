@@ -30,7 +30,7 @@ import {
   REMOTE_COMPUTER_TOOL_MAX_LENGTH,
   type RemoteComputerCallEvent,
 } from "@pokebots/contracts/team-protocol/remote-computer-use-v1";
-import { createOpenBotLogger, toLogValue } from "@pokebots/logging";
+import { createPokebotsLogger, toLogValue } from "@pokebots/logging";
 import { Deferred, Duration, Effect, Schema } from "effect";
 import { causeHelpers, runCauseEffect } from "../backend/effect-boundary";
 import { readJsonBody } from "../backend/local-mcp-bridge";
@@ -47,7 +47,7 @@ import { remoteComputerMcpServerId } from "../backend/remote-computer-mcp";
 // the computer and the agent again at each request, so an entry that a provider kept after a change
 // stops working at once. Nothing is stored: a restart forgets every computer.
 
-const logger = createOpenBotLogger("remote-computer-host");
+const logger = createPokebotsLogger("remote-computer-host");
 
 /** A computer that sent no state for four intervals has gone to sleep or lost the network. */
 const COMPUTER_EXPIRY_MS = REMOTE_COMPUTER_STATE_INTERVAL_MS * 4;

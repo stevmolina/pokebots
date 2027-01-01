@@ -24,7 +24,7 @@ import { parseHostedServerName } from "@pokebots/contracts/hosted-servers";
 import { INPUT_LIMITS } from "@pokebots/contracts/input-limits";
 import type { CentralAuthState } from "@pokebots/contracts/ipc";
 import { sourceText } from "@pokebots/i18n/source";
-import { createOpenBotLogger } from "@pokebots/logging";
+import { createPokebotsLogger } from "@pokebots/logging";
 import { Deferred, Effect } from "effect";
 import QRCode from "qrcode";
 import { runCauseEffect } from "../backend/effect-boundary";
@@ -112,7 +112,7 @@ export interface ServerModeOptions {
   uid?: number;
 }
 
-const logger = createOpenBotLogger("server");
+const logger = createPokebotsLogger("server");
 
 /**
  * The startup marks of `index.ts` and `application-services.ts`, as milliseconds since the process

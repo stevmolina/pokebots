@@ -20,7 +20,7 @@ const recorderResultSchema = Schema.Struct({
   error: Schema.optional(Schema.NullOr(Schema.String)),
 });
 const recorderStartErrorSchema = Schema.Struct({
-  __openbotRecorderError: Schema.Literal(true),
+  __pokebotsRecorderError: Schema.Literal(true),
   name: Schema.String,
   message: Schema.String,
 });
@@ -499,7 +499,7 @@ function startScript(sourceId: string, maxRecordingMs: number, frameSize: Record
     setTimeout(() => state.stop('duration-limit'), MAX_MS);
     return true;
     } catch (error) {
-      return { __openbotRecorderError: true, name: String(error?.name || 'Error'), message: stage + ': ' + String(error?.message || error) };
+      return { __pokebotsRecorderError: true, name: String(error?.name || 'Error'), message: stage + ': ' + String(error?.message || error) };
     }
   })()`;
 }

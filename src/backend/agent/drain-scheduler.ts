@@ -12,7 +12,7 @@ import {
   signInFailureNote,
 } from "@pokebots/contracts/ipc";
 import { isFixedSourceText, matchingSourceKeys, sourceText } from "@pokebots/i18n/source";
-import { createOpenBotLogger } from "@pokebots/logging";
+import { createPokebotsLogger } from "@pokebots/logging";
 import { classifyUserError } from "@pokebots/user-errors";
 import { Deferred, Effect, Result, Schema } from "effect";
 import {
@@ -92,11 +92,11 @@ import { checkAgentFolders, codexSandboxPolicy, workspaceWritableRoots } from ".
 /** Shown to the user when a message names a model of an endpoint that was taken out. */
 export const REMOVED_ENDPOINT_MESSAGE = sourceText("error.agent.endpointRemoved");
 
-const logger = createOpenBotLogger("drain-scheduler");
+const logger = createPokebotsLogger("drain-scheduler");
 const CHANNEL_START_FAILED = "The provider could not start this assignment. Resume to try again.";
 /**
  * The catalog keys of a start that found its provider not downloaded (`cli.ts`). They hold no detail:
- * the one placeholder, in `nativeMissing`, is OpenBot's own provider name.
+ * the one placeholder, in `nativeMissing`, is Pokebots's own provider name.
  */
 const PROVIDER_MISSING_KEYS: ReadonlySet<string> = new Set([
   "error.provider.codexMissing",
@@ -351,7 +351,7 @@ export class DrainScheduler {
   readonly #settingsHolds = new Map<string, number>();
   readonly #unconfirmedStarts = new Set<NodeJS.Timeout>();
   /**
-   * Lanes whose last start found the provider in a turn of its own, by lane key. OpenBot's snapshot
+   * Lanes whose last start found the provider in a turn of its own, by lane key. Pokebots's snapshot
    * can show no turn then, so without this the drain asked again at once, with no end. The next
    * `scheduleDrain` of the agent, which the end of any of its turns calls, lets the lane try again.
    */
@@ -2214,7 +2214,7 @@ export class DrainScheduler {
 
   /**
    * The wait of a routine run ended. With no provider running no queue drains, so the provider starts
-   * here, as Refresh starts it, also after OpenBot stopped starting it for failed starts in a row.
+   * here, as Refresh starts it, also after Pokebots stopped starting it for failed starts in a row.
    * While no provider runs, nothing else can start or fail the run, so it keeps waiting.
    */
   readonly #retryRoutineStart = Effect.fn("DrainScheduler.retryRoutineStart")(function* (

@@ -484,8 +484,8 @@ try {
   });
   assertNoUsage(report.apiKeySignIn, []);
 
-  // 5. An access token that expires within a minute, and the token that OpenBot imports from 1.4,
-  // which has none: the CLI refreshes them, and OpenBot does not.
+  // 5. An access token that expires within a minute, and the token that Pokebots imports from 1.4,
+  // which has none: the CLI refreshes them, and Pokebots does not.
   await writeToken(ACCESS_TOKEN, new Date(Date.now() + 30_000).toISOString());
   report.expiringToken = await readUsage(cli, "token expires within a minute", 1);
   assertNoUsage(report.expiringToken, []);

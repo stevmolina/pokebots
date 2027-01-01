@@ -666,7 +666,7 @@ function writeTees(prefix: string, line: string): void {
   }
 }
 
-export function createOpenBotLogger(prefix: string, sink?: (line: string) => void, level?: LogLevel): Logger {
+export function createPokebotsLogger(prefix: string, sink?: (line: string) => void, level?: LogLevel): Logger {
   // The app window and the web client have no `process`. Their lines go only to the tees.
   const host = typeof process === "undefined" ? undefined : process;
   const threshold = LEVEL_RANK[level ?? resolveLogLevel(host?.env.OPENBOT_LOG_LEVEL)];
@@ -692,3 +692,6 @@ export function createOpenBotLogger(prefix: string, sink?: (line: string) => voi
     error: write("error", "ERROR", err),
   };
 }
+
+/** @alias The name that released SQLite migrations import. They are frozen. New code uses `createPokebotsLogger`. */
+export const createOpenBotLogger = createPokebotsLogger;

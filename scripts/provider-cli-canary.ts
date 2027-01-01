@@ -172,7 +172,7 @@ const fakeAddress = fakeModel.address();
 if (!fakeAddress || typeof fakeAddress !== "object") throw new Error("The fake model server has no port.");
 const fakePort = fakeAddress.port;
 
-/** The fake model, given as a custom endpoint, as OpenBot gives a user's endpoint to OpenCode. */
+/** The fake model, given as a custom endpoint, as Pokebots gives a user's endpoint to OpenCode. */
 const CANARY_CREDENTIALS = {
   ...NO_PROVIDER_CREDENTIALS,
   customProviders: () => [

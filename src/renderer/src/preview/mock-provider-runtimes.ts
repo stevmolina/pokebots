@@ -1,7 +1,7 @@
 import { isManagedRuntimeProvider, type ManagedProviderId } from "@pokebots/contracts/agent-providers";
 import type {
   AgentProviderId,
-  OpenBotDesktopApi,
+  PokebotsDesktopApi,
   ProviderRuntimeSnapshot,
   ProviderRuntimeStatus,
 } from "@pokebots/contracts/ipc";
@@ -49,7 +49,7 @@ export function createMockProviderRuntimes(options: MockProviderRuntimeOptions, 
     for (const listener of runtimeListeners) listener(clone(runtimeSnapshot));
   };
 
-  const providerRuntimes: OpenBotDesktopApi["providerRuntimes"] = {
+  const providerRuntimes: PokebotsDesktopApi["providerRuntimes"] = {
     getStatus: async () => clone(runtimeSnapshot),
     // The preview has no upstream to ask: every offer it makes is already in the snapshot.
     checkForUpdates: async () => clone(runtimeSnapshot),

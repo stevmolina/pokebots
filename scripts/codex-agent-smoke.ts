@@ -1,17 +1,17 @@
-// Smoke test of a real OpenBot Codex agent thread with the prompt settings that `thread-lifecycle.ts`
+// Smoke test of a real Pokebots Codex agent thread with the prompt settings that `thread-lifecycle.ts`
 // sends. Runs the real `codex app-server` with a copy of the user's Codex login (see
 // `codex-agent-harness.ts`), on GPT-6 Luna, in a temporary git workspace. One thread runs these turns:
 //   1. the core tools: update_plan, a shell command and apply_patch,
 //   2. a subagent: Codex reports the spawn as `subAgentActivity` items,
 //   3. a skill that Codex lists (`skill-creator`),
-//   4. a deferred OpenBot tool: tool_search finds it and tool_call runs it. The smoke answers both,
-//      as the OpenBot tool router does,
-//   5. a direct browser tool: `openbot_browser.list_tabs` with no tool_search or tool_call. The smoke
+//   4. a deferred Pokebots tool: tool_search finds it and tool_call runs it. The smoke answers both,
+//      as the Pokebots tool router does,
+//   5. a direct browser tool: `pokebots_browser.list_tabs` with no tool_search or tool_call. The smoke
 //      answers it with a fixed tab,
 //   6. a web search with Codex's own inline search (a `webSearch` item),
 //   7. a git commit.
 // The checks also confirm, from the thread's rollout file, that the first request declares `web__run`,
-// the direct browser tools `open`, `list_tabs` and `run_script`, and no `request_plugin_install`, that the OpenBot catalog does not name `openbot.web_search`, and
+// the direct browser tools `open`, `list_tabs` and `run_script`, and no `request_plugin_install`, that the Pokebots catalog does not name `pokebots.web_search`, and
 // that the prompt lists none of the unfit skills.
 // Costs a few GPT-6 Luna turns. `bun run smoke:codex-agent`; `--model=<id>`
 // replaces GPT-6 Luna. Writes .openbot-build/codex-agent-smoke/report.json.
@@ -29,7 +29,7 @@ import {
   listsSkill,
   makeCodexHome,
   makeGitWorkspace,
-  openbotConfig,
+  pokebotsConfig,
   promptContents,
   removeRun,
   startCodexAgent,
@@ -126,8 +126,8 @@ function itemLabel(item: DynamicRecord): string {
 const browserCalls: string[] = [];
 
 /**
- * Answers `tool_search` and `tool_call` as the OpenBot tool router does, with the fixed echo tool added,
- * and a direct `openbot_browser.list_tabs` with one fixed tab.
+ * Answers `tool_search` and `tool_call` as the Pokebots tool router does, with the fixed echo tool added,
+ * and a direct `pokebots_browser.list_tabs` with one fixed tab.
  */
 async function answerTool(params: DynamicRecord): Promise<{ text: string; success: boolean }> {
   if (getString(params, "namespace") === BROWSER_NAMESPACE) {
@@ -145,7 +145,7 @@ async function answerTool(params: DynamicRecord): Promise<{ text: string; succes
       success: true,
     };
   if (call.tool === "tool_call" && named) return { text: ECHO_TEXT, success: true };
-  // The catalog of a Codex agent has no `openbot.web_search`, so no call reaches the search.
+  // The catalog of a Codex agent has no `pokebots.web_search`, so no call reaches the search.
   return answerCatalogTool(call, () => Promise.reject(new Error("A Codex agent has no openbot.web_search.")));
 }
 
@@ -194,7 +194,7 @@ const prompt: {
   skillCreatorListed: false,
 };
 try {
-  thread = await agent.startThread(workspace, MODEL, openbotConfig(agent.read));
+  thread = await agent.startThread(workspace, MODEL, pokebotsConfig(agent.read));
   for (const turn of TURNS) {
     current = { step: turn.step, items: [], reply: "", expectMissing: [], requests: 0, input: 0 };
     try {

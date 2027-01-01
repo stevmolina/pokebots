@@ -26,7 +26,7 @@ import { homedir } from "node:os";
 import { join, resolve } from "node:path";
 import { type DynamicRecord, isDynamicRecord } from "@pokebots/contracts/runtime-values";
 import { translateFor } from "@pokebots/i18n";
-import { createOpenBotLogger } from "@pokebots/logging";
+import { createPokebotsLogger } from "@pokebots/logging";
 import { type BrowserContext, chromium, type Page } from "playwright-core";
 import {
   addGeminiUsage,
@@ -42,7 +42,7 @@ const ROOT = resolve(import.meta.dirname, "..");
 const DEV_HOST_EMAIL = "openbot-dev-host@example.com";
 const HOP_MARK = "pokebots:gemini-live:";
 const english = translateFor("en");
-const logger = createOpenBotLogger(NAME);
+const logger = createPokebotsLogger(NAME);
 
 const api = (argument("api") ?? "http://localhost:3100").replace(/\/$/, "");
 const agentName = argument("agent");

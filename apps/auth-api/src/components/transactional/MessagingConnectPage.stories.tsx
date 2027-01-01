@@ -42,7 +42,7 @@ export default meta;
 type Story = StoryObj<typeof meta>;
 
 /** After a Slack install: one action, in the middle of the card. */
-export const SlackReturnToOpenBot: Story = {
+export const SlackReturnToPokebots: Story = {
   args: { openUrl: "openbot://slack-workspace?nonce=example&grant=example" },
 };
 
@@ -69,7 +69,7 @@ export const SlackUnknownError: Story = {
   args: { failure: "slack_something_new" },
 };
 
-export const DiscordReturnToOpenBot: Story = {
+export const DiscordReturnToPokebots: Story = {
   args: { provider: "discord", text: DISCORD_TEXT, openUrl: "openbot://discord-guild?nonce=example&grant=example" },
 };
 

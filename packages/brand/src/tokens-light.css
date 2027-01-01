@@ -1,7 +1,7 @@
 /*
  * The light palette of the desktop app and the web client. tokens.css declares every
  * token, dark; this file changes only the colors that must change, when the root element
- * has data-openbot-color-scheme="light". Each desktop window and the web client set that
+ * has data-pokebots-color-scheme="light". Each desktop window and the web client set that
  * attribute from the saved choice, and resolve System from prefers-color-scheme. The public
  * site never sets it, so it stays dark.
  *
@@ -19,7 +19,7 @@
  * - The Dynamic Island: it imitates the camera housing, so its window never sets the attribute.
  */
 
-:root[data-openbot-color-scheme="light"] {
+:root[data-pokebots-color-scheme="light"] {
   color-scheme: light;
 
   /* One white for the page, the window frame, the sidebar, sheets and surfaces. Gray is only a fill:

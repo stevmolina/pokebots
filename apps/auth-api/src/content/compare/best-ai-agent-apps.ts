@@ -19,7 +19,7 @@ export const BEST_AI_AGENT_APPS: RoundupComparison = {
   apps: [
     {
       name: "Pokebots",
-      mark: "openbot",
+      mark: "pokebots",
       comparisons: [],
       bestFor: "A team of agents on your own computer, with the AI plans you already pay for.",
       runsOn: "Your computer. Apps for macOS, Windows, Linux, iPhone and Android, and a web app.",

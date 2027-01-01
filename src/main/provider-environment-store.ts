@@ -15,7 +15,7 @@ import { PreferenceStore } from "./preference-file";
 import {
   CredentialFileTooLarge,
   type CredentialStoreFailure,
-  type OpenBotSecretName,
+  type PokebotsSecretName,
   type ProviderCredentialStore,
 } from "./provider-credential-store";
 
@@ -31,7 +31,7 @@ interface StoredEnvironment {
 }
 
 /** The name of a sensitive value in the encrypted provider key file. */
-export function providerEnvironmentSecret(provider: ProviderEnvironmentProvider, name: string): OpenBotSecretName {
+export function providerEnvironmentSecret(provider: ProviderEnvironmentProvider, name: string): PokebotsSecretName {
   return `openbot:provider-env:${provider}:${name}`;
 }
 

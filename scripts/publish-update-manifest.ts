@@ -18,7 +18,7 @@ import { existsSync } from "node:fs";
 import { mkdir, readdir, readFile, stat, writeFile } from "node:fs/promises";
 import { dirname, join, relative, resolve, sep } from "node:path";
 import { constants, zstdCompressSync } from "node:zlib";
-import { createOpenBotLogger } from "@pokebots/logging";
+import { createPokebotsLogger } from "@pokebots/logging";
 import { parse } from "yaml";
 import { z } from "zod";
 import { sha256, signingKeyId, verifyManifest } from "../src/main/renderer-bundle-manifest";
@@ -256,7 +256,7 @@ export async function uploadUpdate(
 }
 
 if (import.meta.main) {
-  const logger = createOpenBotLogger("publish-update-manifest");
+  const logger = createPokebotsLogger("publish-update-manifest");
   const usage = "Usage: bun scripts/publish-update-manifest.ts sign <renderer folder> <folder> | upload <folder>";
   const parsed = readScriptArguments({ usage, options: {} as const, maxPositionals: 3 });
   if (parsed === null) process.exit(0);

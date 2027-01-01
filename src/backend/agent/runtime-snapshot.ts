@@ -15,7 +15,7 @@ import {
   ROUTINE_QUIET_ANSWER_ITEM_TYPE,
 } from "@pokebots/contracts/ipc";
 import type { MailboxStore } from "../mailbox-store";
-import type { OpenBotDatabase } from "../openbot-database";
+import type { PokebotsDatabase } from "../pokebots-database";
 import type { AttentionRegistry } from "./attention-registry";
 import type { ConversationRuntime } from "./conversation-runtime";
 import type { TurnLifecycle } from "./turn-lifecycle";
@@ -162,7 +162,7 @@ export interface RuntimeSnapshotSources {
   threadContextStates?: AgentRuntimeSnapshot["threadContextStates"];
   agents: AgentSummary[];
   conversation: Pick<ConversationRuntime, "loadedSnapshot">;
-  database: Pick<OpenBotDatabase, "readConversationRuntime">;
+  database: Pick<PokebotsDatabase, "readConversationRuntime">;
   mailbox: Pick<MailboxStore, "listRuntimeWork">;
   turn: Pick<TurnLifecycle, "failedTurns" | "subagentTurns" | "backgroundWork">;
   attention: Pick<AttentionRegistry, "runtimeAttention">;

@@ -4,7 +4,7 @@
 // server can read and change the host defaults of the agent settings that have one, and set which
 // agents follow them. The defaults are local scripts (`allowAutomation`), the agent's own new chats
 // (`allowNewChat`), the plan card (`quickAcknowledgement`) with its start time (`planStartAfterMs`;
-// null waits for Start), the local script limit for each hour (`automationRunsPerHour`), the OpenBot
+// null waits for Start), the local script limit for each hour (`automationRunsPerHour`), the Pokebots
 // co-author line of git commits (`commitCoAuthor`), and what a message sent while an agent works does
 // (`busyMessageMode`). Before this contract these defaults were a local choice of the host computer;
 // `agent-host-settings-v1`, `agent-new-chat-v1` and `agent-plan-card-v1` keep their released meaning.

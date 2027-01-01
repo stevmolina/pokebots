@@ -505,7 +505,7 @@ export const messages = {
   "settings.profile.share.copied": "画像をコピーしました",
   "settings.profile.share.copyFailed": "画像をコピーできませんでした。",
   "settings.profile.share.createFailed": "画像を作成できませんでした。",
-  "settings.profile.share.fileName": "openbot-activity.png",
+  "settings.profile.share.fileName": "pokebots-activity.png",
   // The text in the image to share.
   "settings.profile.share.caption": "Pokebots と過ごした直近 6 か月",
   "settings.profile.activity.title": "このコンピューターでのアクティビティ",

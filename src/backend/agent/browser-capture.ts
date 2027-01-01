@@ -1,4 +1,4 @@
-// A `BROWSER` command that gives a provider CLI's sign-in page to OpenBot, which opens it or relays it.
+// A `BROWSER` command that gives a provider CLI's sign-in page to Pokebots, which opens it or relays it.
 
 import { chmod, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -11,17 +11,17 @@ import { CliLoginFailed } from "./cli-login-flow";
 const POLL = Duration.millis(250);
 
 /**
- * Whether the sign-in page of `command` goes to OpenBot (`captureBrowser`) in place of the CLI's own
+ * Whether the sign-in page of `command` goes to Pokebots (`captureBrowser`) in place of the CLI's own
  * browser launch. `onHost`: the user is at another device, so the page must not open here. A command
- * with `windowsPageByOpenBot` also gives it to OpenBot at a Windows computer, which opens it in the
+ * with `windowsPageByPokebots` also gives it to Pokebots at a Windows computer, which opens it in the
  * browser that the user chose.
  */
-export function signInPageByOpenBot(
+export function signInPageByPokebots(
   onHost: boolean,
-  command: { readonly windowsPageByOpenBot?: true },
+  command: { readonly windowsPageByPokebots?: true },
   platform: NodeJS.Platform = process.platform,
 ): boolean {
-  return onHost || (platform === "win32" && command.windowsPageByOpenBot === true);
+  return onHost || (platform === "win32" && command.windowsPageByPokebots === true);
 }
 
 /**

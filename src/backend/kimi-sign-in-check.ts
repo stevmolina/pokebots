@@ -3,10 +3,10 @@
 // Kimi CLI 1.52.0 opens a session when its token file holds a token, and it does not ask the server
 // (`kimi_cli/acp/server.py`). When the server then refuses the token, with a 401 or a refused
 // refresh, the model step fails, and Kimi ends the prompt as `end_turn` with no answer and no error
-// (`kimi_cli/soul/kimisoul.py`). OpenBot thus showed Kimi as signed in and each turn as one with no
+// (`kimi_cli/soul/kimisoul.py`). Pokebots thus showed Kimi as signed in and each turn as one with no
 // answer, and the user could not see that a new sign-in was necessary.
 //
-// After such a turn, OpenBot asks Kimi's API for the models with the saved token, as the CLI does
+// After such a turn, Pokebots asks Kimi's API for the models with the saved token, as the CLI does
 // after its sign-in (`GET <base_url>/models`). A 401 means that the server refuses the token. Any
 // other answer, or no answer, keeps the turn's own message. The CLI keeps the refused token, and its
 // next process opens sessions again. Thus this module keeps the refusal for that token, and a new

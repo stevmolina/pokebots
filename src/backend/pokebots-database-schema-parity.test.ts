@@ -10,8 +10,8 @@ import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { afterEach, describe, expect, it } from "vitest";
 import { readAppliedVersions, readNormalizedDeclarations } from "./migration-harness";
-import { migrateOpenBotDatabase } from "./openbot-database-schema";
-import recordedSchemaHistory from "./openbot-database-schema-history.json";
+import { migratePokebotsDatabase } from "./pokebots-database-schema";
+import recordedSchemaHistory from "./pokebots-database-schema-history.json";
 
 const appliedAt = "2026-09-03T10:00:00.000Z";
 
@@ -62,7 +62,7 @@ describe("OpenBot database migration history", () => {
     const missing = Object.fromEntries(unrecorded.map((version) => [version, actual[version]]));
     expect(
       unrecorded,
-      `Add each new migration to openbot-database-schema-history.json: ${JSON.stringify(missing, null, 2)}`,
+      `Add each new migration to pokebots-database-schema-history.json: ${JSON.stringify(missing, null, 2)}`,
     ).toEqual([]);
   });
 });
@@ -129,7 +129,7 @@ async function schemaChangesByVersion(): Promise<Record<string, SchemaChanges>> 
       BEGIN SELECT RAISE(ABORT, '${STOP_MESSAGE}'); END;
     `);
     try {
-      migrateOpenBotDatabase(database, { appliedAt });
+      migratePokebotsDatabase(database, { appliedAt });
     } catch (error) {
       if (!(error instanceof Error && error.cause instanceof Error && error.cause.message.includes(STOP_MESSAGE))) {
         throw error;
@@ -164,7 +164,7 @@ function diffDeclarations(before: ReadonlyMap<string, string>, after: ReadonlyMa
 // An empty database has no tables: the path every new install follows.
 async function newInstallDatabase(): Promise<DatabaseSync> {
   const database = await openDatabase();
-  migrateOpenBotDatabase(database, { appliedAt });
+  migratePokebotsDatabase(database, { appliedAt });
   return database;
 }
 

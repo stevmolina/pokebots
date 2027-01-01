@@ -3,7 +3,7 @@ import type { ServerSummary } from "@pokebots/contracts/ipc";
 import { render } from "@solidjs/web";
 import { App } from "../src/renderer/src/App";
 import { STORY_FOREIGN_AGENT, STORY_SERVERS } from "../src/renderer/src/preview/fixtures";
-import { createMockOpenBot } from "../src/renderer/src/preview/mock-openbot";
+import { createMockPokebots } from "../src/renderer/src/preview/mock-pokebots";
 import "../src/renderer/src/styles.css";
 
 declare global {
@@ -17,7 +17,7 @@ declare global {
 const [local, remote] = STORY_SERVERS;
 if (!remote) throw new Error("Missing joined server fixture");
 let servers: ServerSummary[] = [local, { ...remote, name: "Work server", connectionSequence: 1 }];
-const { api } = createMockOpenBot({ servers });
+const { api } = createMockPokebots({ servers });
 const listAgents = api.agent.listAgents;
 window.e2eAgentListRequests = 0;
 api.agent.listAgents = async (serverId) => {
@@ -37,5 +37,5 @@ window.e2eRefreshMachines = () => {
   for (const listener of listeners) listener(servers);
 };
 window.localStorage.setItem("openbot:sidebar-all-machines", "true");
-window.openbot = api;
+window.pokebots = api;
 render(() => <App />, document.body);

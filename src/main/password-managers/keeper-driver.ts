@@ -1,4 +1,4 @@
-// Keeper as a driver of the password-manager engine. OpenBot runs Keeper Commander, Keeper's own CLI,
+// Keeper as a driver of the password-manager engine. Pokebots runs Keeper Commander, Keeper's own CLI,
 // as a separate program through a small Python bridge (`keeper-helper-script.ts`); it does not include
 // Commander's code.
 //
@@ -36,7 +36,7 @@ import {
 } from "@pokebots/contracts/ipc";
 import { type DynamicRecord, isDynamicRecord } from "@pokebots/contracts/runtime-values";
 import { sourceText } from "@pokebots/i18n/source";
-import { createOpenBotLogger, registerSecretValue, toLogValue } from "@pokebots/logging";
+import { createPokebotsLogger, registerSecretValue, toLogValue } from "@pokebots/logging";
 import { Effect, Exit, Result, Schema, Scope, Semaphore } from "effect";
 import { causeHelpers } from "../../backend/effect-boundary";
 import {
@@ -61,7 +61,7 @@ import {
   registerKeeperKsmConfig,
 } from "./keeper-ksm";
 
-const logger = createOpenBotLogger("keeper");
+const logger = createPokebotsLogger("keeper");
 const { io } = causeHelpers(PasswordManagerError);
 
 /** The folder that the browser reads. The user moves the logins that Pokebots may use into it. */
@@ -123,7 +123,7 @@ function keeperMachineName(machine: string): string {
   return `Pokebots on ${name || hostname()}`.slice(0, MAX_MACHINE_NAME).trim();
 }
 
-/** Commander's config file as JSON. The bridge reads and writes it; OpenBot only stores it. */
+/** Commander's config file as JSON. The bridge reads and writes it; Pokebots only stores it. */
 type KeeperConfig = DynamicRecord;
 
 /** One request to the bridge, the first line of its stdin. */
@@ -386,7 +386,7 @@ export interface KeeperDriverOptions {
   ksmStore: EncryptedRecordStore<KeeperKsmStoredRecord>;
   /** Commander's own files on this host (its home and its temporary config). Outside every root that an agent can write. */
   dataDirectory: string;
-  /** Installs the pinned Commander, or null when OpenBot has no install for this computer. */
+  /** Installs the pinned Commander, or null when Pokebots has no install for this computer. */
   installCli: ((signal: AbortSignal) => Effect.Effect<KeeperCommander, PasswordManagerError>) | null;
   runHelper?: KeeperHelperRunner;
   /** The Keeper Secrets Manager SDK; e2e tests pass a stand-in. */

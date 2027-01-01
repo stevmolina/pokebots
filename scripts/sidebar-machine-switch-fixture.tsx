@@ -79,7 +79,7 @@ function connectBuilder() {
       return noop;
     },
   };
-  Object.defineProperty(window, "openbot", { value: { agent: bridge } });
+  Object.defineProperty(window, "pokebots", { value: { agent: bridge } });
   const store = createMachinesStore({
     servers: () => [{ ...STORY_SERVERS[0], id: "Builder", name: "Builder", kind: "remote", active: false }],
   });

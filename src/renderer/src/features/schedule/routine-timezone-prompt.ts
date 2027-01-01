@@ -34,9 +34,9 @@ export function desktopRoutineZoneTargets(servers: readonly ServerSummary[]): Ro
     .map((server) => ({
       id: server.id,
       name: server.name,
-      calendar: (input) => window.openbot.agent.routineCalendar(input, server.id),
+      calendar: (input) => window.pokebots.agent.routineCalendar(input, server.id),
       events: desktopEventRoutinesApi(server.id),
-      timezone: serverCanAdminister(server, "host-timezone-v1") ? window.openbot.hostAdmin : undefined,
+      timezone: serverCanAdminister(server, "host-timezone-v1") ? window.pokebots.hostAdmin : undefined,
     }));
 }
 

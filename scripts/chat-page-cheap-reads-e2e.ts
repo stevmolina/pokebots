@@ -38,7 +38,7 @@ import { AgentStore } from "../src/backend/agent-store";
 import { withTransaction } from "../src/backend/database/sqlite-transaction";
 import { runCauseEffect } from "../src/backend/effect-boundary";
 import { MailboxStore } from "../src/backend/mailbox-store";
-import { OpenBotDatabase } from "../src/backend/openbot-database";
+import { PokebotsDatabase } from "../src/backend/pokebots-database";
 import { SidebarLayoutStore } from "../src/backend/sidebar-layout-store";
 import type { TeamApiBrowser } from "../src/main/team-api/dependencies";
 
@@ -135,7 +135,7 @@ interface Counts {
 /** The real stores and agent service on `root`. `AgentService.initialize` would start the provider CLIs. */
 async function openHost(root: string) {
   const userData = join(root, "user-data");
-  const database = new OpenBotDatabase(userData);
+  const database = new PokebotsDatabase(userData);
   const store = new AgentStore(userData, join(root, "home"), database);
   const mailbox = new MailboxStore(userData, store.sharedRoot, database);
   const sidebarLayout = new SidebarLayoutStore(join(userData, "sidebar-layout.json"));

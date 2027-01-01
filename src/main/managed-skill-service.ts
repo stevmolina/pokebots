@@ -4,7 +4,7 @@ import { agentProviderDescriptor } from "@pokebots/contracts/agent-providers";
 import type { AgentSummary, InstalledSkill } from "@pokebots/contracts/ipc";
 import { isDynamicRecord } from "@pokebots/contracts/runtime-values";
 import { LEGACY_SKILL_SLUGS } from "@pokebots/contracts/tool-names";
-import { createOpenBotLogger, toLogValue } from "@pokebots/logging";
+import { createPokebotsLogger, toLogValue } from "@pokebots/logging";
 import { Effect, Result, Schema, Semaphore } from "effect";
 import { parse as parseYaml } from "yaml";
 import { causeHelpers } from "../backend/effect-boundary";
@@ -20,7 +20,7 @@ export const SECOND_BRAIN_SKILL_SLUG = "second-brain";
 export const ROOMS_SKILL_SLUG = "rooms";
 /** How Pokebots works, what features and tools exist, and how sessions and side threads coordinate. */
 export const POKEBOTS_GUIDE_SKILL_SLUG = "pokebots-guide";
-/** The skills OpenBot writes into every agent workspace. Add a new managed skill here too. */
+/** The skills Pokebots writes into every agent workspace. Add a new managed skill here too. */
 export const MANAGED_SKILL_SLUGS: ReadonlySet<string> = new Set([
   MANAGED_SKILL_SLUG,
   SKILL_CREATOR_SKILL_SLUG,
@@ -30,13 +30,13 @@ export const MANAGED_SKILL_SLUGS: ReadonlySet<string> = new Set([
   POKEBOTS_GUIDE_SKILL_SLUG,
 ]);
 export const OWNERSHIP_MARKER = SKILL_OWNERSHIP_MARKER;
-/** The workspace skill folders OpenBot writes. Each provider reads at least one of them. */
+/** The workspace skill folders Pokebots writes. Each provider reads at least one of them. */
 export const MANAGED_SKILL_FOLDERS = [".agents/skills", ".claude/skills"] as const;
 
 /** How many skills of one workspace are checked at a time. Each skill has two folders. */
 const SKILL_COPY_CONCURRENCY = 2;
 
-const logger = createOpenBotLogger("managed-skill-service");
+const logger = createPokebotsLogger("managed-skill-service");
 
 interface SyncTargetsResult {
   collisions: string[];

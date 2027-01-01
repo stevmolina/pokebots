@@ -25,7 +25,7 @@ const ROUTES: ReadonlySet<string> = new Set([
 ]);
 
 /**
- * The server's agents and server settings to or from an OpenBot transfer file. Only an owner or an
+ * The server's agents and server settings to or from a Pokebots transfer file. Only an owner or an
  * admin: an export holds every agent's memories and files, and an import adds server settings. The
  * token is the caller's own. Frozen by `instance-transfer-v1`; the apply that also replaces the
  * server preferences by `instance-transfer-full-copy-v1`.

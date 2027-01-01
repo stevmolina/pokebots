@@ -47,7 +47,7 @@ const { AgentService } = await import("../src/backend/agent-service");
 const { AgentStore } = await import("../src/backend/agent-store");
 const { runCauseEffect } = await import("../src/backend/effect-boundary");
 const { MailboxStore } = await import("../src/backend/mailbox-store");
-const { OpenBotDatabase } = await import("../src/backend/openbot-database");
+const { PokebotsDatabase } = await import("../src/backend/pokebots-database");
 
 type FakeTurn = "ok" | "fail" | "stall" | "loop";
 const turns = (...list: FakeTurn[]) => `<<TURNS${JSON.stringify(list)}TURNS>>`;
@@ -255,7 +255,7 @@ async function check(name: string, run: () => Promise<unknown>) {
 }
 
 await writeFile(fakeCodex, FAKE_CODEX, { mode: 0o755 });
-const database = new OpenBotDatabase(userData);
+const database = new PokebotsDatabase(userData);
 const store = new AgentStore(userData, home, database);
 const mailbox = new MailboxStore(userData, store.sharedRoot, store.database);
 const service = new AgentService({
@@ -272,7 +272,7 @@ service.on("event", (event) => events.push(event));
 const ended = (status: string | undefined) =>
   status === "completed" || status === "failed" || status === "interrupted" || status === "cancelled";
 
-/** Sends one request to a new agent and answers what OpenBot did with it. */
+/** Sends one request to a new agent and answers what Pokebots did with it. */
 async function request(name: string, script: FakeTurn[]) {
   const agent = await runCauseEffect(
     service.createAgent({

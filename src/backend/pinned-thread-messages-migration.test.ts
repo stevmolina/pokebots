@@ -8,8 +8,8 @@ import { afterEach, describe, expect, it } from "vitest";
 import { CRM_TABLES_AFTER_MIGRATION } from "./crm/crm-schema";
 import { runCauseEffect } from "./effect-boundary";
 import { THREAD_EVENT_COMPACTION_TABLES_AFTER_MIGRATION } from "./migrations/0065-thread-event-compaction";
-import { OpenBotDatabase } from "./openbot-database";
-import { migrateOpenBotDatabase } from "./openbot-database-schema";
+import { PokebotsDatabase } from "./pokebots-database";
+import { migratePokebotsDatabase } from "./pokebots-database-schema";
 
 // Failure modes: the upgrade changes or loses a row of any table, also a record of a deleted message;
 // a failed upgrade leaves the table or its marker; a newer or incomplete history is accepted; a pin
@@ -34,7 +34,7 @@ function databaseAt(version: number): DatabaseSync {
 function migrateUpTo(db: DatabaseSync, version: number): void {
   db.exec(`CREATE TEMP TRIGGER stop_at_version BEFORE INSERT ON schema_migrations WHEN new.version > ${version}
     BEGIN SELECT RAISE(ABORT, 'fixture stop'); END;`);
-  expect(() => migrateOpenBotDatabase(db)).toThrow(`migration to version ${version + 1} failed`);
+  expect(() => migratePokebotsDatabase(db)).toThrow(`migration to version ${version + 1} failed`);
   db.exec("DROP TRIGGER stop_at_version");
 }
 
@@ -112,7 +112,7 @@ describe("pinned thread messages migration", () => {
       const before = contents(db);
       expect(before.projection_thread_messages).toHaveLength(2);
       expect(before.projection_deleted_thread_messages).toHaveLength(1);
-      migrateOpenBotDatabase(db);
+      migratePokebotsDatabase(db);
       expect(contents(db)).toEqual({ ...before, ...PIN_TABLES });
       expectHealthy(db);
     },
@@ -125,13 +125,13 @@ describe("pinned thread messages migration", () => {
     const before = contents(db);
     db.exec(`CREATE TEMP TRIGGER fail_marker BEFORE INSERT ON schema_migrations WHEN new.version=61
       BEGIN SELECT RAISE(ABORT, 'late failure'); END;`);
-    expect(() => migrateOpenBotDatabase(db)).toThrow("migration to version 61 failed");
+    expect(() => migratePokebotsDatabase(db)).toThrow("migration to version 61 failed");
     expect(contents(db)).toEqual(before);
     expect(pinTables(db)).toEqual([]);
     expect(db.prepare("SELECT version FROM schema_migrations WHERE version=61").all()).toEqual([]);
     expect(db.prepare("PRAGMA foreign_keys").get()).toEqual({ foreign_keys: 1 });
     db.exec("DROP TRIGGER fail_marker");
-    migrateOpenBotDatabase(db);
+    migratePokebotsDatabase(db);
     expect(contents(db)).toEqual({ ...before, ...PIN_TABLES });
     expectHealthy(db);
   });
@@ -142,9 +142,9 @@ describe("pinned thread messages migration", () => {
     seedDeletedRecord(db);
     const before = contents(db);
     db.exec("INSERT INTO schema_migrations VALUES(73, 'now')");
-    expect(() => migrateOpenBotDatabase(db)).toThrow("newer than this application supports");
+    expect(() => migratePokebotsDatabase(db)).toThrow("newer than this application supports");
     db.exec("DELETE FROM schema_migrations WHERE version=73; DELETE FROM schema_migrations WHERE version=20");
-    expect(() => migrateOpenBotDatabase(db)).toThrow("missing version 20");
+    expect(() => migratePokebotsDatabase(db)).toThrow("missing version 20");
     expect(contents(db)).toEqual(before);
     expect(pinTables(db)).toEqual([]);
   });
@@ -152,7 +152,7 @@ describe("pinned thread messages migration", () => {
   it("refuses to open a version 61 database in an older application", () => {
     const db = databaseAt(60);
     seed(db);
-    migrateOpenBotDatabase(db);
+    migratePokebotsDatabase(db);
     db.prepare(
       `INSERT INTO projection_pinned_thread_messages (thread_id, message_id, pinned_at, pinned_by_kind)
        VALUES ('thread-chief', 'message-1', '2026-01-02', 'person')`,
@@ -160,14 +160,14 @@ describe("pinned thread messages migration", () => {
     const after = contents(db);
     // The next release adds 65: this application is the older one for that database.
     db.exec("INSERT INTO schema_migrations VALUES(73, 'now')");
-    expect(() => migrateOpenBotDatabase(db)).toThrow("newer than this application supports");
+    expect(() => migratePokebotsDatabase(db)).toThrow("newer than this application supports");
     expect(contents(db)).toEqual(after);
   });
 
   it("refuses a pin of no thread, an empty id, a bad pinner or a second pin, and the pin goes with its thread", () => {
     const db = databaseAt(60);
     seed(db);
-    migrateOpenBotDatabase(db);
+    migratePokebotsDatabase(db);
     const insert = db.prepare(`INSERT INTO projection_pinned_thread_messages
       (thread_id, message_id, pinned_at, pinned_by_kind, pinned_by_id, pinned_by_name)
       VALUES (?, ?, '2026-01-02', ?, ?, ?)`);
@@ -220,7 +220,7 @@ describe("pinned thread messages", () => {
   it("lists pins newest first over threads, keeps the pinner, hides a pin of no shown message, and a delete removes the pin", async () => {
     const root = await mkdtemp(join(tmpdir(), "openbot-db-pins-"));
     roots.push(root);
-    const database = new OpenBotDatabase(root);
+    const database = new PokebotsDatabase(root);
     await runCauseEffect(database.initialize());
     try {
       const agent = testAgent();

@@ -5,10 +5,10 @@ import type { LandingIconName } from "../../components/landing/LandingIcon";
 
 // One comparison page, as data. The page draws every part from it, and the FAQ
 // structured data is built from the same questions, so the two can not disagree.
-// There are three kinds: OpenBot against one rival, two other products against
+// There are three kinds: Pokebots against one rival, two other products against
 // each other (a matchup), and a roundup of many apps.
 
-type ComparisonSide = "openbot" | "rival";
+type ComparisonSide = "pokebots" | "rival";
 type MatchupSide = "a" | "b";
 
 /** One row of the table: the text of each side, keyed by the side. */
@@ -34,8 +34,8 @@ export interface ComparisonSource {
   url: string;
 }
 
-/** A plan or a model that an OpenBot agent can run on. The same on every comparison. */
-export interface OpenBotPlan {
+/** A plan or a model that a Pokebots agent can run on. The same on every comparison. */
+export interface PokebotsPlan {
   /** The provider whose logo the page shows, or `custom` for a model server of your own. */
   provider: ProviderLogoVariant | "custom";
   name: string;
@@ -45,7 +45,7 @@ export interface OpenBotPlan {
 // The released providers (`packages/contracts/src/agent-providers.ts`), with the
 // sign-in each one uses (`src/backend/provider-drivers.ts`), and the custom
 // OpenAI-compatible provider that OpenCode runs.
-export const OPENBOT_PLANS: readonly OpenBotPlan[] = [
+export const POKEBOTS_PLANS: readonly PokebotsPlan[] = [
   { provider: "codex", name: "ChatGPT", plan: "Your ChatGPT plan, through Codex." },
   { provider: "claude", name: "Claude", plan: "Your Claude plan, through Claude Code." },
   { provider: "antigravity", name: "Gemini", plan: "Your Google AI Pro or Ultra plan." },
@@ -61,17 +61,17 @@ export const OPENBOT_PLANS: readonly OpenBotPlan[] = [
 ];
 
 /** The app languages, without "system". From the contract, so a new language changes the pages. */
-export const OPENBOT_LANGUAGE_COUNT = APP_LANGUAGES.filter((language) => language !== "system").length;
+export const POKEBOTS_LANGUAGE_COUNT = APP_LANGUAGES.filter((language) => language !== "system").length;
 
-const OPENBOT_PLANS_TEXT =
+const POKEBOTS_PLANS_TEXT =
   "Pokebots runs the provider tools you already use, with the plans you already pay for: Codex with your ChatGPT plan, Claude Code with your Claude plan, Gemini with your Google AI Pro or Ultra plan, Grok CLI with your Grok account or an xAI API key, Cursor CLI with your Cursor plan or a Cursor API key, Cline with your Cline account, and Muse Code with your Meta account or a Meta API key. OpenCode runs free models, or your own model on any OpenAI-compatible server, also one on your computer. Pi runs the providers you sign in to with /login, and Inception's Mercury models run with an Inception API key. Any agent that speaks the Agent Client Protocol, such as Goose, Qwen Code or GitHub Copilot, runs as a custom agent. You choose the provider, the model and the reasoning effort for each agent.";
 
 /**
- * The OpenBot side of the rows and sections that are the same on each "OpenBot vs" page. A page
- * writes its own text only where the rival changes what OpenBot must say. The claims come from the
+ * The Pokebots side of the rows and sections that are the same on each "OpenBot vs" page. A page
+ * writes its own text only where the rival changes what Pokebots must say. The claims come from the
  * repository: `packages/contracts/src/agent-providers.ts` and the release notes in `CHANGELOG.md`.
  */
-export const OPENBOT_TEXT = {
+export const POKEBOTS_TEXT = {
   models:
     "Use the plans you already have: ChatGPT, Claude, Gemini, Grok, Cursor, Cline or Muse Code. Or run OpenCode's free models, Pi, Inception's Mercury models, your own model, or any agent that speaks the Agent Client Protocol. Choose one for each agent, and change it later.",
   offline:
@@ -80,7 +80,7 @@ export const OPENBOT_TEXT = {
     "Apps for iPhone and Android, and a web app, connect from anywhere. Chats and files go over an encrypted connection between your devices, with no VPN, and no cloud stores them. Private network mode keeps them on Tailscale or your own Wi-Fi.",
   teams:
     "Each agent is a full coding agent with its own job. They give work to each other in shared channels. Coworkers join one team host, and roles set who can view, chat with or manage each agent.",
-  regions: `In any country: Pokebots has no region lock. The desktop app is in ${OPENBOT_LANGUAGE_COUNT} languages, from English, German and Spanish to Japanese, Korean and Turkish, and hosted servers run in the EU. Each AI provider sets the countries for its own plan.`,
+  regions: `In any country: Pokebots has no region lock. The desktop app is in ${POKEBOTS_LANGUAGE_COUNT} languages, from English, German and Spanish to Japanese, Korean and Turkish, and hosted servers run in the EU. Each AI provider sets the countries for its own plan.`,
   apps: "macOS, Windows and Linux, mobile apps for iPhone and Android, and a web app.",
   backupModels:
     "When a plan reaches its limit, or a provider is overloaded or down, an agent can move to a backup model on another provider. It keeps its chat and workspace, and a note in the chat shows the switch.",
@@ -90,12 +90,12 @@ export const OPENBOT_TEXT = {
     "Dictate a message, or talk to an agent in the Voice pane and interrupt it by speaking. Local models turn your speech into text and read replies aloud in 31 languages, so only the text goes to the agent.",
   chatApps:
     "Agents answer in Slack, Discord and Telegram, and a routine can send its answers there. Connect more than one Slack workspace or Discord server.",
-  plansSection: `${OPENBOT_PLANS_TEXT} When a plan reaches its limit or a provider is down, the agent can move to a backup model. When you move an agent to a different provider, it keeps its role, workspace and conversation.`,
-  plansList: OPENBOT_PLANS_TEXT,
-  /** The OpenBot side of the "How agents work as a team" section. */
+  plansSection: `${POKEBOTS_PLANS_TEXT} When a plan reaches its limit or a provider is down, the agent can move to a backup model. When you move an agent to a different provider, it keeps its role, workspace and conversation.`,
+  plansList: POKEBOTS_PLANS_TEXT,
+  /** The Pokebots side of the "How agents work as a team" section. */
   teamSection:
     "In Pokebots, each agent is a full coding agent: Codex, Claude Code, Gemini, Grok CLI, Cursor CLI, Cline, OpenCode, Pi, Muse Code or an agent of your own, each with its own job and workspace. A lead agent can give parts of a task to other agents in a shared channel. You follow their work and step in when a decision needs you. For a team of people, one computer runs the host and the others join it; the chats and files stay on the host. Roles set which agents each member can view, chat with or manage.",
-  /** The answer to "Can I use my … subscription with OpenBot?". */
+  /** The answer to "Can I use my … subscription with Pokebots?". */
   plansFaq:
     "Yes. Pokebots signs in to each provider tool with your own account: your ChatGPT plan for Codex, your Claude plan for Claude Code, and a Google AI Pro or Ultra plan for Gemini. Grok CLI uses your Grok account or an xAI API key, Cursor CLI your Cursor plan, Cline your Cline account, and Muse Code your Meta account. When a plan reaches its limit, an agent can move to a backup model on another provider. Pokebots adds no charge of its own.",
   workSection:
@@ -104,9 +104,9 @@ export const OPENBOT_TEXT = {
     "The Pokebots apps for iPhone and Android, and the web app, connect to the computer that runs your agents. From anywhere, you chat with them, follow their progress, approve their actions and send files, and from the phone you can drive their browser. The connection goes directly between your devices when it can, it is encrypted, and no cloud stores your chats or files. You set up no VPN or tunnel. Turn on Private network, and devices connect only over Tailscale or the same Wi-Fi. The phone app locks with Face ID, Touch ID or a PIN. Agents can also answer in Slack, Discord and Telegram. Remote access needs a Pokebots account.",
 } as const;
 
-/** OpenBot against one rival. The kind is optional, so the first pages need no edit. */
+/** Pokebots against one rival. The kind is optional, so the first pages need no edit. */
 export interface Comparison {
-  kind?: "openbot";
+  kind?: "pokebots";
   rival: {
     /** The product's own spelling. */
     name: string;
@@ -114,9 +114,9 @@ export interface Comparison {
   };
   /** The one-sentence answer under the title. */
   answer: string;
-  chooseOpenBot: readonly string[];
+  choosePokebots: readonly string[];
   chooseRival: readonly string[];
-  /** How the rival gets its models and how you pay for them, next to `OPENBOT_PLANS`. */
+  /** How the rival gets its models and how you pay for them, next to `POKEBOTS_PLANS`. */
   rivalPlans: string;
   rows: readonly ComparisonRow[];
   /** What the two have in common, before the differences. */
@@ -173,13 +173,13 @@ interface MatchupProduct {
   /** The product's own spelling. */
   name: string;
   mark: RivalMarkName;
-  /** The OpenBot plan that runs this product, which the page shows first. */
+  /** The Pokebots plan that runs this product, which the page shows first. */
   provider: ProviderLogoVariant;
 }
 
 /**
- * Two products that OpenBot runs, against each other. Neither side is OpenBot, and
- * neither is recommended: the page compares them, then says that OpenBot runs both.
+ * Two products that Pokebots runs, against each other. Neither side is Pokebots, and
+ * neither is recommended: the page compares them, then says that Pokebots runs both.
  */
 export interface MatchupComparison {
   kind: "matchup";
@@ -190,8 +190,8 @@ export interface MatchupComparison {
   chooseB: readonly string[];
   rows: readonly ComparisonRow<MatchupSide>[];
   intro: string;
-  /** How OpenBot runs both products, with the plans you have, as one team. */
-  bothInOpenBot: string;
+  /** How Pokebots runs both products, with the plans you have, as one team. */
+  bothInPokebots: string;
   /** Not given when the benchmark does not test one of the two products. */
   benchmark?: Benchmark;
   sections: readonly ComparisonSection<MatchupSide>[];
@@ -203,7 +203,7 @@ export interface MatchupComparison {
 
 export interface RoundupApp {
   name: string;
-  mark: RivalMarkName | "openbot";
+  mark: RivalMarkName | "pokebots";
   /** The slugs of the comparisons that include this app. */
   comparisons: readonly string[];
   bestFor: string;
@@ -213,7 +213,7 @@ export interface RoundupApp {
   summary: string;
 }
 
-/** Many apps in one list, each with the comparisons that include it. OpenBot is first, and the page says who wrote it. */
+/** Many apps in one list, each with the comparisons that include it. Pokebots is first, and the page says who wrote it. */
 export interface RoundupComparison {
   kind: "roundup";
   answer: string;
@@ -256,7 +256,7 @@ export function roundupAppAnchor(app: RoundupApp): string {
 
 /**
  * schema.org `ItemList` of a roundup, in the order the page shows. No rating or
- * review: OpenBot is on the list, and a maker does not review its own app.
+ * review: Pokebots is on the list, and a maker does not review its own app.
  */
 export function roundupItemListStructuredData(
   roundup: RoundupComparison,

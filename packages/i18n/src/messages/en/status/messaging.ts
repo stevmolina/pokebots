@@ -62,7 +62,7 @@ export const messages = defineMessages("status.messaging", {
     "👋 *Pokebots is connected*\n\nThe people you allow in Pokebots can now write to this number. A new person gets a code: approve it in Pokebots under Requests.\n\nSend *stop* to stop a request.",
   // Notices in the owner's own chat when another Pokebots is linked to the same number, or when the
   // chat gets requests too fast, as two OpenBots that answer each other do.
-  "status.messaging.whatsappOtherOpenBot":
+  "status.messaging.whatsappOtherPokebots":
     "Another Pokebots is linked to this WhatsApp number, so you can get two answers. To fix this, open Linked devices in WhatsApp on your phone and log out the Pokebots that you do not use.",
   "status.messaging.whatsappPaused":
     "Pokebots stopped answering here for 10 minutes: too many messages came in a short time. If another Pokebots is linked to this number, open Linked devices in WhatsApp on your phone and log out the Pokebots that you do not use.",

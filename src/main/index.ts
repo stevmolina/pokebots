@@ -15,7 +15,7 @@ import {
 } from "@pokebots/contracts/ipc";
 import { createFormat, localeDirection, resolveLocale, translateFor, withHourCycle } from "@pokebots/i18n";
 import { localizeSourceText } from "@pokebots/i18n/source";
-import { createOpenBotLogger, toLogValue } from "@pokebots/logging";
+import { createPokebotsLogger, toLogValue } from "@pokebots/logging";
 import { createRemoteDirectoryRefresh } from "@pokebots/team-client/remote-directory";
 import { Effect, Semaphore } from "effect";
 import {
@@ -38,7 +38,7 @@ import {
 import { localTimezone } from "../backend/agent/routine-tools";
 import { setDiskRestoreProbe } from "../backend/disk-restore";
 import { runCauseEffect } from "../backend/effect-boundary";
-import { LATEST_SCHEMA_VERSION, NewerDatabaseError } from "../backend/openbot-database-schema";
+import { LATEST_SCHEMA_VERSION, NewerDatabaseError } from "../backend/pokebots-database-schema";
 import { OWNER_NOTIFICATION_KEY } from "./agent-notification-level-store";
 import { watchAppArchive } from "./app-archive-watch";
 import { readAppVariant, resolveAppIconPath, resolveLogoColorIconPath, resolveMenuBarIconPath } from "./app-icon";
@@ -218,7 +218,7 @@ import { setInitialWindowGlass, setWindowAppearance } from "./window-appearance"
 import { placeWindowButtons } from "./window-buttons";
 import { restartOutsideWindowsPackage } from "./windows-package-restart";
 
-const logger = createOpenBotLogger("main");
+const logger = createPokebotsLogger("main");
 
 // Electron keeps running after both events: an unhandled rejection only prints a warning, and a
 // monitor leaves the default exception handling in place, except after `hideExceptionErrorBox`. These
@@ -280,7 +280,7 @@ type ExitReason =
 let exitRecorded = false;
 
 /**
- * Records once why OpenBot quits, in the main log and in the trace, before the teardown closes the
+ * Records once why Pokebots quits, in the main log and in the trace, before the teardown closes the
  * trace. The first reason wins: closing the window then also quits. A process that ends with no such
  * line and no crash dump stopped from outside with a signal that cannot be caught, such as SIGKILL or
  * Task Manager.
@@ -326,9 +326,9 @@ const developmentRemoteRole =
     ? process.env.OPENBOT_DEV_REMOTE_ROLE
     : null;
 const developmentTestClientEnabled = !app.isPackaged && process.env.OPENBOT_DEV_TEST_CLIENT_ENABLED === "1";
-// Before any child process starts: agents must not run as part of a Claude Code session that started OpenBot.
+// Before any child process starts: agents must not run as part of a Claude Code session that started Pokebots.
 removeClaudeCodeSessionEnvironment(process.env);
-// Before any child process starts: agents must not report to the Orca pane that started OpenBot.
+// Before any child process starts: agents must not report to the Orca pane that started Pokebots.
 removeOrcaPaneEnvironment(process.env);
 // Before any child process starts: this removes the single-use claim from the environment they inherit.
 const hostedServer = takeHostedServerEnvironment(process.env, app.isPackaged, process.platform);
@@ -522,7 +522,7 @@ if (hasSingleInstanceLock) {
         `Pokebots ${attempts.appVersion} did not finish its start ${attempts.consecutiveFailures} times in a row (previous start: ${attempts.previousOutcome}, last failure: ${attempts.lastFailure ?? "none"}).`,
       );
     // After crashes at launch, AppKit asks before `ready` whether to reopen the windows, and its
-    // modal alert stops the start until someone answers. OpenBot restores no macOS window state.
+    // modal alert stops the start until someone answers. Pokebots restores no macOS window state.
     // A registered default is in memory for this process only, and a value the user set wins. The
     // forced failure also needs it: all development builds share the crash history of Electron.app.
     if (process.platform === "darwin" && (attempts.consecutiveFailures > 0 || forcedStartFailure !== null))
@@ -624,7 +624,7 @@ let systemSessionEndFlushStarted = false;
 let relaunchRequested = false;
 /**
  * Set by a quit signal, by `before-quit` and by a Windows `session-end`, and never cleared. Not
- * `isQuitting`: a Windows session end that another app cancels also sets that, and then OpenBot
+ * `isQuitting`: a Windows session end that another app cancels also sets that, and then Pokebots
  * keeps running.
  */
 let quitStarted = false;
@@ -849,12 +849,12 @@ function showAppIcon(icon: NativeImage): void {
 }
 
 /**
- * Outside macOS, closing the main window ends OpenBot, unless the user chose to keep it running in
+ * Outside macOS, closing the main window ends Pokebots, unless the user chose to keep it running in
  * the background. The window is then hidden, not closed, so this event does not come.
  *
  * `window-all-closed` cannot carry that on its own any more. The Computer Use overlays are hidden
  * between actions and closed only after a minute of idle, and a hidden window is still a window,
- * so the event may never arrive: the user would close the last window they can see and leave OpenBot
+ * so the event may never arrive: the user would close the last window they can see and leave Pokebots
  * and the driver running with no way back to them.
  */
 function attachQuitOnMainWindowClose(window: BrowserWindow): void {
@@ -863,7 +863,7 @@ function attachQuitOnMainWindowClose(window: BrowserWindow): void {
     if (isQuitting || windows.getFullWindows().some((candidate) => candidate.isVisible())) return;
     if (windows.getMainWindow() && services?.appBehavior.keepRunningInBackground) return;
     recordExit("main_window_closed");
-    // `quit`, not a teardown of its own: `before-quit` below is what OpenBot shuts down through,
+    // `quit`, not a teardown of its own: `before-quit` below is what Pokebots shuts down through,
     // and it already ignores a second request while the first one runs.
     app.quit();
   });
@@ -876,7 +876,7 @@ function attachQuitOnMainWindowClose(window: BrowserWindow): void {
  * registered when the first window is built, long before any service exists, which is why every
  * read below goes through `services?.`.
  *
- * Another app can cancel a session end after the query, and OpenBot then keeps running. Provider
+ * Another app can cancel a session end after the query, and Pokebots then keeps running. Provider
  * runtimes stop only on `session-end`: a stopped manager does not start again, so stopping it on the
  * query left every later Download failing with "OpenBot is closing." (#2518).
  */
@@ -1510,7 +1510,7 @@ async function presentApplication(): Promise<void> {
   // A Windows development build does not register: the handler would be bare `electron.exe`.
   // A macOS development build does not register either: macOS ignores the path and arguments and
   // names the `com.github.Electron` bundle, so the link took `openbot://` from an installed
-  // OpenBot and opened some worktree's bare Electron.app. `bun run dev:slack` has a loopback return.
+  // Pokebots and opened some worktree's bare Electron.app. `bun run dev:slack` has a loopback return.
   await Effect.runPromise(
     installLinuxDesktopEntry({ platform: process.platform, environment: process.env, iconPath: appIconPath }),
   );
@@ -2537,7 +2537,7 @@ if (!hasSingleInstanceLock) {
         // The services, and with them the saved language, may not exist yet. Then the system language applies.
         const locale = services?.language.locale ?? resolveLocale("system", app.getLocale());
         const translate = services?.language.translate ?? translateFor(locale);
-        // A newer OpenBot migrated the data: install that release instead of a dead-end error (#4969).
+        // A newer Pokebots migrated the data: install that release instead of a dead-end error (#4969).
         if (error instanceof NewerDatabaseError) {
           recoverFromNewerDatabase({
             window: windowHolder.current,

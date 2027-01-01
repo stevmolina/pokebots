@@ -1,13 +1,13 @@
-import type { OpenBotDesktopApi } from "@pokebots/contracts/ipc";
+import type { PokebotsDesktopApi } from "@pokebots/contracts/ipc";
 
 /**
  * What team presence reaches in main: who is online, and whether this member is typing.
  */
 export interface TeamPort {
-  servers: Pick<OpenBotDesktopApi["servers"], "onPresence" | "setTyping">;
+  servers: Pick<PokebotsDesktopApi["servers"], "onPresence" | "setTyping">;
 }
 
-/** Read on each call: tests and stories replace `window.openbot` per case. */
+/** Read on each call: tests and stories replace `window.pokebots` per case. */
 export function teamPort(): TeamPort {
-  return window.openbot;
+  return window.pokebots;
 }

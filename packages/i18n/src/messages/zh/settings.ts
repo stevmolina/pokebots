@@ -487,7 +487,7 @@ export const messages = {
   "settings.profile.share.copied": "图片已复制",
   "settings.profile.share.copyFailed": "无法复制图片。",
   "settings.profile.share.createFailed": "无法生成图片。",
-  "settings.profile.share.fileName": "openbot-activity.png",
+  "settings.profile.share.fileName": "pokebots-activity.png",
   // The text in the image to share.
   "settings.profile.share.caption": "我与 Pokebots 的过去六个月",
   "settings.profile.activity.title": "这台电脑上的活动",

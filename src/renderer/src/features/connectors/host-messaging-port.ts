@@ -26,7 +26,7 @@ export type HostMessagingApi = Pick<
  */
 export function hostMessagingApi(
   serverId: () => string | undefined,
-  host: () => HostMessagingApi = () => window.openbot.messaging,
+  host: () => HostMessagingApi = () => window.pokebots.messaging,
 ): MessagingApi {
   const call = <T>(method: (api: HostMessagingApi, serverId: string) => Promise<T>) => {
     const id = serverId();

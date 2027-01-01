@@ -1,9 +1,9 @@
-import { createOpenBotLogger } from "@pokebots/logging";
+import { createPokebotsLogger } from "@pokebots/logging";
 import { sendActionId } from "@pokebots/team-client/visible-timing";
 
 /** The messages that wait for a reply and that this host follows. Older ones go first. */
 const SEND_LIMIT = 64;
-const logger = createOpenBotLogger("slow-call");
+const logger = createPokebotsLogger("slow-call");
 
 interface SendStage {
   action: string;

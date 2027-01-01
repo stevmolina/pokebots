@@ -1,7 +1,7 @@
 import type { DatabaseSync } from "node:sqlite";
 import { isDynamicRecord, isNumber } from "@pokebots/contracts/runtime-values";
 import { sourceText } from "@pokebots/i18n/source";
-import { createOpenBotLogger, toLogValue } from "@pokebots/logging";
+import { createPokebotsLogger, toLogValue } from "@pokebots/logging";
 import { withTransaction } from "./database/sqlite-transaction";
 import type { OpenBotMigration } from "./migrations/migration";
 import { MIGRATIONS } from "./migrations/registry";
@@ -12,7 +12,7 @@ const BASELINE_SCHEMA_VERSION = 8;
 // A new database runs the same migrations as an existing one, from the version 8 baseline, so a new
 // install and an upgraded install cannot get different schemas.
 
-export interface OpenBotMigrationOptions {
+export interface PokebotsMigrationOptions {
   appliedAt?: string;
   warn?: (message: string, error: unknown) => void;
   /** The last connection closed cleanly, so SQLite removed the write-ahead log. */
@@ -24,22 +24,22 @@ export interface OpenBotMigrationOptions {
   throughVersion?: number;
 }
 
-const logger = createOpenBotLogger("openbot-database-schema");
+const logger = createPokebotsLogger("openbot-database-schema");
 
 /** The highest schema version that this build can open. */
 export const LATEST_SCHEMA_VERSION = MIGRATIONS[MIGRATIONS.length - 1]?.version ?? BASELINE_SCHEMA_VERSION;
 
 /**
- * True when `migrateOpenBotDatabase` will run a migration, also on a new database. It ends with the full
+ * True when `migratePokebotsDatabase` will run a migration, also on a new database. It ends with the full
  * check on this connection, so a check elsewhere before it would only read the file twice.
  */
-export function openBotDatabaseNeedsMigration(db: DatabaseSync): boolean {
+export function pokebotsDatabaseNeedsMigration(db: DatabaseSync): boolean {
   if (!hasExistingSchema(db)) return true;
   const currentVersion = latestAppliedVersion(readAppliedVersions(db));
   return MIGRATIONS.some((migration) => migration.version > currentVersion);
 }
 
-export function migrateOpenBotDatabase(db: DatabaseSync, options: OpenBotMigrationOptions = {}): void {
+export function migratePokebotsDatabase(db: DatabaseSync, options: PokebotsMigrationOptions = {}): void {
   validateMigrationRegistry();
   const appliedAt = options.appliedAt ?? new Date().toISOString();
   const isNewDatabase = !hasExistingSchema(db);
@@ -120,7 +120,7 @@ function readAppliedVersions(db: DatabaseSync): number[] {
 }
 
 /**
- * A newer OpenBot migrated the database. This build stops before it writes anything; the start can
+ * A newer Pokebots migrated the database. This build stops before it writes anything; the start can
  * recover by installing a release that knows the version (`src/main/newer-database-recovery.ts`).
  */
 export class NewerDatabaseError extends Error {

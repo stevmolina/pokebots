@@ -71,8 +71,8 @@ import {
   isSessionPlacementResult,
   type LocalBrowserSecretResponse,
   type MarkAgentTaskReadInput,
-  type OpenBotDesktopApi,
   type PinnedMessagesSnapshot,
+  type PokebotsDesktopApi,
   type QueuedMessageReceipt,
   type ReadAgentTaskAroundInput,
   type ReadAgentTaskPageInput,
@@ -1066,7 +1066,7 @@ export const stageInstanceTransferInParts = Effect.fn("TeamClient.stageInstanceT
   );
 });
 
-/** Sends an OpenBot transfer file to the host. Send it only to a host that serves `instance-transfer-v1`. */
+/** Sends a Pokebots transfer file to the host. Send it only to a host that serves `instance-transfer-v1`. */
 export const stageInstanceTransfer = Effect.fn("TeamClient.stageInstanceTransfer")(function* (
   request: TeamApiRequest,
   upload: RemoteFileUpload,
@@ -1195,7 +1195,7 @@ export const respondToBrowserSecret = Effect.fn("TeamClient.respondToBrowserSecr
 
 /** The channel calls of the desktop IPC surface, which a remote desktop sends to the host the same way. */
 export type TeamChannelsApi = Pick<
-  OpenBotDesktopApi["agent"],
+  PokebotsDesktopApi["agent"],
   | "listChannels"
   | "readChannel"
   | "channelCommand"
@@ -1279,7 +1279,7 @@ const decodeRoutineRuns = guardedListDecoder(isRoutineRun, "routine run list");
 
 /** The agent routine calls of the desktop IPC surface, which a remote desktop sends to the host the same way. */
 export type TeamAgentRoutinesApi = Pick<
-  OpenBotDesktopApi["agent"],
+  PokebotsDesktopApi["agent"],
   "listRoutines" | "createRoutine" | "updateRoutine" | "deleteRoutine" | "testRoutine" | "listRoutineRuns"
 >;
 
@@ -1402,7 +1402,7 @@ export function teamAgentRoutinesApi(
  * The routine canvas calls of the desktop IPC surface. Send them only to a host that serves
  * `routine-flows-v1`, and `stopRun` only to one that also serves `routine-flow-stop-v1`.
  */
-export type TeamRoutineFlowsApi = OpenBotDesktopApi["routineFlows"];
+export type TeamRoutineFlowsApi = PokebotsDesktopApi["routineFlows"];
 
 const decodeRoutineFlowCanvas = guardedDecoder(isRoutineFlowCanvas, "routine flow canvas");
 const decodeRoutineFlowLink = guardedDecoder(isRoutineFlowLink, "routine flow link");

@@ -1,6 +1,6 @@
 // Runs the real account server hosted-server service on a migrated SQLite database, with a boat API
 // that answers a start in each of its ways. boat can keep a stopped machine in memory and continue it
-// with no boot (`"status": "running"`). Then the flag of the pre-stop hook stays in /run and OpenBot
+// with no boot (`"status": "running"`). Then the flag of the pre-stop hook stays in /run and Pokebots
 // does not start, so the Worker must run the command that removes the flag. A start with a boot
 // (`"status": "resuming"`) and a refused start must not run a command, and a failed command must not
 // fail the wake. The command runs after the wake reply.

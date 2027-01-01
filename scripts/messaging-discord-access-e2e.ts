@@ -1,4 +1,4 @@
-// Checks two Discord servers on one OpenBot server, the place list of a large Discord server, the role list of a Discord server, the
+// Checks two Discord servers on one Pokebots server, the place list of a large Discord server, the role list of a Discord server, the
 // replied-to message as context, a forwarded message as context, embeds as context, and an earlier image posted without a mention as context. A Gateway event goes through Signal's normalizer
 // (`remote/api/src/discord-events.ts`), a JSON round trip and the host's decoder, into the real
 // Discord driver and messaging service on a temporary profile. Signal's API (`makeDiscordApi`) runs
@@ -34,7 +34,7 @@ import {
   MessagingAdapterError,
   type MessagingIngress,
 } from "../src/backend/messaging/messaging-types";
-import { OpenBotDatabase } from "../src/backend/openbot-database";
+import { PokebotsDatabase } from "../src/backend/pokebots-database";
 import { SidebarLayoutStore } from "../src/backend/sidebar-layout-store";
 import { parseSetDiscordAccessInput } from "../src/main/ipc/messaging-inputs";
 
@@ -291,7 +291,7 @@ interface Booted {
 }
 
 async function boot<T>(use: (services: Booted) => Promise<T>): Promise<T> {
-  const database = new OpenBotDatabase(userData);
+  const database = new PokebotsDatabase(userData);
   const store = new AgentStore(userData, home, database);
   const mailbox = new MailboxStore(userData, store.sharedRoot, store.database);
   const sidebar = new SidebarLayoutStore(join(userData, "sidebar-layout.json"));
@@ -360,7 +360,7 @@ interface Mention {
   };
 }
 
-/** One MESSAGE_CREATE that mentions OpenBot, through Signal and the relay. Returns Signal's delivery. */
+/** One MESSAGE_CREATE that mentions Pokebots, through Signal and the relay. Returns Signal's delivery. */
 async function mention(message: Mention) {
   const actions = signal.handle(
     gateway("MESSAGE_CREATE", {
@@ -422,7 +422,7 @@ const received = (messageId: string) =>
       call.method === "PUT" && call.route.includes(`/messages/${messageId}/reactions/${encodeURIComponent("👀")}/`),
   );
 
-/** Whether OpenBot reacted to the message, or posted a reply to it. */
+/** Whether Pokebots reacted to the message, or posted a reply to it. */
 function touched(messageId: string): boolean {
   return calls.some(
     (call) => call.route.includes(`/messages/${messageId}`) || JSON.stringify(call.body ?? null).includes(messageId),
@@ -512,7 +512,7 @@ try {
     return { listed: listed.places.length, firstThread: threadIds[0], note: listed.note };
   });
 
-  await step("a mention of OpenBot's own role reaches OpenBot; a mention of another role does not", async () => {
+  await step("a mention of Pokebots's own role reaches Pokebots; a mention of another role does not", async () => {
     // Discord's autocomplete can choose the role that Discord made for the bot instead of the bot.
     const BOT_ROLE = "1300000000000000001";
     const OTHER_ROLE = "1300000000000000002";
@@ -579,7 +579,7 @@ try {
     return { botRole: BOT_ROLE, otherRole: OTHER_ROLE };
   });
 
-  // Two Discord servers connect to one OpenBot server, as after two installs.
+  // Two Discord servers connect to one Pokebots server, as after two installs.
   await boot(async ({ threads }) => {
     for (const [guildId, name] of [
       [GUILD_ONE, "Nightly"],
@@ -843,7 +843,7 @@ try {
             : realFetch(input, init),
         realFetch,
       );
-      // tomek posts only an image and does not mention OpenBot, so Signal does not pass it on.
+      // tomek posts only an image and does not mention Pokebots, so Signal does not pass it on.
       channelOne.push({
         id: posted,
         content: "",

@@ -1,5 +1,5 @@
 import { RENDERER_TIMING_LIMITS } from "@pokebots/contracts/ipc";
-import { createOpenBotLogger } from "@pokebots/logging";
+import { createPokebotsLogger } from "@pokebots/logging";
 import {
   evaluateSlowUiAction,
   type SlowUiActionInput,
@@ -9,7 +9,7 @@ import {
 import { appPort } from "./app-port";
 import { takeVisibleTimings } from "./visible-timing";
 
-const slowUiLogger = createOpenBotLogger("slow-call");
+const slowUiLogger = createPokebotsLogger("slow-call");
 
 /** Logs a slow UI action breakdown when total duration exceeds the threshold. */
 export function reportSlowUiAction(input: SlowUiActionInput): void {

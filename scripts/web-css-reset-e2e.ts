@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
-import { createOpenBotLogger } from "@pokebots/logging";
+import { createPokebotsLogger } from "@pokebots/logging";
 import { webkit } from "playwright-core";
 import { scopePseudoElementReset } from "./web-stylesheet";
 
@@ -19,7 +19,7 @@ try {
   const output = resolve(import.meta.dirname, "../.openbot-build/web-css-reset/report.json");
   mkdirSync(resolve(output, ".."), { recursive: true });
   writeFileSync(output, `${JSON.stringify({ margin }, null, 2)}\n`);
-  createOpenBotLogger("web-css-reset-e2e").info(`Report: ${output}`);
+  createPokebotsLogger("web-css-reset-e2e").info(`Report: ${output}`);
 } finally {
   await browser.close();
 }

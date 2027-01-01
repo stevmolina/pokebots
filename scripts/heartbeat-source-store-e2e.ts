@@ -5,11 +5,11 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { runCauseEffect } from "../src/backend/effect-boundary";
 import { HeartbeatSourceStore } from "../src/backend/heartbeat-source-store";
-import { OpenBotDatabase } from "../src/backend/openbot-database";
+import { PokebotsDatabase } from "../src/backend/pokebots-database";
 
 const root = mkdtempSync(join(tmpdir(), "heartbeat-source-"));
 const output = resolve(import.meta.dirname, "../.openbot-build/heartbeat-source-store-e2e");
-const database = new OpenBotDatabase(root);
+const database = new PokebotsDatabase(root);
 try {
   await runCauseEffect(database.initialize());
   database.connection.exec("CREATE TABLE admitted_items (id TEXT PRIMARY KEY)");

@@ -1,7 +1,7 @@
 import { APP_LINK_SCHEME } from "@pokebots/contracts/link-schemes";
 import type { RemoteFailure } from "./remote-control-plane";
-// The OpenBot Slack app's OAuth install. One app serves every workspace: a workspace member installs
-// it once, and the workspace is linked to one OpenBot host, which answers all of its messages. The
+// The Pokebots Slack app's OAuth install. One app serves every workspace: a workspace member installs
+// it once, and the workspace is linked to one Pokebots host, which answers all of its messages. The
 // Worker exchanges the code because the client secret lives here, records only which host answers
 // the workspace, and seals the bot token to the host's key. It keeps no token. The sealed grant goes
 // back to the desktop in the URL fragment of `/slack/connect`.

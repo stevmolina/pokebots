@@ -21,7 +21,7 @@ import {
   shiplyMockSession,
 } from "../src/preview/shiply-mock";
 import { CONVERSATION_STORY_ARGS, StoryAppProviders } from "./conversation-story-support";
-import { createMockOpenBot } from "./mock-openbot";
+import { createMockPokebots } from "./mock-pokebots";
 
 /*
  * The Shiply devices of a member: the picker, the inline cards, the Device pane and the settings.
@@ -186,9 +186,9 @@ const ASK: RendererAgentMessage = {
  * the mock makes, so the picker, the card and Stop work together.
  */
 function ShiplyChat(props: { options: ShiplyMockOptions }) {
-  const previousApi = window.openbot;
-  const mock = createMockOpenBot({ shiply: props.options });
-  window.openbot = mock.api;
+  const previousApi = window.pokebots;
+  const mock = createMockPokebots({ shiply: props.options });
+  window.pokebots = mock.api;
   const controller = createConversationController({ onTypingChange: CONVERSATION_STORY_ARGS.onTypingChange });
   const [messages, setMessages] = createSignal<RendererAgentMessage[]>([ASK]);
   const shown = new Set<string>();
@@ -219,7 +219,7 @@ function ShiplyChat(props: { options: ShiplyMockOptions }) {
   });
   onCleanup(() => {
     mock.dispose();
-    window.openbot = previousApi;
+    window.pokebots = previousApi;
   });
   return (
     <div class="conversation-story-frame">

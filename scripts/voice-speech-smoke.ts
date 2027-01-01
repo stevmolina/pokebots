@@ -20,7 +20,7 @@ import {
   type SpeechLanguage,
   type SpeechVoice,
 } from "@pokebots/contracts/ipc";
-import { createOpenBotLogger } from "@pokebots/logging";
+import { createPokebotsLogger } from "@pokebots/logging";
 import { Effect } from "effect";
 import { SpeechPreferenceStore } from "../src/main/speech-preference-store";
 import { VoiceApiKeyStore } from "../src/main/voice-api-key-store";
@@ -35,7 +35,7 @@ const OUTPUT = resolve(".openbot-build/voice-speech-smoke");
 const HOST = resolve("src/main/voice-speech-host.ts");
 const ELECTRON = resolve("node_modules/electron/dist/Electron.app/Contents/MacOS/Electron");
 
-const logger = createOpenBotLogger("voice-speech-smoke");
+const logger = createPokebotsLogger("voice-speech-smoke");
 
 const SAMPLES: readonly { name: string; language: SpeechLanguage; voice: SpeechVoice; text: string }[] = [
   {

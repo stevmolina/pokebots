@@ -3,11 +3,11 @@
 // What it grants, recorded here because freezing it makes it permanent: the owner of a server can press
 // Remove on a thank-you card of a feedback report in an agent's own chat (`withdraw`). Only the owner
 // approves a report, so only the owner takes one back; another member asks the agent, and the owner
-// approves that. The host takes the report off GitHub with its own OpenBot account, which sent it, and the
+// approves that. The host takes the report off GitHub with its own Pokebots account, which sent it, and the
 // card in the chat changes to a removed card for every member. The request names the agent and the
 // card message only; the host reads the card, and the issue number on it, itself. The response is the
 // result: `withdrawn` (also for a card that was removed before), `signedOut` (the host is not signed
-// in to OpenBot), `notYours` (another account sent the report, or it was sent before reports could be
+// in to Pokebots), `notYours` (another account sent the report, or it was sent before reports could be
 // removed), `unavailable` (the account service cannot remove an issue now), `limited` (too many tries),
 // `notFound` (the message is not a thank-you card of this host) or `moved` (the issue moved to another
 // public repository). The host answers 404 for an agent hidden from the caller, and 403 to a caller who

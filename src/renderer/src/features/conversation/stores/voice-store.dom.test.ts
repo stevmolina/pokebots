@@ -1,6 +1,6 @@
 import { createRoot } from "solid-js";
 import { expect, it, vi } from "vitest";
-import { createMockOpenBot } from "../../../preview/mock-openbot";
+import { createMockPokebots } from "../../../preview/mock-pokebots";
 import { EMPTY_DRAFT } from "../composer-draft";
 import { composerDraftKey } from "../conversation-keys";
 import type { ComposerDraft } from "../conversation-types";
@@ -27,7 +27,7 @@ function harness() {
   let failure: VoiceRecordingFailure | undefined;
   const initial = Promise.withResolvers<{ text: string }>();
   const retry = Promise.withResolvers<{ text: string }>();
-  const runtime = createMockOpenBot().api;
+  const runtime = createMockPokebots().api;
   const transcribe = vi
     .fn<typeof runtime.voice.transcribe>()
     .mockReturnValueOnce(initial.promise)

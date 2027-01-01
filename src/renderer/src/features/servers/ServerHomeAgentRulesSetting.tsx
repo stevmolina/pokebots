@@ -2,7 +2,7 @@ import {
   HOME_AGENT_RULE_FILES,
   type HomeAgentRulesPreference,
   type HomeAgentRulesSetting,
-  type OpenBotDesktopApi,
+  type PokebotsDesktopApi,
 } from "@pokebots/contracts/ipc";
 import {
   Item,
@@ -17,7 +17,7 @@ import {
 import { useText } from "@pokebots/ui/text";
 import { createSignal, For, onCleanup, onSettled, Show } from "solid-js";
 
-export type HostHomeAgentRulesCalls = Pick<OpenBotDesktopApi["hostAdmin"], "getHomeAgentRules" | "setHomeAgentRules">;
+export type HostHomeAgentRulesCalls = Pick<PokebotsDesktopApi["hostAdmin"], "getHomeAgentRules" | "setHomeAgentRules">;
 
 /** This component is mounted for one server at a time. */
 export function ServerHomeAgentRulesSetting(props: { calls: HostHomeAgentRulesCalls; serverId: string }) {

@@ -4,7 +4,7 @@ import type { ProviderPage } from "../../content/providers/provider-page";
 import { LandingIcon } from "../landing/LandingIcon";
 
 /**
- * The frosted plate of the compare pages, with OpenBot's mark, "runs", and the
+ * The frosted plate of the compare pages, with Pokebots's mark, "runs", and the
  * provider's mark. The hero shows the names under the marks; an index card shows
  * the marks only.
  */

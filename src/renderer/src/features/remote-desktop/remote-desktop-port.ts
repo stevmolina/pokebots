@@ -1,4 +1,4 @@
-import type { OpenBotDesktopApi } from "@pokebots/contracts/ipc";
+import type { PokebotsDesktopApi } from "@pokebots/contracts/ipc";
 
 /**
  * What the remote desktop context reaches in main: the sessions this computer holds to other
@@ -6,12 +6,12 @@ import type { OpenBotDesktopApi } from "@pokebots/contracts/ipc";
  */
 export interface RemoteDesktopPort {
   remoteDesktop: Pick<
-    OpenBotDesktopApi["remoteDesktop"],
+    PokebotsDesktopApi["remoteDesktop"],
     "connect" | "disconnect" | "list" | "onEvent" | "selectDisplay"
   >;
 }
 
-/** Read on each call: tests and stories replace `window.openbot` per case. */
+/** Read on each call: tests and stories replace `window.pokebots` per case. */
 export function remoteDesktopPort(): RemoteDesktopPort {
-  return window.openbot;
+  return window.pokebots;
 }

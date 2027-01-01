@@ -106,7 +106,7 @@ up on `EXDEV` or a permission error while the message paths have already been re
 
 ## Migration constants
 
-All in `src/backend/openbot-database-schema.ts`:
+All in `src/backend/pokebots-database-schema.ts`:
 
 | Constant | Value or meaning |
 | --- | --- |
@@ -115,8 +115,8 @@ All in `src/backend/openbot-database-schema.ts`:
 | `LATEST_SCHEMA_VERSION` | derived from the last `MIGRATIONS` entry |
 | `validateMigrationRegistry` | throws on a non-contiguous version |
 
-Tests: `src/backend/openbot-database-schema-parity.test.ts` (a new database from an empty file must match the recorded history),
-`src/backend/openbot-database.test.ts` (including "rejects a database created by a newer
+Tests: `src/backend/pokebots-database-schema-parity.test.ts` (a new database from an empty file must match the recorded history),
+`src/backend/pokebots-database.test.ts` (including "rejects a database created by a newer
 application").
 
 ## Team API protocol
@@ -149,10 +149,10 @@ untouched — they already spell the agent `agent` on both sides.
 | --- | --- |
 | `src/main/index.ts` and `src/main/ipc/` | the `handleTrusted` registrations, one file per domain |
 | `src/preload/index.ts` | the `invoke` calls the renderer reaches |
-| `src/renderer/src/preview/mock-openbot.ts` | the second implementation Storybook and the preview run against |
+| `src/renderer/src/preview/mock-pokebots.ts` | the second implementation Storybook and the preview run against |
 
 `src/main/ipc-channel-coverage.test.ts` links main and preload statically. The mock is covered by
-`tsc` in both directions because it is annotated `: OpenBotDesktopApi`.
+`tsc` in both directions because it is annotated `: PokebotsDesktopApi`.
 
 ## Account Worker
 

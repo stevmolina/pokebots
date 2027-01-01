@@ -3,7 +3,7 @@ import { CONNECTORS, type ConnectorId } from "@pokebots/ui/features/connectors/c
 import { remoteAdminServer } from "../servers/server-capabilities";
 
 /**
- * Where a server can use a connector. `local-only`: only the computer that runs OpenBot can connect
+ * Where a server can use a connector. `local-only`: only the computer that runs Pokebots can connect
  * it, because its app or its browser runs there. `hidden`: this account does not manage the
  * server's connectors, or the host does not serve them.
  */

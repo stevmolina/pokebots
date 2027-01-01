@@ -674,7 +674,7 @@ function CustomServerPage(props: { scope: MarketplaceScope; app: CustomApp }) {
   const { t } = useText();
   const model = () => props.scope.model;
   const [confirm, setConfirm] = createSignal(false);
-  /* OpenBot connects to a custom server only for a test, so the header says what the user set, and
+  /* Pokebots connects to a custom server only for a test, so the header says what the user set, and
      not that the server answers. */
   return (
     <IntegrationPage

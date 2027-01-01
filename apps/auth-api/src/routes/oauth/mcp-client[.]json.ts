@@ -1,5 +1,5 @@
 import { createFileRoute } from "@tanstack/solid-router";
-import { OPENBOT_LOGO_URL, OPENBOT_SITE_URL } from "../../lib/site-metadata";
+import { POKEBOTS_LOGO_URL, POKEBOTS_SITE_URL } from "../../lib/site-metadata";
 
 const POKEBOTS_ORIGIN = "https://api.pokebots.xyz";
 const RELEASED_ORIGIN = "https://openbot.run";
@@ -13,8 +13,8 @@ function mcpClientMetadataResponse({ request }: { request: Request }): Response 
       client_id: `${pokebots ? POKEBOTS_ORIGIN : RELEASED_ORIGIN}${DOCUMENT_PATH}`,
       client_name: "OpenBot",
       ...(pokebots ? { client_name: "Pokebots" } : {}),
-      client_uri: pokebots ? OPENBOT_SITE_URL : RELEASED_ORIGIN,
-      logo_uri: pokebots ? OPENBOT_LOGO_URL : `${RELEASED_ORIGIN}/icon-512x512.png`,
+      client_uri: pokebots ? POKEBOTS_SITE_URL : RELEASED_ORIGIN,
+      logo_uri: pokebots ? POKEBOTS_LOGO_URL : `${RELEASED_ORIGIN}/icon-512x512.png`,
       redirect_uris: ["http://127.0.0.1:28417/mcp-auth"],
       application_type: "native",
       grant_types: ["authorization_code", "refresh_token"],

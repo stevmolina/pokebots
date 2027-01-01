@@ -3,7 +3,7 @@ import type { AccountMode } from "../integrations/IntegrationProfiles";
 export const roomsPort =
   (serverId: string, account: AccountMode): RoomsPort =>
   (input) =>
-    window.openbot.rooms.execute({ ...input, account }, serverId);
+    window.pokebots.rooms.execute({ ...input, account }, serverId);
 
 /** Always read the current linked account, even while the workspace is on a joined host. */
 export async function readOwnRoomsProfile() {

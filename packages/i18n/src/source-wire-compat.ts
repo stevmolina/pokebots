@@ -465,7 +465,7 @@ export const releasedSourceMessages = {
     "OpenBot is connected to this chat. Mention {bot} or reply to a message of OpenBot to ask the agents.",
   "status.messaging.telegramNoAgent": "No agent can answer here yet. Add the Telegram Orchestrator in OpenBot.",
   "status.messaging.whatsappNoAgent": "No agent can answer here yet. Add the WhatsApp Orchestrator in OpenBot.",
-  "status.messaging.whatsappOtherOpenBot":
+  "status.messaging.whatsappOtherPokebots":
     "Another OpenBot is linked to this WhatsApp number, so you can get two answers. To fix this, open Linked devices in WhatsApp on your phone and log out the OpenBot that you do not use.",
   "status.messaging.whatsappPaused":
     "OpenBot stopped answering here for 10 minutes: too many messages came in a short time. If another OpenBot is linked to this number, open Linked devices in WhatsApp on your phone and log out the OpenBot that you do not use.",

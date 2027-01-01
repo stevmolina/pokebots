@@ -1,12 +1,12 @@
 import { randomUUID } from "node:crypto";
 import { mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import { createOpenBotLogger, toLogValue } from "@pokebots/logging";
+import { createPokebotsLogger, toLogValue } from "@pokebots/logging";
 import { Effect } from "effect";
 import { parseBrowserToolCall } from "../browser-tools";
 import type { DynamicToolResult } from "../protocol";
 
-const logger = createOpenBotLogger("browser-screenshot-file");
+const logger = createPokebotsLogger("browser-screenshot-file");
 
 /**
  * `pokebots_browser.screenshot` with `save: true` also writes the image as a PNG file in the agent's

@@ -1,7 +1,7 @@
 // Runs the terminal and file tools of `remote-computer-terminal-v1` on the real modules: the loopback
 // MCP server of `RemoteComputerHost` (the host on a joined server), the real `RemoteComputerClient` and
 // `RemoteComputerTerminal` (the Mac app), and the Team API between them as a direct link. A command
-// and a file copy are called the way an Antigravity agent calls them: `openbot.tool_call` names
+// and a file copy are called the way an Antigravity agent calls them: `pokebots.tool_call` names
 // `my_computer.<tool>`, `findAgentMcpTool` resolves it on the agent's entry, and `McpGateway` runs it.
 // The driver is `remote-computer-use-e2e-driver.ts`, a stand-in, so no screen grants are needed.
 //
@@ -26,13 +26,13 @@ import type { Transport } from "@modelcontextprotocol/sdk/shared/transport.js";
 import type { McpServerConfig, RemoteComputerServer } from "@pokebots/contracts/ipc";
 import { type DynamicRecord, isDynamicRecord, isString } from "@pokebots/contracts/runtime-values";
 import { REMOTE_COMPUTER_USE_ROUTES } from "@pokebots/contracts/team-protocol/remote-computer-use-v1";
-import { createOpenBotLogger, redactText } from "@pokebots/logging";
+import { createPokebotsLogger, redactText } from "@pokebots/logging";
 import { Effect, Schema } from "effect";
 import { McpGateway } from "../src/backend/agent/mcp-gateway";
 import { findAgentMcpTool, mcpServersFromGateway, mcpToolCallResponse } from "../src/backend/agent/mcp-tools";
 import { runCauseEffect } from "../src/backend/effect-boundary";
 import { McpServerStore } from "../src/backend/mcp-server-store";
-import { OpenBotDatabase } from "../src/backend/openbot-database";
+import { PokebotsDatabase } from "../src/backend/pokebots-database";
 import { NO_PROVIDER_CREDENTIALS } from "../src/backend/provider-drivers";
 import { RemoteComputerClient } from "../src/main/remote-computer-client";
 import { RemoteComputerHost } from "../src/main/remote-computer-host";
@@ -134,7 +134,7 @@ host.attach({
   agentsOnlyFor: (memberId) => (memberId === MEMBER ? [AGENT] : []),
 });
 
-const database = new OpenBotDatabase(root);
+const database = new PokebotsDatabase(root);
 const report: { passed: boolean; checks: string[]; samples: { command?: unknown; fetch?: unknown }; error?: string } = {
   passed: false,
   checks,
@@ -191,7 +191,7 @@ try {
     servers: new McpServerStore(database),
     credentials: NO_PROVIDER_CREDENTIALS,
     computerUseMcpServer: () => null,
-    logger: createOpenBotLogger("agent-service", () => undefined),
+    logger: createPokebotsLogger("agent-service", () => undefined),
     hooks: { emitError: () => undefined, refreshAllAgentRuntimes: () => Effect.void },
   });
   const agentTools = mcpServersFromGateway(gateway);
@@ -237,7 +237,7 @@ try {
   ]);
   pass("with the switch on, the app lists the command and chunk tools and the host adds the file tool");
 
-  // 4. A command, called as Antigravity does: openbot.tool_call -> my_computer.<tool> on the agent's entry.
+  // 4. A command, called as Antigravity does: pokebots.tool_call -> my_computer.<tool> on the agent's entry.
   const run = async (args: DynamicRecord, name = "my_computer.pokebots_run_command") => {
     const found = findAgentMcpTool([entry], name);
     assert.ok(found, `${name} resolves on the agent's entry`);

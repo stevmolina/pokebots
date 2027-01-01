@@ -50,7 +50,7 @@ import {
 import type { ServerAppearance } from "@pokebots/contracts/team-protocol/host-appearance-v1";
 import { workosSignInErrorKey } from "@pokebots/contracts/workos-sign-in";
 import { sourceText } from "@pokebots/i18n/source";
-import { createOpenBotLogger, toLogValue } from "@pokebots/logging";
+import { createPokebotsLogger, toLogValue } from "@pokebots/logging";
 import { decodeIntegrationGrant } from "@pokebots/team-client/integration-authorization";
 import { referenceFrom, safeReference } from "@pokebots/user-errors";
 import { Deferred, Duration, Effect, Exit, type Layer, Result, Schema, Semaphore } from "effect";
@@ -99,7 +99,7 @@ interface CentralAuthManagerOptions {
   encrypt: (value: string) => Buffer;
   decrypt: (value: Buffer) => string;
   canPersist?: () => boolean;
-  /** True when the Linux keyring failed in this process and a key file of OpenBot now keeps the secrets. */
+  /** True when the Linux keyring failed in this process and a key file of Pokebots now keeps the secrets. */
   keyringChanged?: () => boolean;
   fetch?: AuthFetcher;
   startupRetryWindowMs?: number;
@@ -145,7 +145,7 @@ function readHostTokens(value: unknown): Record<string, string> {
 
 const MOBILE_CONNECT_LINK_TOKEN = /^[A-Za-z0-9_-]{32,128}$/u;
 
-const logger = createOpenBotLogger("central-auth");
+const logger = createPokebotsLogger("central-auth");
 
 /** The step of a session file read or write that failed, for the account log. */
 type StoredSessionStage = "read" | "decrypt" | "decode" | "encrypt" | "write";
@@ -984,7 +984,7 @@ export class CentralAuthManager extends EventEmitter<CentralAuthEvents> {
     (operation) => this.#owned(operation),
   ).bind(this);
 
-  /** A one-use code that links the next Telegram chat that adds the OpenBot bot to this host. */
+  /** A one-use code that links the next Telegram chat that adds the Pokebots bot to this host. */
 
   readonly createTelegramLink = Effect.fn("CentralAuth.createTelegramLink")(
     function* (

@@ -97,7 +97,7 @@ export function nativeProviderRuntime(
     }),
     parseVersion: NATIVE_VERSION_PARSERS[runtime],
     ...(runtime === "copilot" ? { versionEnvironment: COPILOT_ENV } : {}),
-    // Antigravity 1.4.5 and earlier were the ACP server `agy_acp_server`, which OpenBot can no longer
+    // Antigravity 1.4.5 and earlier were the ACP server `agy_acp_server`, which Pokebots can no longer
     // start.
     ...(runtime === "antigravity" ? { legacyExecutableNames: ["agy_acp_server.par", "agy_acp_server.exe"] } : {}),
   };

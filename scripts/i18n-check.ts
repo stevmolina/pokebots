@@ -4,7 +4,7 @@ import { isDynamicRecord } from "@pokebots/contracts/runtime-values";
 import type { Message, PluralMessage } from "@pokebots/i18n";
 import { formatLocale, preferredSystemLocale, resolveLocale, TRANSLATED_LOCALES } from "@pokebots/i18n";
 import { matchingSourceKeys } from "@pokebots/i18n/source";
-import { createOpenBotLogger } from "@pokebots/logging";
+import { createPokebotsLogger } from "@pokebots/logging";
 
 // Checks the catalogs in packages/i18n/src/messages. See docs/i18n.md.
 //
@@ -62,7 +62,7 @@ const RELEASED_SOURCE_KEYS = new Set([
   "error.connector.protonPassPlan",
 ]);
 
-const logger = createOpenBotLogger("i18n-check");
+const logger = createPokebotsLogger("i18n-check");
 const failures: string[] = [];
 const OBJECT_START = "export const messages = {";
 /** The quoted key of a catalog entry, after the comments and blank lines above it. */

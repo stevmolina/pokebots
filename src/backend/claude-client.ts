@@ -43,7 +43,7 @@ import {
   TOOL_NAMESPACE,
 } from "@pokebots/contracts/tool-names";
 import { sourceText } from "@pokebots/i18n/source";
-import { createOpenBotLogger, redactText } from "@pokebots/logging";
+import { createPokebotsLogger, redactText } from "@pokebots/logging";
 import { classifyFailure } from "@pokebots/telemetry";
 import { Deferred, Effect, Exit, Fiber, Option, Scope } from "effect";
 import { z } from "zod";
@@ -85,7 +85,7 @@ import {
   ProviderTurnActiveError,
   RequestTimeoutError,
 } from "./agent-client";
-import { OPENBOT_BROWSER_NAMESPACE } from "./browser-tools";
+import { POKEBOTS_BROWSER_NAMESPACE } from "./browser-tools";
 import { CHANNEL_TOOL_DEFINITIONS } from "./channel-tools";
 import { claudeContextCategories } from "./claude-context-categories";
 import {
@@ -174,8 +174,8 @@ type ClaudeEffort = (typeof CLAUDE_EFFORTS)[number];
 /**
  * Claude's own scheduling: session crons, the `/loop` wake-ups, and the `schedule` skill, alias
  * `routines`, that makes claude.ai cloud agents. A routine request matched that skill, and the
- * routine ran outside OpenBot, where the user cannot see or stop it. Scheduled work belongs to the
- * OpenBot routine tools. A deny rule takes the tools out of the model's context; the CLI still lists
+ * routine ran outside Pokebots, where the user cannot see or stop it. Scheduled work belongs to the
+ * Pokebots routine tools. A deny rule takes the tools out of the model's context; the CLI still lists
  * the two skills, but the rule refuses their call.
  */
 const CLAUDE_NATIVE_SCHEDULING = [
@@ -188,17 +188,17 @@ const CLAUDE_NATIVE_SCHEDULING = [
   "Skill(loop)",
 ];
 /**
- * Claude tools that duplicate an OpenBot feature, which OpenBot does not show: `ListAgents` finds the
+ * Claude tools that duplicate a Pokebots feature, which Pokebots does not show: `ListAgents` finds the
  * user's other Claude sessions for `SendMessage`, past the teammate rules, and `Workflow` runs a
  * background agent fleet. Their schemas cost about 1.9k tokens in each request. The
- * `workflow-authoring` skill documents only that `Workflow` tool. A request for an OpenBot workflow
+ * `workflow-authoring` skill documents only that `Workflow` tool. A request for a Pokebots workflow
  * matched it, and its 17 KB reference went into the context before the agent searched for the
- * OpenBot workflow tools.
+ * Pokebots workflow tools.
  */
 const CLAUDE_DUPLICATE_TOOLS = ["ListAgents", "Workflow", "Skill(workflow-authoring)"];
 /**
- * Claude tools and agent types for a Claude Code host, which OpenBot is not. `ReportFindings` puts
- * code review findings in the Claude Code review panel, which OpenBot does not have, and tells the
+ * Claude tools and agent types for a Claude Code host, which Pokebots is not. `ReportFindings` puts
+ * code review findings in the Claude Code review panel, which Pokebots does not have, and tells the
  * model not to also write them as text. `DesignSync` and `PushNotification` send to
  * claude.ai Design and the Claude mobile app. The `statusline-setup` agent edits the Claude Code
  * status line, `claude-code-guide` answers questions about the Claude Code CLI, and `claude` is a
@@ -215,9 +215,9 @@ export const CLAUDE_HOST_TOOLS = [
 ];
 
 /**
- * Bundled skills that cannot work in an OpenBot agent: their tools are blocked or off there
+ * Bundled skills that cannot work in a Pokebots agent: their tools are blocked or off there
  * (`Workflow`, the cron tools, Artifact, Remote Control), or they edit the Claude Code setup that
- * OpenBot owns. A deny rule refuses a skill's call but keeps its listing, so they go off.
+ * Pokebots owns. A deny rule refuses a skill's call but keeps its listing, so they go off.
  */
 export const CLAUDE_UNFIT_SKILLS = [
   "deep-research",
@@ -248,15 +248,15 @@ const CLAUDE_NAME_ONLY_SKILLS = [
   "verify",
 ];
 /**
- * The settings that OpenBot adds to each query. `disableRemoteControl` takes away `SendToProject`
- * and `SendToProjectContext`, which send work to other Claude Code sessions, outside OpenBot. The
+ * The settings that Pokebots adds to each query. `disableRemoteControl` takes away `SendToProject`
+ * and `SendToProjectContext`, which send work to other Claude Code sessions, outside Pokebots. The
  * empty `attribution` keeps Claude's co-author line out of the user's commits and pull requests, and
  * its instructions out of each request.
  * `bun run bench:claude-prompt-settings` measured the prompt of each request on CLI 2.1.318, Haiku 5.5,
  * without the user setup: 16,350 tokens before the skill overrides and Remote Control setting, 14,156
  * after; then 14,130 before `CLAUDE_HOST_TOOLS`, the extra skills and `attribution`.
  *
- * Flag settings come before the user, project and local settings, so a value of OpenBot would
+ * Flag settings come before the user, project and local settings, so a value of Pokebots would
  * replace a value that the user set. The query leaves out each skill override whose name is a skill
  * of the user or the project that the query loads, and each key that a settings file it loads sets.
  * The exception is an automatic `ENABLE_TOOL_SEARCH` mode: see `isClaudeAutoToolSearch`.
@@ -339,9 +339,9 @@ const CLAUDE_OTHER_API_VARIABLES = [
  * Whether an `ENABLE_TOOL_SEARCH` value is an automatic mode: `auto`, or `auto:N` with N between 0
  * and 100. Then the CLI sends each tool schema in full while the schemas fit under N% (10% for
  * `auto`) of the context window, and a late MCP server changes the cached tool list
- * (pingdotgg/t3code#24654). The OpenBot tools (about 26k tokens) fit under 10% of a 1M context:
+ * (pingdotgg/t3code#24654). The Pokebots tools (about 26k tokens) fit under 10% of a 1M context:
  * `scripts/claude-mcp-cache-bench.ts` measured 39k prompt tokens per request there, 13k with tool
- * search. OpenBot sets `true`, the CLI default on the Anthropic API, for these modes. It does not
+ * search. Pokebots sets `true`, the CLI default on the Anthropic API, for these modes. It does not
  * change the mode on another API backend (`CLAUDE_OTHER_API_VARIABLES`). `false`, `auto:0` and
  * `auto:100` stay as the user set them. The CLI clamps N to 0–100 and reads a value that is not a
  * number as `auto`. A thread that ran in an automatic mode writes its prompt cache again once, at
@@ -360,14 +360,14 @@ const TOOL_DESCRIPTION_LIMIT = 120;
 const LABELLED_TOOLS: ReadonlySet<string> = new Set(["Bash", "Task", "Agent"]);
 
 /**
- * Names OpenBot to Claude. Without `CLAUDE_CODE_ENTRYPOINT` the SDK labels each request `sdk-ts`, and
+ * Names Pokebots to Claude. Without `CLAUDE_CODE_ENTRYPOINT` the SDK labels each request `sdk-ts`, and
  * Claude's 5-hour window counts `sdk-*` requests about twice as heavily (anthropics/claude-code#97074).
  * With a label other than `sdk-*`, the CLI turns on the claude.ai Artifact tools for accounts that
- * have Artifacts. They publish pages to the user's claude.ai account, outside OpenBot, and their
+ * have Artifacts. They publish pages to the user's claude.ai account, outside Pokebots, and their
  * schemas cost about 13k tokens in each request. `CLAUDE_CODE_ARTIFACT=0` keeps them off unless
  * "Use claude.ai tools" is on or this request selects Artifact mode (`withClaudeClientLabels`).
  */
-const OPENBOT_CLAUDE_CLIENT = {
+const POKEBOTS_CLAUDE_CLIENT = {
   CLAUDE_AGENT_SDK_CLIENT_APP: "openbot/0.1.0",
   CLAUDE_CODE_ENTRYPOINT: "openbot",
 };
@@ -378,7 +378,7 @@ const OPENBOT_CLAUDE_CLIENT = {
  * local MCP servers (`~/.claude.json`, `.mcp.json`) and the MCP servers of plugins. These keep the
  * MCP panel the only other source: `strictPluginOnlyCustomization: ["mcp"]` drops the user, project
  * and local servers, and `CLAUDE_CODE_SKIP_PLUGIN_MCP_SERVERS` drops the plugin servers. The servers
- * that OpenBot gives (`mcpServers`, `--mcp-config`) and the claude.ai connectors stay.
+ * that Pokebots gives (`mcpServers`, `--mcp-config`) and the claude.ai connectors stay.
  */
 const CLAUDE_AI_TOOLS_MANAGED_SETTINGS: NonNullable<Options["managedSettings"]> = {
   strictPluginOnlyCustomization: ["mcp"],
@@ -410,7 +410,7 @@ function claudeTerminalTools(channelTools: boolean): readonly string[] {
 function claudeToolServers(legacyToolNames: boolean) {
   return legacyToolNames
     ? { main: LEGACY_TOOL_NAMESPACE, browser: LEGACY_BROWSER_TOOL_NAMESPACE }
-    : { main: TOOL_NAMESPACE, browser: OPENBOT_BROWSER_NAMESPACE };
+    : { main: TOOL_NAMESPACE, browser: POKEBOTS_BROWSER_NAMESPACE };
 }
 
 /**
@@ -461,7 +461,7 @@ function terminalToolRefusal(namespace: string, name: string, content: CallToolR
 function withClaudeClientLabels(environment: NodeJS.ProcessEnv, claudeAiTools = false): NodeJS.ProcessEnv {
   return {
     ...environment,
-    ...OPENBOT_CLAUDE_CLIENT,
+    ...POKEBOTS_CLAUDE_CLIENT,
     CLAUDE_CODE_ARTIFACT: claudeAiTools ? "1" : "0",
     ...(environment.ANTHROPIC_API_KEY ? { CLAUDE_CODE_ENTRYPOINT: "sdk-ts" } : {}),
   };
@@ -475,7 +475,7 @@ function withClaudeClientLabels(environment: NodeJS.ProcessEnv, claudeAiTools = 
 const CLAUDE_MCP_USER_AGENT = "claude-code-mcp-client";
 /**
  * The name of a new Claude session. Without one, the CLI sends an extra model request at the first
- * prompt to make a title (about 1.2k input tokens) that OpenBot never shows. Only a new session gets
+ * prompt to make a title (about 1.2k input tokens) that Pokebots never shows. Only a new session gets
  * it: the CLI does not name a resumed session, and a title on resume would rename an older session.
  */
 const CLAUDE_SESSION_TITLE = "Pokebots";
@@ -532,7 +532,7 @@ export const claudeThreadSetup = Effect.fn("claudeThreadSetup")(function* (
   input: ClaudeThreadSetupInput,
 ): Effect.fn.Return<ClaudeThreadSetup, ProviderClientOperationError> {
   const { agentId, threadId, computerUse, profileGeneration } = input;
-  // OpenBot's own servers spread last: Claude keys this record by name, so a user configuration
+  // Pokebots's own servers spread last: Claude keys this record by name, so a user configuration
   // that reached one of those names would take the agent's own tools away. Profile generation
   // asks one question and must not act, so it gets neither set.
   const usable = profileGeneration
@@ -656,22 +656,22 @@ interface ActiveTurn {
   retrying: boolean;
   /** The chat already told the user in this turn that the sandbox cannot start a command (#9909). */
   sandboxBlockedWarned: boolean;
-  /** The CLI started this turn itself, with no message from OpenBot, such as after a background task ended. */
+  /** The CLI started this turn itself, with no message from Pokebots, such as after a background task ended. */
   unprompted: boolean;
   /**
-   * The message that started the turn, and the id that OpenBot asked for. The CLI skips a uuid that
+   * The message that started the turn, and the id that Pokebots asked for. The CLI skips a uuid that
    * its saved session holds and ends no turn, so the message goes again with a new uuid (#9270).
    */
   prompt: { requestedId: string | null; message: SDKUserMessage; retries: number } | null;
-  /** The uuids of the messages that OpenBot sent in this turn: the prompt, its new uuids and the steers. */
+  /** The uuids of the messages that Pokebots sent in this turn: the prompt, its new uuids and the steers. */
   messageIds: Set<string>;
   /** The CLI started the prompt, or sent a frame of the turn. */
   promptStarted: boolean;
-  /** When the CLI last sent a message for this turn, or OpenBot last answered one of its requests. */
+  /** When the CLI last sent a message for this turn, or Pokebots last answered one of its requests. */
   lastActivityAt: number;
   /** The CLI sent nothing past the stall limit, so the close of its query fails the turn. */
   stalled: boolean;
-  /** Requests of this turn that OpenBot answers, such as an OpenBot tool or a question to the user. The stall limit waits. */
+  /** Requests of this turn that Pokebots answers, such as a Pokebots tool or a question to the user. The stall limit waits. */
   hostRequests: number;
   /** The user stopped the turn. Its stop ends it, also when the CLI does not answer (`#closeIfStopIgnored`). */
   stopRequested: boolean;
@@ -739,7 +739,7 @@ interface ThreadRuntime {
   consume: Fiber.Fiber<void, ProviderClientOperationError> | null;
   idleRelease: ReturnType<typeof setTimeout> | null;
   idleSince: number;
-  /** The plan Claude keeps with its todo and task tools, which OpenBot shows as a task list. */
+  /** The plan Claude keeps with its todo and task tools, which Pokebots shows as a task list. */
   plan: ClaudePlanState;
   /** The subagents of the `Agent` tool, which can outlive their turn when they run in the background. */
   subagents: SubagentState;
@@ -792,7 +792,7 @@ interface ThreadRuntime {
   mcpConfigFile: string | null;
   /** The `--settings` file of this query until it closes. See `writeClaudeFlagSettings`. */
   settingsFile: string | null;
-  /** The end of the CLI's stderr when OpenBot starts the CLI. See `spawnClaudeProcessGroup`. */
+  /** The end of the CLI's stderr when Pokebots starts the CLI. See `spawnClaudeProcessGroup`. */
   stderr: ClaudeStderrTail;
 }
 
@@ -823,14 +823,14 @@ const CLAUDE_BACKGROUND_QUIET_RELEASE_MS = 30 * 60_000;
 
 /**
  * How long a stopped turn can run on before its query closes. A CLI that does not end the turn after
- * the stop otherwise holds the agent's queue until OpenBot restarts (#6348).
+ * the stop otherwise holds the agent's queue until Pokebots restarts (#6348).
  */
 const CLAUDE_STOP_CONFIRM_MS = 10_000;
 /** How long the end of an interrupted turn waits for the receipt, which the CLI sends before that end. */
 const STEER_RECEIPT_MS = 2_000;
 
 /**
- * How long a turn can send nothing, with no tool call or compaction open, before OpenBot ends it. A
+ * How long a turn can send nothing, with no tool call or compaction open, before Pokebots ends it. A
  * CLI that stopped answering held its turn and the agent's queue until the user pressed Stop
  * (#8178). Longer than the CLI's own request timeout, so its own retry goes first.
  */
@@ -895,7 +895,7 @@ interface ClaudeStreamMessage {
   task_id?: unknown;
   /** `task_*`: the id of one run of the task. Absent from CLIs that predate it. */
   run_id?: unknown;
-  /** `command_lifecycle`: the uuid of the message that OpenBot sent, and its state, such as `started` or `completed`. */
+  /** `command_lifecycle`: the uuid of the message that Pokebots sent, and its state, such as `started` or `completed`. */
   command_uuid?: unknown;
   state?: unknown;
   /** The uuid of the user message that the turn answers, on the turn's first stream event and assistant message. */
@@ -933,7 +933,7 @@ type QueryFactory = (params: Parameters<typeof query>[0]) => ClaudeQuery;
 type SessionHistoryReader = (sessionId: string, options?: { dir?: string }) => Promise<SessionMessage[]>;
 type ClaudeEffortCapability = { supported: ClaudeEffort[]; defaultEffort: ClaudeEffort } | null;
 
-const queryLogger = createOpenBotLogger("claude-query");
+const queryLogger = createPokebotsLogger("claude-query");
 /**
  * The last status that the CLI printed without the key, by `CLAUDE_CONFIG_DIR`. An activation makes a
  * new client, so a signed-in read with no readable output still keeps the account's email and plan.
@@ -974,7 +974,7 @@ const readClaudeSettingsFile = Effect.fn("readClaudeSettingsFile")(function* (pa
 });
 
 /**
- * The copied user `env` without the variables that choose the API and its credential, when OpenBot
+ * The copied user `env` without the variables that choose the API and its credential, when Pokebots
  * gives the process a gateway of its own: the provider's variables set `ANTHROPIC_BASE_URL`, with a
  * token or a key. The flag settings come before the process environment, so the copy would send the
  * requests to the user's own gateway. With the user setup the user settings file loads as it is, and
@@ -1059,7 +1059,7 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
   readonly #mcpEndpoint: McpEndpointSource | undefined;
   /** Where a Workspace only query keeps its skill plugin. Without it, such a query has no workspace skills. */
   readonly #stateDirectory: string | undefined;
-  /** Read at each session start, so a GitHub connection made while OpenBot runs reaches the next session. */
+  /** Read at each session start, so a GitHub connection made while Pokebots runs reaches the next session. */
   readonly #agentEnvironment: ((inherited?: NodeJS.ProcessEnv) => Readonly<Record<string, string>>) | undefined;
   /**
    * The saved Anthropic API key, for the provider's own sign-in only. The CLI uses `ANTHROPIC_API_KEY`
@@ -1356,8 +1356,8 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
   });
 
   /**
-   * Ends the turn of a CLI that sends nothing past the stall limit. The wait for OpenBot, such as an
-   * OpenBot tool or a question to the user, does not count, nor does the time the computer sleeps.
+   * Ends the turn of a CLI that sends nothing past the stall limit. The wait for Pokebots, such as an
+   * Pokebots tool or a question to the user, does not count, nor does the time the computer sleeps.
    * The query closes as after an ignored stop, so the queue goes on and the next turn resumes the
    * session.
    */
@@ -1391,7 +1391,7 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
     }
   });
 
-  /** Runs a request that OpenBot answers. The stall limit waits for it and counts again from its answer. */
+  /** Runs a request that Pokebots answers. The stall limit waits for it and counts again from its answer. */
   #awaitHost<A, E, R>(threadId: string, request: Effect.Effect<A, E, R>): Effect.Effect<A, E, R> {
     return Effect.acquireUseRelease(
       Effect.sync(() => {
@@ -1804,7 +1804,7 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
   });
 
   /**
-   * Whether `auth status` names an API key that OpenBot did not give the CLI: an `apiKeyHelper`, or a key
+   * Whether `auth status` names an API key that Pokebots did not give the CLI: an `apiKeyHelper`, or a key
    * in the user's environment or Claude settings. A Console sign-in (`/login managed key`) and a cloud
    * backend are not such a key. The status does not name a gateway that takes the key, so a base URL in
    * the environment or the settings is not Anthropic billing.
@@ -2049,7 +2049,7 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
         : null;
     const plugins = [skillPlugin, homeSkillPlugin].filter((plugin) => plugin !== null);
     const { launchPath } = setup;
-    const openBotServers = handoff ? this.#createOpenBotServers(threadId, config) : {};
+    const pokebotsServers = handoff ? this.#createPokebotsServers(threadId, config) : {};
     const nodeOptions = this.#agentEnvironment?.().NODE_OPTIONS;
     const mcpConfigFile =
       handoff && stateDirectory && Object.keys(handoff).length > 0
@@ -2077,12 +2077,12 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
     const cliEnvironment: NodeJS.ProcessEnv = {
       ...claudeEnvironment(this.#cli, this.#inherited()),
       // The login shell's `PATH`, so the Bash tool and hooks find Homebrew and `~/.local/bin`
-      // tools when Finder starts OpenBot. An `env.PATH` in the Claude settings still wins.
+      // tools when Finder starts Pokebots. An `env.PATH` in the Claude settings still wins.
       ...(launchPath ? { PATH: launchPath } : {}),
       ...this.#environment(this.#onApiKey),
     };
-    // A profile generation has no tools and no skills, so it needs none of the OpenBot settings.
-    const { settings: openBotSettings, firstPartyApi } = config.profileGeneration
+    // A profile generation has no tools and no skills, so it needs none of the Pokebots settings.
+    const { settings: pokebotsSettings, firstPartyApi } = config.profileGeneration
       ? {
           settings: {},
           // The sign-in settings send the `env` of the user settings to the CLI, also for a profile generation.
@@ -2099,10 +2099,10 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
           artifacts,
         );
     const flagSettings: Settings = {
-      ...openBotSettings,
+      ...pokebotsSettings,
       ...nodeOptionsSettings,
-      ...(openBotSettings.env || nodeOptionsSettings.env
-        ? { env: { ...openBotSettings.env, ...nodeOptionsSettings.env } }
+      ...(pokebotsSettings.env || nodeOptionsSettings.env
+        ? { env: { ...pokebotsSettings.env, ...nodeOptionsSettings.env } }
         : {}),
     };
     const sandbox = config.workspaceOnly
@@ -2116,8 +2116,8 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
         ? stateDirectory
           ? yield* writeClaudeFlagSettings(stateDirectory, threadId, {
               ...signInSettings,
-              ...openBotSettings,
-              env: { ...signInSettings.env, ...openBotSettings.env, ...nodeOptionsSettings.env },
+              ...pokebotsSettings,
+              env: { ...signInSettings.env, ...pokebotsSettings.env, ...nodeOptionsSettings.env },
               ...(sandbox ? { sandbox } : {}),
             }).pipe(
               Effect.catch((error) =>
@@ -2137,7 +2137,7 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
       yield* removeQueryFiles;
       return yield* providerFailure(new Error("Claude Agent SDK is not running."));
     }
-    const mcpServers = handoff ? { ...(mcpConfigFile ? {} : handoff), ...openBotServers } : {};
+    const mcpServers = handoff ? { ...(mcpConfigFile ? {} : handoff), ...pokebotsServers } : {};
     const extraArgs: Record<string, string | null> = {
       // The developer instructions carry the profile and the memories, and `thread/resume` above
       // restarts the query when they change. A recorded prompt would be sent instead of them on
@@ -2167,7 +2167,7 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
           ...(config.model ? { model: this.#sdkModel(config.model) } : {}),
           ...(appliedEffort ? { effort: appliedEffort } : {}),
           ...(resume ? { resume: threadId } : { sessionId: threadId, title: CLAUDE_SESSION_TITLE }),
-          // A call without tools gets only OpenBot's instructions: the `claude_code` preset adds the
+          // A call without tools gets only Pokebots's instructions: the `claude_code` preset adds the
           // coding rules of an agent with tools, which such a call never uses.
           systemPrompt: config.profileGeneration
             ? developerInstructions
@@ -2186,7 +2186,7 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
           settingSources,
           // The MCP panel is the only door. Without this, Claude merges project `.mcp.json`, user
           // settings, plugin and agent-frontmatter servers into the record above, so two computers
-          // with the same OpenBot settings give their agents different tools and "which servers does
+          // with the same Pokebots settings give their agents different tools and "which servers does
           // my agent have" has no answer. The flag takes away MCP and nothing else, so permissions and
           // hooks still load from those files. Workspace only loads the user settings alone: see
           // `claude-workspace-sandbox.ts`. "Use claude.ai tools" adds the claude.ai connectors and
@@ -2233,9 +2233,9 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
               ? { MCP_CONNECTION_NONBLOCKING: "0" }
               : {}),
             // Without a terminal, the CLI gives the newer models no TodoWrite or task tools, so the
-            // agent has no plan for OpenBot to show as a task list.
+            // agent has no plan for Pokebots to show as a task list.
             CLAUDE_CODE_ENABLE_TODO_TOOLS: "1",
-            // OpenBot memory is the agent's memory, shown and edited in the app. Claude's auto memory
+            // Pokebots memory is the agent's memory, shown and edited in the app. Claude's auto memory
             // kept a second store under `~/.claude/projects` that the app cannot see, and its rules
             // took about 0.7k tokens in each request. The files stay on disk.
             CLAUDE_CODE_DISABLE_AUTO_MEMORY: "1",
@@ -3291,7 +3291,7 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
     const bridged = calledName !== null && canonicalToolName(calledName) === `${TOOL_NAMESPACE}.send_message`;
     const message =
       called === `mcp__${TOOL_NAMESPACE}__send_message` ? input : bridged ? toolCall?.arguments : undefined;
-    // The tool that a running `tool_call` runs, such as `openbot.computer_list`, for its step label.
+    // The tool that a running `tool_call` runs, such as `pokebots.computer_list`, for its step label.
     // Only the name: its arguments can hold content.
     const toolCallName = !completed && calledName !== null ? calledName.slice(0, INPUT_LIMITS.identifier) : null;
     const recipients =
@@ -3811,7 +3811,7 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
     return { thread: { id: threadId, turns } };
   });
 
-  #createOpenBotServers(threadId: string, config: ThreadConfig) {
+  #createPokebotsServers(threadId: string, config: ThreadConfig) {
     const call = (namespace: string, name: string, args: unknown) =>
       runCauseEffect(this.#callDynamicTool(threadId, namespace, name, args));
     const { main, browser } = claudeToolServers(config.legacyToolNames);
@@ -3819,7 +3819,7 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
       [main]: createSdkMcpServer({
         name: main,
         version: "0.1.0",
-        tools: claudeOpenBotTools((name, args) => call(main, name, args), config.channelTools),
+        tools: claudePokebotsTools((name, args) => call(main, name, args), config.channelTools),
       }),
       // Without alwaysLoad, the CLI puts these tools behind its ToolSearch, and Haiku loaded them with
       // a search before 23 of 30 browser tasks (`bun run bench:browser-tools`, 2026-11-10).
@@ -3989,7 +3989,7 @@ type ClaudeSdkLaunch = Pick<Options, "pathToClaudeCodeExecutable" | "spawnClaude
  * command line longer than 32,767 characters with `spawn ENAMETOOLONG` (#4853). The file holds the
  * environment and the headers of the servers, so only this user can read it, and it is deleted when
  * the CLI has started, or when the query closes or cannot start. Each query has its own file: a
- * released query can close while the same thread opens again. OpenBot's own servers stay in `mcpServers`: the SDK must hold them to answer their
+ * released query can close while the same thread opens again. Pokebots's own servers stay in `mcpServers`: the SDK must hold them to answer their
  * tool calls.
  */
 const writeClaudeMcpConfig = Effect.fn("ClaudeAgentClient.writeMcpConfig")(function* (
@@ -4022,12 +4022,12 @@ const writeClaudeFlagSettings = Effect.fn("ClaudeAgentClient.writeFlagSettings")
 });
 
 /**
- * The tools of OpenBot's in-process MCP server for Claude. Claude uses the SDK's AskUserQuestion permission
+ * The tools of Pokebots's in-process MCP server for Claude. Claude uses the SDK's AskUserQuestion permission
  * flow. The SDK lists the JSON Schema of each shape, so the shape is the advertised schema that Codex also
- * gets, without validation-only keywords. The OpenBot tool router decodes each call with the full schema.
+ * gets, without validation-only keywords. The Pokebots tool router decodes each call with the full schema.
  * A channel thread also gets the channel tools that end a turn (`CLAUDE_TERMINAL_CHANNEL_TOOLS`).
  */
-export function claudeOpenBotTools(
+export function claudePokebotsTools(
   call: (name: string, args: unknown) => Promise<CallToolResult>,
   channelTools = false,
 ) {
@@ -4070,11 +4070,11 @@ export function claudeBrowserTools(call: (name: string, args: unknown) => Promis
  * Removes the CLI's "needs sign-in" marks of the servers in `names` before a query starts (#6325).
  * After a 401, the CLI writes the server name to `mcp-needs-auth-cache.json` in its configuration
  * folder, and for 15 minutes each new process skips a server of that name without a connection,
- * whatever its URL and headers are now. The names are all the http rows that OpenBot hands over.
+ * whatever its URL and headers are now. The names are all the http rows that Pokebots hands over.
  * A row that goes through the sign-in proxy never answers 401, so its mark is from before the
  * sign-in. A row with headers the user typed, such as an API key, can have a mark from before the
  * key (#6556). A row with neither can have a mark from a 401 that the server no longer sends, while
- * OpenBot's own test finds it ready, and the user had no way to clear the mark (#10152). When the
+ * Pokebots's own test finds it ready, and the user had no way to clear the mark (#10152). When the
  * server still refuses, the CLI asks it once and marks the row again. The file is the CLI's own: a
  * missing or unknown file stays as it is.
  */
@@ -4102,7 +4102,7 @@ function removeClaudeQueryFile(file: string | null): Effect.Effect<void> {
 
 /**
  * The error of a Workspace only query when the CLI cannot make its sandbox (`failIfUnavailable`).
- * It tells the user to set `sandbox.failIfUnavailable=false`, which OpenBot does not show and which
+ * It tells the user to set `sandbox.failIfUnavailable=false`, which Pokebots does not show and which
  * would let commands run with no sandbox. Windows gets it on every turn: the Windows sandbox of
  * Claude Code 2.1.309 is behind a feature gate (#4094). The chat gives no CLI words, such as the
  * feature gate or the tools that Linux lacks (#9925); `#consume` writes the reason to the log.
@@ -4127,7 +4127,7 @@ const CLAUDE_SANDBOX_BLOCKED = /^apply-seccomp: (?:unshare\(|write \/proc\/self\
  * turn on a key gets the key text. A plan's usage credits can send the same words; a turn of a
  * Claude account sign-in on the Anthropic API gets the account text, because the CLI text names no
  * provider (#9710). Another sign-in, such as a Console account, and a turn on another API
- * (`CLAUDE_OTHER_API_VARIABLES`) keep the CLI text: OpenBot does not know whose credit it is. Both
+ * (`CLAUDE_OTHER_API_VARIABLES`) keep the CLI text: Pokebots does not know whose credit it is. Both
  * texts keep "credit balance … too low", so `isUsageLimitDiagnostic` still moves the turn to a
  * backup model (#4616). The account text keeps "credit balance is too low", so `classifyFailure`
  * gives it `usage_limit` as it gives the CLI text, and started work continues on a backup (#11516).
@@ -4299,7 +4299,7 @@ class ClaudeStderrTail {
 
 /**
  * Outside Windows, the CLI of a thread starts as the leader of a process group of its own. The SDK
- * starts it in OpenBot's group, where the child of an MCP server outlived the CLI with no owner
+ * starts it in Pokebots's group, where the child of an MCP server outlived the CLI with no owner
  * (`provider-process-group.ts`). The SDK closes stdin first and sends SIGTERM to the CLI 2 seconds
  * later, as before; when the CLI exits, what is left of its group ends. Shell commands and
  * background tasks run in groups of their own, so they are not in it.
@@ -4557,7 +4557,7 @@ function messageText(message: unknown): string {
       (block) =>
         block.type === "text" &&
         isString(block.text) &&
-        // OpenBot's memory block is not text that the user wrote.
+        // Pokebots's memory block is not text that the user wrote.
         !(message.role === "user" && isTurnContextBlock(block.text)),
     )
     .map((block) => block.text)

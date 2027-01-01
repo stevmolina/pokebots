@@ -156,7 +156,7 @@ try {
     library,
   );
   await run(skills.install({ agentId: source.id, skillId: detail.id }));
-  // A skill a user put in the folder without OpenBot travels as a skill of its own.
+  // A skill a user put in the folder without Pokebots travels as a skill of its own.
   await mkdir(join(source.workspacePath, ".agents/skills/notes"), { recursive: true });
   await writeFile(join(source.workspacePath, ".agents/skills/notes/SKILL.md"), skillMarkdown("notes"));
 

@@ -1,5 +1,5 @@
 // Checks that an external chat turn never waits on a card that only the owner can answer. A Discord
-// message that makes the agent call `openbot.send_feedback` gets the refusal at once: no card shows,
+// message that makes the agent call `pokebots.send_feedback` gets the refusal at once: no card shows,
 // the turn ends and the chat's queue is free for the author's next message. Before the fix the router
 // checked the provider's thread id, the Discord thread passed as the agent's own chat, and the turn
 // waited on the owner's card until the provider's tool timeout (100 minutes for Grok), so every later
@@ -41,7 +41,7 @@ const { AgentService } = await import("../src/backend/agent-service");
 const { AgentStore } = await import("../src/backend/agent-store");
 const { runCauseEffect } = await import("../src/backend/effect-boundary");
 const { MailboxStore } = await import("../src/backend/mailbox-store");
-const { OpenBotDatabase } = await import("../src/backend/openbot-database");
+const { PokebotsDatabase } = await import("../src/backend/pokebots-database");
 
 const CALL_MARK = "FEEDBACK-CALL";
 const PERSON = { id: "local", name: "Alex" };
@@ -215,7 +215,7 @@ const report: {
 await writeFile(fakeCodex, FAKE_CODEX, { mode: 0o755 });
 /** The reports that the service sends to the account service, in order. */
 const sent: Feedback[] = [];
-const database = new OpenBotDatabase(userData);
+const database = new PokebotsDatabase(userData);
 const store = new AgentStore(userData, home, database);
 const mailbox = new MailboxStore(userData, store.sharedRoot, store.database);
 const agents = new AgentService({

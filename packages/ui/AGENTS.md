@@ -10,7 +10,7 @@ Primitives live in `src/`; feature components and their local interaction logic 
 models live in `src/data.ts`.
 
 Keep app contexts, desktop persistence, host transports, and platform controllers in consumers.
-Do not import renderer, main, backend, or preload code, or call `window.openbot` here.
+Do not import renderer, main, backend, or preload code, or call `window.pokebots` here.
 Receive data and actions through typed props and callbacks. Move components; do not copy them.
 The one exception is interface text: call `useText()` from `@pokebots/ui/text` for `t`, `format`
 and `errorMessage`. Do not add a `t` prop. See [docs/i18n.md](../../docs/i18n.md).

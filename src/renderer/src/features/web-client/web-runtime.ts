@@ -266,7 +266,7 @@ import {
   WORKSPACE_DIRECTORY_ROUTES,
 } from "@pokebots/contracts/team-protocol/workspace-directory-v1";
 import { WORKSPACE_ONLY_PROCESS_LIMIT_CAPABILITY } from "@pokebots/contracts/team-protocol/workspace-only-process-limit-v1";
-import { createOpenBotLogger } from "@pokebots/logging";
+import { createPokebotsLogger } from "@pokebots/logging";
 import { runTeamEffect } from "@pokebots/team-client";
 import { base64ToBytes, bytesToBase64 } from "@pokebots/team-client/base64";
 import { createRemoteBrowserView, type RemoteBrowserView } from "@pokebots/team-client/browser-view";
@@ -847,7 +847,7 @@ function pinWebHostKey(accountId: string, host: RemoteTeamHost): void {
   localStorage.setItem(key, host.devicePublicKey);
 }
 
-const slowCallLogger = createOpenBotLogger("slow-call");
+const slowCallLogger = createPokebotsLogger("slow-call");
 
 export function createWebWorkspaceRuntime(
   accountId: string,

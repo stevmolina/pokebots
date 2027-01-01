@@ -122,7 +122,7 @@ function decodeStored(parsed: unknown): StoredAccess | null {
  * A server with no entry goes to each agent, and each member can use it. A missing file reads as no
  * entries. A file that does not decode closes each MCP server to agents and members, so it does not
  * open a server that an entry closed. The next save replaces it. The entries cover only the MCP
- * rows of the host: the servers that OpenBot adds itself have no entry, and nothing here closes them.
+ * rows of the host: the servers that Pokebots adds itself have no entry, and nothing here closes them.
  */
 export class McpAccessStore {
   readonly #path: string;

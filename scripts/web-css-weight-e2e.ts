@@ -32,12 +32,12 @@ import { createServer } from "node:net";
 import { join, resolve } from "node:path";
 import { gzipSync } from "node:zlib";
 import { isDynamicRecord, isNumber } from "@pokebots/contracts/runtime-values";
-import { createOpenBotLogger } from "@pokebots/logging";
+import { createPokebotsLogger } from "@pokebots/logging";
 import { type Browser, type BrowserContext, devices, type Page, webkit } from "playwright-core";
 import { type Spread, spread } from "./dev-automation/bench-stats";
 import { DESKTOP_ONLY_STYLES } from "./web-stylesheet";
 
-const logger = createOpenBotLogger("web-css-weight-e2e");
+const logger = createPokebotsLogger("web-css-weight-e2e");
 const ROOT = resolve(import.meta.dirname, "..");
 const API_DIR = resolve(ROOT, "apps/auth-api");
 
@@ -384,9 +384,9 @@ const KEYBOARD = `(async () => {
 })()`;
 
 async function waitForStory(page: Page): Promise<void> {
-  await page.waitForFunction("globalThis.openbotWebBench !== undefined", undefined, { timeout: 300_000 });
-  await page.evaluate("globalThis.openbotWebBench.ready");
-  await page.evaluate("globalThis.openbotWebBench.idle()");
+  await page.waitForFunction("globalThis.pokebotsWebBench !== undefined", undefined, { timeout: 300_000 });
+  await page.evaluate("globalThis.pokebotsWebBench.ready");
+  await page.evaluate("globalThis.pokebotsWebBench.idle()");
 }
 
 type Samples = Record<string, number[]>;
@@ -412,7 +412,7 @@ async function measureStyle(browser: Browser): Promise<Record<string, Spread>> {
         .getByRole("button", { name: /^Chief\. / })
         .first()
         .click();
-      await page.evaluate("globalThis.openbotWebBench.idle()");
+      await page.evaluate("globalThis.pokebotsWebBench.idle()");
       record(
         samples,
         `${layout}.elements`,

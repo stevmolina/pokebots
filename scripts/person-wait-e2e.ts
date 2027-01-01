@@ -39,7 +39,7 @@ const TAB = "tab-1";
 const WAIT_MS = 40;
 const OWNER = { sender: { id: "owner", name: "Ada" }, privileged: true };
 
-/** Records what OpenBot answers to the agent. The process never starts. */
+/** Records what Pokebots answers to the agent. The process never starts. */
 class RecordingClient extends CodexAppServerClient {
   readonly answers = new Map<RequestId, string>();
 

@@ -23,5 +23,5 @@ export const SLACK_BOT_SCOPES = [
   "users:read",
 ] as const;
 
-/** The avatar of the Slack Orchestrator agent that OpenBot adds, so the dialog shows the agent it creates. */
+/** The avatar of the Slack Orchestrator agent that Pokebots adds, so the dialog shows the agent it creates. */
 export const SLACK_ORCHESTRATOR_AVATAR = { avatarSeed: "slack-orchestrator", avatarHue: 280 } as const;

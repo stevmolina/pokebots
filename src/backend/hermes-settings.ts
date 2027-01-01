@@ -2,26 +2,26 @@ import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { isDynamicRecord } from "@pokebots/contracts/runtime-values";
-import { createOpenBotLogger } from "@pokebots/logging";
+import { createPokebotsLogger } from "@pokebots/logging";
 import { parse as parseYaml, stringify as stringifyYaml } from "yaml";
 import { hermesHome } from "./process-confinement";
 
-const logger = createOpenBotLogger("provider-runtime");
+const logger = createPokebotsLogger("provider-runtime");
 
-/** The `agent` keys of the Hermes `config.yaml` that OpenBot sets. */
+/** The `agent` keys of the Hermes `config.yaml` that Pokebots sets. */
 export interface HermesAgentSettings {
   readonly coding_context?: "auto" | "focus" | "on" | "off";
   readonly disabled_toolsets?: readonly string[];
 }
 
 /**
- * The `agent` settings that OpenBot gives its Hermes agents. Measured with
+ * The `agent` settings that Pokebots gives its Hermes agents. Measured with
  * `bun run bench:hermes-prompt-settings` on Hermes Agent 0.21.5, with the bundled skills: together
  * 14,524 → 12,159 prompt tokens per reply (−16%), 29,303 → 24,545 for a task of 2 requests.
  * - `coding_context: focus` shows the skills of the non-coding categories by name only (−617 per
  *   reply). The agent can still load each of them. Hermes uses focus only in a code workspace, and
  *   collapses the toolset in focus only in its own terminal, not in ACP.
- * - `disabled_toolsets: [browser]` removes the 6 Hermes browser tools (−1,748 per reply). OpenBot gives
+ * - `disabled_toolsets: [browser]` removes the 6 Hermes browser tools (−1,748 per reply). Pokebots gives
  *   each agent its own browser (`pokebots_browser`), which shows the user the pages that the agent opens.
  */
 export const HERMES_AGENT_SETTINGS = {
@@ -33,10 +33,10 @@ export const HERMES_AGENT_SETTINGS = {
 const HERMES_SYSTEM_MANAGED_DIR = "/etc/hermes";
 
 /**
- * The variables that give a Hermes process the OpenBot settings. Hermes 0.21.5 reads the
+ * The variables that give a Hermes process the Pokebots settings. Hermes 0.21.5 reads the
  * `config.yaml` of the folder that `HERMES_MANAGED_DIR` names, and its values replace the user's own.
  * A Hermes process that saves its settings also removes these keys from the user's `config.yaml`. So
- * OpenBot sets only the keys that the user's `config.yaml` does not have. It sets nothing when
+ * Pokebots sets only the keys that the user's `config.yaml` does not have. It sets nothing when
  * another managed scope applies, or when it cannot read the user's settings.
  */
 export function hermesSettingsEnvironment(
@@ -66,7 +66,7 @@ export function hermesSettingsEnvironment(
   return { HERMES_MANAGED_DIR: folder };
 }
 
-/** The OpenBot `agent` settings that the user's `config.yaml` does not set, or null when it cannot be read. */
+/** The Pokebots `agent` settings that the user's `config.yaml` does not set, or null when it cannot be read. */
 function unsetAgentSettings(path: string): HermesAgentSettings | null {
   let user: unknown;
   try {

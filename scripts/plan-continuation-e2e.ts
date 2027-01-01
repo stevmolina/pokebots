@@ -3,7 +3,7 @@
 // request. A turn with no open step runs once more, at most 2 times, when its answer only asks whether
 // to continue or is short and ends on a next step that it did not do. Runs the real agent service on a temporary profile with a fake Codex app-server. The
 // current message names its turns in `<<PLAN[...]PLAN>>`: each element is one turn, with its plan
-// steps, its answer, its delay and its OpenBot tool calls. A continuation turn takes the next element
+// steps, its answer, its delay and its Pokebots tool calls. A continuation turn takes the next element
 // of its thread.
 // Checks:
 //   1. A turn with open steps continues once, and the request completes when the plan is done.
@@ -60,12 +60,12 @@ const { AgentService } = await import("../src/backend/agent-service");
 const { AgentStore } = await import("../src/backend/agent-store");
 const { runCauseEffect } = await import("../src/backend/effect-boundary");
 const { MailboxStore } = await import("../src/backend/mailbox-store");
-const { OpenBotDatabase } = await import("../src/backend/openbot-database");
+const { PokebotsDatabase } = await import("../src/backend/pokebots-database");
 
 type StepStatus = "pending" | "inProgress" | "completed";
 
 /**
- * One turn of the fake: its plan, its answer, its delay and its OpenBot tool calls. With `holdUntil`,
+ * One turn of the fake: its plan, its answer, its delay and its Pokebots tool calls. With `holdUntil`,
  * the turn ends only after that file exists.
  */
 interface FakeTurn {
@@ -264,7 +264,7 @@ await writeFile(fakeCodex, FAKE_CODEX, { mode: 0o755 });
 
 let holdNewTurns = false;
 function openService() {
-  const database = new OpenBotDatabase(userData);
+  const database = new PokebotsDatabase(userData);
   const store = new AgentStore(userData, home, database);
   const mailbox = new MailboxStore(userData, store.sharedRoot, store.database);
   const service = new AgentService({

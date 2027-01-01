@@ -1,7 +1,7 @@
 import { Link } from "@tanstack/solid-router";
 import { For, Show } from "solid-js";
-import { OPENBOT_PLANS, type OpenBotPlan } from "../../content/compare/comparison";
-import { OPENBOT_ADDS, type ProviderPage } from "../../content/providers/provider-page";
+import { POKEBOTS_PLANS, type PokebotsPlan } from "../../content/compare/comparison";
+import { POKEBOTS_ADDS, type ProviderPage } from "../../content/providers/provider-page";
 import { COMPARE_COLLECTION } from "../../lib/compare";
 import {
   type CollectionArticle,
@@ -22,16 +22,16 @@ export interface ProviderArticlePageProps {
   page: ProviderPage;
 }
 
-// What OpenBot does with one provider: how to set it up, what OpenBot adds, the
+// What Pokebots does with one provider: how to set it up, what Pokebots adds, the
 // provider's own apps for a fair picture, and the other plans an agent can use.
 export function ProviderArticlePage(props: ProviderArticlePageProps) {
-  const isThisProvider = (plan: OpenBotPlan) => plan.provider === props.page.provider;
+  const isThisProvider = (plan: PokebotsPlan) => plan.provider === props.page.provider;
   // This provider's plan first, then the rest in their usual order.
   const plans = () => [
-    ...OPENBOT_PLANS.filter(isThisProvider),
-    ...OPENBOT_PLANS.filter((plan) => !isThisProvider(plan)),
+    ...POKEBOTS_PLANS.filter(isThisProvider),
+    ...POKEBOTS_PLANS.filter((plan) => !isThisProvider(plan)),
   ];
-  const adds = () => [...props.page.adds, ...OPENBOT_ADDS];
+  const adds = () => [...props.page.adds, ...POKEBOTS_ADDS];
   const comparisons = () =>
     props.page.comparisons.flatMap((slug) => {
       const article = findArticle(COMPARE_COLLECTION, slug);

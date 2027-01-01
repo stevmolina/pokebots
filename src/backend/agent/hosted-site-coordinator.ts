@@ -19,7 +19,7 @@ import { Effect, Result, Schema } from "effect";
 import type { AgentClient } from "../agent-client";
 import type { AgentStore } from "../agent-store";
 import { causeHelpers } from "../effect-boundary";
-import type { PendingHostedSiteTerminalEvent } from "../openbot-database";
+import type { PendingHostedSiteTerminalEvent } from "../pokebots-database";
 import { type AppServerRequest, type DynamicToolCallParams, isRecord, type RequestId } from "../protocol";
 import type { ConversationRuntime } from "./conversation-runtime";
 import {
@@ -30,7 +30,7 @@ import {
   hostedSiteEventMessageId,
   hostedSiteTool,
 } from "./hosted-site-events";
-import { type OpenBotToolResponse, openBotToolFailure, openBotToolResult, siteToolString } from "./routine-tools";
+import { type PokebotsToolResponse, pokebotsToolFailure, pokebotsToolResult, siteToolString } from "./routine-tools";
 import { checkAgentFolders, workspaceWritableRoots } from "./workspace-sandbox";
 
 /** The openbot.site host, injected so the backend never depends on the account Worker directly. */
@@ -84,7 +84,7 @@ interface HostedSiteApprovalDetails {
 }
 
 interface HostedSiteMutationResult {
-  response: OpenBotToolResponse;
+  response: PokebotsToolResponse;
   eventDetails: HostedSiteConversationEventDetails;
 }
 
@@ -247,8 +247,8 @@ export class HostedSiteCoordinator {
     this.#pendingTerminalDeliveries.clear();
   }
 
-  #failureResult(error: unknown): OpenBotToolResponse {
-    return openBotToolFailure(this.#redact(error instanceof Error ? error.message : String(error)));
+  #failureResult(error: unknown): PokebotsToolResponse {
+    return pokebotsToolFailure(this.#redact(error instanceof Error ? error.message : String(error)));
   }
 
   #requireHostedSites(): AgentHostedSites {
@@ -323,7 +323,7 @@ export class HostedSiteCoordinator {
       const siteId = yield* siteStep(() => siteToolString(args.siteId, "siteId", INPUT_LIMITS.identifier));
       const host = yield* siteStep(() => this.#requireHostedSites());
       yield* host.delete(siteId);
-      return { response: openBotToolResult({ deleted: true, siteId }), eventDetails: context.eventDetails };
+      return { response: pokebotsToolResult({ deleted: true, siteId }), eventDetails: context.eventDetails };
     }
 
     const sourcePath = yield* siteStep(() => siteToolString(args.sourcePath, "sourcePath", INPUT_LIMITS.path));
@@ -347,7 +347,7 @@ export class HostedSiteCoordinator {
         : yield* siteStep(() => siteToolString(args.siteId, "siteId", INPUT_LIMITS.identifier));
     const host = yield* siteStep(() => this.#requireHostedSites());
     const site = siteId ? yield* host.replace({ ...input, siteId }, roots) : yield* host.publish(input, roots);
-    return { response: openBotToolResult(site), eventDetails: hostedSiteEventDetails(site, siteId) };
+    return { response: pokebotsToolResult(site), eventDetails: hostedSiteEventDetails(site, siteId) };
   });
 
   #recordEvent(

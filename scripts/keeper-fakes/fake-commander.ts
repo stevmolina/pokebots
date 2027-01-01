@@ -1,4 +1,4 @@
-// A stand-in for OpenBot's Keeper Commander bridge (`openbot_keeper.py`) for `keeper-driver-e2e.ts`. It
+// A stand-in for Pokebots's Keeper Commander bridge (`openbot_keeper.py`) for `keeper-driver-e2e.ts`. It
 // speaks the same line protocol and acts as Keeper does: a master password, a two-step code, a device
 // approval, and a clone code that changes at each sign-in. It needs no Keeper account and no network.
 //

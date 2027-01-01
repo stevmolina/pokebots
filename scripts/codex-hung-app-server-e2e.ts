@@ -39,7 +39,7 @@ const { AgentStore } = await import("../src/backend/agent-store");
 const { CodexAppServerClient } = await import("../src/backend/app-server-client");
 const { runCauseEffect } = await import("../src/backend/effect-boundary");
 const { MailboxStore } = await import("../src/backend/mailbox-store");
-const { OpenBotDatabase } = await import("../src/backend/openbot-database");
+const { PokebotsDatabase } = await import("../src/backend/pokebots-database");
 const { decodeRecordResponse } = await import("../src/backend/protocol");
 
 // A Codex app-server whose behaviour the check sets for each process id in the modes file:
@@ -214,7 +214,7 @@ async function waitFor<T>(label: string, read: () => T | null | undefined | fals
 const lastStartPid = () => protocol().findLast((line) => line.start)?.pid ?? 0;
 
 await writeFile(fakeCodex, FAKE_CODEX, { mode: 0o755 });
-const database = new OpenBotDatabase(userData);
+const database = new PokebotsDatabase(userData);
 const store = new AgentStore(userData, home, database);
 const mailbox = new MailboxStore(userData, store.sharedRoot, store.database);
 const agents = new AgentService({

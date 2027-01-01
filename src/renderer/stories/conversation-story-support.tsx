@@ -29,7 +29,7 @@ import {
   STORY_REMOTE_DESKTOP_SESSION,
   STORY_SERVERS,
 } from "./fixtures";
-import { createMockOpenBot } from "./mock-openbot";
+import { createMockPokebots } from "./mock-pokebots";
 
 export const CONVERSATION_STORY_ATTACHMENT = requireFixture(STORY_ATTACHMENTS[0], "Story attachment");
 
@@ -71,7 +71,7 @@ export const CONVERSATION_STORY_MESSAGES: RendererAgentMessage[] = STORY_CONVERS
 
 /**
  * The domains `ConversationView` and its panels read through `use*()`, nested in the order
- * `app-providers.tsx` uses. Each one talks to the mocked `window.openbot` the story installs.
+ * `app-providers.tsx` uses. Each one talks to the mocked `window.pokebots` the story installs.
  */
 export function StoryAppProviders(props: ParentProps) {
   return (
@@ -147,13 +147,13 @@ export const CONVERSATION_STORY_ARGS: Parameters<typeof Conversation>[0] = {
  * or shows a channel. The props replace the story defaults.
  */
 export function StoryConversation(props: Partial<Parameters<typeof ConversationView>[0]>) {
-  const previousApi = window.openbot;
-  const mock = createMockOpenBot();
+  const previousApi = window.pokebots;
+  const mock = createMockPokebots();
   const controller = createConversationController({ onTypingChange: CONVERSATION_STORY_ARGS.onTypingChange });
-  window.openbot = mock.api;
+  window.pokebots = mock.api;
   onCleanup(() => {
     mock.dispose();
-    window.openbot = previousApi;
+    window.pokebots = previousApi;
   });
   return (
     <div class="conversation-story-frame">

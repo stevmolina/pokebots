@@ -13,7 +13,7 @@ import {
   type OnePasswordSetup,
 } from "@pokebots/contracts/ipc";
 import { sourceText } from "@pokebots/i18n/source";
-import { createOpenBotLogger, redactText, registerSecretValue, toLogValue } from "@pokebots/logging";
+import { createPokebotsLogger, redactText, registerSecretValue, toLogValue } from "@pokebots/logging";
 import { Deferred, Effect, Exit, Schedule, Scope, Semaphore } from "effect";
 import { z } from "zod";
 import {
@@ -29,7 +29,7 @@ import type { OnePasswordConnectorRecord, OnePasswordConnectorStore } from "./on
 import { OnePasswordOperationError, onePasswordCall, onePasswordDecode } from "./onepassword-effects";
 import type { RuntimeTarget } from "./provider-runtime-descriptors";
 
-const logger = createOpenBotLogger("onepassword-connector");
+const logger = createPokebotsLogger("onepassword-connector");
 
 /** The vault that Connect creates. The user moves the logins that Pokebots may use into it. */
 const ONEPASSWORD_SHARED_VAULT = "Pokebots";
@@ -95,7 +95,7 @@ export interface OnePasswordConnectorServiceOptions {
   /** Names the service account, so the user can find it on 1Password.com. */
   hostName: string;
   appVersion: string;
-  /** Where Install puts the CLI, or null when OpenBot has no CLI build for this computer. */
+  /** Where Install puts the CLI, or null when Pokebots has no CLI build for this computer. */
   cliInstall: { directory: string; target: RuntimeTarget } | null;
   openExternal: (url: string) => Promise<void>;
   /** The CLI executables to try, in order. A test passes a fake. */
@@ -202,7 +202,7 @@ function cliJson<T>(schema: z.ZodType<T>) {
 
 /**
  * The CLIs to try, in order: the user's own, where installers put it (a Finder launch has no shell
- * `PATH`), then the copy that Install put in OpenBot's folder.
+ * `PATH`), then the copy that Install put in Pokebots's folder.
  */
 const findCliExecutables = Effect.fn("OnePasswordConnector.findCli")(function* (
   install: OnePasswordConnectorServiceOptions["cliInstall"],
@@ -305,7 +305,7 @@ export class OnePasswordConnectorService implements PasswordVault {
   readonly #hostName: string;
   readonly #findCli: () => Effect.Effect<string[]>;
   readonly #runCli: OnePasswordCliRunner;
-  /** Null when OpenBot has no CLI build for this computer. */
+  /** Null when Pokebots has no CLI build for this computer. */
   readonly #installCli: ((signal: AbortSignal) => Effect.Effect<string, OnePasswordOperationError>) | null;
   readonly #openExternal: (url: string) => Promise<void>;
   readonly #createClient: (token: string) => Promise<OnePasswordClient>;
@@ -407,7 +407,7 @@ export class OnePasswordConnectorService implements PasswordVault {
     return this.status();
   }).bind(this);
 
-  /** Downloads OpenBot's copy of the CLI, then checks the setup again. */
+  /** Downloads Pokebots's copy of the CLI, then checks the setup again. */
   readonly installCli = Effect.fn("OnePasswordConnector.installCli")(function* (
     this: OnePasswordConnectorService,
   ): Effect.fn.Return<OnePasswordConnectorStatus> {

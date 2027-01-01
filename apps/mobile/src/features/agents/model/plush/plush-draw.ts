@@ -84,7 +84,7 @@ declare global {
    * each have their own. A Skia object stays in the runtime that made it, so two threads never
    * change the same object.
    */
-  var openbotPlushDrawKit: PlushDrawKit | undefined;
+  var pokebotsPlushDrawKit: PlushDrawKit | undefined;
 }
 
 function makeDrawKit(): PlushDrawKit {
@@ -134,10 +134,10 @@ function makeDrawKit(): PlushDrawKit {
 /** The draw objects of this runtime. The first call in each runtime makes them. */
 function drawKit(): PlushDrawKit {
   "worklet";
-  let kit = globalThis.openbotPlushDrawKit;
+  let kit = globalThis.pokebotsPlushDrawKit;
   if (!kit) {
     kit = makeDrawKit();
-    globalThis.openbotPlushDrawKit = kit;
+    globalThis.pokebotsPlushDrawKit = kit;
   }
   return kit;
 }

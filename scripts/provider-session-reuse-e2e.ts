@@ -1,4 +1,4 @@
-// Checks that OpenBot keeps a provider session when nothing in it is out of date, so the provider
+// Checks that Pokebots keeps a provider session when nothing in it is out of date, so the provider
 // keeps its history and its prompt cache. Runs the real agent service on a temporary profile with
 // stand-in provider executables. Cases:
 // - claude-refresh-resumes: a runtime refresh (an MCP or skill change) closes the Claude process and
@@ -15,7 +15,7 @@
 //   in its next turn on the same session. Before, each turn got the complete channel packet.
 // - claude-release-ends-process-group, codex-stop-ends-process-group:
 //   each stand-in starts a child in its own process group and does not stop it, as an MCP server
-//   leaves its child. When OpenBot closes the provider process, the child must end too. Before, it
+//   leaves its child. When Pokebots closes the provider process, the child must end too. Before, it
 //   stayed with no owner. Each child holds a socket to this check, and the check waits for it to close.
 // `bun scripts/provider-session-reuse-e2e.ts`. Writes .openbot-build/provider-session-reuse-e2e/report.json.
 import assert from "node:assert/strict";
@@ -73,7 +73,7 @@ const { AgentStore } = await import("../src/backend/agent-store");
 const { ClaudeAgentClient } = await import("../src/backend/claude-client");
 const { runCauseEffect } = await import("../src/backend/effect-boundary");
 const { MailboxStore } = await import("../src/backend/mailbox-store");
-const { OpenBotDatabase } = await import("../src/backend/openbot-database");
+const { PokebotsDatabase } = await import("../src/backend/pokebots-database");
 const { CODEX_PLACEHOLDER_COMMAND, codexMcpServerKey } = await import("../src/backend/mcp-provider-shapes");
 const { CURRENT_MESSAGE_SEPARATOR, HANDOFF_START } = await import("../src/backend/agent/delivery-content");
 
@@ -444,7 +444,7 @@ async function runCase(
 ): Promise<void> {
   const result: CaseReport = { name, passed: false, details: {} };
   report.cases.push(result);
-  const database = new OpenBotDatabase(join(root, `user-data-${name}`));
+  const database = new PokebotsDatabase(join(root, `user-data-${name}`));
   const store = new AgentStore(database.userDataPath, home, database);
   const mailbox = new MailboxStore(database.userDataPath, store.sharedRoot, store.database);
   const agents = new AgentService({
@@ -779,7 +779,7 @@ try {
       url: "",
       headers: [],
     };
-    // The entry that Codex keeps for this server: OpenBot's disabled placeholder, with the approvals.
+    // The entry that Codex keeps for this server: Pokebots's disabled placeholder, with the approvals.
     const key = codexMcpServerKey(server);
     const writeConfig = (tools: { echo: { approval_mode: "approve" | "prompt" } } | null) =>
       writeFileSync(
@@ -842,7 +842,7 @@ try {
     const SECOND = "second-channel-request-9b4d";
     // The agent compacts by itself during this turn, so the next packet is complete again.
     const THIRD = "third-channel-request-usage-drop-2f6a";
-    // The context is nearly full after this turn, so OpenBot replaces the channel session.
+    // The context is nearly full after this turn, so Pokebots replaces the channel session.
     const FOURTH = "fourth-channel-request-usage-high-5d3c";
     const FIFTH = "fifth-channel-request-a81b";
     const prompts = () => entries<{ sessionId: string; length: number; text: string }>(agyLog);

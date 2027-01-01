@@ -12,7 +12,7 @@ import { setSystemTime } from "bun:test";
 import assert from "node:assert/strict";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
-import { createOpenBotLogger } from "@pokebots/logging";
+import { createPokebotsLogger } from "@pokebots/logging";
 import { plugin } from "bun";
 import { Effect } from "effect";
 
@@ -32,7 +32,7 @@ import { PLANNED_RESTART_WINDOW_MS, PlannedRestartWindow } from "../packages/tea
 import { isServerAwayError } from "../src/renderer/src/features/servers/server-away";
 import { toolbarReconnectServers } from "../src/renderer/src/features/servers/toolbar-reconnect";
 
-const logger = createOpenBotLogger("planned-restart-status-e2e");
+const logger = createPokebotsLogger("planned-restart-status-e2e");
 const ROOT = resolve(import.meta.dirname, "..");
 const OUT = resolve(ROOT, ".openbot-build", "planned-restart-status");
 mkdirSync(OUT, { recursive: true });

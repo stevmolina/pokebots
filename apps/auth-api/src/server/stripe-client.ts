@@ -570,7 +570,7 @@ export class StripeClient {
       body.set(`metadata[${VAT_METADATA.country}]`, input.tax.country);
       body.set(`metadata[${VAT_METADATA.treatment}]`, input.tax.treatment);
       // The subscription keeps its VAT treatment, so that a change of the billing details changes only the
-      // subscriptions that got their VAT from OpenBot (`billing-tax.ts`).
+      // subscriptions that got their VAT from Pokebots (`billing-tax.ts`).
       body.set(`subscription_data[metadata][${VAT_METADATA.treatment}]`, input.tax.treatment);
     } else {
       // No country yet: Stripe Tax sets the VAT from the Checkout address and collects the VAT ID.

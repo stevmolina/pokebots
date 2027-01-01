@@ -1,7 +1,7 @@
 import { SIGNAL_NO_READY_CLOSE_CODE } from "@pokebots/contracts/signal-protocol/messages";
 import { ticketNamesSignalHome } from "@pokebots/contracts/signal-protocol/ticket";
 import { sourceText } from "@pokebots/i18n/source";
-import { createOpenBotLogger } from "@pokebots/logging";
+import { createPokebotsLogger } from "@pokebots/logging";
 import { DirectLeaseTable, readDirectHostSwitch } from "@pokebots/team-client/direct-phone-resume";
 import { Context, Deferred, Effect, Exit, Fiber, Layer, ManagedRuntime, Scope } from "effect";
 import { type DirectPhoneListener, startDirectPhoneListener } from "./direct-phone-listener";
@@ -28,7 +28,7 @@ interface TeamWebRtcHostGatewayOptions extends TeamWebRtcHostPeerOptions {
   privateNetwork?: () => boolean;
 }
 
-const logger = createOpenBotLogger("team-webrtc-host");
+const logger = createPokebotsLogger("team-webrtc-host");
 
 // How long the host's Signal socket can stay closed before the host asks for another Signal machine.
 // The time starts at the first close and stops when Signal accepts the host again. Each move that does

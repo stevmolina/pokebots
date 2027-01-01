@@ -15,7 +15,7 @@
  */
 import { homedir } from "node:os";
 import { join } from "node:path";
-import { createOpenBotLogger, redactText } from "@pokebots/logging";
+import { createPokebotsLogger, redactText } from "@pokebots/logging";
 import { Effect } from "effect";
 import type { AgentClient } from "../agent-client";
 import { BrokerAgentClient, type RunnerSpawn } from "./broker-agent-client";
@@ -105,7 +105,7 @@ export interface ProviderRunnerOptions {
   readonly log?: (message: string) => void;
 }
 
-const logger = createOpenBotLogger("pokebots-runner");
+const logger = createPokebotsLogger("pokebots-runner");
 
 const STOP_LIMIT_MS = 10_000;
 

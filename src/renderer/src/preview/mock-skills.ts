@@ -8,7 +8,7 @@ import {
   type MarketplaceSkillPage,
   type MarketplaceSkillQuery,
   type MarketplaceSkillSummary,
-  type OpenBotDesktopApi,
+  type PokebotsDesktopApi,
   type SkillSubmission,
 } from "@pokebots/contracts/ipc";
 import {
@@ -148,7 +148,7 @@ export function createMockSkills(options: MockSkillsOptions, onChanged: (agentId
     onChanged(agentId);
   }
 
-  const skills: OpenBotDesktopApi["skills"] = {
+  const skills: PokebotsDesktopApi["skills"] = {
     localList: async () => clone(localSkills),
     localGet: async ({ skillId, revision }) => {
       const skill = revision

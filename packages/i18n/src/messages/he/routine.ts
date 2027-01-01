@@ -348,7 +348,7 @@ export const messages = {
   "routine.webhook.stepSecret": "יש להוסיף את סוד החתימה אצל השולח",
   "routine.webhook.stepSecretHint": "השולח חותם כל בקשה בסוד הזה. Pokebots דוחה בקשה בלי חתימה תקפה.",
   "routine.webhook.howToSign": "איך לחתום על בקשה",
-  "routine.webhook.howToSignHint": "יש לשמור את הסוד ב-OPENBOT_WEBHOOK_SECRET אצל השולח. אין להכניס אותו לקוד.",
+  "routine.webhook.howToSignHint": "יש לשמור את הסוד ב-POKEBOTS_WEBHOOK_SECRET אצל השולח. אין להכניס אותו לקוד.",
   "routine.webhook.stepTest": "שליחת אירוע בדיקה",
   "routine.webhook.stepTestHint": "Pokebots חותם על אירוע שמתאים לשגרה הזו ומקבל אותו כבקשה אמיתית. השגרה רצה פעם אחת.",
   "routine.webhook.sendTest": "שליחת אירוע בדיקה",

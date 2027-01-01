@@ -23,7 +23,7 @@ const isObjectBranch = (value: JsonValue): value is ObjectBranch =>
   Object.keys(value).every((key) => MERGEABLE_KEYS.has(key));
 
 /**
- * Keywords that only validate a value. OpenBot decodes each call with the Zod schema again, so they tell
+ * Keywords that only validate a value. Pokebots decodes each call with the Zod schema again, so they tell
  * the model nothing that a rejected call does not. Codex already drops them from its direct tools. A
  * limit that the model must know goes in the description.
  */
@@ -176,7 +176,7 @@ function compact(schema: unknown): JsonValue | undefined {
 }
 
 /**
- * The input schema that OpenBot advertises for a tool. It leaves out JSON that each request pays for
+ * The input schema that Pokebots advertises for a tool. It leaves out JSON that each request pays for
  * and that tells the model nothing: `$schema`, validation-only keywords and nested or repeated `anyOf`. A union of
  * objects that a tag tells apart becomes one object. Calls are still
  * decoded with the Zod schema, so the rules of each branch still apply. `null` branches stay: a `null` value can mean "clear".

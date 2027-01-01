@@ -121,7 +121,7 @@ export const messages = {
   "sitePage.marketplace.emptySkillsQuery": "没有与“{query}”匹配的技能。",
   "sitePage.marketplace.emptyApps": "没有匹配的应用。",
   "sitePage.marketplace.breadcrumb": "导航路径",
-  "sitePage.marketplace.addToOpenBot": "添加到 Pokebots",
+  "sitePage.marketplace.addToPokebots": "添加到 Pokebots",
   "sitePage.marketplace.addFromApp": "{name} 需要在 Pokebots 中添加。获取应用后，再次打开此链接。",
   "sitePage.marketplace.downloadFor": "下载 {platform} 版",
   "sitePage.marketplace.copyLink": "复制链接",

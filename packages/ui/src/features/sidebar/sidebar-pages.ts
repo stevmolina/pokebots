@@ -51,7 +51,7 @@ export const SIDEBAR_PINNABLE_PAGES = [
 ] as const satisfies readonly SidebarPage[];
 export type SidebarPinnablePage = (typeof SIDEBAR_PINNABLE_PAGES)[number];
 
-/** The answer of one custom agent to its usage prompt. OpenBot cannot read a percent from it. */
+/** The answer of one custom agent to its usage prompt. Pokebots cannot read a percent from it. */
 export interface SidebarCustomAgentUsage {
   id: string;
   name: string;
@@ -114,7 +114,7 @@ export interface SidebarPages {
   onUpgrade?: (() => void) | undefined;
   /** Shows how to get the mobile app. It sits in the Settings submenu of the profile menu. */
   onMobileApp?: (() => void) | undefined;
-  /** Opens the OpenBot account on X. It sits in the Help submenu of the profile menu. */
+  /** Opens the Pokebots account on X. It sits in the Help submenu of the profile menu. */
   onFollowX?: (() => void) | undefined;
   /** Opens the Independent servers sheet. It sits in the Settings submenu. */
   onIndependent?: (() => void) | undefined;

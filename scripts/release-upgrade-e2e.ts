@@ -7,7 +7,7 @@
 //      folder, Windows runs the NSIS installer silently, Linux puts the AppImage in /opt/OpenBot,
 //      where the shipped AppArmor profile applies (build/linux/openbot.apparmor).
 //   3. Starts it once on an empty user data folder and home folder, so that it makes a real profile
-//      and openbot.db. Through the app's own API (`window.openbot`, over the DevTools protocol), it
+//      and openbot.db. Through the app's own API (`window.pokebots`, over the DevTools protocol), it
 //      adds a custom ACP agent, two agents that each answer a first message, a memory for each
 //      agent, and a channel with both agents and one answered message. The custom agent is a fake
 //      on this computer, so no model and no network is used for the turns.
@@ -88,22 +88,24 @@ import { networkInterfaces, tmpdir, userInfo } from "node:os";
 import { basename, join, resolve } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { setTimeout as sleep } from "node:timers/promises";
-import { LOCAL_SERVER_ID, type OpenBotDesktopApi } from "@pokebots/contracts/ipc";
+import { LOCAL_SERVER_ID, type PokebotsDesktopApi } from "@pokebots/contracts/ipc";
 import { isNumber } from "@pokebots/contracts/runtime-values";
-import { createOpenBotLogger } from "@pokebots/logging";
+import { createPokebotsLogger } from "@pokebots/logging";
 import { type Browser, chromium, type Page } from "playwright-core";
 import { z } from "zod";
-import { migrateOpenBotDatabase } from "../src/backend/openbot-database-schema";
+import { migratePokebotsDatabase } from "../src/backend/pokebots-database-schema";
 import { RUN_MARKER_FILE } from "../src/main/run-marker";
 
 // The page functions below run in the app window, where the preload bridge sets this.
 declare global {
   interface Window {
-    openbot: OpenBotDesktopApi;
+    pokebots: PokebotsDesktopApi;
+    /** Releases from before the rename set this name instead. */
+    openbot?: Window["pokebots"];
   }
 }
 
-const logger = createOpenBotLogger("release-upgrade-e2e");
+const logger = createPokebotsLogger("release-upgrade-e2e");
 const REPOSITORY = "nightly-labs/openbot";
 const OUT = resolve(import.meta.dirname, "../.openbot-build/release-upgrade-e2e");
 // Limits only make a hang fail; every wait ends on a state.
@@ -702,11 +704,14 @@ async function launch(): Promise<RunningApp> {
     async () => {
       try {
         return await page.evaluate(async () => {
-          if (typeof window.openbot === "undefined") return null;
+          // Releases from before the rename set `window.openbot`. Each check after this one reads `pokebots`.
+          const { openbot } = window;
+          if (openbot) window.pokebots ??= openbot;
+          if (typeof window.pokebots === "undefined") return null;
           // The first releases have no agent list; their window reads the app information first.
-          if ("agent" in window.openbot && "listAgents" in window.openbot.agent)
-            await window.openbot.agent.listAgents();
-          else await window.openbot.getAppInfo();
+          if ("agent" in window.pokebots && "listAgents" in window.pokebots.agent)
+            await window.pokebots.agent.listAgents();
+          else await window.pokebots.getAppInfo();
           return true;
         });
       } catch {
@@ -872,10 +877,10 @@ interface Seed {
 
 async function readSeedApi(page: Page): Promise<SeedApi> {
   return page.evaluate(() => {
-    const agent = "agent" in window.openbot ? window.openbot.agent : null;
+    const agent = "agent" in window.pokebots ? window.pokebots.agent : null;
     return {
-      updatePreference: "update" in window.openbot && "setPreference" in window.openbot.update,
-      customAgents: "customAgents" in window.openbot && agent !== null && "createAgent" in agent,
+      updatePreference: "update" in window.pokebots && "setPreference" in window.pokebots.update,
+      customAgents: "customAgents" in window.pokebots && agent !== null && "createAgent" in agent,
       memories: agent !== null && "createMemory" in agent && "listMemories" in agent,
       channels: agent !== null && "channelCommand" in agent && "listChannels" in agent && "readChannel" in agent,
     };
@@ -901,7 +906,7 @@ async function seed(page: Page): Promise<Seed> {
   // The old app must not download the public latest release while the test runs. The first releases
   // have no preference: their updater does not download by itself (`autoDownload = false`).
   if (api.updatePreference) {
-    await page.evaluate(() => window.openbot.update.setPreference({ autoDownload: false, autoInstall: false }));
+    await page.evaluate(() => window.pokebots.update.setPreference({ autoDownload: false, autoInstall: false }));
   }
   // The turns need the fake custom agent: with no custom agent, an agent needs a model on the network.
   if (!api.customAgents) return seeded;
@@ -910,7 +915,7 @@ async function seed(page: Page): Promise<Seed> {
   await writeFile(fakeAgentPath, FAKE_AGENT);
   await page.evaluate(
     ({ id, command, script, server }) =>
-      window.openbot.customAgents.save(
+      window.pokebots.customAgents.save(
         { id, name: "Upgrade check", command, args: [script], env: [], usagePrompt: null },
         server,
       ),
@@ -926,7 +931,7 @@ async function seed(page: Page): Promise<Seed> {
       try {
         return await page.evaluate(
           ({ name, model }) =>
-            window.openbot.agent.createAgent({
+            window.pokebots.agent.createAgent({
               name,
               description: "Made by the release upgrade check.",
               avatarSeed: name.toLowerCase().replaceAll(" ", "-"),
@@ -961,7 +966,7 @@ async function seed(page: Page): Promise<Seed> {
 
   for (const agentId of api.memories ? agentIds : []) {
     const memory = await page.evaluate(
-      (id) => window.openbot.agent.createMemory({ agentId: id, text: "The release upgrade check made this memory." }),
+      (id) => window.pokebots.agent.createMemory({ agentId: id, text: "The release upgrade check made this memory." }),
       agentId,
     );
     seeded.memoryIds.push(memory.id);
@@ -971,7 +976,7 @@ async function seed(page: Page): Promise<Seed> {
   const channelId = randomUUID();
   await page.evaluate(
     ({ channelId, agentIds }) =>
-      window.openbot.agent.channelCommand({
+      window.pokebots.agent.channelCommand({
         type: "save",
         operationId: crypto.randomUUID(),
         channelId,
@@ -987,7 +992,7 @@ async function seed(page: Page): Promise<Seed> {
   );
   await page.evaluate(
     ({ channelId, recipient }) =>
-      window.openbot.agent.channelCommand({
+      window.pokebots.agent.channelCommand({
         type: "send",
         operationId: crypto.randomUUID(),
         channelId,
@@ -999,7 +1004,7 @@ async function seed(page: Page): Promise<Seed> {
     { channelId, recipient: agentIds[0] ?? null },
   );
   const channelMessages = await waitFor("the answer in the channel", TURN_LIMIT_MS, async () => {
-    const channelPage = await page.evaluate((id) => window.openbot.agent.readChannel({ channelId: id }), channelId);
+    const channelPage = await page.evaluate((id) => window.pokebots.agent.readChannel({ channelId: id }), channelId);
     const answered = channelPage.messages.some(
       (entry) => entry.author.kind === "agent" && entry.message.status === "completed" && entry.message.text.length > 0,
     );
@@ -1019,7 +1024,7 @@ async function seed(page: Page): Promise<Seed> {
  */
 async function searchSeedMessages(page: Page, agentId: string) {
   const found = await page.evaluate(
-    (id) => window.openbot.agent.searchConversationMessages({ query: "upgradecheck", agentId: id, limit: 100 }),
+    (id) => window.pokebots.agent.searchConversationMessages({ query: "upgradecheck", agentId: id, limit: 100 }),
     agentId,
   );
   return found.results.filter((result) => result.agentId === agentId).map((result) => result.message);
@@ -1028,7 +1033,7 @@ async function searchSeedMessages(page: Page, agentId: string) {
 /** What the running app shows of the seed. Every count is of seeded items that it still has. */
 async function readSeed(page: Page, seeded: Seed): Promise<Counts> {
   const { api } = seeded;
-  const agents = seeded.agentIds.length > 0 ? await page.evaluate(() => window.openbot.agent.listAgents()) : [];
+  const agents = seeded.agentIds.length > 0 ? await page.evaluate(() => window.pokebots.agent.listAgents()) : [];
   const agentIds = new Set(agents.map((agent) => agent.id));
   let agentMessages = 0;
   let memories = 0;
@@ -1037,21 +1042,21 @@ async function readSeed(page: Page, seeded: Seed): Promise<Counts> {
     const messageIds = new Set((await searchSeedMessages(page, agentId)).map((message) => message.id));
     agentMessages += seeded.agentMessageIds.filter((id) => messageIds.has(id)).length;
     if (!api.memories) continue;
-    const memoryList = await page.evaluate((id) => window.openbot.agent.listMemories(id), agentId);
+    const memoryList = await page.evaluate((id) => window.pokebots.agent.listMemories(id), agentId);
     const memoryIds = new Set(memoryList.map((memory) => memory.id));
     memories += seeded.memoryIds.filter((id) => memoryIds.has(id)).length;
   }
   const { channelId } = seeded;
-  const channels = channelId ? await page.evaluate(() => window.openbot.agent.listChannels()) : [];
+  const channels = channelId ? await page.evaluate(() => window.pokebots.agent.listChannels()) : [];
   const channelFound = channels.some((channel) => channel.id === channelId);
   let channelMessages = 0;
   if (channelId && channelFound) {
-    const channelPage = await page.evaluate((id) => window.openbot.agent.readChannel({ channelId: id }), channelId);
+    const channelPage = await page.evaluate((id) => window.pokebots.agent.readChannel({ channelId: id }), channelId);
     const messageIds = new Set(channelPage.messages.map((entry) => entry.id));
     channelMessages = seeded.channelMessageIds.filter((id) => messageIds.has(id)).length;
   }
   const customAgents = api.customAgents
-    ? await page.evaluate((server) => window.openbot.customAgents.list(server), LOCAL_SERVER_ID)
+    ? await page.evaluate((server) => window.pokebots.customAgents.list(server), LOCAL_SERVER_ID)
     : [];
   const workspaceFolders = (await listWorkspaces()).filter((name) => !earlierWorkspaces.has(name)).length;
   return {
@@ -1083,7 +1088,7 @@ async function checkKeychainVaultEnvelope(): Promise<void> {
 
 async function seedKeychainVault(page: Page, password: string): Promise<string> {
   const id = await page.evaluate(async (password) => {
-    const vault = window.openbot.vault;
+    const vault = window.pokebots.vault;
     const empty = await vault.list();
     if (empty.status !== "ready" || empty.items.length !== 0) return null;
     const state = await vault.save({
@@ -1105,14 +1110,14 @@ async function checkKeychainVault(page: Page, id: string, password: string): Pro
   await checkKeychainVaultEnvelope();
   // Use the released user reveal path. Return only the equality result across DevTools.
   const matches = await page.evaluate(
-    async ({ id, password }) => (await window.openbot.vault.reveal({ id, field: "password" })) === password,
+    async ({ id, password }) => (await window.pokebots.vault.reveal({ id, field: "password" })) === password,
     { id, password },
   );
   check(matches, "The fixture Vault did not reveal the seeded synthetic password.");
 }
 
 async function readAppVersion(page: Page): Promise<string> {
-  return (await page.evaluate(() => window.openbot.getAppInfo())).version;
+  return (await page.evaluate(() => window.pokebots.getAppInfo())).version;
 }
 
 // --- Database --------------------------------------------------------------------------------------
@@ -1180,7 +1185,7 @@ async function checkDatabase(
   expectedSchema?: string,
 ): Promise<DatabaseReport> {
   const fresh = new DatabaseSync(":memory:");
-  migrateOpenBotDatabase(fresh);
+  migratePokebotsDatabase(fresh);
   const expectedVersions = appliedVersions(fresh);
   const expectedTables = tableColumns(fresh);
   fresh.close();

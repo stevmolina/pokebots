@@ -4,7 +4,7 @@ import { ROUTINE_RECOVERY_RUN_ERROR_LIMIT } from "@pokebots/contracts/team-proto
 import { Effect, Schema } from "effect";
 import type { RoutineScheduler } from "./agent/routine-scheduler";
 import type { ChannelRoutineScheduler } from "./channel-routine-scheduler";
-import type { OpenBotDatabase } from "./openbot-database";
+import type { PokebotsDatabase } from "./pokebots-database";
 import type {
   OwnedRoutineRecord,
   ReceivedWebhookEvent,
@@ -19,7 +19,7 @@ export class RoutineRecordFailed extends Schema.TaggedError<RoutineRecordFailed>
 }) {}
 
 export interface RoutineRecordsOptions {
-  database: OpenBotDatabase;
+  database: PokebotsDatabase;
   agentRoutines: RoutineScheduler;
   channelRoutines: ChannelRoutineScheduler;
   agentExists(agentId: string): boolean;

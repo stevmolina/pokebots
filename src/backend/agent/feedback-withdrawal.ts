@@ -6,13 +6,13 @@ import {
 } from "@pokebots/contracts/feedback";
 import type { ConversationMessage, WithdrawFeedbackInput } from "@pokebots/contracts/ipc";
 import { sourceText } from "@pokebots/i18n/source";
-import { createOpenBotLogger, toLogValue } from "@pokebots/logging";
+import { createPokebotsLogger, toLogValue } from "@pokebots/logging";
 import { Effect } from "effect";
 import type { AgentStore } from "../agent-store";
 import type { AgentTasks } from "../agent-tasks/agent-tasks";
 import { type StoredStateFailure, storedSync } from "../stored-state-effects";
 import type { ConversationRuntime } from "./conversation-runtime";
-import type { AgentFeedback, FeedbackWithdrawResult } from "./openbot-tool-router";
+import type { AgentFeedback, FeedbackWithdrawResult } from "./pokebots-tool-router";
 import type { ToolOperationFailed } from "./tool-operation";
 
 export interface FeedbackWithdrawalOptions {
@@ -32,7 +32,7 @@ interface CardTarget {
 export type FeedbackCardWithdrawResult = FeedbackWithdrawResult | { readonly status: "notFound" };
 
 const FEEDBACK_WITHDRAWN_EVENT = "feedback.withdrawn";
-const logger = createOpenBotLogger("feedback-withdrawal");
+const logger = createPokebotsLogger("feedback-withdrawal");
 
 /** The title of a thank-you card, from the English text that the card was posted with. */
 function cardTitle(text: string): string {

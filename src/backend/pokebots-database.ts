@@ -95,12 +95,12 @@ export interface StreamingMessageWrite {
 export type StreamingMessageResult = { revision: number } | { error: unknown };
 
 /**
- * The local OpenBot event log and its read projections.
+ * The local Pokebots event log and its read projections.
  *
  * A command appends events, changes projections, and stores its receipt in one
  * SQLite transaction. Providers never receive direct access to this database.
  */
-export class OpenBotDatabase {
+export class PokebotsDatabase {
   readonly #core: DatabaseCore;
   readonly usage: AgentUsage;
   readonly #conversations: ConversationQueries;

@@ -1,12 +1,12 @@
 import { createHash } from "node:crypto";
 import { access, readdir, readFile } from "node:fs/promises";
 import { basename, join, resolve } from "node:path";
-import { createOpenBotLogger } from "@pokebots/logging";
+import { createPokebotsLogger } from "@pokebots/logging";
 import { bundledLibraryLicense, isPortableLoadPath, readMachOLoadPaths } from "./mac-runtime-dylibs";
 import { createRemoteDesktopInputDigest, loadNativeRuntimeLock } from "./native-runtime-lock";
 import { runtimeTarget } from "./remote-desktop-runtime-release";
 
-const logger = createOpenBotLogger("verify-remote-desktop-runtime");
+const logger = createPokebotsLogger("verify-remote-desktop-runtime");
 
 const platform = process.argv.includes("--windows") ? "win32" : process.argv.includes("--linux") ? "linux" : "darwin";
 const architecture = platform === "win32" ? "x64" : process.arch;
@@ -107,7 +107,7 @@ async function verifyMachOLoadPaths(libraries: string[]) {
 }
 
 /**
- * A bundled library is one OpenBot redistributes, and both of the ones that reach the runtime today
+ * A bundled library is one Pokebots redistributes, and both of the ones that reach the runtime today
  * ask for their notice to travel with the binary. Presence in the tree is what creates the
  * obligation, so this reads the tree rather than a list: a library that starts being bundled arrives
  * here as a failure with its name in it, not as a release that quietly drops a licence.

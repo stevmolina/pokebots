@@ -8,7 +8,7 @@ import type { LocalMcpSession } from "./local-mcp-bridge";
 import type { ClaudeMcpServer } from "./mcp-provider-shapes";
 import { isInheritedProfileValue } from "./mcp-redaction";
 import { type StdioMcpRelay, startStdioMcpRelay } from "./mcp-stdio-relay";
-import { OPENBOT_DYNAMIC_TOOLS } from "./openbot-tools";
+import { POKEBOTS_DYNAMIC_TOOLS } from "./pokebots-tools";
 import { providerCall } from "./provider-client-effects";
 
 // Pi owns MCP framing, reconnection, cancellation and tool registration. This extension only
@@ -24,15 +24,15 @@ import { providerCall } from "./provider-client-effects";
 // other text, from another extension, stays. A system update that only changes `docs` goes too.
 //
 // Pi loads a folder's `.agents/skills` only after a project trust decision, and RPC mode has no
-// trust prompt, so Pi skipped the skills that OpenBot installs in the agent's workspace (#6315).
+// trust prompt, so Pi skipped the skills that Pokebots installs in the agent's workspace (#6315).
 // Pi starts in that workspace, so the extension trusts the folder of the first decision of the
 // process. Pi gives that folder as its real path. A later decision, for a session in another
 // folder, stays Pi's. The decision is not saved in Pi's `trust.json`.
 //
 // Pi's own `tool_search` tells the model to use it for all MCP tools, but it loads only the tools of
-// the deferred servers, never OpenBot's. A model that searched there for history_search found only
-// computer use tools and said that the OpenBot tools were missing (#10799). Each of its results now
-// names OpenBot's search, as OpenBot's results name Pi's (`DEFERRED_MCP_NOTE`). `details` stays, so
+// the deferred servers, never Pokebots's. A model that searched there for history_search found only
+// computer use tools and said that the Pokebots tools were missing (#10799). Each of its results now
+// names Pokebots's search, as Pokebots's results name Pi's (`DEFERRED_MCP_NOTE`). `details` stays, so
 // Pi still records the loaded tools for resume.
 const extensionSource = (note: string) => String.raw`export default function (pi) {
   pi.on("tool_result", (event) => {
@@ -64,14 +64,14 @@ const extensionSource = (note: string) => String.raw`export default function (pi
 `;
 
 /**
- * OpenBot tools that Pi does not declare. Their definitions are about 3,500 characters, about 850 tokens
- * of each request, and an agent seldom needs them. The agent finds them with OpenBot's `tool_search` and
- * runs them with `tool_call`, as every other tool of OpenBot's catalog. The developer instructions tell
+ * Pokebots tools that Pi does not declare. Their definitions are about 3,500 characters, about 850 tokens
+ * of each request, and an agent seldom needs them. The agent finds them with Pokebots's `tool_search` and
+ * runs them with `tool_call`, as every other tool of Pokebots's catalog. The developer instructions tell
  * a Pi agent how to find `suggest_marketplace_app`, whose list of services it does not see. `ask_ui`
  * stays declared: the instructions use its confirm card before the agent sends a message in the user's
  * name.
  */
-const PI_SEARCH_ONLY_OPENBOT_TOOLS = ["request_api_key", "suggest_marketplace_app", "show_setting"] as const;
+const PI_SEARCH_ONLY_POKEBOTS_TOOLS = ["request_api_key", "suggest_marketplace_app", "show_setting"] as const;
 
 // Pi keeps the tool names in the session that OpenBot resumes, so a name must not change when
 // OpenBot restarts: the model calls the old names, and Pi does not find them (#3343). The name
@@ -99,7 +99,7 @@ export interface PiMcpExtension {
 }
 
 /**
- * How a Pi that runs in the Workspace only sandbox gets its stdio servers: OpenBot starts them outside
+ * How a Pi that runs in the Workspace only sandbox gets its stdio servers: Pokebots starts them outside
  * the sandbox (`startStdioMcpRelay`), with the environment and folder that Pi would give them.
  */
 export interface PiStdioRelayOptions {
@@ -138,7 +138,7 @@ export const createPiMcpExtension = Effect.fn("PiMcp.createExtension")(function*
   const closeRelays = Effect.suspend(() => Effect.forEach(relays, (started) => started.close(), { discard: true }));
   // Pi declares a direct tool in each request. Computer use alone has 56 tools, about 24k tokens, so
   // the user's servers wait for Pi's `tool_search`, which records each loaded tool in the session for
-  // resume. The OpenBot bridge stays direct: its tool search is the way to every other tool.
+  // resume. The Pokebots bridge stays direct: its tool search is the way to every other tool.
   // The system prompt lists each deferred server by its hashed name and its `description`, so the model
   // knows what to search for. Without one, Pi shows the server's instructions after it connects, and
   // the prompt changes between requests. A relayed stdio server keeps its name, so a resumed session
@@ -182,14 +182,14 @@ export const createPiMcpExtension = Effect.fn("PiMcp.createExtension")(function*
       url: server.url,
       headers: values(Object.fromEntries(server.headers.map(({ name, value }) => [name, value]))),
       exposure: "direct",
-      ...(canonicalToolNamespace(server.name) === OPENBOT_DYNAMIC_TOOLS.name
-        ? { toolExposure: Object.fromEntries(PI_SEARCH_ONLY_OPENBOT_TOOLS.map((tool) => [tool, "hidden"])) }
+      ...(canonicalToolNamespace(server.name) === POKEBOTS_DYNAMIC_TOOLS.name
+        ? { toolExposure: Object.fromEntries(PI_SEARCH_ONLY_POKEBOTS_TOOLS.map((tool) => [tool, "hidden"])) }
         : {}),
     },
   }));
   const mainNamespace =
-    local.servers.find((server) => canonicalToolNamespace(server.name) === OPENBOT_DYNAMIC_TOOLS.name)?.name ??
-    OPENBOT_DYNAMIC_TOOLS.name;
+    local.servers.find((server) => canonicalToolNamespace(server.name) === POKEBOTS_DYNAMIC_TOOLS.name)?.name ??
+    POKEBOTS_DYNAMIC_TOOLS.name;
   environment.OPENBOT_PI_MCP_SERVERS = JSON.stringify([...entries, ...bridge]);
   yield* providerCall(() => writeFile(path, extensionSource(piToolSearchNote(mainNamespace)), { mode: 0o600 })).pipe(
     Effect.onError(() =>

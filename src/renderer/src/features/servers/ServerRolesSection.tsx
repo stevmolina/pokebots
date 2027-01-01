@@ -2,7 +2,7 @@ import type {
   AgentAccessChange,
   AgentAccessRole,
   AgentAccessSnapshot,
-  OpenBotDesktopApi,
+  PokebotsDesktopApi,
 } from "@pokebots/contracts/ipc";
 import { AGENT_ACCESS_CAPABILITY } from "@pokebots/contracts/team-protocol/agent-access-v1";
 import { Alert, AlertContent, AlertDescription } from "@pokebots/ui";
@@ -14,10 +14,10 @@ import { serverCanAdminister } from "./server-capabilities";
 import type { ServerSettingsSectionHost } from "./server-settings-section";
 
 /** The role calls of one server's host. The desktop reaches them through main. */
-export type HostAgentAccessCalls = Pick<OpenBotDesktopApi["hostAdmin"], "getAgentAccess" | "setAgentAccess">;
+export type HostAgentAccessCalls = Pick<PokebotsDesktopApi["hostAdmin"], "getAgentAccess" | "setAgentAccess">;
 
 export interface ServerAgentAccessOptions {
-  /** The calls of a client with no `window.openbot`, such as the web client. */
+  /** The calls of a client with no `window.pokebots`, such as the web client. */
   calls?: HostAgentAccessCalls;
   /** The agents of this dialog's server, in their order. */
   listAgents: () => Promise<readonly RoleAgent[]>;
@@ -63,7 +63,7 @@ function copyChange(snapshot: AgentAccessSnapshot): AgentAccessChange {
 export function createServerRolesSection(host: ServerSettingsSectionHost, visible: () => boolean): ServerRolesSection {
   const { t, errorMessage } = useText();
   const { props, configured, actionsAvailable, busy, run } = host;
-  const calls = (): HostAgentAccessCalls => props.agentAccess?.calls ?? window.openbot.hostAdmin;
+  const calls = (): HostAgentAccessCalls => props.agentAccess?.calls ?? window.pokebots.hostAdmin;
   const [state, setState] = createStore<RolesState>({
     snapshot: null,
     agents: [],

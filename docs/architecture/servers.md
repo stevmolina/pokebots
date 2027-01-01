@@ -1952,7 +1952,7 @@ Limits:
 It uses OpenDirectory directly, creates only new empty homes, and stores generated credentials
 in a new root-only file before account creation. It is not installed or called by the daemon.
 The Host PKG installs this as `create-tenants`, alongside the standalone `openbot-host` CLI.
-`openbot-host-service.ts` owns setup/verification sequencing; `openbot-host-macos.ts` owns OS
+`pokebots-host-service.ts` owns setup/verification sequencing; `pokebots-host-macos.ts` owns OS
 operations. Passwords cross only the native helper's captured pipe and the administrator's tty,
 not the host protocol. The root-only recovery file is removed after successful presentation.
 `build-host-installer.ts` and `verify-host-installer.ts` own release packaging and the exact
@@ -2086,7 +2086,7 @@ the time until the workspace can be used, and the host requests that block that 
   `TeamWebRtcClientTransport` and of the HTTPS arm `requestJson` (desktop main): route template,
   method, transport, times, bytes and the requests in flight. The dev test client uses the HTTPS arm
   when its account has no WebRTC membership of the host, so the report names the transport. It records only when a sink is installed. The web harness installs
-  `globalThis.__openbotSyncProfile` before the page loads. Desktop main installs a file sink only in an
+  `globalThis.__pokebotsSyncProfile` before the page loads. Desktop main installs a file sink only in an
   unpackaged build with `OPENBOT_DEV_SYNC_PROFILE=1`; it writes `dev-sync-profile.ndjson` in the profile
   root, which no export reads. A route keeps its words and `v<n>` segments; every other segment becomes
   `:id`, and query values are dropped. Records never go to the trace file, the logs or analytics.

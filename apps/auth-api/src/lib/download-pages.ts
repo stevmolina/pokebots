@@ -7,14 +7,14 @@ import { ANDROID_APK_AVAILABLE } from "./android-apk";
 import { DOWNLOAD_PLATFORM_ORDER, type DownloadPlatform } from "./download-platforms";
 import { faqStructuredData, type LandingQuestion } from "./landing-faq";
 import {
-  OPENBOT_ALTERNATE_DOWNLOAD_LINKS,
-  OPENBOT_ANDROID_APK_LINK,
-  OPENBOT_DOWNLOAD_LINKS,
-  OPENBOT_DOWNLOAD_PAGE_LINKS,
+  POKEBOTS_ALTERNATE_DOWNLOAD_LINKS,
+  POKEBOTS_ANDROID_APK_LINK,
+  POKEBOTS_DOWNLOAD_LINKS,
+  POKEBOTS_DOWNLOAD_PAGE_LINKS,
 } from "./landing-links";
 import { MOBILE_APP_ORDER, MOBILE_APPS, type MobilePlatform } from "./mobile-apps";
-import { OPENBOT_SITE_URL, OPENBOT_X_HANDLE, type PageSocialImage, pageSocialImageMeta } from "./site-metadata";
-import { OPENBOT_SOFTWARE_APPLICATION } from "./software-application";
+import { OPENBOT_X_HANDLE, type PageSocialImage, POKEBOTS_SITE_URL, pageSocialImageMeta } from "./site-metadata";
+import { POKEBOTS_SOFTWARE_APPLICATION } from "./software-application";
 
 /** The sitemap date of the pages. Change it when their text changes. */
 export const DOWNLOAD_PAGES_UPDATED_AT = "2026-10-15";
@@ -73,7 +73,7 @@ export interface DownloadPageContent {
   operatingSystem: string;
 }
 
-/** The English answer of the home page question "Which AI models can OpenBot use?". */
+/** The English answer of the home page question "Which AI models can Pokebots use?". */
 const PROVIDERS_ANSWER =
   "Codex, Claude Code, Gemini, Grok, OpenCode, Cursor, Cline, Muse Code and Pi, and Inception's Mercury models. You can also run any agent that speaks the Agent Client Protocol, such as Goose or Qwen Code, connect any OpenAI-compatible endpoint, and use local models in Ollama or LM Studio.";
 const FREE_ANSWER =
@@ -114,7 +114,7 @@ const ANDROID_APK = {
     label: "Download the APK",
     shortLabel: "APK",
     detail: "For a phone with no Google Play",
-    href: OPENBOT_ANDROID_APK_LINK,
+    href: POKEBOTS_ANDROID_APK_LINK,
   },
   section: {
     title: "Install from the APK",
@@ -167,13 +167,13 @@ export const DOWNLOAD_PAGES: Record<DownloadPagePlatform, DownloadPageContent> =
         label: "Download for Apple silicon",
         shortLabel: "Apple silicon",
         detail: "For a Mac with M1 or newer",
-        href: OPENBOT_DOWNLOAD_LINKS.macos,
+        href: POKEBOTS_DOWNLOAD_LINKS.macos,
       },
       {
         label: "Download for Intel Mac",
         shortLabel: "Intel",
         detail: "For a Mac with an Intel processor",
-        href: OPENBOT_ALTERNATE_DOWNLOAD_LINKS.macos,
+        href: POKEBOTS_ALTERNATE_DOWNLOAD_LINKS.macos,
       },
     ],
     specs: [
@@ -222,7 +222,7 @@ export const DOWNLOAD_PAGES: Record<DownloadPagePlatform, DownloadPageContent> =
         label: "Download for Windows",
         shortLabel: "Windows x64",
         detail: "For a PC with a 64-bit Intel or AMD processor",
-        href: OPENBOT_DOWNLOAD_LINKS.windows,
+        href: POKEBOTS_DOWNLOAD_LINKS.windows,
       },
     ],
     specs: [
@@ -271,13 +271,13 @@ export const DOWNLOAD_PAGES: Record<DownloadPagePlatform, DownloadPageContent> =
         label: "Download for Linux x64",
         shortLabel: "x64",
         detail: "When uname -m shows x86_64",
-        href: OPENBOT_DOWNLOAD_LINKS.linux,
+        href: POKEBOTS_DOWNLOAD_LINKS.linux,
       },
       {
         label: "Download for Linux arm64",
         shortLabel: "arm64",
         detail: "When uname -m shows aarch64",
-        href: OPENBOT_ALTERNATE_DOWNLOAD_LINKS.linux,
+        href: POKEBOTS_ALTERNATE_DOWNLOAD_LINKS.linux,
       },
     ],
     specs: [
@@ -449,10 +449,10 @@ const DOWNLOAD_SOCIAL_IMAGE: PageSocialImage = {
 };
 
 export function downloadPagePath(platform: DownloadPagePlatform | "hub"): string {
-  return OPENBOT_DOWNLOAD_PAGE_LINKS[platform];
+  return POKEBOTS_DOWNLOAD_PAGE_LINKS[platform];
 }
 
-export function downloadPageUrl(platform: DownloadPagePlatform | "hub", siteUrl: string = OPENBOT_SITE_URL): string {
+export function downloadPageUrl(platform: DownloadPagePlatform | "hub", siteUrl: string = POKEBOTS_SITE_URL): string {
   return new URL(downloadPagePath(platform), siteUrl).toString();
 }
 
@@ -481,11 +481,11 @@ export function downloadPageHead(platform: DownloadPagePlatform | "hub", siteUrl
   const url = downloadPageUrl(platform, siteUrl);
   const application = page
     ? {
-        ...OPENBOT_SOFTWARE_APPLICATION,
+        ...POKEBOTS_SOFTWARE_APPLICATION,
         operatingSystem: page.operatingSystem,
         downloadUrl: page.installers.map((installer) => new URL(installer.href, siteUrl).toString()),
       }
-    : OPENBOT_SOFTWARE_APPLICATION;
+    : POKEBOTS_SOFTWARE_APPLICATION;
   const image = pageSocialImageMeta(DOWNLOAD_SOCIAL_IMAGE, siteUrl);
 
   return {

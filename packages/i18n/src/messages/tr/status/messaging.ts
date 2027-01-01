@@ -58,7 +58,7 @@ export const messages = {
     "👋 *Pokebots bağlandı*\n\nAjanlarına sormak için buraya yaz. WhatsApp Orchestrator yanıtlar ya da işi doğru ajana verir.\n\nBir isteği durdurmak için *stop* gönder.",
   "status.messaging.whatsappWelcomeDedicated":
     "👋 *Pokebots bağlandı*\n\nPokebots'ta izin verdiğin kişiler artık bu numaraya yazabilir. Yeni bir kişi bir kod alır: Pokebots'ta İstekler altında onayla.\n\nBir isteği durdurmak için *stop* gönder.",
-  "status.messaging.whatsappOtherOpenBot":
+  "status.messaging.whatsappOtherPokebots":
     "Bu WhatsApp numarasına başka bir Pokebots da bağlı, bu yüzden iki yanıt alabilirsin. Düzeltmek için telefonundaki WhatsApp'ta Bağlı cihazlar'ı aç ve kullanmadığın Pokebots'tan çıkış yap.",
   "status.messaging.whatsappPaused":
     "Pokebots burada 10 dakika yanıt vermeyi durdurdu: kısa sürede çok fazla mesaj geldi. Bu numaraya başka bir Pokebots da bağlıysa telefonundaki WhatsApp'ta Bağlı cihazlar'ı aç ve kullanmadığın Pokebots'tan çıkış yap.",

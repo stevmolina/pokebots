@@ -102,7 +102,7 @@ export const CLAUDE_CODE_VS_ANTIGRAVITY: MatchupComparison = {
   ],
   intro:
     "Claude Code is Anthropic's coding agent. Antigravity is Google's agent platform. Both read your code, edit files and run commands on your computer, work in parallel, and read rules, skills, hooks and MCP servers from your project. Why Antigravity and not Gemini CLI? On 18 June 2026, Gemini CLI stopped serving Google AI Pro, Ultra and free users, and Google moved them to Antigravity CLI. On a personal Google plan, Antigravity is the agent you'd actually use.",
-  bothInOpenBot:
+  bothInPokebots:
     "Pokebots runs Claude Code and Gemini on your computer, each signed in with your own plan: Claude Code with Claude, Gemini with Google AI Pro or Ultra through Google's Antigravity CLI. Give each one a job. They pass work to each other in a shared channel, and you can follow along from your phone. When one plan hits its limit, the agent can move to a backup model on the other. Move an agent from one to the other and it keeps its role, workspace and conversation.",
   benchmark: {
     takeaway:

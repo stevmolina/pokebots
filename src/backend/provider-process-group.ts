@@ -31,7 +31,7 @@ function signalProcessGroup(leader: number, signal: NodeJS.Signals): boolean {
  * with no owner (measured with Claude Code 2.1.318 on macOS, 5 of 5 runs). SIGKILL follows after the
  * grace when the group is still there.
  *
- * Only for a child spawned with `detached: PROVIDER_PROCESS_GROUP`. Elsewhere the group is OpenBot's.
+ * Only for a child spawned with `detached: PROVIDER_PROCESS_GROUP`. Elsewhere the group is Pokebots's.
  */
 export function endProcessGroupOnExit(child: ChildProcess): void {
   const leader = child.pid;

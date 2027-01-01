@@ -10,7 +10,7 @@ import { CRM_EVERY, CRM_LIMITS, CRM_METHODS } from "@pokebots/contracts/ipc";
 import { Effect } from "effect";
 import { z } from "zod";
 import type { CrmAgentOperations } from "../crm/crm-agent-view";
-import { openBotToolFailure, openBotToolResult } from "./routine-tools";
+import { pokebotsToolFailure, pokebotsToolResult } from "./routine-tools";
 import { ToolOperationFailed, toolStep } from "./tool-operation";
 
 const id = z.string().min(1).max(INPUT_LIMITS.identifier);
@@ -166,19 +166,19 @@ export const handleCrmTool = Effect.fn("CrmTools.handle")(function* (
   const operation = Effect.gen(function* () {
     if (tool === "crm_find") {
       const input = yield* toolStep(() => findSchema.parse(args ?? {}));
-      return openBotToolResult(yield* crm.agentFind(agentId, input));
+      return pokebotsToolResult(yield* crm.agentFind(agentId, input));
     }
     if (tool === "crm_customer") {
       const input = yield* toolStep(() => customerSchema.parse(args));
-      return openBotToolResult(yield* crm.agentCustomer(agentId, input.customerId));
+      return pokebotsToolResult(yield* crm.agentCustomer(agentId, input.customerId));
     }
     if (tool === "crm_payments") {
       const input = yield* toolStep(() => paymentsSchema.parse(args));
-      return openBotToolResult(yield* crm.agentPayments(agentId, input));
+      return pokebotsToolResult(yield* crm.agentPayments(agentId, input));
     }
     const input = yield* toolStep(() => proposeSchema.parse(args));
     const { proposalId } = yield* crm.agentPropose(agentId, { ...input, threadId });
-    return openBotToolResult({
+    return pokebotsToolResult({
       proposalId,
       status: "pending",
       next: "An owner or admin approves or rejects it on the CRM page. Do not propose it again.",
@@ -186,6 +186,6 @@ export const handleCrmTool = Effect.fn("CrmTools.handle")(function* (
   });
 
   return yield* operation.pipe(
-    Effect.catchTag("CrmError", (failure) => Effect.succeed(openBotToolFailure(redact(failure.message)))),
+    Effect.catchTag("CrmError", (failure) => Effect.succeed(pokebotsToolFailure(redact(failure.message)))),
   );
 });

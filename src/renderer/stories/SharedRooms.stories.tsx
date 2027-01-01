@@ -18,10 +18,10 @@ import {
 import { WebWorkspace } from "../src/features/web-client/WebWorkspace";
 import type { WebRuntimeFactory } from "../src/features/web-client/web-client-context";
 import { mockAccountCatalogFetch } from "../src/preview/mock-account-catalog";
-import { createMockOpenBot } from "../src/preview/mock-openbot";
+import { createMockPokebots } from "../src/preview/mock-pokebots";
 import type { MockSharedRoomsScenario } from "../src/preview/mock-shared-rooms";
 import { mockWebRuntimeFor } from "../src/preview/mock-web-runtime";
-import { OpenBotPlayground } from "../src/preview/OpenBotPlayground";
+import { PokebotsPlayground } from "../src/preview/PokebotsPlayground";
 import { STORY_AGENTS } from "./fixtures";
 import "../src/features/web-client/web-client.css";
 
@@ -55,7 +55,7 @@ function RoomApp(props: { scenario?: MockSharedRoomsScenario; open?: boolean; pr
     else window.localStorage.setItem(SELECTION_KEY, previous);
   });
   return (
-    <OpenBotPlayground
+    <PokebotsPlayground
       options={{
         sharedRooms: props.scenario ?? true,
         ...(props.privateChannel ? { channels: [PRIVATE_CHANNEL] } : {}),
@@ -91,7 +91,7 @@ const ACCOUNT_ROOMS = [
 const webRuntimeWith =
   (capabilities: string[], scenario: MockSharedRoomsScenario = {}): WebRuntimeFactory =>
   (_accountId, events) => {
-    const mock = createMockOpenBot({ sharedRooms: scenario });
+    const mock = createMockPokebots({ sharedRooms: scenario });
     const base = mockWebRuntimeFor(mock, events);
     const request: TeamApiRequest = async (_method, path, decode, body) => {
       if (path === SHARED_ROOMS_ROUTE)
@@ -169,7 +169,7 @@ export const NotTogether: Story = room({
   room: { settings: { ...SHARED_ROOM_DEFAULT_SETTINGS, together: false } },
 });
 /** A room with three synthetic bots showing inherited default and per-bot overrides in the settings panel. */
-function OpenBotPermissions(props: { scenario?: MockSharedRoomsScenario }) {
+function PokebotsPermissions(props: { scenario?: MockSharedRoomsScenario }) {
   onSettled(() => {
     const openSettings = () => {
       const button = document.querySelector<HTMLButtonElement>(".channel-header-actions button[aria-expanded]");
@@ -204,8 +204,8 @@ function OpenBotPermissions(props: { scenario?: MockSharedRoomsScenario }) {
   );
 }
 
-export const BotPermissions: Story = { render: () => <OpenBotPermissions /> };
-export const BotPermissionsLight: Story = { render: () => <OpenBotPermissions />, globals: light };
+export const BotPermissions: Story = { render: () => <PokebotsPermissions /> };
+export const BotPermissionsLight: Story = { render: () => <PokebotsPermissions />, globals: light };
 export const LongNames: Story = room({ longNames: true });
 export const LongNamesLight: Story = { ...room({ longNames: true }), globals: light };
 

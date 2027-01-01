@@ -85,7 +85,7 @@ export interface NotificationPermissionRequest {
 
 /**
  * macOS asks the user to allow notifications only when an app first shows one, and Electron has no
- * call that asks without showing. So OpenBot shows one welcome notification the first time it
+ * call that asks without showing. So Pokebots shows one welcome notification the first time it
  * starts, rather than let the question interrupt the first agent that needs the user.
  *
  * The request is recorded before the notification is shown: a failed write then skips the welcome,
@@ -106,7 +106,7 @@ const NOTIFICATION_SETTINGS_URLS: Partial<Record<NodeJS.Platform, string>> = {
   win32: "ms-settings:notifications",
 };
 
-/** The operating system page where the user allows OpenBot notifications, or null where none exists. */
+/** The operating system page where the user allows Pokebots notifications, or null where none exists. */
 export function notificationSettingsUrl(platform: NodeJS.Platform): string | null {
   return NOTIFICATION_SETTINGS_URLS[platform] ?? null;
 }

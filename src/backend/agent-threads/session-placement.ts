@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { cachedStatement } from "../database/statement-cache";
-import type { OpenBotDatabase } from "../openbot-database";
+import type { PokebotsDatabase } from "../pokebots-database";
 
 /**
  * Where a session runs its agent process. A session is the agent's own chat or one side thread.
@@ -14,7 +14,7 @@ function runnerOrNull(value: unknown): string | null {
 }
 
 /** The runner of one session, or null for the home. `threadId` null = the agent's own chat. */
-export function sessionRunOn(database: OpenBotDatabase, agentId: string, threadId: string | null): string | null {
+export function sessionRunOn(database: PokebotsDatabase, agentId: string, threadId: string | null): string | null {
   const row =
     threadId === null
       ? cachedStatement(database.connection, "SELECT run_on FROM projection_agents WHERE agent_id = ?").get(agentId)
@@ -37,9 +37,9 @@ const PLACEMENT_EVENT_SQL = Object.values(PLACEMENT_EVENTS)
   .join(", ");
 
 /** Whether each thread that was asked waits for Auto, so the drain reads the events once per thread. */
-const waitingThreads = new WeakMap<OpenBotDatabase, Map<string, boolean>>();
+const waitingThreads = new WeakMap<PokebotsDatabase, Map<string, boolean>>();
 
-function rememberWaiting(database: OpenBotDatabase, threadId: string, waiting: boolean): void {
+function rememberWaiting(database: PokebotsDatabase, threadId: string, waiting: boolean): void {
   const known = waitingThreads.get(database) ?? new Map<string, boolean>();
   waitingThreads.set(database, known.set(threadId, waiting));
 }
@@ -55,7 +55,7 @@ function placementEvent(threadId: string, eventType: string) {
  * Save the concrete pin and how it was picked together. The existing thread history is
  * indexed by aggregate and deleted with its thread. Old clients still see a normal pin.
  */
-export function setThreadRunOn(database: OpenBotDatabase, threadId: string, runOn: string | null, auto = false): void {
+export function setThreadRunOn(database: PokebotsDatabase, threadId: string, runOn: string | null, auto = false): void {
   const { commandId, events } = placementEvent(threadId, auto ? PLACEMENT_EVENTS.auto : PLACEMENT_EVENTS.manual);
   database.dispatch(commandId, events, (db) => {
     cachedStatement(db, "UPDATE projection_agent_threads SET run_on = ? WHERE thread_id = ?").run(runOn, threadId);
@@ -64,14 +64,14 @@ export function setThreadRunOn(database: OpenBotDatabase, threadId: string, runO
 }
 
 /** Records that Auto has not chosen the machine of this thread yet. Its `run_on` stays null. */
-export function setThreadAutoWaiting(database: OpenBotDatabase, threadId: string): void {
+export function setThreadAutoWaiting(database: PokebotsDatabase, threadId: string): void {
   const { commandId, events } = placementEvent(threadId, PLACEMENT_EVENTS.waiting);
   database.dispatch(commandId, events, () => {});
   rememberWaiting(database, threadId, true);
 }
 
 /** Whether Auto still has to choose the machine of this thread. */
-export function threadAwaitsAuto(database: OpenBotDatabase, threadId: string): boolean {
+export function threadAwaitsAuto(database: PokebotsDatabase, threadId: string): boolean {
   const known = waitingThreads.get(database)?.get(threadId);
   if (known !== undefined) return known;
   const row = cachedStatement(
@@ -86,7 +86,7 @@ export function threadAwaitsAuto(database: OpenBotDatabase, threadId: string): b
 }
 
 /** The threads that show as Auto: chosen, or still waiting. Read only for the bounded list of visible threads. */
-export function autoPlacedThreads(database: OpenBotDatabase, threadIds: readonly string[]): Set<string> {
+export function autoPlacedThreads(database: PokebotsDatabase, threadIds: readonly string[]): Set<string> {
   const rows = cachedStatement(
     database.connection,
     `
@@ -101,7 +101,7 @@ export function autoPlacedThreads(database: OpenBotDatabase, threadIds: readonly
 }
 
 /** Sets the runner of the agent's own chat. null = home. */
-export function setChatRunOn(database: OpenBotDatabase, agentId: string, runOn: string | null): void {
+export function setChatRunOn(database: PokebotsDatabase, agentId: string, runOn: string | null): void {
   cachedStatement(database.connection, "UPDATE projection_agents SET run_on = ? WHERE agent_id = ?").run(
     runOn,
     agentId,
@@ -110,7 +110,7 @@ export function setChatRunOn(database: OpenBotDatabase, agentId: string, runOn: 
 
 /** Every side thread of the agent that has a runner, with its public thread id. */
 export function listThreadRunOn(
-  database: OpenBotDatabase,
+  database: PokebotsDatabase,
   agentId: string,
 ): Array<{ threadId: string; runOn: string }> {
   const rows = cachedStatement(

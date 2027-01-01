@@ -1,6 +1,6 @@
 import {
   createAgentTemplateShareUrl,
-  OPENBOT_AGENT_TEMPLATE_PATH_PREFIX,
+  POKEBOTS_AGENT_TEMPLATE_PATH_PREFIX,
   parseAgentTemplateUrl,
 } from "@pokebots/contracts/agent-template-links";
 import {
@@ -132,7 +132,7 @@ export function redirectIncomingLink(path: string, initial: boolean): string | n
     if (
       url.pathname !== "/join" &&
       !url.pathname.startsWith("/plugins/") &&
-      !url.pathname.startsWith(OPENBOT_AGENT_TEMPLATE_PATH_PREFIX) &&
+      !url.pathname.startsWith(POKEBOTS_AGENT_TEMPLATE_PATH_PREFIX) &&
       !isEntityAppPath
     )
       return path;

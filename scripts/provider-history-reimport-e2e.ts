@@ -8,7 +8,7 @@ import { AgentStore } from "../src/backend/agent-store";
 import { compactedItemJson } from "../src/backend/database/provider-history-store";
 import { runCauseEffect } from "../src/backend/effect-boundary";
 import type { DeliveryContext } from "../src/backend/mailbox-store";
-import { OpenBotDatabase } from "../src/backend/openbot-database";
+import { PokebotsDatabase } from "../src/backend/pokebots-database";
 import { isRecord } from "../src/backend/protocol";
 import type { ProviderHistoryFragment, ReadProviderHistory } from "../src/backend/provider-history";
 import {
@@ -112,7 +112,7 @@ interface Report {
 async function runProviderHistoryReimportCheck(outputPath: string): Promise<Report> {
   const databaseRoot = await mkdtemp(join(tmpdir(), "openbot-provider-history-reimport-"));
   const homeRoot = await mkdtemp(join(tmpdir(), "openbot-provider-history-reimport-home-"));
-  const database = new OpenBotDatabase(databaseRoot);
+  const database = new PokebotsDatabase(databaseRoot);
   const agentStore = new AgentStore(databaseRoot, homeRoot, database);
   const agentId = "provider-history-reimport-agent";
   try {
@@ -455,7 +455,7 @@ async function runProviderHistoryReimportCheck(outputPath: string): Promise<Repo
       .readConversation(agentId, threadId)
       .messages.filter((message) => message.turnId === requestTurnId && message.author === "assistant");
 
-    // The same, but the turn also asked the user a question. OpenBot stored the question in the chat,
+    // The same, but the turn also asked the user a question. Pokebots stored the question in the chat,
     // and the provider history does not hold it, so the import reads it there and keeps the turn shown.
     const questionTurnId = "claude-question-turn";
     database.persistConversationChanges({
@@ -667,7 +667,7 @@ function splitTurn(
   ];
 }
 
-function count(database: OpenBotDatabase, sql: string, ...parameters: string[]): number {
+function count(database: PokebotsDatabase, sql: string, ...parameters: string[]): number {
   const row = database.connection.prepare(sql).get(...parameters);
   if (!isRecord(row) || typeof row.count !== "number") throw new Error("The reimport check read an invalid count.");
   return row.count;

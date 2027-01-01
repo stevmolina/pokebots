@@ -26,7 +26,7 @@ import {
 } from "@pokebots/contracts/team-protocol/session-runner-v2";
 import { canonicalToolNamespace, TOOL_NAMESPACE } from "@pokebots/contracts/tool-names";
 import { sourceText } from "@pokebots/i18n/source";
-import { createOpenBotLogger, redactSecrets, toLogValue } from "@pokebots/logging";
+import { createPokebotsLogger, redactSecrets, toLogValue } from "@pokebots/logging";
 import { Effect } from "effect";
 import { providerLabel } from "../backend/agent/thread-items";
 import { type AgentProvider, ProviderStoppedError } from "../backend/agent-client";
@@ -66,7 +66,7 @@ import { fetchSessionBranch, pushSessionWork } from "./session-runner-work";
 // goes to the event connections of the session that sent `state`, and each message back is taken only from
 // that same member and session, for a call or a session that this host opened on that runner.
 
-const logger = createOpenBotLogger("session-runner-host");
+const logger = createPokebotsLogger("session-runner-host");
 
 // A JSON Schema property is a name, not a value. Protect this one name while the
 // redactor scans the schema itself, including descriptions and nested values.

@@ -1,4 +1,4 @@
-// Writes the Umbrel app of one OpenBot release (docs/umbrel.md) from the templates in docker/umbrel/openbot.
+// Writes the Umbrel app of one Pokebots release (docs/umbrel.md) from the templates in docker/umbrel/openbot.
 // It pins the image to the digest of the multi-architecture index on GHCR, as the Umbrel app store requires,
 // and copies the seccomp profile of the image into the app folder.
 //
@@ -12,10 +12,10 @@
 // is .openbot-build/umbrel/<app id>. Copy it to the app store as a folder with the name of the app id.
 import { chmodSync, cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
-import { createOpenBotLogger } from "@pokebots/logging";
+import { createPokebotsLogger } from "@pokebots/logging";
 import { Schema } from "effect";
 
-const logger = createOpenBotLogger("umbrel-app");
+const logger = createPokebotsLogger("umbrel-app");
 const ROOT = resolve(import.meta.dirname, "..");
 const TEMPLATE = join(ROOT, "docker/umbrel/openbot");
 const IMAGE = "nightly-labs/openbot";

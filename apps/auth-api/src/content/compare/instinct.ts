@@ -1,5 +1,5 @@
-import { OPENBOT_LINKS } from "../../lib/landing-links";
-import { type Comparison, OPENBOT_TEXT } from "./comparison";
+import { POKEBOTS_LINKS } from "../../lib/landing-links";
+import { type Comparison, POKEBOTS_TEXT } from "./comparison";
 
 // Every statement about Instinct here is taken from instinct.com, its terms of service and
 // its privacy policy, or from the TechCrunch report on its private access; each page used
@@ -11,7 +11,7 @@ export const INSTINCT_COMPARISON: Comparison = {
   rival: { name: "Instinct", mark: "instinct" },
   answer:
     "Choose Pokebots if you want a team of AI agents on your own computer, with your data in a database that you hold, the AI plans you already pay for, and agents that show you a draft before they send a message for you: the app is free. Choose Instinct if you have an invite, and you want one assistant that you text or call, with no app to set up.",
-  chooseOpenBot: [
+  choosePokebots: [
     "Your mail, files and chats must stay on your own computer, not on a service's servers in the US.",
     "You want to approve a message or a payment before an agent makes it.",
     "You want ChatGPT, Claude, Gemini, Grok, Cursor, Cline, Muse Code and Pi agents in one team, or your own model.",
@@ -28,101 +28,101 @@ export const INSTINCT_COMPARISON: Comparison = {
     {
       icon: "cpu",
       topic: "Models and plans",
-      openbot: OPENBOT_TEXT.models,
+      pokebots: POKEBOTS_TEXT.models,
       rival:
         "Instinct names no model. Its privacy policy says that it shares data with third-party AI model providers.",
-      better: "openbot",
+      better: "pokebots",
     },
     {
       icon: "laptop",
       topic: "Where agents work",
-      openbot: "On the computer that runs Pokebots.",
+      pokebots: "On the computer that runs Pokebots.",
       rival:
         "On Instinct's service, which its terms say it operates in the United States. Instinct says that it can use a phone and a computer as people do.",
-      better: "openbot",
+      better: "pokebots",
     },
     {
       icon: "cloud",
       topic: "When your computer is off",
-      openbot: OPENBOT_TEXT.offline,
+      pokebots: POKEBOTS_TEXT.offline,
       rival: "Instinct works on its own service, so no computer of yours must stay on.",
     },
     {
       icon: "phone",
       topic: "How you talk to it",
-      openbot:
+      pokebots:
         "Apps for iPhone and Android connect from anywhere, over an encrypted connection between your devices, and no cloud stores your chats or files. Agents can also answer in Slack, Discord and Telegram.",
       rival: "By text message, WhatsApp or a phone call. Instinct has no app of its own to talk to it.",
     },
     {
       icon: "refresh",
       topic: "Backup models",
-      openbot: OPENBOT_TEXT.backupModels,
+      pokebots: POKEBOTS_TEXT.backupModels,
       rival: "Instinct names no model and states no backup model. You cannot choose a model.",
-      better: "openbot",
+      better: "pokebots",
     },
     {
       icon: "key",
       topic: "Logins and payments",
-      openbot: OPENBOT_TEXT.logins,
+      pokebots: POKEBOTS_TEXT.logins,
       rival:
         "You can give Instinct your passwords for other accounts and your payment details, so that it signs in and books for you. Its privacy policy names no encryption and says that it cannot guarantee perfect security.",
-      better: "openbot",
+      better: "pokebots",
     },
     {
       icon: "lock",
       topic: "Your data",
-      openbot:
+      pokebots:
         "Workspaces, chats and files stay in a database on your computer. The provider you choose gets the requests you send. Product analytics, with no chat content, are on by default and linked to your account when you sign in; you can turn them off.",
       rival:
         "Instinct can use your data to train its AI models, unless you opt out. A disconnected app does not delete the data that Instinct collected from it, and when you delete your account, Instinct does not have to delete your materials.",
-      better: "openbot",
+      better: "pokebots",
     },
     {
       icon: "check",
       topic: "Who approves an action",
-      openbot:
+      pokebots:
         "You do. An agent shows a draft and waits for your approval before it sends a message for you, unless you or a routine that you set up tells it to send. It asks you to confirm the item, price and total before a payment.",
       rival:
         "Under its terms, you appoint Instinct as your agent to make agreements and transactions for you, and they bind you as if you had made them. One tester said that it sent an email for her without checking first.",
-      better: "openbot",
+      better: "pokebots",
     },
     {
       icon: "users",
       topic: "Teams",
-      openbot: OPENBOT_TEXT.teams,
+      pokebots: POKEBOTS_TEXT.teams,
       rival: "One personal assistant for each person.",
-      better: "openbot",
+      better: "pokebots",
     },
     {
       icon: "tag",
       topic: "Price and account",
-      openbot:
+      pokebots:
         "Free for noncommercial use; commercial use needs a license. Your agents use the plans you already pay for.",
       rival:
         "No published price. The terms say that you pay the fees that apply, and that Instinct can change its prices at any time. You sign in with a phone number.",
-      better: "openbot",
+      better: "pokebots",
     },
     {
       icon: "globe",
       topic: "Where you can use it",
-      openbot: OPENBOT_TEXT.regions,
+      pokebots: POKEBOTS_TEXT.regions,
       rival:
         "By invite only, in private access. Instinct operates its service in the United States and names no countries. Only for people 18 and over.",
-      better: "openbot",
+      better: "pokebots",
     },
     {
       icon: "devices",
       topic: "Apps",
-      openbot: OPENBOT_TEXT.apps,
+      pokebots: POKEBOTS_TEXT.apps,
       rival: "No app to install: you text or call Instinct, and you manage your account on the web.",
     },
     {
       icon: "code",
       topic: "Source code",
-      openbot: "On GitHub, under the PolyForm Noncommercial License 1.0.0.",
+      pokebots: "On GitHub, under the PolyForm Noncommercial License 1.0.0.",
       rival: "A closed service that runs only on Instinct's servers.",
-      better: "openbot",
+      better: "pokebots",
     },
   ],
   intro:
@@ -130,46 +130,46 @@ export const INSTINCT_COMPARISON: Comparison = {
   sections: [
     {
       title: "Models and the plans you pay for",
-      openbot: OPENBOT_TEXT.plansSection,
+      pokebots: POKEBOTS_TEXT.plansSection,
       rival:
         "Instinct does not say which models it uses, and you cannot choose one. Its privacy policy names third-party AI model providers among the parties that get your data. Instinct publishes no price: it is in private access, and its terms say that you pay the fees that apply and that it can change its prices at any time.",
-      better: "openbot",
+      better: "pokebots",
     },
     {
       title: "Where the work happens",
-      openbot: OPENBOT_TEXT.workSection,
+      pokebots: POKEBOTS_TEXT.workSection,
       rival:
         "Instinct works on its own service, which its terms say it operates in the United States, so no computer of yours must stay on. It connects to your email, messaging apps and calendar, and to the screen, audio and location of your devices. Instinct says that it can use a phone and a computer in the same way that people do.",
-      better: "openbot",
+      better: "pokebots",
     },
     {
       title: "Who approves what the agent does",
-      openbot:
+      pokebots:
         "Pokebots agents show a draft before they send a message for you. They send it after you approve it, or when you or a routine that you set up tells them to send. Before a payment, an agent reads back the item, price and total and asks you to confirm. A new agent has Full access: it does not ask before it runs a command. Set an agent to Ask first, and that agent asks you first; you answer in the chat or from a notification on your phone.",
       rival:
         "Instinct's terms authorize it to take the actions that it decides answer your request, and appoint it as your agent to enter into agreements, commitments or transactions for you. Those bind you as if you had entered into them yourself. Testers told TechCrunch that Instinct sent an email for one of them without checking first, and found a sign-up code in another's inbox to complete a booking.",
-      better: "openbot",
+      better: "pokebots",
     },
     {
       title: "Phones and remote access",
-      openbot: OPENBOT_TEXT.phonesSection,
+      pokebots: POKEBOTS_TEXT.phonesSection,
       rival:
         "You talk to Instinct by text message or WhatsApp, or you call it; there is no Instinct app to install. You sign in on the web with your phone number and a code, and you manage connected apps and your data there.",
     },
     {
       title: "How agents work as a team",
-      openbot: OPENBOT_TEXT.teamSection,
+      pokebots: POKEBOTS_TEXT.teamSection,
       rival:
         "Instinct is one personal assistant for each person. It describes no teams of agents and no shared workspace.",
-      better: "openbot",
+      better: "pokebots",
     },
     {
       title: "Data and privacy",
-      openbot:
+      pokebots:
         "Pokebots keeps workspaces, conversations, attachments and browser data in a SQLite database on the computer that runs it. Pokebots keeps no other copy. On a hosted server, the database is on that server in the EU. An account holds your profile, team memberships, invitations, sign-in sessions, the settings that let devices find each other, and any agent templates that you publish. Product analytics, which never include chat content, are on by default and linked to your account when you sign in; you can turn them off in Settings.",
       rival:
         "Instinct's privacy policy says that it can use your information to train the AI models behind its products. You can opt out, but models already trained on your data stay, and data flagged for safety review can still be used. It does not use data from Google Workspace to train models. Disconnecting an app does not delete the data that Instinct collected from it; you delete that data on the web. When you delete your account, Instinct may delete your materials, but it does not have to. A tester told TechCrunch that Instinct still summarized her inbox after she disconnected it, and that it said it kept the emails in plain text.",
-      better: "openbot",
+      better: "pokebots",
     },
   ],
   faq: [
@@ -218,8 +218,8 @@ export const INSTINCT_COMPARISON: Comparison = {
       label: "TechCrunch: Instinct's AI assistant raises privacy and security concerns",
       url: "https://techcrunch.com/2026/08/24/instincts-powerful-ai-assistant-is-raising-privacy-and-security-concerns/",
     },
-    { label: "Pokebots privacy notes", url: OPENBOT_LINKS.privacy },
-    { label: "Pokebots source code", url: OPENBOT_LINKS.repository },
+    { label: "Pokebots privacy notes", url: POKEBOTS_LINKS.privacy },
+    { label: "Pokebots source code", url: POKEBOTS_LINKS.repository },
   ],
   checkedAt: "2026-10-15",
 };

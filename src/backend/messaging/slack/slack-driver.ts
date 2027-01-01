@@ -348,7 +348,7 @@ class SlackAdapter implements MessagingAdapter {
   /**
    * A thread from its start. Slack gives replies oldest first, so the newest ones are on the last
    * page; a longer thread keeps the pages it read. Only a failed first page fails the read: until the
-   * Slack Marketplace approves OpenBot, Slack allows one thread read a minute, so a second page is
+   * Slack Marketplace approves Pokebots, Slack allows one thread read a minute, so a second page is
    * often refused.
    */
   readonly #threadReplies = Effect.fnUntraced(function* (
@@ -469,7 +469,7 @@ class SlackAdapter implements MessagingAdapter {
     return yield* Deferred.await(name);
   });
 
-  /** The public and private channels that OpenBot is a member of: `chat:write` posts only there. */
+  /** The public and private channels that Pokebots is a member of: `chat:write` posts only there. */
   readonly places = Effect.fnUntraced(function* (
     this: SlackAdapter,
   ): Effect.fn.Return<MessagingPlaces, MessagingAdapterError> {
@@ -581,7 +581,7 @@ function responseMessages(response: DynamicRecord): DynamicRecord[] {
   return Array.isArray(response.messages) ? response.messages.filter(isDynamicRecord) : [];
 }
 
-/** Each workspace installed the OpenBot app, and its events come through the ingress relay. */
+/** Each workspace installed the Pokebots app, and its events come through the ingress relay. */
 export function slackDriver(options: SlackDriverOptions = {}): MessagingDriver {
   return {
     platform: "slack",

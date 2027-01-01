@@ -13,7 +13,7 @@ import {
 } from "@pokebots/whatsapp/baileys";
 import type { InboundAction, InboundFile, InboundMessage, MessageTarget } from "../messaging-types";
 import type { WhatsAppChatState } from "./whatsapp-chats";
-import { isOtherOpenBotPost } from "./whatsapp-loop-guard";
+import { isOtherPokebotsPost } from "./whatsapp-loop-guard";
 import { type SenderDecision, senderDecision, type WhatsAppSenderRules } from "./whatsapp-senders";
 
 /** The conversation of a direct chat: the whole chat. */
@@ -60,7 +60,7 @@ export type WhatsAppEvent =
   | { type: "action"; action: InboundAction }
   /** An unknown person wrote to a dedicated number. */
   | { type: "pairing"; chatJid: string; senderId: string; name: string }
-  /** Another OpenBot linked to the same number posted in the owner's own chat. Nothing answers it. */
+  /** Another Pokebots linked to the same number posted in the owner's own chat. Nothing answers it. */
   | { type: "otherOpenBot"; chatJid: string };
 
 /** The socket facts that tell a held message from history. */
@@ -161,7 +161,7 @@ export async function whatsAppInbound(
     (context.isOwnPost(quotedId) ||
       (contextInfo?.participant ? isMe(jidNormalizedUser(contextInfo.participant), context.me) : false));
   const text = textOf(content);
-  if (isSelfChat && isOtherOpenBotPost(text)) return historyOnly ? null : { type: "otherOpenBot", chatJid };
+  if (isSelfChat && isOtherPokebotsPost(text)) return historyOnly ? null : { type: "otherOpenBot", chatJid };
   const files = filesOf(content, chatJid, id);
   context.chats.rememberKey(id, { fromMe: Boolean(key.fromMe), participant: key.participant ?? null, text });
   if (files[0]) context.chats.rememberMedia(files[0].id, message);
@@ -370,7 +370,7 @@ function extension(mimeType: string | null | undefined, fallback: string): strin
 
 /**
  * The replied-to message, with its files apart from the reply's own. A file comes from the stored
- * message when OpenBot saw it arrive, or else from the copy that the reply carries, which is then
+ * message when Pokebots saw it arrive, or else from the copy that the reply carries, which is then
  * stored for the download.
  */
 function quoteOf(
@@ -411,7 +411,7 @@ function quoteOf(
   };
 }
 
-/** The text with each mention as `@<id>`, and OpenBot's own mention taken out. */
+/** The text with each mention as `@<id>`, and Pokebots's own mention taken out. */
 function withMentions(text: string, mentioned: string[], me: WhatsAppIdentity): string {
   let result = text;
   for (const jid of mentioned) {

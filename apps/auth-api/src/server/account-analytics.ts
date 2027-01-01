@@ -155,7 +155,7 @@ export type AccountAnalyticsEvent =
       error?: HostedServerError | null;
       /**
        * On `ready`: from the request to boat until boat reported the sandbox as usable. For a `pool`
-       * machine: from the assignment until OpenBot on the machine signed in.
+       * machine: from the assignment until Pokebots on the machine signed in.
        */
       durationMs?: number;
       machine?: (typeof HOSTED_MACHINES)[number];

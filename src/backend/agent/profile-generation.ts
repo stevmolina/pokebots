@@ -8,7 +8,7 @@ import {
   type SidebarSection,
 } from "@pokebots/contracts/ipc";
 import { sourceText } from "@pokebots/i18n/source";
-import { createOpenBotLogger, toLogValue } from "@pokebots/logging";
+import { createPokebotsLogger, toLogValue } from "@pokebots/logging";
 import { Effect, Fiber, Result, Schema } from "effect";
 import type { AgentClient } from "../agent-client";
 import { causeHelpers } from "../effect-boundary";
@@ -24,7 +24,7 @@ import { extractJsonObject, StructuredOutputError } from "../structured-output";
 import { isBalanceDiagnostic, isPlanLimitDiagnostic } from "./provider-diagnostics";
 import { USAGE_LIMIT_METHOD } from "./usage-limit-gate";
 
-const logger = createOpenBotLogger("profile-generation");
+const logger = createPokebotsLogger("profile-generation");
 
 const GENERATION_TIMEOUT_MS = 120_000;
 /** A video takes minutes; Grok renders one in about one to three. */

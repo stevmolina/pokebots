@@ -86,7 +86,7 @@ function makeDiscordRestTransport(rest: REST): DiscordTransport {
 }
 
 export class DiscordGateway extends Context.Service<DiscordGateway, { readonly api: DiscordApi }>()(
-  "@openbot/remote-api/DiscordGateway",
+  "@pokebots/remote-api/DiscordGateway",
 ) {
   /** Connects the bot. The scope's finalizer closes the Gateway connection. */
   static layer(config: DiscordBotConfig, signal: SignalService, links: DiscordLinks) {

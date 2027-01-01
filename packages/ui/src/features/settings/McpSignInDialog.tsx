@@ -75,7 +75,7 @@ export function McpSignInDialog(props: McpSignInDialogProps) {
 }
 
 /**
- * A browser can start and show nothing, and OpenBot cannot see that. The link goes to another
+ * A browser can start and show nothing, and Pokebots cannot see that. The link goes to another
  * browser instead. This computer's listener still takes the grant, so the sign-in ends the same way.
  */
 function McpSignInLinkCopy(props: { onCopy: () => Promise<void> }) {

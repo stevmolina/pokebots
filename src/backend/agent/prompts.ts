@@ -207,8 +207,8 @@ function mcpSignInPageQuestion(params: unknown, serverName: string | null): Agen
 }
 
 /**
- * The server that asks, with the name the user gave it. Codex names an OpenBot server by its key,
- * which has `pokebots_` in front (`openbot_` on an earlier runner) (`codexMcpServerKey`). OpenBot's own browser server keeps its name,
+ * The server that asks, with the name the user gave it. Codex names a Pokebots server by its key,
+ * which has `pokebots_` in front (`openbot_` on an earlier runner) (`codexMcpServerKey`). Pokebots's own browser server keeps its name,
  * and so does a user's server that would then pass as Codex's own `codex_apps`.
  */
 function elicitationServerName(params: unknown): string | null {
@@ -239,7 +239,7 @@ export function mcpElicitationQuestions(params: unknown): AgentPromptQuestion[] 
 const CODEX_APPS_MCP_SERVER_NAME = "codex_apps";
 
 /**
- * The notice for a request that OpenBot declines. It names the server, and for a sign-in it says
+ * The notice for a request that Pokebots declines. It names the server, and for a sign-in it says
  * where to sign in. Codex asks to reconnect a ChatGPT app with a link, and puts the app name in
  * `_meta._codex_apps.connector_auth_failure.connector_name`.
  */
@@ -442,7 +442,7 @@ const UNAPPROVED_NEXT =
  * provider, #6230). The card stays open, and the user's answer reaches the agent as a new message. Only the
  * model reads it. `approval`: the card asks to approve an action, so the result says that it is not
  * approved. A `user-input` client without `userInputNote` has no field for the text: it gets no answers, as for a
- * skip, and the developer instructions say what that means. OpenBot never makes up an answer.
+ * skip, and the developer instructions say what that means. Pokebots never makes up an answer.
  */
 export function detachedPromptResult(
   responseKind: "dynamic-tool" | "mcp-elicitation" | "user-input" | "ui-block",
@@ -736,7 +736,7 @@ const TAKEOVER_USER_CANCELLED_NEXT =
 /**
  * `vault` says what happened to a password that the user asked to keep in the Vault. `signInMissing`:
  * the person selected Done on a sign-in-blocked takeover, but no sign-in came from their device.
- * `userCancelled`: the person selected Cancel, not a turn end or a closed tab. `secureInputFailed`: OpenBot
+ * `userCancelled`: the person selected Cancel, not a turn end or a closed tab. `secureInputFailed`: Pokebots
  * could not finish the secure fill, so the user got the page; the fixed reason, or "" when it is unknown.
  */
 export function browserTakeoverResult(

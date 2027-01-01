@@ -55,7 +55,7 @@ import {
   requiredStringColumn,
 } from "../database/database-rows";
 import { withTransaction } from "../database/sqlite-transaction";
-import type { OpenBotDatabase } from "../openbot-database";
+import type { PokebotsDatabase } from "../pokebots-database";
 import { CrmError } from "./crm-handle";
 
 /**
@@ -394,12 +394,12 @@ export const CRM_PAYMENT_SELECT = `SELECT p.*, c.currency, c.number AS customer_
 const ACTIVITY_PAGE_SIZE = 100;
 
 export interface CrmStoreOptions {
-  database: OpenBotDatabase;
+  database: PokebotsDatabase;
   now: () => Date;
 }
 
 export class CrmStore {
-  readonly #database: OpenBotDatabase;
+  readonly #database: PokebotsDatabase;
   readonly #now: () => Date;
 
   constructor(options: CrmStoreOptions) {

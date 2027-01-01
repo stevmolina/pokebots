@@ -15,7 +15,7 @@ import {
 } from "@pokebots/contracts/ipc";
 import { type StoredSharedRoom, sharedAuthor, storedSharedRoom } from "@pokebots/contracts/shared-rooms-stored";
 import { sourceText } from "@pokebots/i18n/source";
-import { createOpenBotLogger } from "@pokebots/logging";
+import { createPokebotsLogger } from "@pokebots/logging";
 import { Context, Effect, Layer } from "effect";
 import { REASONING_ID } from "./agent/handoff-tool-steps";
 import { type ChannelOperationError, channelFailure, channelSync } from "./channel-effects";
@@ -103,7 +103,7 @@ const HISTORY_MESSAGE_CHARACTERS = 16_000;
 const HISTORY_TASK_CHARACTERS = 2_000;
 const HISTORY_HEAD_SHARE = 0.75;
 
-const logger = createOpenBotLogger("channel-history");
+const logger = createPokebotsLogger("channel-history");
 
 function render(messages: ChannelMessage[]): string {
   return messages

@@ -22,7 +22,7 @@ export interface CodingComputerPort {
   stop(id: string): Effect.Effect<void, CodingComputerFailed>;
 }
 
-/** Coding jobs on the Agent Computer REST API, with the key of this OpenBot server. */
+/** Coding jobs on the Agent Computer REST API, with the key of this Pokebots server. */
 export function codingComputer(api: AgentComputerApi): CodingComputerPort {
   const failed = Effect.mapError((cause: unknown) => new CodingComputerFailed({ cause }));
   return {

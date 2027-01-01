@@ -3,7 +3,7 @@ import type { ConversationMessage } from "./ipc-conversation-messages";
 import { isDynamicRecord, isOneOf, isString } from "./runtime-values";
 
 /**
- * Feedback from the app for the OpenBot repository: a bug report or a feature idea.
+ * Feedback from the app for the Pokebots repository: a bug report or a feature idea.
  *
  * Each kind has an issue form in `.github/ISSUE_TEMPLATE`. GitHub fills a form field from a query
  * parameter with the field `id`, and a dropdown value must be one of its options, word for word. The
@@ -113,7 +113,7 @@ export type BugReportRegression = (typeof BUG_REPORT_REGRESSIONS)[number];
 const BUG_REPORT_PLATFORMS: readonly BugReportPlatform[] = ["macOS", "Windows", "Linux", "Web client"];
 
 /**
- * Whether agents can offer to send a bug report or an idea (`openbot.send_feedback`). Off for now, by
+ * Whether agents can offer to send a bug report or an idea (`pokebots.send_feedback`). Off for now, by
  * user decision (2026-12-21): the card interrupted chats. Reports from the Help menu stay.
  */
 export const AGENT_FEEDBACK_ENABLED: boolean = false;
@@ -173,13 +173,13 @@ export interface FeedbackPhone {
 
 export interface FeedbackFacts {
   readonly platform: BugReportPlatform;
-  /** The OpenBot version, when the caller knows it. */
+  /** The Pokebots version, when the caller knows it. */
   readonly version?: string;
   /** The operating system version and the processor architecture, such as `macOS 26.1 (arm64)`. */
   readonly os?: string;
   /** True for a build from source: the form has an option for it. A release build leaves the field to the user. */
   readonly builtFromSource?: boolean;
-  /** Where this OpenBot runs, when the caller knows it. */
+  /** Where this Pokebots runs, when the caller knows it. */
   readonly host?: FeedbackHost;
 }
 
@@ -326,7 +326,7 @@ export function withFeedbackPhone(feedback: BugReport, phone: FeedbackPhone): Bu
 export interface FeatureRequest extends SentFacts {
   readonly kind: "idea";
   readonly type: FeatureRequestType | null;
-  /** What the user wants OpenBot to do. */
+  /** What the user wants Pokebots to do. */
   readonly proposal: string;
   /** The problem that it solves; empty when the agent does not know it. */
   readonly problem: string;

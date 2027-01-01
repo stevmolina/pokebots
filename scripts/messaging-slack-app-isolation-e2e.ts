@@ -13,7 +13,7 @@ import { MailboxStore } from "../src/backend/mailbox-store";
 import { type MessagingCredentials, MessagingService } from "../src/backend/messaging/messaging-service";
 import type { MessagingIngress } from "../src/backend/messaging/messaging-types";
 import { slackDriver } from "../src/backend/messaging/slack/slack-driver";
-import { OpenBotDatabase } from "../src/backend/openbot-database";
+import { PokebotsDatabase } from "../src/backend/pokebots-database";
 import { SidebarLayoutStore } from "../src/backend/sidebar-layout-store";
 
 const teamId = "TTEST1";
@@ -83,7 +83,7 @@ function memoryCredentials(): MessagingCredentials {
 
 const root = await mkdtemp(join(tmpdir(), "openbot-slack-isolation-"));
 const userData = join(root, "user-data");
-const hostDatabase = new OpenBotDatabase(userData);
+const hostDatabase = new PokebotsDatabase(userData);
 const hostStore = new AgentStore(userData, join(root, "home"), hostDatabase);
 const mailbox = new MailboxStore(userData, hostStore.sharedRoot, hostDatabase);
 const sidebar = new SidebarLayoutStore(join(userData, "sidebar.json"));

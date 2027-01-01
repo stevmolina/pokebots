@@ -32,7 +32,7 @@ import { useText } from "../../text";
 
 /**
  * The text of each provider whose key this dialog saves. Muse, Gemini, Claude and Codex also sign in
- * without a key. Codex keeps its key in its own login, not in OpenBot's store.
+ * without a key. Codex keeps its key in its own login, not in Pokebots's store.
  */
 const KEY_TEXT = {
   opencode: {
@@ -166,7 +166,7 @@ export function OpenCodeKeyDialog(props: OpenCodeKeyDialogProps) {
   });
 
   async function readState(): Promise<void> {
-    // Codex keeps its key in its own login, so OpenBot's store has no state for it. Disconnect removes it.
+    // Codex keeps its key in its own login, so Pokebots's store has no state for it. Disconnect removes it.
     if (provider() === "codex") {
       setPhase("idle");
       return;

@@ -20,7 +20,7 @@ import {
   ONEPASSWORD_CONNECTOR_ROUTES,
 } from "@pokebots/contracts/team-protocol/onepassword-connector-v1";
 import { sourceText } from "@pokebots/i18n/source";
-import { createOpenBotLogger, redactText, toLogValue } from "@pokebots/logging";
+import { createPokebotsLogger, redactText, toLogValue } from "@pokebots/logging";
 import { Effect, Fiber, Result, Semaphore } from "effect";
 import { machineServiceAccountName, onePasswordErrorText } from "./onepassword-connector-service";
 import type { OnePasswordOperationError } from "./onepassword-effects";
@@ -29,7 +29,7 @@ import type { ResponseDecoder } from "./remote-host-decoding";
 import type { RemoteRequestInit } from "./remote-server-client";
 import type { RemoteWorkflowError } from "./remote-service-effects";
 
-const logger = createOpenBotLogger("onepassword-machines");
+const logger = createPokebotsLogger("onepassword-machines");
 
 /** Server events come in bursts while a server connects; the automatic run waits for the burst to end. */
 const AUTO_DEBOUNCE_MS = 1_500;

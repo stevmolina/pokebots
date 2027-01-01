@@ -4,7 +4,7 @@ import { AgentTemplateNotSharedPage } from "../../components/agents/AgentTemplat
 import { AgentTemplatePage } from "../../components/agents/AgentTemplatePage";
 import { agentTemplatePath } from "../../lib/agent-template-path";
 import { readAgentTemplate } from "../../lib/agent-templates";
-import { OPENBOT_SOCIAL_IMAGE_ALT, OPENBOT_SOCIAL_IMAGE_URL } from "../../lib/site-metadata";
+import { POKEBOTS_SOCIAL_IMAGE_ALT, POKEBOTS_SOCIAL_IMAGE_URL } from "../../lib/site-metadata";
 
 async function loadAgentTemplate(templateId: string): Promise<AgentTemplateDetail> {
   const template = await readAgentTemplate({ data: templateId });
@@ -29,7 +29,7 @@ async function agentTemplateHead(template: AgentTemplateDetail, siteUrl: string)
         url: new URL(template.cardUrl, siteUrl).toString(),
         alt: `${template.name}, a Pokebots agent by ${template.creatorName}`,
       }
-    : { url: OPENBOT_SOCIAL_IMAGE_URL, alt: OPENBOT_SOCIAL_IMAGE_ALT };
+    : { url: POKEBOTS_SOCIAL_IMAGE_URL, alt: POKEBOTS_SOCIAL_IMAGE_ALT };
   return {
     meta: [
       { title },

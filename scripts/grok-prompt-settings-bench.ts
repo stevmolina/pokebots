@@ -1,8 +1,8 @@
-// Measures what the Grok CLI features that OpenBot agents do not use cost in each request. Runs the
+// Measures what the Grok CLI features that Pokebots agents do not use cost in each request. Runs the
 // real Grok CLI through `GrokAgentClient`, with a copy of the user's Grok login (see
 // `grok-live-harness.ts`), on Grok Build Fast, in a temporary git workspace.
 // `current` is the settings that `grok-client.ts` sends. Each other variant writes keys to the
-// temporary `config.toml`, which OpenBot respects, or sets an environment value, and runs these
+// temporary `config.toml`, which Pokebots respects, or sets an environment value, and runs these
 // turns, each in a new session:
 //   1. a one-word reply: the main request is the fixed prefix of every request (system prompt,
 //      tools, rules) plus a short message,
@@ -47,7 +47,7 @@ interface Variant {
 }
 
 /** The `config.toml` keys that turn back on each feature that `grok-client.ts` turns off. */
-const OPENBOT_SETTINGS: Record<string, TomlValue> = {
+const POKEBOTS_SETTINGS: Record<string, TomlValue> = {
   "features.feedback": true,
   "workflows.enabled": true,
   "features.turn_summary": true,
@@ -55,7 +55,7 @@ const OPENBOT_SETTINGS: Record<string, TomlValue> = {
 };
 
 /**
- * Features that OpenBot agents keep, measured one at a time on top of `current`. On 2026-11-07, in
+ * Features that Pokebots agents keep, measured one at a time on top of `current`. On 2026-11-07, in
  * tokens of each request: X search 1,956, the video tools 1,704, subagents 783, web search and fetch
  * 617, image edit 467, ask user question 345, image generation 232. The user kept all of them.
  * `compat.codex.skills = false` saved 23 with the user's setup.
@@ -73,7 +73,7 @@ const REFERENCES: Variant[] = [
 
 const VARIANTS: Variant[] = [
   { name: "current" },
-  { name: "without-openbot-settings", config: OPENBOT_SETTINGS },
+  { name: "without-openbot-settings", config: POKEBOTS_SETTINGS },
   ...REFERENCES,
 ];
 

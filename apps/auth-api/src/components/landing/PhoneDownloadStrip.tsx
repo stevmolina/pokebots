@@ -1,6 +1,6 @@
 import { For, Show } from "solid-js";
 import { ANDROID_APK_AVAILABLE } from "../../lib/android-apk";
-import { EXTERNAL_LINK_REL, OPENBOT_ANDROID_APK_LINK } from "../../lib/landing-links";
+import { EXTERNAL_LINK_REL, POKEBOTS_ANDROID_APK_LINK } from "../../lib/landing-links";
 import { MOBILE_APP_ORDER, MOBILE_APPS } from "../../lib/mobile-apps";
 import { LandingIcon } from "./LandingIcon";
 import { useLandingText } from "./LandingText";
@@ -41,7 +41,7 @@ export function PhoneDownloadStrip() {
                       <LandingIcon name="arrow-up-right" class="landing-download-arrow" />
                     </a>
                     <Show when={platform === "android" && ANDROID_APK_AVAILABLE}>
-                      <a class="landing-phone-apk" href={OPENBOT_ANDROID_APK_LINK}>
+                      <a class="landing-phone-apk" href={POKEBOTS_ANDROID_APK_LINK}>
                         {text().apk}
                         <LandingIcon name="download" class="landing-download-action-icon" />
                       </a>

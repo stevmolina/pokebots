@@ -17,12 +17,12 @@ import {
   type DeviceViewKey,
 } from "@pokebots/contracts/team-protocol/device-view-v1";
 import { sourceText } from "@pokebots/i18n/source";
-import { createOpenBotLogger, redactText, registerSecretValues } from "@pokebots/logging";
+import { createPokebotsLogger, redactText, registerSecretValues } from "@pokebots/logging";
 import { Effect, Option, Schema } from "effect";
 import { parse as parseYaml } from "yaml";
 import { DeviceError, type DeviceSource, type DeviceWatch, type DeviceWatcher } from "./device-service";
 
-const logger = createOpenBotLogger("limrun-device");
+const logger = createPokebotsLogger("limrun-device");
 const LimrunConfigFile = Schema.Struct({
   "api-key": Schema.String,
   "api-endpoint": Schema.optional(Schema.String),

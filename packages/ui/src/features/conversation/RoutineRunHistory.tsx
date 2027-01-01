@@ -19,7 +19,7 @@ interface RoutineHistoryActivity {
   routine: EventRoutineRef;
 }
 
-/** Where each run's answer went outside OpenBot. Only an agent routine on this computer has it. */
+/** Where each run's answer went outside Pokebots. Only an agent routine on this computer has it. */
 interface RoutineHistoryDeliveries {
   items: RoutineResultDelivery[];
   onResend: (runId: string) => Promise<void>;
@@ -39,7 +39,7 @@ type HistoryEntry =
 
 const VISIBLE_ENTRIES = 10;
 const ACTIVITY_LIMIT = 50;
-/** A scheduled run that started this long after its time ran late: OpenBot was closed or asleep. */
+/** A scheduled run that started this long after its time ran late: Pokebots was closed or asleep. */
 const LATE_RUN_MS = 60_000;
 
 /**
@@ -306,7 +306,7 @@ function formatLateStart(scheduledFor: string, startedAt: Date, text: Pick<TextV
     : formatRoutineRunTime(startedAt.toISOString(), text);
 }
 
-/** A record that names no reason is from a time when OpenBot was closed. */
+/** A record that names no reason is from a time when Pokebots was closed. */
 function skippedNote(
   { missed, reason }: { missed: RoutineMissedRuns; reason: string | null },
   text: Pick<TextValue, "t" | "sourceText">,

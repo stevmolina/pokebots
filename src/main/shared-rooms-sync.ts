@@ -36,7 +36,7 @@ import {
 } from "@pokebots/contracts/shared-rooms";
 import { type StoredSharedRoom, storedSharedRoom } from "@pokebots/contracts/shared-rooms-stored";
 import { sourceText } from "@pokebots/i18n/source";
-import { createOpenBotLogger } from "@pokebots/logging";
+import { createPokebotsLogger } from "@pokebots/logging";
 import { Effect, Schema } from "effect";
 import { sharedPersonName } from "../backend/channel-history";
 import type { ChannelService } from "../backend/channel-service";
@@ -53,7 +53,7 @@ import {
   roomAuthor,
 } from "./shared-rooms-api";
 
-const logger = createOpenBotLogger("shared-rooms");
+const logger = createPokebotsLogger("shared-rooms");
 
 /** A mention older than this when it arrives shows, and starts nothing. */
 const LATE_MS = 24 * 60 * 60_000;

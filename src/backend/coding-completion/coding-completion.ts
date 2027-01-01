@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { createOpenBotLogger } from "@pokebots/logging";
+import { createPokebotsLogger } from "@pokebots/logging";
 import { Effect, Option } from "effect";
 import { type PullRequestRef, pullRequestKey, threadPullRequests } from "../agent-tasks/thread-pull-requests";
 import { ALREADY_MERGED, codingWakeText } from "./coding-brief";
@@ -39,7 +39,7 @@ import type {
   TrackedPullRequest,
 } from "./types";
 
-const logger = createOpenBotLogger("coding-completion");
+const logger = createPokebotsLogger("coding-completion");
 
 const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;

@@ -1,7 +1,7 @@
 import { type BrainRequest, decodeBrainResponse } from "@pokebots/contracts/brain";
 import type { McpServerConfig } from "@pokebots/contracts/ipc";
 import { sourceText } from "@pokebots/i18n/source";
-import { createOpenBotLogger, redactSecrets, registerSecretValue } from "@pokebots/logging";
+import { createPokebotsLogger, redactSecrets, registerSecretValue } from "@pokebots/logging";
 import { Effect, Redacted, Schema } from "effect";
 import { z } from "zod";
 import type { BrainStartContext } from "./agent/brain-start-context";
@@ -9,7 +9,7 @@ import type { IntegrationCredential } from "./integration-credential";
 import { readLimitedBody } from "./limited-body";
 import type { McpOAuth } from "./mcp-oauth-provider";
 
-const logger = createOpenBotLogger("brain-service");
+const logger = createPokebotsLogger("brain-service");
 
 class BrainError extends Schema.TaggedError<BrainError>()("BrainError", {
   message: Schema.String,

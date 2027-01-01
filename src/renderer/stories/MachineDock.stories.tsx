@@ -98,7 +98,7 @@ function DockStory(props: { missing?: boolean }) {
               hosted: index === 1,
               logoUrl:
                 index === names.length - 1
-                  ? new URL("../src/assets/openbot-logo-production.png", import.meta.url).href
+                  ? new URL("../src/assets/pokebots-logo-production.png", import.meta.url).href
                   : null,
               state: "online",
             })),

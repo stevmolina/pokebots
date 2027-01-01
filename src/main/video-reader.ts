@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { promisify } from "node:util";
 import { VOICE_AUDIO_LIMITS } from "@pokebots/contracts/ipc";
-import { createOpenBotLogger } from "@pokebots/logging";
+import { createPokebotsLogger } from "@pokebots/logging";
 import { Effect, Option, Schema, Semaphore } from "effect";
 import { BrowserWindow, session as electronSession, net, type Session } from "electron";
 import {
@@ -31,11 +31,11 @@ import type { RuntimeTarget } from "./provider-runtime-descriptors";
  * call ends, also when it fails or the agent stops it.
  */
 
-const logger = createOpenBotLogger("video-reader");
+const logger = createPokebotsLogger("video-reader");
 const execFileAsync = promisify(execFile);
 
 /**
- * The yt-dlp release that OpenBot installs. Each file's SHA-256 is pinned from the release's own
+ * The yt-dlp release that Pokebots installs. Each file's SHA-256 is pinned from the release's own
  * `SHA2-256SUMS`; a new release is a code change.
  */
 const YT_DLP_VERSION = "2026.10.26";
@@ -78,10 +78,10 @@ const MAX_REASON_LENGTH = 300;
 const SAMPLE_RATE = VOICE_AUDIO_LIMITS.sampleRate;
 
 /**
- * The functions that the decode window runs. The page is OpenBot's own empty page, so the main world
+ * The functions that the decode window runs. The page is Pokebots's own empty page, so the main world
  * holds nothing else. The sound is kept in the page and read back one part at a time.
  */
-const DECODER_SCRIPT = `window.openbotVideo = {
+const DECODER_SCRIPT = `window.pokebotsVideo = {
   async frames(url, count, knownDuration, longSide) {
     const response = await fetch(url);
     if (!response.ok) throw new Error("The video file did not load.");
@@ -277,7 +277,7 @@ function bestPicture(candidates: Format[]): Format | undefined {
 
 /**
  * The formats to download, as yt-dlp ids. A format with both picture and sound comes first: two
- * separate files would need ffmpeg to join them, so OpenBot downloads them side by side instead.
+ * separate files would need ffmpeg to join them, so Pokebots downloads them side by side instead.
  * An empty list lets yt-dlp choose, for a link that gives only one file.
  */
 function chooseFormats(info: Info): { video: string | null; audio: string | null } {
@@ -408,7 +408,7 @@ const NO_MEDIA: Decoded = { duration: null, frames: [], framesNote: null, transc
 /** One yt-dlp run in the temporary folder of the call. */
 type YtDlp = (args: string[], timeout: number) => Effect.Effect<unknown, VideoReadFailed>;
 
-/** What the decode window gives back. The window runs only OpenBot's script, on the downloaded file. */
+/** What the decode window gives back. The window runs only Pokebots's script, on the downloaded file. */
 const FramesResult = Schema.Struct({
   duration: Schema.NullOr(Schema.Number),
   frames: Schema.Array(Schema.Struct({ seconds: Schema.Number, imageUrl: Schema.String })),
@@ -759,7 +759,7 @@ export class VideoReader implements VideoReaderHost {
     // A picture that does not decode leaves the details and the transcript for the agent.
     if (media.video && frameCount > 0) {
       const result = yield* script(
-        `openbotVideo.frames(${JSON.stringify(`${origin}/video`)}, ${frameCount}, ${knownDuration ?? 0}, ${FRAME_LONG_SIDE})`,
+        `pokebotsVideo.frames(${JSON.stringify(`${origin}/video`)}, ${frameCount}, ${knownDuration ?? 0}, ${FRAME_LONG_SIDE})`,
         FramesResult,
         "Pokebots cannot decode the picture of this video.",
       ).pipe(Effect.catchTag("VideoReadFailed", (error) => Effect.succeed(error)));
@@ -776,7 +776,7 @@ export class VideoReader implements VideoReaderHost {
       transcriptNote = "The video has no sound.";
     } else {
       const decoded = yield* script(
-        `openbotVideo.sound(${JSON.stringify(`${origin}/audio`)}, ${SAMPLE_RATE}, ${MAX_TRANSCRIPT_SECONDS})`,
+        `pokebotsVideo.sound(${JSON.stringify(`${origin}/audio`)}, ${SAMPLE_RATE}, ${MAX_TRANSCRIPT_SECONDS})`,
         Schema.Number,
         "Pokebots cannot decode the sound of this video.",
       ).pipe(Effect.catchTag("VideoReadFailed", (error) => Effect.succeed(error)));
@@ -791,7 +791,7 @@ export class VideoReader implements VideoReaderHost {
       const partLength = TRANSCRIPT_PART_SECONDS * SAMPLE_RATE;
       for (let start = 0; start < heard; start += partLength) {
         const encoded = yield* script(
-          `openbotVideo.part(${start}, ${partLength})`,
+          `pokebotsVideo.part(${start}, ${partLength})`,
           Schema.String,
           "Pokebots cannot decode the sound of this video.",
         ).pipe(Effect.catchTag("VideoReadFailed", (error) => Effect.succeed(error)));

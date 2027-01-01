@@ -292,7 +292,7 @@ async function runChecks(browser: Browser, base: string, setSuffix: (value: stri
         document.querySelector('meta[name="theme-color"]')?.getAttribute("content"),
       );
       await page.evaluate(() => {
-        document.documentElement.dataset.openbotColorScheme = "light";
+        document.documentElement.dataset.pokebotsColorScheme = "light";
       });
       const light = await page
         .waitForFunction(
@@ -300,7 +300,7 @@ async function runChecks(browser: Browser, base: string, setSuffix: (value: stri
         )
         .then(() => "#f5f5f6");
       await page.evaluate(() => {
-        document.documentElement.dataset.openbotColorScheme = "dark";
+        document.documentElement.dataset.pokebotsColorScheme = "dark";
       });
       await page.waitForFunction(
         () => document.querySelector('meta[name="theme-color"]')?.getAttribute("content") === "#1a1a1a",

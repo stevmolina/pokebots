@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { DatabaseSync, type SQLOutputValue } from "node:sqlite";
 import { afterEach, describe, expect, it } from "vitest";
-import { migrateOpenBotDatabase } from "./openbot-database-schema";
+import { migratePokebotsDatabase } from "./pokebots-database-schema";
 
 // Failure modes: the upgrade changes or loses a row of any table; an old session reads as a session on a
 // runner; a failed upgrade leaves a column or the marker; a retry adds a column twice; a newer or
@@ -20,7 +20,7 @@ function databaseAt(version: number): DatabaseSync {
   db.exec(`CREATE TABLE schema_migrations(version INTEGER PRIMARY KEY, applied_at TEXT NOT NULL);
     CREATE TEMP TRIGGER stop_at_version BEFORE INSERT ON schema_migrations WHEN new.version > ${version}
     BEGIN SELECT RAISE(ABORT, 'fixture stop'); END;`);
-  expect(() => migrateOpenBotDatabase(db)).toThrow(`migration to version ${version + 1} failed`);
+  expect(() => migratePokebotsDatabase(db)).toThrow(`migration to version ${version + 1} failed`);
   db.exec("DROP TRIGGER stop_at_version");
   return db;
 }
@@ -124,7 +124,7 @@ describe("session placement migration", () => {
       const db = databaseAt(source);
       seed(db);
       const before = contents(db);
-      migrateOpenBotDatabase(db);
+      migratePokebotsDatabase(db);
       expectRowsKept(before, contents(db));
       expectColumnsAdded(db);
       expectHealthy(db);
@@ -134,7 +134,7 @@ describe("session placement migration", () => {
   it("makes the columns on a new database, with no row", () => {
     const db = new DatabaseSync(":memory:");
     databases.push(db);
-    migrateOpenBotDatabase(db);
+    migratePokebotsDatabase(db);
     expectColumnsAdded(db);
     expect(db.prepare("SELECT COUNT(*) AS count FROM projection_agent_threads").get()).toEqual({ count: 0 });
     expect(db.prepare("SELECT COUNT(*) AS count FROM projection_agents").get()).toEqual({ count: 0 });
@@ -144,9 +144,9 @@ describe("session placement migration", () => {
   it("changes nothing when the start runs again", () => {
     const db = databaseAt(66);
     seed(db);
-    migrateOpenBotDatabase(db);
+    migratePokebotsDatabase(db);
     const after = contents(db);
-    migrateOpenBotDatabase(db);
+    migratePokebotsDatabase(db);
     expect(contents(db)).toEqual(after);
     expectColumnsAdded(db);
     expectHealthy(db);
@@ -159,13 +159,13 @@ describe("session placement migration", () => {
     const columnsBefore = PLACED_TABLES.map((table) => columns(db, table));
     db.exec(`CREATE TEMP TRIGGER fail_marker BEFORE INSERT ON schema_migrations WHEN new.version=67
       BEGIN SELECT RAISE(ABORT, 'late failure'); END;`);
-    expect(() => migrateOpenBotDatabase(db)).toThrow("migration to version 67 failed");
+    expect(() => migratePokebotsDatabase(db)).toThrow("migration to version 67 failed");
     expect(contents(db)).toEqual(before);
     expect(PLACED_TABLES.map((table) => columns(db, table))).toEqual(columnsBefore);
     expect(db.prepare("SELECT version FROM schema_migrations WHERE version=67").all()).toEqual([]);
     expect(db.prepare("PRAGMA foreign_keys").get()).toEqual({ foreign_keys: 1 });
     db.exec("DROP TRIGGER fail_marker");
-    migrateOpenBotDatabase(db);
+    migratePokebotsDatabase(db);
     expectRowsKept(before, contents(db));
     expectHealthy(db);
   });
@@ -176,7 +176,7 @@ describe("session placement migration", () => {
     // The second ALTER fails, because `projection_agents` is a view and a view takes no column.
     db.exec("DROP TABLE projection_agents");
     db.exec("CREATE VIEW projection_agents AS SELECT 1 AS agent_id");
-    expect(() => migrateOpenBotDatabase(db)).toThrow("migration to version 67 failed");
+    expect(() => migratePokebotsDatabase(db)).toThrow("migration to version 67 failed");
     expect(columns(db, "projection_agent_threads")).not.toContain("run_on");
     expect(db.prepare("SELECT version FROM schema_migrations WHERE version=67").all()).toEqual([]);
     expect(db.prepare("PRAGMA foreign_keys").get()).toEqual({ foreign_keys: 1 });
@@ -188,7 +188,7 @@ describe("session placement migration", () => {
     for (const table of PLACED_TABLES) db.exec(`ALTER TABLE ${table} ADD COLUMN run_on TEXT`);
     db.exec("UPDATE projection_agent_threads SET run_on='vps-1' WHERE thread_id='openbot-thread-open'");
     db.exec("UPDATE projection_agents SET run_on='vps-2' WHERE agent_id='chief'");
-    migrateOpenBotDatabase(db);
+    migratePokebotsDatabase(db);
     expectColumnsAdded(db);
     expect(columns(db, "projection_agents").filter((name) => name === "run_on")).toEqual(["run_on"]);
     expect(db.prepare("SELECT thread_id, run_on FROM projection_agent_threads ORDER BY thread_id").all()).toEqual([
@@ -208,9 +208,9 @@ describe("session placement migration", () => {
     const before = contents(db);
     const columnsBefore = PLACED_TABLES.map((table) => columns(db, table));
     db.exec("INSERT INTO schema_migrations VALUES(73, 'now')");
-    expect(() => migrateOpenBotDatabase(db)).toThrow("newer than this application supports");
+    expect(() => migratePokebotsDatabase(db)).toThrow("newer than this application supports");
     db.exec("DELETE FROM schema_migrations WHERE version=73; DELETE FROM schema_migrations WHERE version=47");
-    expect(() => migrateOpenBotDatabase(db)).toThrow("missing version 47");
+    expect(() => migratePokebotsDatabase(db)).toThrow("missing version 47");
     expect(contents(db)).toEqual(before);
     expect(PLACED_TABLES.map((table) => columns(db, table))).toEqual(columnsBefore);
   });
@@ -218,18 +218,18 @@ describe("session placement migration", () => {
   it("refuses to open a version 67 database in an older application", () => {
     const db = databaseAt(66);
     seed(db);
-    migrateOpenBotDatabase(db);
+    migratePokebotsDatabase(db);
     const after = contents(db);
     // An application one release older knows versions up to 66 at most: version 67 is newer than it supports.
     db.exec("INSERT INTO schema_migrations VALUES(73, 'now')");
-    expect(() => migrateOpenBotDatabase(db)).toThrow("newer than this application supports");
+    expect(() => migratePokebotsDatabase(db)).toThrow("newer than this application supports");
     expect(contents(db)).toEqual(after);
   });
 
   it("stores a runner for one session and leaves the others at home", () => {
     const db = databaseAt(66);
     seed(db);
-    migrateOpenBotDatabase(db);
+    migratePokebotsDatabase(db);
     db.prepare("UPDATE projection_agent_threads SET run_on='vps-1' WHERE thread_id=?").run("openbot-thread-open");
     db.prepare("UPDATE projection_agents SET run_on='vps-1' WHERE agent_id=?").run("scout");
     expect(db.prepare("SELECT thread_id, run_on FROM projection_agent_threads ORDER BY thread_id").all()).toEqual([

@@ -11,19 +11,19 @@ import { resolve } from "node:path";
 import {
   type CreateRoutineInput,
   canAdministerServer,
-  type OpenBotDesktopApi,
+  type PokebotsDesktopApi,
   type UpdateRoutineInput,
 } from "@pokebots/contracts/ipc";
 import type { SaveEventRoutineInput } from "@pokebots/contracts/ipc-events";
 import { ROUTINE_RUN_PLACE_CAPABILITY } from "@pokebots/contracts/team-protocol/routine-run-place-v1";
-import { createOpenBotLogger } from "@pokebots/logging";
+import { createPokebotsLogger } from "@pokebots/logging";
 import { assertMutationAllowed, connectToDevApp } from "./dev-automation/cdp-client";
 import { readDevInstanceRecords } from "./dev-automation/instance-registry";
 
 // The page functions below run in the app window, where the preload bridge sets this.
 declare global {
   interface Window {
-    openbot: OpenBotDesktopApi;
+    pokebots: PokebotsDesktopApi;
   }
 }
 
@@ -47,7 +47,7 @@ assertMutationAllowed({
   instanceNamed: true,
   target: instance.instanceId,
 });
-const logger = createOpenBotLogger("routine-run-place-e2e");
+const logger = createPokebotsLogger("routine-run-place-e2e");
 const session = await connectToDevApp(instance.remoteDebuggingPort, logger, {
   expectedRendererPort: instance.rendererPort,
   ownerPid: instance.pid,
@@ -60,7 +60,7 @@ const skipped: string[] = [];
 const check = (name: string, passed: boolean, detail: unknown = null) => checks.push({ name, passed, detail });
 let cleanup: (() => Promise<void>) | null = null;
 try {
-  const servers = await page.evaluate(() => window.openbot.servers.list());
+  const servers = await page.evaluate(() => window.pokebots.servers.list());
   const server = servers.find(
     (item) =>
       item.kind === "remote" && item.compatibility?.capabilities.includes(ROUTINE_RUN_PLACE_CAPABILITY) === true,
@@ -72,12 +72,12 @@ try {
   );
   assert.ok(server, "No joined server advertises routine-run-place-v1. Start the host from this worktree.");
   const serverId = server.id;
-  const agents = await page.evaluate((id) => window.openbot.agent.listAgents(id), serverId);
+  const agents = await page.evaluate((id) => window.pokebots.agent.listAgents(id), serverId);
   const agent = agents[0];
   assert.ok(agent, "The joined host has no agent. Add one on the host first.");
   const agentId = agent.id;
   const placeOf = async (routineId: string) => {
-    const routines = await page.evaluate(([id, s]) => window.openbot.agent.listRoutines(id, s), [
+    const routines = await page.evaluate(([id, s]) => window.pokebots.agent.listRoutines(id, s), [
       agentId,
       serverId,
     ] as const);
@@ -95,13 +95,13 @@ try {
     schedule: { kind: "hourly", minute: 0 },
     runIn: "thread",
   } satisfies CreateRoutineInput;
-  const created = await page.evaluate(([value, s]) => window.openbot.agent.createRoutine(value, s), [
+  const created = await page.evaluate(([value, s]) => window.pokebots.agent.createRoutine(value, s), [
     input,
     serverId,
   ] as const);
   const routineId = created.id;
   cleanup = () =>
-    page.evaluate(([value, s]) => window.openbot.agent.deleteRoutine(value, s), [
+    page.evaluate(([value, s]) => window.pokebots.agent.deleteRoutine(value, s), [
       { agentId, routineId },
       serverId,
     ] as const);
@@ -116,11 +116,11 @@ try {
     active: false,
     schedule: input.schedule,
   } satisfies UpdateRoutineInput;
-  await page.evaluate(([value, s]) => window.openbot.agent.updateRoutine(value, s), [rename, serverId] as const);
+  await page.evaluate(([value, s]) => window.pokebots.agent.updateRoutine(value, s), [rename, serverId] as const);
   check("an update with no runIn keeps the thread place", (await placeOf(routineId)) === "thread", null);
 
   const toChat = { ...rename, runIn: "chat" } satisfies UpdateRoutineInput;
-  const updated = await page.evaluate(([value, s]) => window.openbot.agent.updateRoutine(value, s), [
+  const updated = await page.evaluate(([value, s]) => window.pokebots.agent.updateRoutine(value, s), [
     toChat,
     serverId,
   ] as const);
@@ -149,10 +149,10 @@ try {
       runIn: "thread",
     } satisfies SaveEventRoutineInput;
     const saved = await page.evaluate(
-      async ([value, s]) => (await window.openbot.events.saveRoutine(value, s)).routine,
+      async ([value, s]) => (await window.pokebots.events.saveRoutine(value, s)).routine,
       [event, serverId] as const,
     );
-    const listed = await page.evaluate(([o, s]) => window.openbot.events.listRoutines({ owner: o }, s), [
+    const listed = await page.evaluate(([o, s]) => window.pokebots.events.listRoutines({ owner: o }, s), [
       owner,
       serverId,
     ] as const);
@@ -163,7 +163,7 @@ try {
     );
     const { runIn: _eventPlace, ...eventWithoutPlace } = event;
     const eventKept = await page.evaluate(
-      async ([value, s]) => (await window.openbot.events.saveRoutine(value, s)).routine,
+      async ([value, s]) => (await window.pokebots.events.saveRoutine(value, s)).routine,
       [eventWithoutPlace, serverId] as const,
     );
     check(

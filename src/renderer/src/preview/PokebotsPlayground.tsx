@@ -9,34 +9,34 @@ import { App } from "../App";
 import { syncColorScheme } from "../color-scheme";
 import { syncLogoColor } from "../logo-color";
 import { createLandingPreviewOptions } from "./landing-fixtures";
-import { createMockOpenBot, type MockOpenBotControls, type MockOpenBotOptions } from "./mock-openbot";
+import { createMockPokebots, type MockPokebotsControls, type MockPokebotsOptions } from "./mock-pokebots";
 
 const LANDING_PREVIEW_READY_RETRY_MS = 250;
 
-export interface OpenBotPlaygroundDependencies {
-  createMock: (options?: MockOpenBotOptions) => MockOpenBotControls;
+export interface PokebotsPlaygroundDependencies {
+  createMock: (options?: MockPokebotsOptions) => MockPokebotsControls;
   loadLandingController?: () => Promise<typeof import("./landing-demo")>;
   renderApp: () => JSX.Element;
 }
 
-export interface OpenBotPlaygroundProps {
-  dependencies?: OpenBotPlaygroundDependencies;
-  options?: MockOpenBotOptions | undefined;
+export interface PokebotsPlaygroundProps {
+  dependencies?: PokebotsPlaygroundDependencies;
+  options?: MockPokebotsOptions | undefined;
   variant?: "default" | "landing";
   /** The colors of the landing variant. The home page is dark. */
   theme?: "dark" | "light";
 }
 
-export function OpenBotPlayground(props: OpenBotPlaygroundProps) {
+export function PokebotsPlayground(props: PokebotsPlaygroundProps) {
   const landingPreview = props.variant === "landing";
   const dependencies = props.dependencies ?? {
-    createMock: createMockOpenBot,
+    createMock: createMockPokebots,
     renderApp: () => <App landingPreview={landingPreview} />,
   };
-  const previousApi = window.openbot;
+  const previousApi = window.pokebots;
   const landingOptions = landingPreview ? createLandingPreviewOptions(new Date()) : undefined;
   const mock = dependencies.createMock(landingOptions ?? props.options);
-  window.openbot = mock.api;
+  window.pokebots = mock.api;
   let landingController: { activate: () => void; dispose: () => void } | null = null;
   let controllerLoading: Promise<void> | null = null;
   let disposed = false;
@@ -103,7 +103,7 @@ export function OpenBotPlayground(props: OpenBotPlaygroundProps) {
     landingController?.dispose();
     mock.dispose();
     // Storybook can mount a story again before it removes the first copy. That copy must not remove the API of the new one.
-    if (window.openbot === mock.api) window.openbot = previousApi;
+    if (window.pokebots === mock.api) window.pokebots = previousApi;
   });
 
   return dependencies.renderApp();

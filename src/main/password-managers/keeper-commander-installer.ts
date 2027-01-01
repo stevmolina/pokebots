@@ -1,5 +1,5 @@
-// Installs Keeper Commander (`keepercommander`, Keeper's official CLI) into a folder that OpenBot owns.
-// OpenBot runs Commander as a separate program; it does not include or change its code.
+// Installs Keeper Commander (`keepercommander`, Keeper's official CLI) into a folder that Pokebots owns.
+// Pokebots runs Commander as a separate program; it does not include or change its code.
 //
 // Keeper publishes Commander as a Python package. The install downloads a pinned `uv` release (its
 // SHA-256 is pinned here), lets `uv` install a pinned Python build, and installs the pinned package
@@ -10,7 +10,7 @@ import { createHash, randomBytes } from "node:crypto";
 import { access, chmod, mkdir, readdir, rename, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { sourceText } from "@pokebots/i18n/source";
-import { createOpenBotLogger } from "@pokebots/logging";
+import { createPokebotsLogger } from "@pokebots/logging";
 import { Effect } from "effect";
 import { causeHelpers } from "../../backend/effect-boundary";
 import { downloadArchive } from "../onepassword-cli-installer";
@@ -20,7 +20,7 @@ import { PasswordManagerError, passwordManagerFailure } from "./driver";
 import { KEEPER_HELPER_FILE_NAME, KEEPER_HELPER_SCRIPT } from "./keeper-helper-script";
 import { KEEPER_COMMANDER_REQUIREMENTS, KEEPER_COMMANDER_VERSION } from "./keeper-requirements";
 
-const logger = createOpenBotLogger("keeper-install");
+const logger = createPokebotsLogger("keeper-install");
 const { io } = causeHelpers(PasswordManagerError);
 
 const UV_VERSION = "0.13.1";

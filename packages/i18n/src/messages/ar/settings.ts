@@ -505,7 +505,7 @@ export const messages = {
   "settings.profile.share.copied": "تم نسخ الصورة",
   "settings.profile.share.copyFailed": "تعذّر نسخ الصورة.",
   "settings.profile.share.createFailed": "تعذّر إنشاء الصورة.",
-  "settings.profile.share.fileName": "openbot-activity.png",
+  "settings.profile.share.fileName": "pokebots-activity.png",
   "settings.profile.share.caption": "أشهري الستة الأخيرة مع Pokebots",
   "settings.profile.activity.title": "النشاط على هذا الحاسوب",
   "settings.profile.activity.activeDays": {

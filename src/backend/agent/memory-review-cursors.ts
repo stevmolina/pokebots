@@ -1,9 +1,9 @@
-import { createOpenBotLogger } from "@pokebots/logging";
+import { createPokebotsLogger } from "@pokebots/logging";
 import { Effect, Schema, Semaphore } from "effect";
 import { writeJsonFileAtomically } from "../atomic-json-file";
 import { readVersionedJsonFile, type VersionedJsonFormat } from "../versioned-json-store";
 
-const logger = createOpenBotLogger("memory-review");
+const logger = createPokebotsLogger("memory-review");
 
 const StoredMemoryReviewCursors = Schema.Struct({
   version: Schema.Literal(1),

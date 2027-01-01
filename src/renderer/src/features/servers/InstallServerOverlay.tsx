@@ -14,7 +14,7 @@ export interface InstallServerOverlayProps {
   retryConnection: (serverId: string) => Promise<unknown>;
   /**
    * Puts an SSH task into the composer of the open chat and closes the dialog. The agent gets its own
-   * command from OpenBot, and a card in the chat waits for the server. Absent: no chat can take it.
+   * command from Pokebots, and a card in the chat waits for the server. Absent: no chat can take it.
    */
   onSetUpWithAgent?: (() => void) | undefined;
   onOpenServer: (serverId: string) => void;

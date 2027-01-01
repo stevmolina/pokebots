@@ -66,20 +66,20 @@ async function screenshot(name: string): Promise<void> {
 }
 
 async function readTask(): Promise<AgentTask | undefined> {
-  const snapshot = await page.evaluate((id) => window.openbot.agent.listTasks(id), agentId);
+  const snapshot = await page.evaluate((id) => window.pokebots.agent.listTasks(id), agentId);
   return snapshot.tasks.find((task) => (taskId ? task.id === taskId : task.title.includes(tag)));
 }
 
 async function assistantReplies(): Promise<number> {
   const id = taskId;
   if (!id) return 0;
-  const conversation = await page.evaluate((input) => window.openbot.agent.readTask(input), { agentId, taskId: id });
+  const conversation = await page.evaluate((input) => window.pokebots.agent.readTask(input), { agentId, taskId: id });
   return conversation.messages.filter((message) => message.author === "assistant" && message.status !== "streaming")
     .length;
 }
 
 const agent = await page.evaluate(async (id) => {
-  const found = (await window.openbot.agent.listAgents()).find((candidate) => candidate.id === id);
+  const found = (await window.pokebots.agent.listAgents()).find((candidate) => candidate.id === id);
   if (!found) throw new Error(`Unknown agent: ${id}`);
   return { name: found.name };
 }, agentId);
@@ -188,11 +188,11 @@ try {
   const id = taskId ?? (await readTask().catch(() => undefined))?.id;
   if (id) {
     await page
-      .evaluate((input) => window.openbot.agent.stopTask(input), { agentId, taskId: id })
+      .evaluate((input) => window.pokebots.agent.stopTask(input), { agentId, taskId: id })
       .catch(() => undefined);
     await waitFor(page, "the cleanup stop", readTask, (current) => current?.state !== "running").catch(() => undefined);
     await page
-      .evaluate((input) => window.openbot.agent.deleteTask(input), { agentId, taskId: id })
+      .evaluate((input) => window.pokebots.agent.deleteTask(input), { agentId, taskId: id })
       .catch(() => undefined);
   }
   writeReport(NAME, report);

@@ -24,7 +24,7 @@ export function RoomsPage(props: { serverId: string }) {
   return (
     <Show when={props.serverId} keyed>
       {(serverId) => (
-        <IntegrationProfiles builtIn={builtIn()} manual={local()} openUrl={(url) => void window.openbot.openUrl(url)}>
+        <IntegrationProfiles builtIn={builtIn()} manual={local()} openUrl={(url) => void window.pokebots.openUrl(url)}>
           {(account, controls) => (
             <RoomsPanel
               request={roomsPort(serverId, account)}

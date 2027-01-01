@@ -34,7 +34,7 @@ import type {
   UpdateRoutineFlowLinkInput,
 } from "@pokebots/contracts/ipc";
 import { sourceText } from "@pokebots/i18n/source";
-import { createOpenBotLogger } from "@pokebots/logging";
+import { createPokebotsLogger } from "@pokebots/logging";
 import { nextValidRoutineOccurrence, routineOnceInstant } from "@pokebots/team-client/routine-schedule";
 import { Context, Effect, Exit, Layer, ManagedRuntime, Schema, Scope, Semaphore } from "effect";
 import { quietRoutineRun } from "../agent/routine-quiet-runs";
@@ -42,7 +42,7 @@ import { coalescedPasses } from "../coalesced-passes";
 import { routineFlowDepths } from "./routine-flow-graph";
 import { RoutineFlowError, type RoutineFlowRun, type RoutineFlowStore } from "./routine-flow-store";
 
-const logger = createOpenBotLogger("routine-flows");
+const logger = createPokebotsLogger("routine-flows");
 
 /** How far back a sweep looks for a run whose flow may still move. */
 const SWEEP_WINDOW_MS = 7 * 24 * 60 * 60 * 1000;

@@ -1,6 +1,6 @@
 import { Link } from "@tanstack/solid-router";
 import { ArticleImage } from "../../components/content/ArticleMedia";
-import { EXTERNAL_LINK_REL, OPENBOT_LINKS } from "../../lib/landing-links";
+import { EXTERNAL_LINK_REL, POKEBOTS_LINKS } from "../../lib/landing-links";
 import aChannel from "./media/pokebots-101/a-channel.webp";
 import aRoutine from "./media/pokebots-101/a-routine.webp";
 import aThread from "./media/pokebots-101/a-thread.webp";
@@ -23,11 +23,11 @@ export function Pokebots101() {
       <p>
         Pokebots is a desktop workspace for AI teammates that live on your computer. It runs the coding command-line
         tools you already use as processes on that machine:{" "}
-        <a href={OPENBOT_LINKS.codex} target="_blank" rel={EXTERNAL_LINK_REL}>
+        <a href={POKEBOTS_LINKS.codex} target="_blank" rel={EXTERNAL_LINK_REL}>
           the Codex App Server
         </a>
         ,{" "}
-        <a href={OPENBOT_LINKS.claude} target="_blank" rel={EXTERNAL_LINK_REL}>
+        <a href={POKEBOTS_LINKS.claude} target="_blank" rel={EXTERNAL_LINK_REL}>
           Claude Code
         </a>
         , Grok CLI and OpenCode. Each agent gets a workspace, a thread and an identity around them.
@@ -78,13 +78,13 @@ export function Pokebots101() {
       <p>
         Pokebots runs on macOS 13 or newer on Apple silicon or Intel, Windows 10 or newer on x64, and x64 or arm64 Linux
         as an AppImage. Grab the installer from{" "}
-        <a href={OPENBOT_LINKS.releases} target="_blank" rel={EXTERNAL_LINK_REL}>
+        <a href={POKEBOTS_LINKS.releases} target="_blank" rel={EXTERNAL_LINK_REL}>
           GitHub Releases
         </a>
         . The Windows installer is code-signed, but SmartScreen can still warn about a new release. Check the release
         checksum before you run it. On Ubuntu 23.10 or newer and on Debian 13, the AppImage needs an AppArmor profile
         first.{" "}
-        <a href={OPENBOT_LINKS.documentation} target="_blank" rel={EXTERNAL_LINK_REL}>
+        <a href={POKEBOTS_LINKS.documentation} target="_blank" rel={EXTERNAL_LINK_REL}>
           The README
         </a>{" "}
         has the two commands that install it.
@@ -130,7 +130,7 @@ export function Pokebots101() {
       </p>
       <p>
         What the application sends, and what it never sends, is written down in{" "}
-        <a href={OPENBOT_LINKS.privacy} target="_blank" rel={EXTERNAL_LINK_REL}>
+        <a href={POKEBOTS_LINKS.privacy} target="_blank" rel={EXTERNAL_LINK_REL}>
           the privacy document
         </a>
         .
@@ -187,11 +187,11 @@ export function Pokebots101() {
       <p>
         <Link to="/news">The news section</Link> covers the decisions behind these parts.{" "}
         <Link to="/guides">The guides section</Link> is where the how-to pages collect. The{" "}
-        <a href={OPENBOT_LINKS.repository} target="_blank" rel={EXTERNAL_LINK_REL}>
+        <a href={POKEBOTS_LINKS.repository} target="_blank" rel={EXTERNAL_LINK_REL}>
           repository
         </a>{" "}
         holds the code, and{" "}
-        <a href={OPENBOT_LINKS.releases} target="_blank" rel={EXTERNAL_LINK_REL}>
+        <a href={POKEBOTS_LINKS.releases} target="_blank" rel={EXTERNAL_LINK_REL}>
           the releases page
         </a>{" "}
         holds every build.

@@ -3,8 +3,8 @@
 //
 // The 1.4 server kept the token in `acp_token.json` in its folder. The 1.5 CLI reads
 // `antigravity-oauth-token` in the same folder (with `WSL_DISTRO_NAME` set, see `provider-drivers.ts`)
-// and does not read the old file. The refresh token of the old file signs the new CLI in, so OpenBot
-// copies it once. The old file stays, so an earlier OpenBot still has its sign-in. A marker file stops
+// and does not read the old file. The refresh token of the old file signs the new CLI in, so Pokebots
+// copies it once. The old file stays, so an earlier Pokebots still has its sign-in. A marker file stops
 // a second copy: after a sign-out in the new CLI, the old token must not sign the account in again.
 
 import { closeSync, existsSync, mkdirSync, openSync, readFileSync, writeFileSync } from "node:fs";
@@ -20,7 +20,7 @@ export const ANTIGRAVITY_TOKEN_FILE = "antigravity-oauth-token";
 /** Written when the account needs no copy, or got it. */
 const IMPORTED_MARKER = "openbot-token-imported";
 
-/** The Google account sign-in, the only method whose token OpenBot copies. */
+/** The Google account sign-in, the only method whose token Pokebots copies. */
 const GOOGLE_SIGN_IN = "oauth-personal";
 
 /**

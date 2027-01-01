@@ -2,7 +2,7 @@
 //
 // It builds a database at any shipped schema, puts representative rows in every table, upgrades it, and
 // says what the upgrade must keep. `released-schema-upgrade-migration.test.ts` runs it from every shipped
-// release; `openbot-database-schema-parity.test.ts` and `scripts/migration-large-db-e2e.ts` use its parts.
+// release; `pokebots-database-schema-parity.test.ts` and `scripts/migration-large-db-e2e.ts` use its parts.
 //
 // The released schemas come from the release tags (`scripts/released-schema-fixtures.ts` writes
 // `released-schemas/releases.json`), not from this build. A migration that changes rows adds a function
@@ -15,7 +15,7 @@ import { DatabaseSync, type SQLInputValue, type SQLOutputValue } from "node:sqli
 import type { DynamicRecord } from "@pokebots/contracts/runtime-values";
 import { isDynamicRecord, isNumber, isString } from "@pokebots/contracts/runtime-values";
 import { Schema } from "effect";
-import { migrateOpenBotDatabase } from "./openbot-database-schema";
+import { migratePokebotsDatabase } from "./pokebots-database-schema";
 
 /** The applied time of every harness migration, so that two runs make the same rows. */
 export const HARNESS_APPLIED_AT = "2026-11-01T09:00:00.000Z";
@@ -118,7 +118,7 @@ export function buildReleasedDatabase(db: DatabaseSync, released: ReleasedDataba
  */
 export function buildDatabaseAtVersion(db: DatabaseSync, version: number): void {
   db.exec("CREATE TABLE schema_migrations (version INTEGER PRIMARY KEY, applied_at TEXT NOT NULL)");
-  migrateOpenBotDatabase(db, { appliedAt: HARNESS_APPLIED_AT, throughVersion: version });
+  migratePokebotsDatabase(db, { appliedAt: HARNESS_APPLIED_AT, throughVersion: version });
 }
 
 export function latestAppliedVersion(db: DatabaseSync): number {

@@ -34,7 +34,7 @@ export const MESSAGING_CONNECTION_STATES = [
   // Slack, Discord and Telegram send their events through Signal, and this host cannot reach it: it
   // is signed out, has no name yet, or Signal is down.
   "relay_unavailable",
-  // The OpenBot bot is no longer in the Telegram chat.
+  // The Pokebots bot is no longer in the Telegram chat.
   "removed",
   // Signal sends the events of this Slack workspace, Discord server or Telegram chat to another host,
   // or to none: the account service links it to that host. Reconnect links it to this host again. An
@@ -132,8 +132,8 @@ export interface MessagingRole {
 }
 
 /**
- * Who can use OpenBot in one Discord server: the members with one of these roles. Empty lets everyone.
- * OpenBot ignores a mention from anyone else.
+ * Who can use Pokebots in one Discord server: the members with one of these roles. Empty lets everyone.
+ * Pokebots ignores a mention from anyone else.
  */
 export interface DiscordAccess {
   allowedRoles: MessagingRole[];
@@ -168,7 +168,7 @@ export type TelegramOverview = MessagingOverview;
 export type TelegramChatInput = MessagingWorkspaceInput;
 export type SetTelegramEnabledInput = SetMessagingEnabledInput;
 
-/** Where the user adds the OpenBot bot: a group, or a direct chat with the bot. */
+/** Where the user adds the Pokebots bot: a group, or a direct chat with the bot. */
 export interface ConnectTelegramChatInput {
   place: "group" | "direct";
 }
@@ -350,7 +350,7 @@ export interface WhatsAppAccount {
   workspaceId: string;
   /**
    * The owner's personal number: only the owner's "Message yourself" chat and the allowed senders reach
-   * the agents, and OpenBot never writes to anyone else first. False for a number used only by OpenBot,
+   * the agents, and Pokebots never writes to anyone else first. False for a number used only by Pokebots,
    * where an unknown person gets a pairing code.
    */
   ownNumber: boolean;

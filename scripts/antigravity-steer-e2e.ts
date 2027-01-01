@@ -3,7 +3,7 @@
 // `agy acp` 1.5.0 and later answers the open prompt with `end_turn` at once and goes on under the new one.
 // Cases: one steer, two steers in a row, a steer for a turn that is not the running one, a steer after
 // the turn ended, a steer while a permission card is open, a steer that the CLI refuses because its
-// prompt waits for an approval that has not reached OpenBot yet (#11107), and a CLI older than 1.5.0. Each refused
+// prompt waits for an approval that has not reached Pokebots yet (#11107), and a CLI older than 1.5.0. Each refused
 // steer must send nothing to the agent and must not stop the running turn, so the message can wait in
 // the queue. `bun run test:antigravity-steer`. Writes .openbot-build/antigravity-steer-e2e/report.json.
 import assert from "node:assert/strict";
@@ -273,7 +273,7 @@ try {
     status: asked.status,
   };
 
-  // The CLI waits for an approval before its request reaches OpenBot, and refuses the steer prompts
+  // The CLI waits for an approval before its request reaches Pokebots, and refuses the steer prompts
   // (#11107). The steers are refused, so the messages wait in the queue, and the turn goes on.
   const toolShown = new Promise<void>((shown) => {
     const listener = (notification: AppServerNotification) => {

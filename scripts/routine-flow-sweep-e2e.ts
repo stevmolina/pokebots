@@ -16,7 +16,7 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { Effect } from "effect";
 import { runCauseEffect } from "../src/backend/effect-boundary";
-import { OpenBotDatabase } from "../src/backend/openbot-database";
+import { PokebotsDatabase } from "../src/backend/pokebots-database";
 import { RoutineFlowStore } from "../src/backend/routine-flows/routine-flow-store";
 import { createRoutineFlows } from "../src/backend/routine-flows/routine-flows";
 
@@ -50,7 +50,7 @@ const report: Report = {
   passed: false,
 };
 
-function seed(database: OpenBotDatabase): void {
+function seed(database: PokebotsDatabase): void {
   const db = database.connection;
   const now = Date.now();
   const at = (ms: number) => new Date(ms).toISOString();
@@ -104,7 +104,7 @@ function seed(database: OpenBotDatabase): void {
  * The query plan of each statement that one sweep prepares. The sweep reads through the store, so the
  * statements come from the connection, not from a copy of their text here.
  */
-async function sweepPlans(database: OpenBotDatabase, sweep: () => Promise<void>): Promise<Record<string, string[]>> {
+async function sweepPlans(database: PokebotsDatabase, sweep: () => Promise<void>): Promise<Record<string, string[]>> {
   const connection = database.connection;
   const prepare = connection.prepare.bind(connection);
   const statements = new Set<string>();
@@ -135,7 +135,7 @@ async function sweepPlans(database: OpenBotDatabase, sweep: () => Promise<void>)
  * as the app does, and checks that the read goes through the turn index: the plan of the chat order
  * index reads every message of the chat.
  */
-function checkTurnAnswerRead(database: OpenBotDatabase): string[] {
+function checkTurnAnswerRead(database: PokebotsDatabase): string[] {
   const db = database.connection;
   const at = (second: number) => new Date(Date.UTC(2026, 10, 1, 0, 0, second)).toISOString();
   db.prepare(
@@ -190,12 +190,12 @@ function checkTurnAnswerRead(database: OpenBotDatabase): string[] {
   return plan;
 }
 
-function count(database: OpenBotDatabase, sql: string): number {
+function count(database: PokebotsDatabase, sql: string): number {
   return Number(database.connection.prepare(sql).get()?.count);
 }
 
 const root = await mkdtemp(join(tmpdir(), "openbot-routine-flow-sweep-"));
-const database = new OpenBotDatabase(join(root, "profile"));
+const database = new PokebotsDatabase(join(root, "profile"));
 try {
   await runCauseEffect(database.initialize());
   const indexes = database.connection

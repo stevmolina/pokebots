@@ -53,7 +53,7 @@ const SHOWN_ORDER = [`Question: ${QUESTION}`, MESSAGE, ANSWER];
 process.env.HOME = home;
 process.env.OPENBOT_CLAUDE_PATH = claudeExecutable;
 process.env.CLAUDE_CONFIG_DIR = claudeConfig;
-// On an OpenBot server, a run must not reserve one of the screens of its real agents.
+// On a Pokebots server, a run must not reserve one of the screens of its real agents.
 delete process.env.OPENBOT_AGENT_SCREEN_BIN;
 mkdirSync(claudeConfig, { recursive: true });
 
@@ -62,7 +62,7 @@ const { AgentStore } = await import("../src/backend/agent-store");
 const { ClaudeAgentClient } = await import("../src/backend/claude-client");
 const { runCauseEffect } = await import("../src/backend/effect-boundary");
 const { MailboxStore } = await import("../src/backend/mailbox-store");
-const { OpenBotDatabase } = await import("../src/backend/openbot-database");
+const { PokebotsDatabase } = await import("../src/backend/pokebots-database");
 
 // The stand-in for the Claude CLI. It speaks enough of the stream-json protocol for a turn to end. The
 // `ask` file starts a turn of its own that asks one question. It logs each message it reads during the
@@ -289,7 +289,7 @@ const standInEvents = () =>
     : [];
 
 await writeFile(claudeExecutable, STAND_IN_CLAUDE, { mode: 0o755 });
-const database = new OpenBotDatabase(userData);
+const database = new PokebotsDatabase(userData);
 const store = new AgentStore(userData, home, database);
 const mailbox = new MailboxStore(userData, store.sharedRoot, store.database);
 const agents = new AgentService({

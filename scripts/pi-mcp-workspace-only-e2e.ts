@@ -1,6 +1,6 @@
 // Runs the real `pi` provider driver and the real Pi binary in the Workspace only sandbox, against a fake
 // OpenAI-compatible server. A stdio MCP server must start although it writes outside the workspace, as
-// `npx` writes its cache in `~/.npm` (#6191): OpenBot starts it outside the sandbox and gives Pi a local
+// `npx` writes its cache in `~/.npm` (#6191): Pokebots starts it outside the sandbox and gives Pi a local
 // URL. The fake model answers with a `tool_search` call, so the second request must declare the
 // server's tool. After the client stops, the server process must be gone.
 // macOS only. `PI_CLI=<pi> bun scripts/pi-mcp-workspace-only-e2e.ts`.

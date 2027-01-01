@@ -50,7 +50,7 @@ import { AgentService } from "../src/backend/agent-service";
 import { AgentStore } from "../src/backend/agent-store";
 import { runCauseEffect } from "../src/backend/effect-boundary";
 import { MailboxStore } from "../src/backend/mailbox-store";
-import { OpenBotDatabase } from "../src/backend/openbot-database";
+import { PokebotsDatabase } from "../src/backend/pokebots-database";
 import { SidebarLayoutStore } from "../src/backend/sidebar-layout-store";
 import type { DeviceSource, DeviceWatcher } from "../src/main/device-service";
 import type { TeamApiBrowser } from "../src/main/team-api/dependencies";
@@ -277,7 +277,7 @@ const cipher = {
 const root = await mkdtemp(join(tmpdir(), "openbot-shiply-"));
 const userData = join(root, "user-data");
 const linkFile = join(userData, "openbot-shiply-v1.json");
-const database = new OpenBotDatabase(userData);
+const database = new PokebotsDatabase(userData);
 const agentStore = new AgentStore(userData, join(root, "home"), database);
 const mailbox = new MailboxStore(userData, agentStore.sharedRoot, agentStore.database);
 const sidebar = new SidebarLayoutStore(join(userData, "sidebar-layout.json"));

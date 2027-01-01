@@ -22,7 +22,7 @@ import { mkdirSync, renameSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { isDynamicRecord, isString } from "@pokebots/contracts/runtime-values";
 import { translateFor } from "@pokebots/i18n";
-import { createOpenBotLogger } from "@pokebots/logging";
+import { createPokebotsLogger } from "@pokebots/logging";
 import { type Browser, type BrowserContext, chromium, type Page } from "playwright-core";
 import { argument, WAIT_MS } from "./channel-e2e-support";
 
@@ -38,7 +38,7 @@ const FRAME_SHOWN_WITHIN_MS = 6_000;
 /** How long the check watches the state words while the client tries again. */
 const WATCH_MS = Number(argument("watch-ms") ?? "45000");
 const english = translateFor("en");
-const logger = createOpenBotLogger(NAME);
+const logger = createPokebotsLogger(NAME);
 
 const label = argument("label") ?? "current";
 assert.match(label, /^\w[\w.-]*$/, "--label takes a folder name, not a path.");

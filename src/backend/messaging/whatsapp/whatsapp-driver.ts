@@ -418,7 +418,7 @@ class WhatsAppAdapter implements MessagingAdapter {
     });
   }
 
-  /** The owner's own chat and the allowed chats. OpenBot posts nowhere else. */
+  /** The owner's own chat and the allowed chats. Pokebots posts nowhere else. */
   places(): Effect.Effect<MessagingPlaces, MessagingAdapterError> {
     return Effect.gen({ self: this }, function* () {
       const identity = whatsAppIdentity(this.#handle);
@@ -526,7 +526,7 @@ class WhatsAppAdapter implements MessagingAdapter {
     });
   }
 
-  /** The message to quote. WhatsApp needs its key and some content; the text is what OpenBot saw of it. */
+  /** The message to quote. WhatsApp needs its key and some content; the text is what Pokebots saw of it. */
   #quoted(target: MessageTarget, messageId: string): WAMessage {
     const facts = this.#handle.chats.keyOf(messageId);
     return {

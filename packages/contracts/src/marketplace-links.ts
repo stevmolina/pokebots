@@ -23,8 +23,8 @@
 import { isAppLinkProtocol, WEB_BUTTON_LINK_SCHEME } from "./link-schemes";
 
 export const OPENBOT_MARKETPLACE_ORIGIN = "https://openbot.run";
-export const OPENBOT_MARKETPLACE_PATH = "/marketplace";
-export const OPENBOT_MARKETPLACE_HOST = "marketplace";
+export const POKEBOTS_MARKETPLACE_PATH = "/marketplace";
+export const POKEBOTS_MARKETPLACE_HOST = "marketplace";
 export const WEB_APP_MARKETPLACE_AGENT_PARAM = "marketplaceAgent";
 export const WEB_APP_MARKETPLACE_SKILL_PARAM = "marketplaceSkill";
 
@@ -71,7 +71,7 @@ function assertListing(link: MarketplaceListingLink): void {
 /** The path of a listing page on the site, such as `/marketplace/agents/<id>`. */
 export function marketplaceListingPath(link: MarketplaceListingLink): string {
   assertListing(link);
-  return `${OPENBOT_MARKETPLACE_PATH}/${LISTING_SEGMENTS[link.kind]}/${link.id}`;
+  return `${POKEBOTS_MARKETPLACE_PATH}/${LISTING_SEGMENTS[link.kind]}/${link.id}`;
 }
 
 /**
@@ -103,7 +103,7 @@ function isMarketplaceShareOrigin(origin: string): boolean {
 /** The link the page's button opens, which raises the app on this listing. */
 export function createPokebotsMarketplaceUrl(link: MarketplaceListingLink): string {
   assertListing(link);
-  return `${WEB_BUTTON_LINK_SCHEME}://${OPENBOT_MARKETPLACE_HOST}/${LISTING_SEGMENTS[link.kind]}/${link.id}`;
+  return `${WEB_BUTTON_LINK_SCHEME}://${POKEBOTS_MARKETPLACE_HOST}/${LISTING_SEGMENTS[link.kind]}/${link.id}`;
 }
 
 /**
@@ -139,10 +139,10 @@ export function parseMarketplaceUrl(value: string): MarketplaceListingLink {
 
   /* The origin is compared as one string. An `endsWith` or a host expression here is what lets
      `openbot.run.example.com` through. */
-  const prefix = `${OPENBOT_MARKETPLACE_PATH}/`;
+  const prefix = `${POKEBOTS_MARKETPLACE_PATH}/`;
   const canonical =
     url.protocol === "https:" && url.origin === OPENBOT_MARKETPLACE_ORIGIN && url.pathname.startsWith(prefix);
-  const customScheme = isAppLinkProtocol(url.protocol) && url.hostname === OPENBOT_MARKETPLACE_HOST;
+  const customScheme = isAppLinkProtocol(url.protocol) && url.hostname === POKEBOTS_MARKETPLACE_HOST;
   if (
     (!canonical && !customScheme) ||
     url.username !== "" ||

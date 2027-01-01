@@ -1,4 +1,4 @@
-import type { OpenBotDesktopApi } from "@pokebots/contracts/ipc";
+import type { PokebotsDesktopApi } from "@pokebots/contracts/ipc";
 import type {
   ShiplyDevice,
   ShiplyIncludedUsage,
@@ -385,7 +385,7 @@ export function createShiplyMock(options: ShiplyMockOptions = {}): ShiplyCalls {
 }
 
 /** The same fixtures as the preload surface. A change arrives as the `shiply-changed` agent event. */
-export function previewShiply(calls: ShiplyCalls, emitChanged: () => void): OpenBotDesktopApi["shiply"] {
+export function previewShiply(calls: ShiplyCalls, emitChanged: () => void): PokebotsDesktopApi["shiply"] {
   calls.onChanged(emitChanged);
   return {
     status: () => calls.status(),

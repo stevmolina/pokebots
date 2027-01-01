@@ -1,4 +1,4 @@
-import type { OnePasswordConnectorStatus, OpenBotDesktopApi } from "@pokebots/contracts/ipc";
+import type { OnePasswordConnectorStatus, PokebotsDesktopApi } from "@pokebots/contracts/ipc";
 import { sourceText } from "@pokebots/i18n/source";
 
 /** The endpoints that set up the user's joined servers from this computer. */
@@ -12,7 +12,7 @@ type MachineEndpoints =
 
 /** What the 1Password page reaches: one 1Password connection, of this computer or of a joined server. */
 export type OnePasswordConnectorPort = Omit<
-  OpenBotDesktopApi["onePasswordConnector"],
+  PokebotsDesktopApi["onePasswordConnector"],
   "hostStatus" | "hostConnectWithToken" | "hostDisconnect" | MachineEndpoints
 >;
 
@@ -21,16 +21,16 @@ export type OnePasswordConnectorPort = Omit<
  * computer has it: its 1Password app and CLI make the tokens. A joined server's page and the web
  * client have no such port.
  */
-export type OnePasswordMachinesPort = Pick<OpenBotDesktopApi["onePasswordConnector"], MachineEndpoints>;
+export type OnePasswordMachinesPort = Pick<PokebotsDesktopApi["onePasswordConnector"], MachineEndpoints>;
 
-/** Read on each call: tests and stories replace `window.openbot` per case. */
+/** Read on each call: tests and stories replace `window.pokebots` per case. */
 export function onePasswordConnectorPort(): OnePasswordConnectorPort {
-  return window.openbot.onePasswordConnector;
+  return window.pokebots.onePasswordConnector;
 }
 
 /** Read on each call, as `onePasswordConnectorPort` is. */
 export function onePasswordMachinesPort(): OnePasswordMachinesPort {
-  return window.openbot.onePasswordConnector;
+  return window.pokebots.onePasswordConnector;
 }
 
 /** The actions of a joined server's connection (`onepassword-connector-v1`): a token connects it. */
@@ -102,7 +102,7 @@ export function hostOnePasswordConnectorPort(serverId: () => string | undefined)
     if (!id) throw new Error(sourceText("error.team.connectorsUnsupported"));
     return id;
   };
-  const api = () => window.openbot.onePasswordConnector;
+  const api = () => window.pokebots.onePasswordConnector;
   return polledOnePasswordConnectorPort({
     status: async () => api().hostStatus(server()),
     connectWithToken: async (token) => api().hostConnectWithToken({ token }, server()),

@@ -2,7 +2,7 @@
 
 import { parseRemoteComputerServerId, parseSetRemoteComputerServerInput } from "@pokebots/contracts/ipc";
 import { sourceText } from "@pokebots/i18n/source";
-import { createOpenBotLogger, toLogValue } from "@pokebots/logging";
+import { createPokebotsLogger, toLogValue } from "@pokebots/logging";
 import { runCauseEffect } from "../../backend/effect-boundary";
 import type { ComputerUsePermissionHelpWindowController } from "../computer-use-permission-help-window";
 import type { CuaDriverRuntime } from "../cua-driver-runtime";
@@ -13,7 +13,7 @@ import type { SessionRunnerClient } from "../session-runner-client";
 import { parseMacPermission } from "./app-inputs";
 import { eventHandler, handler, type IpcGroupHandlers, payloadHandler } from "./define-ipc-group";
 
-const logger = createOpenBotLogger("computer-use");
+const logger = createPokebotsLogger("computer-use");
 
 // Only the methods these endpoints call. Naming that much lets a test pass a double without an
 // assertion, and keeps the group from reaching further into either owner than it needs to.

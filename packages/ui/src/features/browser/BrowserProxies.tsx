@@ -56,7 +56,7 @@ export interface BrowserProxyDraft {
 /** The proxy choice of the named profiles, for a server with proxy routes. */
 export interface BrowserProfileProxies {
   list: readonly BrowserProxySummary[];
-  /** The computers of members. Each one sends pages through the OpenBot app of its member. */
+  /** The computers of members. Each one sends pages through the Pokebots app of its member. */
   computers: readonly BrowserProxyComputer[];
   /**
    * Whether this app shares its connection with the server. Undefined: this app cannot share it,

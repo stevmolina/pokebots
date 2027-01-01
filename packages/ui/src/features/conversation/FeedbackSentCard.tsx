@@ -17,7 +17,7 @@ const WITHDRAW_FAILURES = {
 type Step = "closed" | "choosing" | "confirming";
 
 /**
- * The chat card after the OpenBot team got the user's feedback: a thank-you, the title, and a link to
+ * The chat card after the Pokebots team got the user's feedback: a thank-you, the title, and a link to
  * the public issue. It comes in where the offer card was, with a short entrance.
  *
  * With `onFix`, Fix or remove offers two choices. A corrected report goes through the agent: the

@@ -7138,7 +7138,7 @@ a {
    same quiet accent: it takes no side.
    ------------------------------------------------------------------------- */
 
-.compare-page [data-side="openbot"] {
+.compare-page [data-side="pokebots"] {
   --compare-accent: var(--pokebots-logo-production);
 }
 
@@ -7667,11 +7667,11 @@ a {
 
 /* Pokebots's column is lit the whole way down, the way a pricing table marks the
    plan it recommends. */
-.compare-table thead th[data-side="openbot"] {
+.compare-table thead th[data-side="pokebots"] {
   box-shadow: inset 0 2px 0 var(--compare-accent);
 }
 
-.compare-table [data-side="openbot"] {
+.compare-table [data-side="pokebots"] {
   background: color-mix(in srgb, var(--compare-accent) 5%, var(--pokebots-transparent));
 }
 

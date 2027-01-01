@@ -1,11 +1,11 @@
 import { readFileSync, renameSync } from "node:fs";
 import { isDynamicRecord } from "@pokebots/contracts/runtime-values";
-import { createOpenBotLogger } from "@pokebots/logging";
+import { createPokebotsLogger } from "@pokebots/logging";
 import { Option, Schema } from "effect";
 import { writeJsonFileDurablySync } from "../durable-json-file";
 import type { CodingWork } from "./types";
 
-const logger = createOpenBotLogger("coding-completion");
+const logger = createPokebotsLogger("coding-completion");
 
 const VERSION = 1;
 const FINISHED_LIMIT = 200;

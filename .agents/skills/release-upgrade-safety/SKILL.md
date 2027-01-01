@@ -95,8 +95,8 @@ audit delegates a check to can be dismissed by the bucket its file lives in.**
   `userData` does. Route it through gate B.
 - **The tests a gate relies on.** "Not in the shipped app" is true of every test and irrelevant for
   these, because a gate that delegates its check to a test inherits that test's weakening.
-  `openbot-database-schema-parity.test.ts` is the whole mechanical half of gate A's DDL rule;
-  `openbot-database.test.ts` carries the downgrade guard; `ipc-channel-coverage.test.ts` is gate D's
+  `pokebots-database-schema-parity.test.ts` is the whole mechanical half of gate A's DDL rule;
+  `pokebots-database.test.ts` carries the downgrade guard; `ipc-channel-coverage.test.ts` is gate D's
   only static link between main and preload. Gates C and F have no test; they use a manual check.
   A change that makes one of those assertions vacuous passes every later gate, and once it is tagged the weakening is behind the
   range every future audit starts from. Route a modification or deletion of one through the gate
@@ -123,7 +123,7 @@ Load a gate's reference when its trigger fires, not before. The trigger sets are
 a gate can be selected without opening anything:
 
 - **A. SQLite schema** → [gate-a-sqlite.md](references/gate-a-sqlite.md)
-  `src/backend/openbot-database-schema.ts`, `src/backend/database/`.
+  `src/backend/pokebots-database-schema.ts`, `src/backend/database/`.
 - **B. On-disk state outside SQLite** → [gate-b-on-disk-state.md](references/gate-b-on-disk-state.md)
   `src/main/index.ts`, `src/backend/workspace-paths.ts`, `src/main/sunshine-moonlight-runtime.ts`,
   `electron-builder.yml`, **any file that decodes a versioned payload**, and **any file that reads
@@ -137,7 +137,7 @@ a gate can be selected without opening anything:
   audit defers its compatibility matrix to.
 - **D. IPC channels** → [gate-d-ipc.md](references/gate-d-ipc.md)
   `packages/contracts/src/ipc-endpoints.ts` **or any of its mirrors** — `src/main/index.ts`,
-  `src/main/ipc/`, `src/preload/index.ts`, `src/renderer/src/preview/mock-openbot.ts`. Deleting a
+  `src/main/ipc/`, `src/preload/index.ts`, `src/renderer/src/preview/mock-pokebots.ts`. Deleting a
   handler or an `invoke` breaks a live channel without touching the list at all.
 - **E. Account Worker** → [gate-e-account-worker.md](references/gate-e-account-worker.md)
   any change under `apps/auth-api/migrations/`, any non-UI file under `apps/auth-api/src/`, and the
@@ -245,7 +245,7 @@ Then state the stops explicitly. Any one of these means **the version is not cut
   that can change what an encoded payload means** — the narrow exception gate C allows, a hunk that
   provably cannot alter the wire, is not a stop, and gate C is where that call gets made;
 - a shipped migration that changed, or a new migration with no entry in
-  `openbot-database-schema-history.json`;
+  `pokebots-database-schema-history.json`;
 - a renamed on-disk file, or a bumped stored `version`, with no read path for the old one;
 - a D1 contraction without the two-step release;
 - a changed `appId`, `ElectronTeamID`, or `publish` target;

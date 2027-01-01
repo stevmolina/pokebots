@@ -109,7 +109,7 @@ const { MailboxStore } = await import("../src/backend/mailbox-store");
 const { AgentMemoryStore } = await import("../src/backend/agent-memory-store");
 const { MemoryRecall, RECALL_CHARS } = await import("../src/backend/agent/memory-recall");
 const { HELD_OUT, HELD_OUT_NOTHING, MEMORIES, NOTHING, QUESTIONS } = await import("./topic-lookup-fixture");
-const { OpenBotDatabase } = await import("../src/backend/openbot-database");
+const { PokebotsDatabase } = await import("../src/backend/pokebots-database");
 const { SidebarLayoutStore } = await import("../src/backend/sidebar-layout-store");
 
 const unused = () => Effect.die(new Error("Not used by this check."));
@@ -303,7 +303,7 @@ const brainConnection: McpServerConfig = {
 assert.ok(isBrainConnection(brainConnection));
 
 const brainContext = createBrainContextControl(join(userData, "brain-context.json"));
-const database = new OpenBotDatabase(userData);
+const database = new PokebotsDatabase(userData);
 const store = new AgentStore(userData, home, database);
 const mailbox = new MailboxStore(userData, store.sharedRoot, database);
 const sidebarLayout = new SidebarLayoutStore(join(userData, "sidebar-layout.json"));

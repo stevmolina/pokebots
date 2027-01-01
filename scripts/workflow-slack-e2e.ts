@@ -18,7 +18,7 @@ import { sourceText } from "@pokebots/i18n/source";
 import { Effect } from "effect";
 import { runCauseEffect } from "../src/backend/effect-boundary";
 import type { MessagingSlackMention, MessagingSlackSend } from "../src/backend/messaging/messaging-threads";
-import { OpenBotDatabase } from "../src/backend/openbot-database";
+import { PokebotsDatabase } from "../src/backend/pokebots-database";
 import { EXTERNAL_EVENT_START } from "../src/backend/webhook-trigger";
 import { WorkflowGitHubStore } from "../src/backend/workflows/workflow-github-store";
 import { WorkflowRunStore } from "../src/backend/workflows/workflow-run-store";
@@ -108,7 +108,7 @@ const mentionOf = (text: string, options: { channelId?: string; messageId?: stri
 };
 
 const directory = await mkdtemp(join(tmpdir(), "openbot-workflow-slack-"));
-const database = new OpenBotDatabase(directory);
+const database = new PokebotsDatabase(directory);
 let service: WorkflowsHandle | null = null;
 
 async function open() {

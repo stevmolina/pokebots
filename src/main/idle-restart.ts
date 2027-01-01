@@ -1,4 +1,4 @@
-// A restart that the user of this computer asks for: OpenBot starts again, or installs the downloaded
+// A restart that the user of this computer asks for: Pokebots starts again, or installs the downloaded
 // update, when no work runs. With many agents and routines there is seldom such a moment, so new
 // routine runs wait while the restart waits. An overdue routine runs once after the restart, or after
 // a cancel.
@@ -34,7 +34,7 @@ export interface IdleRestartOptions {
    * after the last readiness check. False takes the mark back.
    */
   resumeAgentsAfterRestart: (resume: boolean) => void;
-  /** Starts OpenBot again through the normal shutdown. */
+  /** Starts Pokebots again through the normal shutdown. */
   relaunch: () => void;
   log: (message: string) => void;
   /** How long the restart waits between two readiness checks. */
@@ -153,7 +153,7 @@ export class IdleRestart {
       this.#handedOff = true;
       this.#publish(null);
     } else {
-      // A refusal before teardown (another macOS session runs OpenBot) leaves the update ready, and
+      // A refusal before teardown (another macOS session runs Pokebots) leaves the update ready, and
       // the routines run again. A failure after teardown stopped the services: only a relaunch runs
       // the held routines, so the saved window stays.
       if (this.#updater.getStatus().errorCode === "install_failed") this.#handedOff = true;

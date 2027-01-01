@@ -53,7 +53,7 @@ export class RemoteRuntimeStartError extends Error {
 
 const MOONLIGHT_STREAMER_SLOTS = 4;
 // First candidate for Sunshine's base port. Sunshine derives its whole port family from this one
-// `port` value, so every OpenBot instance must claim a disjoint family: two macOS users share one
+// `port` value, so every Pokebots instance must claim a disjoint family: two macOS users share one
 // network namespace, and a second Sunshine bound to the same ports fails to start.
 const SUNSHINE_DEFAULT_BASE_PORT = 47_989;
 // Offsets Sunshine applies to the base port (GameStream HTTPS, HTTP, Web UI HTTPS, video, control,
@@ -658,7 +658,7 @@ export class SunshineMoonlightRuntime {
       "sunshine_name = OpenBot Remote Desktop",
       // The base port: every other Sunshine port (GameStream HTTP/HTTPS, Web UI HTTPS, video,
       // audio, control, RTSP setup) is offset from this one, so a per-instance base keeps the
-      // whole family disjoint from other OpenBot instances on this machine.
+      // whole family disjoint from other Pokebots instances on this machine.
       `port = ${basePort}`,
       "upnp = disabled",
       "stream_audio = disabled",
@@ -676,7 +676,7 @@ export class SunshineMoonlightRuntime {
       // probe the others.
       ...(this.#options.platform === "linux" ? ["capture = x11", "encoder = software"] : []),
       // The macOS tray changes its status item from the pairing and stream threads, and macOS 27 stops
-      // a process that changes AppKit off the main thread. OpenBot runs its own main loop and pairing
+      // a process that changes AppKit off the main thread. Pokebots runs its own main loop and pairing
       // UI, so the tray has no use.
       ...(this.#options.platform === "darwin" ? ["system_tray = disabled"] : []),
     ];

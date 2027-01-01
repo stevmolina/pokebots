@@ -1,7 +1,7 @@
 // Checks the WhatsApp connector end to end against a fake WhatsApp: the link by QR code and by pairing
 // code, the encrypted store and its lock, the sender rules (the owner's own chat, personal chats left
 // alone, pairing codes on a dedicated number, the group mention gate, LID authors), the echo guard, the
-// guard against another OpenBot on the same number and against a loop in the owner's own chat,
+// guard against another Pokebots on the same number and against a loop in the owner's own chat,
 // numbered approval answers, an answer with an email address, the saved history and its search,
 // held messages after a wake, the journal replay after a restart, each close code, the send queue
 // while the socket is down, a post sent again when its socket closed before the ack, a file with its
@@ -55,7 +55,7 @@ import {
   type WhatsAppAck,
   type WhatsAppSocket,
 } from "../src/backend/messaging/whatsapp/whatsapp-session";
-import { OpenBotDatabase } from "../src/backend/openbot-database";
+import { PokebotsDatabase } from "../src/backend/pokebots-database";
 import { SidebarLayoutStore } from "../src/backend/sidebar-layout-store";
 import { parseStartWhatsAppLinkInput, parseWhatsAppSenderInput } from "../src/main/ipc/messaging-inputs";
 
@@ -130,7 +130,7 @@ interface Sent {
   quotedId: string | null;
 }
 
-/** One Baileys socket as OpenBot sees it. The phone drives it from the steps. */
+/** One Baileys socket as Pokebots sees it. The phone drives it from the steps. */
 class FakeSocket implements WhatsAppSocket {
   readonly #events = new EventEmitter();
   readonly #frames = new Set<() => void>();
@@ -306,7 +306,7 @@ class FakePhone {
     );
   }
 
-  /** True once OpenBot reacted to the message: 👀 when it took it, 💔 when the queue was full. */
+  /** True once Pokebots reacted to the message: 👀 when it took it, 💔 when the queue was full. */
   reactedTo(messageId: string | null | undefined): boolean {
     return this.sent.some((sent) => "react" in sent.content && sent.content.react.key?.id === messageId);
   }
@@ -410,11 +410,11 @@ interface Booted {
   messaging: MessagingService;
   runtime: WhatsAppRuntime;
   mailbox: MailboxStore;
-  database: OpenBotDatabase;
+  database: PokebotsDatabase;
 }
 
 async function boot<T>(use: (services: Booted) => Promise<T>): Promise<T> {
-  const database = new OpenBotDatabase(userData);
+  const database = new PokebotsDatabase(userData);
   const store = new AgentStore(userData, home, database);
   const mailbox = new MailboxStore(userData, store.sharedRoot, store.database);
   const sidebar = new SidebarLayoutStore(join(userData, "sidebar-layout.json"));
@@ -683,13 +683,13 @@ try {
       return { linkId: link.linkId };
     });
 
-    await step("echo guard: OpenBot's own post in the owner's chat is not a new request", async () => {
+    await step("echo guard: Pokebots's own post in the owner's chat is not a new request", async () => {
       const own = phone.sent.at(-1);
       assert.ok(own);
       phone.current().receive([message({ chat: OWNER_JID, fromMe: true, text: "👀", id: own.id })]);
       phone.current().receive([message({ chat: OWNER_JID, fromMe: true, text: "echo", id: own.id })], "append");
-      // Another OpenBot linked to the same number posts with ids that this one does not know: its status
-      // post, and an answer of OpenBot 0.70 or older, which ends with a line of blank braille characters.
+      // Another Pokebots linked to the same number posts with ids that this one does not know: its status
+      // post, and an answer of Pokebots 0.70 or older, which ends with a line of blank braille characters.
       const otherStatus = message({ chat: OWNER_JID, fromMe: true, text: "Working on it…\n\nReply stop to stop." });
       const otherAnswer = message({ chat: OWNER_JID, fromMe: true, text: `Here you go.\n${"\u2800".repeat(36)}` });
       phone.current().receive([otherStatus, otherAnswer]);
@@ -703,7 +703,7 @@ try {
       const told = () =>
         phone.textsTo(OWNER_JID).filter((text) => text.startsWith("Another Pokebots is linked")).length;
       await until(() => told() === 1, "one notice about the other OpenBot");
-      return { echoId: own.id, otherOpenBotNotices: told() };
+      return { echoId: own.id, otherPokebotsNotices: told() };
     });
 
     await step(
@@ -818,7 +818,7 @@ try {
       await failTurn("turn-provider-text", "Claude Code failed: /home/ana/.claude/settings.json is not valid.");
       await until(() => generalPosts() > before, "the general text");
       assert.ok(!texts().some((text) => text.includes("/home/ana")), "The provider's own text reached WhatsApp.");
-      // Another OpenBot on the same number posts such a reason with ids that this one does not know.
+      // Another Pokebots on the same number posts such a reason with ids that this one does not know.
       const otherReason = message({ chat: OWNER_JID, fromMe: true, text: signIn });
       phone.current().receive([otherReason]);
       const later = message({ chat: OWNER_JID, fromMe: true, text: "after the other OpenBot's reason" });

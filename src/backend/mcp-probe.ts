@@ -91,7 +91,7 @@ export interface McpProbeOutcome extends McpProbeResult {
 /**
  * Tests one configuration, saved or not: connects, counts the tools, and disconnects.
  *
- * Only a user asking for it starts this. OpenBot does not test by itself, because a connection is
+ * Only a user asking for it starts this. Pokebots does not test by itself, because a connection is
  * not free - an http server can want an OAuth sign-in, a cold `npx` can download for most of the
  * stdio deadline, and a server can do real work at startup. The answer is reported once and not
  * stored.
@@ -371,7 +371,7 @@ const probeMcpServerEffect = Effect.fnUntraced(function* (
   });
   const startedAt = Date.now();
   // In a sign-in, the SDK answers a 401 inside this connection: it reads the OAuth documents and
-  // registers OpenBot before the page address exists. That start gets the time `begin` gives it, on
+  // registers Pokebots before the page address exists. That start gets the time `begin` gives it, on
   // top of the server's own, or a slow host ends the sign-in before any page opens (#9741).
   const firstTimeoutMs = signIn ? timeoutMs + MCP_TOKEN_TIMEOUT_MS : timeoutMs;
   const first = yield* Effect.result(connectAndCountEffect(server, firstTimeoutMs, signIn, record));
@@ -447,7 +447,7 @@ function describeProbeFailure(
   signIn: McpSignIn | null,
   challenge: McpChallenge | null,
   signInPlace: McpSignInPlace | null,
-  /** A 403 to OpenBot's own sign-in, see `refusesSignedInAccount`. */
+  /** A 403 to Pokebots's own sign-in, see `refusesSignedInAccount`. */
   accountRefused: boolean,
 ): string {
   if (signIn?.cancelled()) return sourceText("error.backend.mcpSignInCancelled");
@@ -474,7 +474,7 @@ function describeProbeFailure(
 }
 
 /**
- * Whether a 403 refuses the account of OpenBot's own sign-in: the one the person has just finished,
+ * Whether a 403 refuses the account of Pokebots's own sign-in: the one the person has just finished,
  * or the saved one that a Test sends. The token was accepted as a sign-in, so the service refuses
  * the account itself, not a key. GitLab answers so to a saved sign-in (#9372), and Adobe Analytics
  * to an account with no access to an organization of its product (#9232). A key the user pasted
@@ -809,7 +809,7 @@ function createTransport(
     // which the form's own example uses.
     ...(server.workingDirectory ? { cwd: server.workingDirectory } : {}),
     // The SDK default first, then this user's own `PATH`, the names the user asked to pass through,
-    // and the user's own pairs. `envPassthrough` has no other meaning anywhere in OpenBot; this is
+    // and the user's own pairs. `envPassthrough` has no other meaning anywhere in Pokebots; this is
     // where it is spent. The launch environment is the providers' as well, so what the panel tests
     // is what an agent starts.
     env: {
@@ -1082,7 +1082,7 @@ function isAccessRefusal(status: number | null): boolean {
 }
 
 /**
- * Whether the server refused to register OpenBot. Only an error from a registration counts: the
+ * Whether the server refused to register Pokebots. Only an error from a registration counts: the
  * same error classes from the token endpoint mean that the server refused a client it issued.
  *
  * The SDK keeps the status only when the refusal body is not an OAuth error. A body such as
@@ -1094,7 +1094,7 @@ function isAccessRefusal(status: number | null): boolean {
  * Omnisend answers each name it did not approve with 400 `invalid_client_metadata` ("unknown
  * application: OpenBot", #7722), and Tessie answers the same error with "No dynamic client
  * registration template matched this request." (#9372). The services' words differ, so the error
- * class decides, not the text: the user cannot change the metadata that OpenBot sends either.
+ * class decides, not the text: the user cannot change the metadata that Pokebots sends either.
  */
 function isRegistrationRefusal(error: unknown, signIn: McpSignIn): boolean {
   if (signIn.registrationUnsupported()) return true;

@@ -2,7 +2,7 @@ import { randomBytes } from "node:crypto";
 import { type AvatarHue, isAvatarHue } from "@pokebots/contracts/ipc";
 import type { DynamicRecord } from "@pokebots/contracts/runtime-values";
 import { databaseRows, requiredNumberColumn, requiredStringColumn } from "../database/database-rows";
-import type { OpenBotDatabase } from "../openbot-database";
+import type { PokebotsDatabase } from "../pokebots-database";
 
 export interface BrowserProfileRecord {
   id: string;
@@ -16,9 +16,9 @@ export interface BrowserProfileRecord {
  * as `MessagingStore` writes its role lists.
  */
 export class BrowserProfileStore {
-  readonly #database: OpenBotDatabase;
+  readonly #database: PokebotsDatabase;
 
-  constructor(database: OpenBotDatabase) {
+  constructor(database: PokebotsDatabase) {
     this.#database = database;
   }
 

@@ -4,7 +4,7 @@ import {
   type AgentDefaultsAgentValues,
   type AgentDefaultsOverview,
   agentDefaultChoiceValues,
-  type OpenBotDesktopApi,
+  type PokebotsDesktopApi,
   type UpdateAgentDefaultsInput,
 } from "@pokebots/contracts/ipc";
 import { BRAIN_CONTEXT_CAPABILITY } from "@pokebots/contracts/team-protocol/brain-context-v1";
@@ -33,18 +33,18 @@ import type { ServerSettingsSectionHost } from "./server-settings-section";
 
 /** The agent default calls of one server's host. The desktop reaches them through main. */
 export type HostAgentDefaultsCalls = Pick<
-  OpenBotDesktopApi["agent"],
+  PokebotsDesktopApi["agent"],
   "getAgentDefaultsOverview" | "updateAgentDefaultsOverview" | "setAgentDefaultChoice"
 >;
 
 export interface ServerAgentDefaultsOptions {
-  /** The calls of a client with no `window.openbot`, such as the web client. */
+  /** The calls of a client with no `window.pokebots`, such as the web client. */
   calls?: HostAgentDefaultsCalls;
   /** The agents of this dialog's server, for their names and faces. */
   listAgents: () => Promise<readonly RoleAgent[]>;
   /**
    * Calls `listener` with the server id on each `agents-changed` event of a host, for a client with no
-   * `window.openbot`. Returns the unsubscribe function.
+   * `window.pokebots`. Returns the unsubscribe function.
    */
   onAgentsChanged?: (listener: (serverId: string) => void) => () => void;
 }
@@ -100,7 +100,7 @@ export function createServerAgentsSection(
 ): ServerAgentsSection {
   const { t } = useText();
   const { props, local, actionsAvailable, busy, run } = host;
-  const calls = (): HostAgentDefaultsCalls => props.agentDefaults?.calls ?? window.openbot.agent;
+  const calls = (): HostAgentDefaultsCalls => props.agentDefaults?.calls ?? window.pokebots.agent;
   const [state, setState] = createStore<AgentsState>({
     overview: null,
     profiles: [],
@@ -185,7 +185,7 @@ export function createServerAgentsSection(
     const options = props.agentDefaults;
     if (!options) return;
     if (options.onAgentsChanged) return options.onAgentsChanged(listener);
-    return window.openbot.agent.onScopedEvent(({ serverId, event }) => {
+    return window.pokebots.agent.onScopedEvent(({ serverId, event }) => {
       if (event.type === "agents-changed") listener(serverId);
     });
   });

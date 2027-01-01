@@ -1,8 +1,8 @@
 import type { QuickChatShortcutState } from "@pokebots/contracts/ipc";
-import { createOpenBotLogger, toLogValue } from "@pokebots/logging";
+import { createPokebotsLogger, toLogValue } from "@pokebots/logging";
 import type { GlobalShortcut } from "electron";
 
-const logger = createOpenBotLogger("quick-chat-shortcut");
+const logger = createPokebotsLogger("quick-chat-shortcut");
 
 /** The global shortcut of Quick Chat. A shortcut that another app holds stays the user's choice. */
 export class QuickChatShortcut {

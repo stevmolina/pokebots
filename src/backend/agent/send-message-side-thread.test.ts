@@ -11,7 +11,7 @@ import { AgentTasks } from "../agent-tasks/agent-tasks";
 import { AgentThreadStore } from "../agent-threads/agent-thread-store";
 import { runCauseEffect } from "../effect-boundary";
 import { MailboxStore } from "../mailbox-store";
-import { OpenBotDatabase } from "../openbot-database";
+import { PokebotsDatabase } from "../pokebots-database";
 import { ConversationRuntime } from "./conversation-runtime";
 import { handleSendMessageTool, type SendMessageToolHost } from "./send-message-tool";
 
@@ -69,7 +69,7 @@ function makeAgent(id: string, name: string, root: string): AgentSummary & { thr
 
 async function createFixture() {
   const root = await mkdtemp(join(tmpdir(), "openbot-send-msg-thread-"));
-  const database = new OpenBotDatabase(root);
+  const database = new PokebotsDatabase(root);
   cleanup.push(async () => {
     database.close();
     await rm(root, { recursive: true, force: true });

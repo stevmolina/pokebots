@@ -4,10 +4,10 @@
 // Two apps that both share a shortcut both get it. macOS tells no app about that.
 
 import { createRequire } from "node:module";
-import { createOpenBotLogger, toLogValue } from "@pokebots/logging";
+import { createPokebotsLogger, toLogValue } from "@pokebots/logging";
 import type * as Koffi from "koffi";
 
-const logger = createOpenBotLogger("mac-hot-key-probe");
+const logger = createPokebotsLogger("mac-hot-key-probe");
 
 const requireModule = createRequire(import.meta.url);
 

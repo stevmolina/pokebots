@@ -89,7 +89,7 @@ class AuthDependencies extends Context.Service<
     attribution: AccountAttribution | null;
     usesCompanySignIn: (email: string) => Effect.Effect<boolean, AuthOperationError>;
   }
->()("@openbot/auth-api/AuthDependencies") {}
+>()("@pokebots/auth-api/AuthDependencies") {}
 
 export interface AnalyticsAnswer {
   enabled: boolean;

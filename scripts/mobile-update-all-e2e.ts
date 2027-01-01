@@ -12,7 +12,7 @@ import { rename } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import type { HostUpdateProgress, HostUpdateStatus } from "@pokebots/contracts/ipc";
-import { createOpenBotLogger } from "@pokebots/logging";
+import { createPokebotsLogger } from "@pokebots/logging";
 import type { ServerUpdateRequests } from "@pokebots/team-client/server-update-requests";
 import {
   checkHostForUpdate,
@@ -27,7 +27,7 @@ const NAME = "mobile-update-all-e2e";
 const ROOT = resolve(import.meta.dirname, "..");
 const OUT = resolve(ROOT, ".openbot-build", NAME);
 const profile = mkdtempSync(join(tmpdir(), `${NAME}-`));
-const logger = createOpenBotLogger(NAME);
+const logger = createPokebotsLogger(NAME);
 
 // The Expo modules of `workspace-cache.ts`, on the files of this run. The keychain is in memory.
 const keychain = new Map<string, string>();
