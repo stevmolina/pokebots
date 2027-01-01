@@ -7,6 +7,7 @@ import { join } from "node:path";
 
 /** The bundle ID of the Pokebots build (`electron-builder.custom.yml`). */
 const POKEBOTS_BUNDLE_ID = "app.openbot.custom";
+const OFFICIAL_APP_NAME = "OpenBot";
 
 interface OfficialAppSearch {
   platform: NodeJS.Platform;
@@ -19,7 +20,7 @@ interface OfficialAppSearch {
 export function officialAppInstalled({ platform, home, environment, applicationFolders }: OfficialAppSearch): boolean {
   if (platform === "darwin") {
     return (applicationFolders ?? ["/Applications", join(home, "Applications")]).some((folder) => {
-      const bundle = join(folder, "OpenBot.app");
+      const bundle = join(folder, `${OFFICIAL_APP_NAME}.app`);
       if (!existsSync(bundle)) return false;
       try {
         return !readFileSync(join(bundle, "Contents", "Info.plist"), "latin1").includes(POKEBOTS_BUNDLE_ID);
@@ -33,8 +34,8 @@ export function officialAppInstalled({ platform, home, environment, applicationF
       ...(environment.LOCALAPPDATA ? [join(environment.LOCALAPPDATA, "Programs")] : []),
       ...(environment.ProgramFiles ? [environment.ProgramFiles] : []),
     ];
-    return folders.some((folder) => existsSync(join(folder, "OpenBot", "OpenBot.exe")));
+    return folders.some((folder) => existsSync(join(folder, OFFICIAL_APP_NAME, `${OFFICIAL_APP_NAME}.exe`)));
   }
   // An AppImage can be anywhere, so on Linux only a package install is found.
-  return (applicationFolders ?? ["/opt"]).some((folder) => existsSync(join(folder, "OpenBot")));
+  return (applicationFolders ?? ["/opt"]).some((folder) => existsSync(join(folder, OFFICIAL_APP_NAME)));
 }

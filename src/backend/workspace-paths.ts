@@ -54,11 +54,14 @@ export function sharedPathFromInput(sharedRoot: string, written: string): string
   return isAbsolute(inputPath) ? copiedSharedPath(sharedRoot, inputPath) : join(sharedRoot, normalized);
 }
 
+export const WORKSPACE_FOLDER_NAME = "Pokebots";
+export const PREVIOUS_WORKSPACE_FOLDER_NAME = "OpenBot";
+
 /** The folder of the agents under its current and its earlier name, beside `root`. Null for another folder. */
 export function otherWorkspaceRoot(root: string): string | null {
   const name = basename(root);
-  if (name === "Pokebots") return join(dirname(root), "OpenBot");
-  return name === "OpenBot" ? join(dirname(root), "Pokebots") : null;
+  if (name === WORKSPACE_FOLDER_NAME) return join(dirname(root), PREVIOUS_WORKSPACE_FOLDER_NAME);
+  return name === PREVIOUS_WORKSPACE_FOLDER_NAME ? join(dirname(root), WORKSPACE_FOLDER_NAME) : null;
 }
 
 /**

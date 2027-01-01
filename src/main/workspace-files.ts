@@ -18,8 +18,8 @@ import {
 import { dirname, join, relative, sep } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 
-export const WORKSPACE_FOLDER_NAME = "Pokebots";
-export const PREVIOUS_WORKSPACE_FOLDER_NAME = "OpenBot";
+export { PREVIOUS_WORKSPACE_FOLDER_NAME, WORKSPACE_FOLDER_NAME } from "../backend/workspace-paths";
+
 export const WORKSPACE_MARKER_FILE = ".pokebots-folder.json";
 /** Work for other servers (`session-runner-client.ts`). Releases before the move already put it in `~/Pokebots`. */
 export const SESSIONS_FOLDER = "Sessions";

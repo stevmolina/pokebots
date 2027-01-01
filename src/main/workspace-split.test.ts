@@ -16,7 +16,7 @@ import { AttachmentFiles } from "../backend/attachment-files";
 import { runCauseEffect } from "../backend/effect-boundary";
 import { MailboxStore } from "../backend/mailbox-store";
 import { PokebotsDatabase } from "../backend/pokebots-database";
-import { sharedPathFromInput } from "../backend/workspace-paths";
+import { PREVIOUS_WORKSPACE_FOLDER_NAME, sharedPathFromInput } from "../backend/workspace-paths";
 import { readForeignDatabase } from "./foreign-database";
 import { queryAgentRecords } from "./workspace-files";
 import { prepareWorkspaceFolder, rollbackWorkspaceFolder, type WorkspaceFolderOptions } from "./workspace-folder";
@@ -164,9 +164,9 @@ function expectSplit() {
 beforeAll(async () => {
   root = realpathSync(await mkdtemp(join(tmpdir(), "workspace-split-")));
   home = join(root, "mac", "home");
-  previous = join(home, "OpenBot");
+  previous = join(home, PREVIOUS_WORKSPACE_FOLDER_NAME);
   target = join(home, "Pokebots");
-  official = join(root, "mac", "appData", "OpenBot");
+  official = join(root, "mac", "appData", PREVIOUS_WORKSPACE_FOLDER_NAME);
   userData = join(root, "mac", "appData", "Pokebots");
   claude = join(home, ".claude");
   options = {
@@ -211,6 +211,8 @@ async function expectPokebotsOpens(folder: string) {
 describe("the split of the agent folder", () => {
   it("moves what only Pokebots records, copies what is shared, and changes nothing of the official app", async () => {
     const before = officialOwns();
+    const folders = (path: string) => readdirSync(path).length;
+    const agentsBefore = folders(join(previous, "Agents"));
     expect(prepareWorkspaceFolder(options)).toEqual({
       root: target,
       status: "split",
@@ -226,6 +228,12 @@ describe("the split of the agent folder", () => {
     );
     // Opening the stores, which writes, still changes nothing of the official app.
     expect(officialOwns()).toEqual(before);
+    const links = readdirSync(join(previous, "Agents")).filter((name) =>
+      lstatSync(join(previous, "Agents", name)).isSymbolicLink(),
+    ).length;
+    process.stdout.write(
+      `agent folders before: ${agentsBefore} in ~/OpenBot, 0 in ~/Pokebots; after: ${folders(join(previous, "Agents"))} entries in ~/OpenBot (${links} links), ${folders(join(target, "Agents"))} in ~/Pokebots\n`,
+    );
     const count = Object.keys(before.data).length + Object.keys(before.folder).length;
     process.stdout.write(`official app entries compared: ${count}, changed: 0\n`);
   });
