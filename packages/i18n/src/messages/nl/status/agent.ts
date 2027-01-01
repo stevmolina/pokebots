@@ -122,6 +122,10 @@ export const messages = {
   "status.agent.mcpToolCall": "De tool {tool} van de MCP-server {name} uitvoeren.",
   "status.agent.mcpSignInRequested":
     "De MCP-server {name} vraagt om in te loggen. Log in via Marktplaats, Apps, {name}.",
+  "status.agent.computerTimeUp": "De cloudcomputertijd voor vandaag is op. De tijd wordt om {time} UTC vernieuwd.",
+  "status.agent.computerTimeRoutineName": "Werk op de cloudcomputer voortzetten ({context})",
+  "status.agent.computerTimeRoutineInstruction":
+    'De cloudcomputertijd is vernieuwd. Roep pokebots.computer_start aan met context "{context}" en maak het werk af dat in deze chat is gestopt. Is het al klaar of niet meer nodig, zeg dat dan in één regel.',
   "status.agent.deviceApproval":
     "De agent vraagt om een betaald apparaat. Een persoon moet het goedkeuren onder Apparaten.",
   "status.agent.deviceSession": "De agent heeft een apparaat gestart. Open het onder Apparaten.",

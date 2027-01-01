@@ -110,6 +110,10 @@ export const messages = {
   "status.agent.memoryChangesWithConflicts":
     "Souvenirs : {saved} enregistrés, {updated} mis à jour, {forgotten} oubliés, {notChanged} non modifiés, car un autre fil les a modifiés avant.",
   "status.agent.mcpToolCall": "Exécuter l’outil {tool} du serveur MCP {name}.",
+  "status.agent.computerTimeUp": "Le temps d'ordinateur cloud du jour est épuisé. Il est renouvelé à {time} UTC.",
+  "status.agent.computerTimeRoutineName": "Continuer le travail sur l'ordinateur cloud ({context})",
+  "status.agent.computerTimeRoutineInstruction":
+    "Le temps d'ordinateur cloud est renouvelé. Appelle pokebots.computer_start avec le contexte \"{context}\" et termine le travail arrêté dans cette discussion. S'il est terminé ou n'est plus nécessaire, dis-le en une ligne.",
   "status.agent.deviceApproval": "L’agent demande un appareil payant. Une personne doit l’approuver dans Appareils.",
   "status.agent.deviceSession": "L’agent a démarré un appareil. Ouvrez-le dans Appareils.",
   "status.agent.uiBlockClosedByMessage": "Fermé par un nouveau message",

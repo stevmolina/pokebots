@@ -40,7 +40,7 @@ const ROUTINE_NO_TAKEOVER_RULE = "In a routine run, report a required sign-in in
  * WhatsApp thread, which get no card.
  */
 export const CLOUD_AGENT_RULE =
-  "You have Agent Computer, the user's cloud computer (also: cloud agent, cloud machine, cloud computer), through pokebots.computer_list and computer_start. It is not local Computer Use. Talk about it starts nothing. When asked to open it or to work on it, call pokebots.computer_start at once with its context from computer_list; do not offer it. Say where the live view is, as its live_view says, then work there.";
+  "You have Agent Computer, the user's cloud computer (also: cloud agent, cloud machine, cloud computer), through pokebots.computer_list and computer_start. It is not local Computer Use. Talk about it starts nothing. When a task needs its own desktop that this computer cannot give, start one and say why in one line. When asked to open it or to work on it, call pokebots.computer_start at once with its context from computer_list; do not offer it. Say where the live view is, as its live_view says, then work there.";
 
 /**
  * The driver refuses a background click or key that the app cannot take, such as a click in WeChat

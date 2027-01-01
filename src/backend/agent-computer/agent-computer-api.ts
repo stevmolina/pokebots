@@ -26,6 +26,8 @@ export class AgentComputerFailed extends Schema.TaggedError<AgentComputerFailed>
   code: Schema.String,
   message: Schema.String,
   status: Schema.Number,
+  /** On ALLOWANCE_EXHAUSTED of a Pokebots account: when the service gives new time (ISO 8601, UTC). */
+  resetsAt: Schema.optional(Schema.String),
 }) {}
 
 const machineSchema = Schema.Struct({
@@ -315,6 +317,7 @@ function apiError(answer: RawResponse, accountScoped: boolean): AgentComputerFai
           ? allowanceErrorText(parsed.error.message, accountScoped)
           : redactSecrets(parsed.error.message).slice(0, 1_000),
       status: answer.status,
+      ...(code === "ALLOWANCE_EXHAUSTED" && accountScoped ? { resetsAt: allowanceReset(parsed.error.message) } : {}),
     });
   } catch {
     return new AgentComputerFailed({
@@ -325,21 +328,24 @@ function apiError(answer: RawResponse, accountScoped: boolean): AgentComputerFai
   }
 }
 
-function allowanceErrorText(message: string, accountScoped: boolean): string {
-  if (!accountScoped) return sourceText("error.connector.agentComputerAllowanceExhausted");
-  // The provider sends only code and message. Accept its exact UTC timestamp and rebuild the text.
+/** The reset time in an allowance error of a Pokebots account. The provider sends only code and message. */
+function allowanceReset(message: string): string | undefined {
+  // Accept its exact UTC timestamp only.
   const timestamp =
     /^(?:Your Pokebots allowance|The Pokebots shared allowance) resets at (\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z)\.$/u.exec(
       message,
     )?.[1];
-  if (timestamp) {
-    const reset = new Date(timestamp);
-    if (Number.isFinite(reset.getTime()) && reset.toISOString() === timestamp)
-      return sourceText("error.connector.agentComputerDailyAllowanceResetAt", {
-        time: reset.toISOString().slice(0, 19).replace("T", " "),
-      });
-  }
-  return sourceText("error.connector.agentComputerDailyAllowanceExhausted");
+  if (!timestamp) return undefined;
+  const reset = new Date(timestamp);
+  return Number.isFinite(reset.getTime()) && reset.toISOString() === timestamp ? timestamp : undefined;
+}
+
+function allowanceErrorText(message: string, accountScoped: boolean): string {
+  if (!accountScoped) return sourceText("error.connector.agentComputerAllowanceExhausted");
+  const reset = allowanceReset(message);
+  return reset
+    ? sourceText("error.connector.agentComputerDailyAllowanceResetAt", { time: reset.slice(0, 19).replace("T", " ") })
+    : sourceText("error.connector.agentComputerDailyAllowanceExhausted");
 }
 
 function badResponse(status: number): AgentComputerFailed {
