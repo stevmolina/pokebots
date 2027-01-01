@@ -372,7 +372,7 @@ function checkRanking() {
   const given = (message: string) =>
     (recall.recall("fixture", "unused", message)?.keys ?? []).map((entry) => keys.get(entry.split(":")[0] ?? ""));
   const score = (questions: typeof QUESTIONS) => {
-    const missed = { before: [] as string[], after: [] as string[], turn: [] as string[] };
+    const missed: Record<"before" | "after" | "turn", string[]> = { before: [], after: [], turn: [] };
     for (const [question, expected] of questions) {
       if (!oldSearch("fixture", question).some((id) => keys.get(id) === expected)) missed.before.push(question);
       if (!memories.search("fixture", question, 3).memories.some((memory) => keys.get(memory.id) === expected))
