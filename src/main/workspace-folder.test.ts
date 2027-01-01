@@ -15,6 +15,7 @@ import { AttachmentFiles } from "../backend/attachment-files";
 import { runCauseEffect } from "../backend/effect-boundary";
 import { MailboxStore } from "../backend/mailbox-store";
 import { OpenBotDatabase } from "../backend/openbot-database";
+import { sharedPathFromInput, workspacePathFromInput } from "../backend/workspace-paths";
 import {
   mounted,
   PREVIOUS_WORKSPACE_FOLDER_NAME as OLD,
@@ -332,4 +333,11 @@ describe("a new install", () => {
     expect(prepareWorkspaceFolder(pc.options)).toEqual({ root: pc.previous, status: "target-exists" });
     await expectEverythingOpens(pc, pc.previous);
   });
+});
+
+it("reads the shared folder and an agent folder under the new and the old name", () => {
+  for (const name of ["Pokebots", OLD]) {
+    expect(sharedPathFromInput("/shared", `~/${name}/Shared/a.txt`)).toBe(join("/shared", "a.txt"));
+    expect(workspacePathFromInput("/agent", "chief", `~/${name}/Agents/chief/a.txt`)).toBe(join("/agent", "a.txt"));
+  }
 });
