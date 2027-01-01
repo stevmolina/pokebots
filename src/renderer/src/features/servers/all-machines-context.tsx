@@ -71,10 +71,7 @@ function save(key: string, value: string): void {
  * servers: their agents, unread counts and folders (`createMachinesStore`), and what their agents do
  * now (`createMachineActivity`).
  */
-/**
- * A shared room of another server that opens once the switch to that server lands, as
- * `pendingCreateServerId` does for the new agent form.
- */
+/** A shared room of another server that opens once the switch to that server lands. */
 interface PendingRoom {
   serverId: string;
   channelId: string;
@@ -101,11 +98,6 @@ const AllMachines = createSimpleContext({
     const [collapsedSectionIds, setCollapsedSectionIds] = createSignal<string[]>(
       (read(SECTIONS_STORAGE_KEY) ?? "").split("\n").filter(Boolean),
     );
-    /**
-     * The server whose new agent form opens once the switch to it lands. New in the view can name a
-     * server that is not open, and the sidebar that opens the form is the one of the next scope.
-     */
-    const [pendingCreateServerId, setPendingCreateServerId] = createSignal<string | null>(null);
     const [pendingRoom, setPendingRoom] = createSignal<PendingRoom | null>(null);
     const orderedServers = createMemo(() => orderServers(servers(), localServerHidden()));
     const active = () => chosen() && platform.chatWindow === null && orderedServers().length > 0;
@@ -345,15 +337,23 @@ const AllMachines = createSimpleContext({
       return sources;
     });
 
-    /** The source of every server in the order of the server menu, with `own` for the open server. */
+    /**
+     * The source of every server in the order of the server menu, with `own` for the open server. An
+     * offline server keeps its agents, from its last read or its saved frame.
+     */
     function sources(own: AllMachinesSource, ready: boolean): AllMachinesSource[] {
       const others = otherSources();
       return orderedServers().flatMap((server) => {
-        const source = others.get(server.id);
-        if (server.id === own.serverId) {
-          return [ready || !source ? own : { ...source, reconnecting: own.reconnecting }];
-        }
-        return source ? [source] : [];
+        const offline = machineState(server) === "offline";
+        const read = others.get(server.id);
+        const source =
+          server.id === own.serverId
+            ? ready || !read
+              ? own
+              : { ...read, reconnecting: own.reconnecting }
+            : (read ?? (offline ? lastKnownSources().get(server.id) : undefined));
+        if (!source) return [];
+        return [offline ? { ...source, offline: true } : source];
       });
     }
 
@@ -454,8 +454,6 @@ const AllMachines = createSimpleContext({
       markAllRead: store.markAllRead,
       mutateSidebarLayout: store.mutateSidebarLayout,
       hasUnread: store.hasUnread,
-      pendingCreateServerId,
-      setPendingCreateServerId,
       rooms,
       pendingRoom,
       setPendingRoom,

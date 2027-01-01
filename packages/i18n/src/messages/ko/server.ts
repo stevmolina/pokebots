@@ -22,6 +22,8 @@ export const messages = {
   "server.connection.loading": "{name} 불러오는 중",
   "server.connection.connecting": "{name}에 연결하는 중",
   "server.connection.reconnecting": "{name}에 다시 연결하는 중",
+  "server.connection.offline": "{name}이(가) 오프라인입니다",
+  "server.connection.offlineHint": "다시 연결되면 이 컴퓨터의 에이전트가 다시 응답합니다.",
   "server.connection.blocked": "{name}에 확인이 필요해요",
   "server.connection.nextRetry": "{seconds}초 후에 다시 시도해요.",
   "server.connection.wakeHint": "이 워크스페이스를 사용하거나 다시 시도를 선택하면 서버가 시작돼요.",

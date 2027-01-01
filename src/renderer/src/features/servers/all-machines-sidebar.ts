@@ -49,6 +49,8 @@ export interface AllMachinesSource {
   /** A side thread of an agent waits for the user. The agent's own state does not show it. */
   threadWaits?: boolean | undefined;
   reconnecting?: boolean | undefined;
+  /** The machine is offline. Its agents stay in the list, with no state: what the app knows is old. */
+  offline?: boolean | undefined;
 }
 
 /** Where a folder of the "All machines" view lives: its server, and the folder's own id there. */
@@ -245,7 +247,7 @@ export function mergeAllMachinesSidebar(input: {
   /** The merged folder of each place and name. */
   const byName = new Map<string, string>();
   for (const source of input.sources) {
-    const attention = machineAttention(source);
+    const attention = source.offline ? undefined : machineAttention(source);
     if (attention) result.attention[source.serverId] = attention;
     if (input.filter !== null && input.filter !== source.serverId) continue;
     const own = source.serverId === input.activeServerId;
@@ -256,15 +258,16 @@ export function mergeAllMachinesSidebar(input: {
       result.agentServers.set(id, {
         serverId: source.serverId,
         agentId: agent.id,
-        ...(source.reconnecting ? { reconnecting: true } : {}),
+        ...(source.reconnecting || source.offline ? { reconnecting: true } : {}),
+        ...(source.offline ? { offline: true } : {}),
       });
       const main = source.mainThreads?.get(agent.id);
       if (main) result.mainThreads.set(id, main);
       const sides = source.sideThreads?.get(agent.id);
       if (sides) result.sideThreads.set(id, sides);
-      const state = source.agentStates[agent.id];
+      const state = source.offline ? undefined : source.agentStates[agent.id];
       if (state) result.agentStates[id] = state;
-      const mood = source.agentMoods[agent.id];
+      const mood = source.offline ? undefined : source.agentMoods[agent.id];
       if (mood) result.agentMoods[id] = mood;
     }
     const layout = source.layout;

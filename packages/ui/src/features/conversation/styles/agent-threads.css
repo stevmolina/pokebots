@@ -523,6 +523,22 @@
   gap: 8px;
 }
 
+/* "Back to" the chat that the member had open before this one, on top of the list. */
+.agent-threads-menu-back {
+  gap: 8px;
+}
+
+.agent-threads-menu-heading {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* The open chat says so where the others show their time. */
+.agent-threads-menu-time.agent-threads-menu-here {
+  color: var(--pokebots-accent-text);
+}
+
 /* The open thread has the hover color, in place of a check. */
 .agent-threads-menu .agent-threads-menu-list .agent-threads-menu-item[aria-current] {
   background: var(--ui-menu-item-hover);

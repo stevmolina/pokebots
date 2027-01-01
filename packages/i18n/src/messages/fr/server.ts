@@ -23,6 +23,8 @@ export const messages = {
   "server.connection.loading": "Chargement de {name}",
   "server.connection.connecting": "Connexion à {name}",
   "server.connection.reconnecting": "Reconnexion à {name}",
+  "server.connection.offline": "{name} est hors ligne",
+  "server.connection.offlineHint": "Ses agents répondront de nouveau à son retour.",
   "server.connection.blocked": "{name} requiert votre attention",
   "server.connection.nextRetry": "Prochaine tentative dans {seconds} secondes.",
   "server.connection.wakeHint":

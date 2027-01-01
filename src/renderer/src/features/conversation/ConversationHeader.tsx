@@ -177,7 +177,14 @@ export function ConversationHeader() {
         // A channel and a host without side threads have one chat, so there is nothing to switch.
         props.threads && !channel ? (
           <Show when={props.threads}>
-            {(threads) => <ThreadSwitcher {...threads().header} onOpenAll={openChatsTab} sheet={phoneMenu()} />}
+            {(threads) => (
+              <ThreadSwitcher
+                {...threads().header}
+                agentName={props.agent?.name}
+                onOpenAll={openChatsTab}
+                sheet={phoneMenu()}
+              />
+            )}
           </Show>
         ) : undefined
       }
