@@ -8,7 +8,7 @@
 
 import { type ContentCollection, publishedFirst } from "./content-collection";
 
-export const NEWS_AUTHOR = "Norbert Bodziony";
+const NEWS_AUTHOR = "Norbert Bodziony";
 
 // Articles that changed after their author wrote them. The byline must not say that the author
 // wrote the changed words, but it must still credit the author.
@@ -31,14 +31,6 @@ export const NEWS_COLLECTION: ContentCollection<"news"> = {
   moreTitle: "More from Pokebots",
   imageEyebrow: "POKEBOTS · NEWS",
   articles: publishedFirst([
-    {
-      slug: "introducing-openbot",
-      title: "Introducing OpenBot: A Shared Workspace for AI Agents",
-      description:
-        "Meet OpenBot, a local-first workspace where the AI models you already use can work as a team of agents, alongside you and your coworkers.",
-      publishedAt: "2026-09-14",
-      author: NEWS_AUTHOR,
-    },
     {
       slug: "your-work-stays-on-your-computer",
       title: "Your work stays on your computer",
@@ -85,7 +77,7 @@ export const NEWS_COLLECTION: ContentCollection<"news"> = {
       description:
         "Learn how self-hosting a Pokebots team server works, where conversations and files live, what the account service handles, and who is responsible for uptime.",
       publishedAt: "2026-07-11",
-      updatedAt: "2026-10-07",
+      updatedAt: "2027-01-01",
       author: ADAPTED_AUTHOR,
     },
     {

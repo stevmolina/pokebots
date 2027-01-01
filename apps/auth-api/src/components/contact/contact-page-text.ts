@@ -24,7 +24,6 @@ export function contactPageText(t: AppTranslate) {
     channels: {
       discord: t("sitePage.contact.channel.discord"),
       github: t("sitePage.contact.channel.github"),
-      x: t("sitePage.contact.channel.x"),
     },
     fields: {
       name: t("sitePage.contact.name"),
@@ -40,7 +39,6 @@ export function contactPageText(t: AppTranslate) {
       message: t("sitePage.contact.messageEmpty"),
     },
     topics: {
-      setup: t("sitePage.contact.topic.setup"),
       partnership: t("sitePage.contact.topic.partnership"),
       press: t("sitePage.contact.topic.press"),
       other: t("sitePage.contact.topic.other"),
@@ -49,8 +47,8 @@ export function contactPageText(t: AppTranslate) {
     sending: t("sitePage.contact.sending"),
     privacy: t("sitePage.contact.privacy"),
     privacyLink: t("sitePage.contact.privacyLink"),
-    limited: aroundEmail(t("sitePage.contact.limited", email)),
-    failed: aroundEmail(t("sitePage.contact.failed", email)),
+    limited: t("sitePage.contact.limited"),
+    failed: t("sitePage.contact.failed"),
     sentTitle: t("sitePage.contact.sentTitle"),
     sentBody: aroundEmail(t("sitePage.contact.sentBody", email)),
     sendAnother: t("sitePage.contact.sendAnother"),

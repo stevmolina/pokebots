@@ -4,7 +4,6 @@ import { createRootRoute, createRoute, createRouter, RouterContextProvider } fro
 import type { Meta, StoryObj } from "storybook-solidjs-vite";
 // The site's stylesheet, loaded only when a site story opens. See `ArticleMedia.stories.tsx`.
 import "../../styles.css";
-import { LIST_PRICE_PLANS } from "../../lib/pricing-page";
 import { siteText } from "../../lib/site-text";
 import { SiteTextProvider } from "../landing/SiteText";
 import { PricingPage } from "./PricingPage";
@@ -56,7 +55,7 @@ const meta = {
   component: PricingPage,
   args: {
     text: pricingPageText(translateFor("en")),
-    offer: { plans: LIST_PRICE_PLANS, inEu: false },
+    offer: { inEu: false },
     lang: "en",
     locale: "en",
   },
@@ -72,5 +71,5 @@ export const OutsideEu: Story = {};
 
 /** A visitor in the EU: the unit beside the total says "excl. VAT". */
 export const InEu: Story = {
-  args: { offer: { plans: LIST_PRICE_PLANS, inEu: true } },
+  args: { offer: { inEu: true } },
 };

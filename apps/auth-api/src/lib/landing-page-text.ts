@@ -1,7 +1,7 @@
 import type { ProviderLogoVariant } from "@pokebots/brand";
 import type { AppTranslate } from "@pokebots/i18n";
 import { DOWNLOAD_PLATFORMS, type DownloadPlatform } from "./download-platforms";
-import { ADA, CLAUDE_CODE, type LandingFeatureId, type LandingTeamsOfferId, LINUS } from "./landing-content";
+import { ADA, CLAUDE_CODE, type LandingFeatureId, LINUS } from "./landing-content";
 import type { LandingQuestion } from "./landing-faq";
 import { POKEBOTS_LINKS } from "./landing-links";
 import type { MobilePlatform } from "./mobile-apps";
@@ -143,28 +143,6 @@ export function landingPageText(t: AppTranslate) {
       description: [t("sitePage.landing.features.persist.description")],
     },
   };
-  const offers: Record<LandingTeamsOfferId, { label: string; title: string; description: string }> = {
-    servers: {
-      label: t("sitePage.landing.teams.servers.label"),
-      title: t("sitePage.landing.teams.servers.title"),
-      description: t("sitePage.landing.teams.servers.description"),
-    },
-    environments: {
-      label: t("sitePage.landing.teams.environments.label"),
-      title: t("sitePage.landing.teams.environments.title"),
-      description: t("sitePage.landing.teams.environments.description"),
-    },
-    integrations: {
-      label: t("sitePage.landing.teams.integrations.label"),
-      title: t("sitePage.landing.teams.integrations.title"),
-      description: t("sitePage.landing.teams.integrations.description"),
-    },
-    support: {
-      label: t("sitePage.landing.teams.support.label"),
-      title: t("sitePage.landing.teams.support.title"),
-      description: t("sitePage.landing.teams.support.description"),
-    },
-  };
   const phone: Record<MobilePlatform, { description: string; action: string }> = {
     ios: {
       description: t("sitePage.landing.download.phoneDescription", { store: "App Store" }),
@@ -280,14 +258,6 @@ export function landingPageText(t: AppTranslate) {
       ],
       download: t("sitePage.landing.pricing.download"),
       license: t("sitePage.landing.pricing.license"),
-    },
-    teams: {
-      title: t("sitePage.landing.teams.title"),
-      statement: t("sitePage.landing.teams.statement"),
-      description: t("sitePage.landing.teams.description"),
-      contact: t("sitePage.landing.teams.contact"),
-      learn: t("sitePage.landing.teams.learn"),
-      offers,
     },
     faq: {
       title: t("sitePage.landing.faq.title"),

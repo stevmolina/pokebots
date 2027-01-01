@@ -10,8 +10,7 @@ import { AITeammatesVsAIChatbots } from "./ai-teammates-vs-ai-chatbots";
 import { AIWorkspaceVsChat } from "./ai-workspace-vs-chat";
 import { ImportGrokBotAgents } from "./import-grok-bot-agents";
 import { ImportHermesAgents } from "./import-hermes-agents";
-import { InstallPokebotsVPS } from "./install-openbot-vps";
-import { PokebotsHostedServers } from "./openbot-hosted-servers";
+import { InstallPokebotsVPS } from "./install-pokebots-vps";
 import { Pokebots101 } from "./pokebots-101";
 import { PokebotsMarketplace } from "./pokebots-marketplace";
 import { WhatAreAIAgents } from "./what-are-ai-agents";
@@ -21,7 +20,7 @@ export const GUIDE_BODIES: Readonly<Record<string, ArticleBody>> = {
   "ai-agent-workflow": AIAgentWorkflow,
   "ai-teammates-vs-ai-chatbots": AITeammatesVsAIChatbots,
   "ai-workspace-vs-chat": AIWorkspaceVsChat,
-  "install-openbot-vps": InstallPokebotsVPS,
+  "install-pokebots-vps": InstallPokebotsVPS,
   "import-hermes-agents": ImportHermesAgents,
   "import-grok-bot-agents": ImportGrokBotAgents,
   "ai-agents-examples": AIAgentsExamples,
@@ -29,7 +28,6 @@ export const GUIDE_BODIES: Readonly<Record<string, ArticleBody>> = {
   "agentic-ai-definition": AgenticAIDefinition,
   "what-are-ai-agents": WhatAreAIAgents,
   "pokebots-101": Pokebots101,
-  "openbot-hosted-servers": PokebotsHostedServers,
   "pokebots-marketplace": PokebotsMarketplace,
   "wtf-is-pokebots": WtfIsPokebots,
 };

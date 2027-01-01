@@ -1,4 +1,3 @@
-import type { BillingPlanId } from "@pokebots/contracts/billing";
 import { type LicenseTier, pricingOrderSearch } from "@pokebots/contracts/license";
 import type { TranslatedLocale } from "@pokebots/i18n";
 import { Checkbox } from "@pokebots/ui/checkbox";
@@ -29,11 +28,10 @@ const RARITY = [
   { rgb: "255, 106, 43" },
 ] as const;
 
-/** A license moves the colour: Standard with the Team license is pink, and Pro with it is orange. */
+/** A license moves the colour: the Starter license is sky, and the Team license is blue. */
 const LICENSE_RARITY_STEPS: Record<LicenseTier | "none", number> = { none: 0, starter: 1, team: 2 };
 
-/** Yearly billing, the Standard server and the Team license are the default. */
-const FIRST_SERVER: BillingPlanId = "standard";
+/** Yearly billing and the Team license are the default. */
 const FIRST_LICENSE: LicenseTier = "team";
 
 /** Splits the consent sentence at the markers and keeps them, so each marker becomes its link. */
@@ -84,9 +82,8 @@ function Consent(props: {
 }
 
 /**
- * A full page load, as the header's App link. The web app reads `start` and the order after sign-in: an order with
- * a server opens the add server dialog, which sells the server and its license together, and a license alone opens
- * Billing. Each one fills in the order and goes on to Checkout, so the buyer does not choose again. The buyer must
+ * A full page load, as the header's App link. The web app reads `start` and the order after sign-in: a license opens
+ * Billing, which fills in the order and goes on to Checkout, so the buyer does not choose again. The buyer must
  * accept the privacy policy, the terms and the right of withdrawal first: the button stays off until the box is ticked.
  */
 function OrderAction(props: {
@@ -97,9 +94,7 @@ function OrderAction(props: {
 }) {
   const { t } = useText();
   const id = `pricing-consent-${createUniqueId()}`;
-  const buying = () => props.order().server !== null || props.order().license !== null;
-  const start = () => (props.order().server === null ? "license" : "server");
-  const label = () => (props.order().server === null ? t("billing.order.cta.license") : t("billing.order.cta.server"));
+  const buying = () => props.order().license !== null;
   const blocked = () => !props.accepted();
   const download = () => (
     <ButtonLink to="/download" variant="secondary" size="md" icon="download" class="pricing-cta">
@@ -112,7 +107,7 @@ function OrderAction(props: {
         <Consent id={id} text={props.consent} checked={props.accepted()} onChange={props.onAccept} />
         <ButtonLink
           to="/app"
-          search={{ start: start(), ...pricingOrderSearch(props.order()) }}
+          search={{ start: "license", ...pricingOrderSearch(props.order()) }}
           reloadDocument
           variant="primary"
           size="md"
@@ -121,7 +116,7 @@ function OrderAction(props: {
           disabled={blocked()}
           aria-describedby={`${id}-label`}
         >
-          {label()}
+          {t("billing.order.cta.license")}
         </ButtonLink>
       </div>
     </Show>
@@ -145,10 +140,7 @@ export function PricingPage(props: {
   lang: string;
   locale: TranslatedLocale;
 }) {
-  const [order, setOrder] = createSignal<{ server: BillingPlanId | null; license: LicenseTier | null }>({
-    server: FIRST_SERVER,
-    license: FIRST_LICENSE,
-  });
+  const [license, setLicense] = createSignal<LicenseTier | null>(FIRST_LICENSE);
   // The tick stays when the buyer changes the order.
   const [accepted, setAccepted] = createSignal(false);
 
@@ -156,11 +148,7 @@ export function PricingPage(props: {
 
   onSettled(() => landingAnalytics.start(document, window.location.hostname, PRICING_ROUTE));
 
-  const rarity = () => {
-    const size = props.offer.plans.findIndex((plan) => plan.id === order().server) + 1;
-    const step = size + LICENSE_RARITY_STEPS[order().license ?? "none"];
-    return RARITY[Math.min(RARITY.length - 1, step)] ?? RARITY[0];
-  };
+  const rarity = () => RARITY[LICENSE_RARITY_STEPS[license() ?? "none"]] ?? RARITY[0];
   // Component props get named functions, not JSX: JSX or a conditional in a prop moves the hydration keys.
   const heading = () => (
     <div class="landing-section-heading pricing-heading">
@@ -171,7 +159,7 @@ export function PricingPage(props: {
     <OrderAction order={current} consent={props.text.consent} accepted={accepted} onAccept={setAccepted} />
   );
   const contact = () => <ContactAction />;
-  const remember = (next: OrderFormOrder) => setOrder({ server: next.server, license: next.license?.tier ?? null });
+  const remember = (next: OrderFormOrder) => setLicense(next.license?.tier ?? null);
 
   return (
     <div class="landing-page pricing-page" lang={props.lang}>
@@ -183,7 +171,7 @@ export function PricingPage(props: {
           aria-labelledby="pricing-title"
           style={{ "--pricing-accent": rarity().rgb }}
         >
-          {/* Personal use is free. This comes first, so that nobody thinks that Pokebots needs a server or a license. */}
+          {/* Personal use is free. This comes first, so that nobody thinks that Pokebots needs a license. */}
           <section class="pricing-enterprise pricing-personal" aria-labelledby="pricing-personal">
             <div>
               <h2 id="pricing-personal">{props.text.personal.title}</h2>
@@ -196,10 +184,11 @@ export function PricingPage(props: {
 
           <TextProvider locale={props.locale}>
             <OrderForm
-              plans={props.offer.plans}
+              // With no server plans, the form sells the license alone.
+              plans={[]}
               inEu={props.offer.inEu}
               licenseTrialEnd={props.offer.licenseTrialEnd}
-              initialServer={FIRST_SERVER}
+              initialServer={null}
               initialLicense={FIRST_LICENSE}
               heading={heading}
               action={action}

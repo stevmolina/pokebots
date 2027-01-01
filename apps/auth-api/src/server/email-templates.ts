@@ -93,7 +93,6 @@ const LICENSE_TIER_NAMES: Record<LicenseTier, string> = { starter: "Starter", te
 const LOGO_URL = `${SITE_URL}/icon-192x192.png`;
 const FOOTER_LINKS = [
   { label: "openbot.run", href: SITE_URL },
-  { label: "X", href: POKEBOTS_LINKS.x },
   { label: "GitHub", href: POKEBOTS_LINKS.repository },
 ] as const;
 const FONT_STACK = "-apple-system, BlinkMacSystemFont, 'Segoe UI', 'Inter', Roboto, Helvetica, Arial, sans-serif";

@@ -5157,7 +5157,7 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
                       setBillingOpen(false);
                       selectServer(serverId);
                     }}
-                    onContactUs={() => window.location.assign(HOSTED_SERVER_CONTACT_URL)}
+                    onContactUs={() => window.open(HOSTED_SERVER_CONTACT_URL, "_blank", "noopener")}
                     onJoinWithInvite={() => {
                       hostedServers.closeAddServer();
                       setJoinOpen(true);
@@ -5253,7 +5253,7 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
                         license={licenseCalls}
                         // Company sign-in setup waits for a loopback listener, so only the desktop app has it.
                         onDownloadDesktopApp={() => void window.open("/download", "_blank", "noopener")}
-                        onContactUs={() => window.location.assign(HOSTED_SERVER_CONTACT_URL)}
+                        onContactUs={() => window.open(HOSTED_SERVER_CONTACT_URL, "_blank", "noopener")}
                         onUpdateMember={serverSettings.updateMember}
                         onRemoveMember={serverSettings.removeMember}
                         onRevokeInvite={serverSettings.revokeInvite}
@@ -5363,7 +5363,9 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
                       <LicenseSection
                         store={license}
                         onManagePayment={() => void billing.openPortal({ flow: "manage" })}
-                        onContactUs={licenseContactUs(() => window.location.assign(HOSTED_SERVER_CONTACT_URL))}
+                        onContactUs={licenseContactUs(() =>
+                          window.open(HOSTED_SERVER_CONTACT_URL, "_blank", "noopener"),
+                        )}
                         startBuying={licenseStart() !== null}
                         startOrder={licenseStart()?.order ?? undefined}
                         billingDetails={billingCalls}
