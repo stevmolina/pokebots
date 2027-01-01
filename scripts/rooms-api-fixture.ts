@@ -291,9 +291,7 @@ export function createRoomsApiFixture(options: RoomsApiFixtureOptions) {
         members: [...room.members].map((id) => {
           const { tag, handle, ...base } = contactOf(id);
           const role = room.owner === id ? "owner" : "member";
-          return full
-            ? { ...base, tag, handle, role, online: true, bots: room.bots.get(id) ?? [] }
-            : { ...base, role };
+          return full ? { ...base, tag, handle, role, online: true, bots: room.bots.get(id) ?? [] } : { ...base, role };
         }),
         agents: [],
       });
@@ -401,8 +399,7 @@ export function createRoomsApiFixture(options: RoomsApiFixtureOptions) {
       } else room.streak = 0;
       const label = `${person.name} #${person.tag}`;
       const key = full ? (body.key ?? null) : null;
-      const sent =
-        key === null ? undefined : messages.find((item) => item.key === key && item.author_id === person.id);
+      const sent = key === null ? undefined : messages.find((item) => item.key === key && item.author_id === person.id);
       const message =
         sent ??
         post(room, {
