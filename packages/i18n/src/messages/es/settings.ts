@@ -512,7 +512,7 @@ export const messages = {
   "settings.profile.share.copied": "Imagen copiada",
   "settings.profile.share.copyFailed": "No se pudo copiar la imagen.",
   "settings.profile.share.createFailed": "No se pudo crear la imagen.",
-  "settings.profile.share.fileName": "openbot-activity.png",
+  "settings.profile.share.fileName": "pokebots-activity.png",
   // The text in the image to share.
   "settings.profile.share.caption": "Mis últimos seis meses con Pokebots",
   "settings.profile.activity.title": "Actividad en este equipo",

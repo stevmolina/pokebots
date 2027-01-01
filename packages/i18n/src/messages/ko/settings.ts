@@ -499,7 +499,7 @@ export const messages = {
   "settings.profile.share.copied": "이미지를 복사했어요",
   "settings.profile.share.copyFailed": "이미지를 복사할 수 없어요.",
   "settings.profile.share.createFailed": "이미지를 만들 수 없어요.",
-  "settings.profile.share.fileName": "openbot-activity.png",
+  "settings.profile.share.fileName": "pokebots-activity.png",
   "settings.profile.share.caption": "Pokebots과 함께한 지난 6개월",
   "settings.profile.activity.title": "이 컴퓨터의 활동",
   "settings.profile.activity.activeDays": {

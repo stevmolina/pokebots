@@ -44,7 +44,7 @@ export const exportPokebotsData = Effect.fn("Archive.exportOpenBotData")(functio
     archiveCall(() => mkdtemp(join(tmpdir(), "openbot-export-"))),
     (temporaryRoot) =>
       Effect.gen(function* () {
-        const exportRoot = join(temporaryRoot, "OpenBot Backup");
+        const exportRoot = join(temporaryRoot, "Pokebots Backup");
         yield* archiveCall(() => mkdir(exportRoot, { recursive: true, mode: 0o700 })).pipe(Effect.uninterruptible);
         const agents = context.service.listAgents();
         const [conversations, queues, attachments] = yield* Effect.all(
@@ -70,7 +70,7 @@ export const exportPokebotsData = Effect.fn("Archive.exportOpenBotData")(functio
           // hands a reader the wrong shape under a version that promised the old one.
           schemaVersion: 4,
           exportedAt: new Date().toISOString(),
-          application: { name: "OpenBot", version: app.getVersion() },
+          application: { name: "Pokebots", version: app.getVersion() },
           scope: {
             includes: ["agent profiles", "agent memories", "conversation snapshots", "queues", "attachments"],
             excludes: [

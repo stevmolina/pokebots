@@ -337,7 +337,7 @@ export const messages = {
   "mobile.settings.profile.shareTitle": "내 활동 공유",
   "mobile.settings.profile.share.caption": "Pokebots과 함께한 지난 6개월",
   "mobile.settings.profile.share.createFailed": "이미지를 만들 수 없어요.",
-  "mobile.settings.profile.share.fileName": "openbot-activity.png",
+  "mobile.settings.profile.share.fileName": "pokebots-activity.png",
   "mobile.settings.voice.title": "음성",
   "mobile.settings.voice.sample": "안녕하세요. 이렇게 답변을 읽어 드릴게요.",
   "mobile.settings.voice.voice": "목소리",
