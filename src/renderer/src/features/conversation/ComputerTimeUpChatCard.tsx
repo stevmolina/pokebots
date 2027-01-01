@@ -59,7 +59,10 @@ export function ComputerTimeUpChatCard(props: ComputerTimeUpChatCardProps) {
   // A joined server has a name to show. The computer in front of the person is "here".
   const serverName = () => (view.server?.kind === "remote" ? view.server.name : undefined);
 
-  const continueHere = async () => {
+  // A second try after a failed delete must not send the message again.
+  let messageSent = false;
+  const sendContinueMessage = async () => {
+    if (messageSent) return;
     const name = serverName();
     const text = name
       ? t("chat.computerTimeUp.continueOnMessage", { server: name })
@@ -67,7 +70,12 @@ export function ComputerTimeUpChatCard(props: ComputerTimeUpChatCardProps) {
     // The routine stays until the message is sent, so a failed send loses nothing.
     const sent = await view.onSendMessage(text, [], null);
     if ("error" in sent) throw new Error(t("chat.computerTimeUp.failed"));
+    messageSent = true;
+  };
+  const continueHere = async () => {
+    await sendContinueMessage();
     await stop();
+    messageSent = false;
   };
 
   return (
