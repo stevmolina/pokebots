@@ -84,6 +84,9 @@ export const NotSetUp: Story = { args: args([]) };
 /** The workspace is connected, and the Slack Orchestrator answers. */
 export const Connected: Story = { args: args([workspace()]) };
 
+/** The app's owner named the bot, so the page shows that name in place of "Pokebots". */
+export const NamedBot: Story = { args: args([workspace({ botName: "Acme Helper" })]) };
+
 /** The workspace is connected, and no agent answers yet. */
 export const NoOrchestrator: Story = { args: args([workspace({ orchestratorAgentId: null })]) };
 
