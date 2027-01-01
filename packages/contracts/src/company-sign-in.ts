@@ -12,6 +12,15 @@ export const WEB_APP_COMPANY_SIGN_IN_ERROR_PARAM = "companySignInError";
  */
 export const MOBILE_COMPANY_SIGN_IN_RETURN = "openbot://company-sign-in";
 
+/**
+ * Every return that the account service and the phone accept. The phone still sends the released one:
+ * an account service from before this list refuses the other.
+ */
+export const MOBILE_COMPANY_SIGN_IN_RETURNS: readonly string[] = [
+  MOBILE_COMPANY_SIGN_IN_RETURN,
+  "pokebots://company-sign-in",
+];
+
 /** The catalog key of the text for each company sign-in error code. */
 const COMPANY_SIGN_IN_ERROR_KEYS = {
   cancelled: "error.auth.companySignInCancelled",

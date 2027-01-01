@@ -1,4 +1,4 @@
-// `bun run bench:tool-result-size`: measures what OpenBot's tools give the model, without a provider,
+// `bun run bench:tool-result-size`: measures what Pokebots's tools give the model, without a provider,
 // and writes `.openbot-build/tool-result-size/report.json`.
 //
 // - Browser: drives `BrowserHost.handleDynamicTool` in an owned hidden Electron process on loopback

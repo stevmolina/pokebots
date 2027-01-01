@@ -3,7 +3,7 @@ import { DatabaseSync, type SQLOutputValue } from "node:sqlite";
 import { afterEach, describe, expect, it } from "vitest";
 import { CRM_TABLES_AFTER_MIGRATION } from "./crm/crm-schema";
 import { THREAD_EVENT_COMPACTION_TABLES_AFTER_MIGRATION } from "./migrations/0065-thread-event-compaction";
-import { migrateOpenBotDatabase } from "./openbot-database-schema";
+import { migratePokebotsDatabase } from "./pokebots-database-schema";
 
 // Failure modes: the upgrade changes or loses a row of any table; a failed upgrade leaves the table
 // or its marker; a newer or incomplete history is accepted; a deleted routine deletes its waits
@@ -24,7 +24,7 @@ function databaseAt(version: number): DatabaseSync {
 function migrateUpTo(db: DatabaseSync, version: number): void {
   db.exec(`CREATE TEMP TRIGGER stop_at_version BEFORE INSERT ON schema_migrations WHEN new.version > ${version}
     BEGIN SELECT RAISE(ABORT, 'fixture stop'); END;`);
-  expect(() => migrateOpenBotDatabase(db)).toThrow(`migration to version ${version + 1} failed`);
+  expect(() => migratePokebotsDatabase(db)).toThrow(`migration to version ${version + 1} failed`);
   db.exec("DROP TRIGGER stop_at_version");
 }
 
@@ -81,7 +81,7 @@ describe("agent wait migration", () => {
       // The earlier migrations run first; the rows after them are what v34 must keep.
       if (version < 33) migrateUpTo(db, 33);
       const before = contents(db);
-      migrateOpenBotDatabase(db);
+      migratePokebotsDatabase(db);
       expect(contents(db)).toEqual({
         ...withNoMemorySite(withChatRunPlace(before)),
         agent_waits: [],
@@ -128,13 +128,13 @@ describe("agent wait migration", () => {
     const before = contents(db);
     db.exec(`CREATE TEMP TRIGGER fail_marker BEFORE INSERT ON schema_migrations WHEN new.version=34
       BEGIN SELECT RAISE(ABORT, 'late failure'); END;`);
-    expect(() => migrateOpenBotDatabase(db)).toThrow("migration to version 34 failed");
+    expect(() => migratePokebotsDatabase(db)).toThrow("migration to version 34 failed");
     expect(contents(db)).toEqual(before);
     expect(waitTables(db)).toEqual([]);
     expect(db.prepare("SELECT version FROM schema_migrations WHERE version=34").all()).toEqual([]);
     expect(db.prepare("PRAGMA foreign_keys").get()).toEqual({ foreign_keys: 1 });
     db.exec("DROP TRIGGER fail_marker");
-    migrateOpenBotDatabase(db);
+    migratePokebotsDatabase(db);
     expect(contents(db)).toEqual({
       ...withNoMemorySite(withChatRunPlace(before)),
       agent_waits: [],
@@ -175,16 +175,16 @@ describe("agent wait migration", () => {
     const db = databaseAtWithSeed(33);
     const before = contents(db);
     db.exec("INSERT INTO schema_migrations VALUES(73, 'now')");
-    expect(() => migrateOpenBotDatabase(db)).toThrow("newer than this application supports");
+    expect(() => migratePokebotsDatabase(db)).toThrow("newer than this application supports");
     db.exec("DELETE FROM schema_migrations WHERE version=73; DELETE FROM schema_migrations WHERE version=20");
-    expect(() => migrateOpenBotDatabase(db)).toThrow("missing version 20");
+    expect(() => migratePokebotsDatabase(db)).toThrow("missing version 20");
     expect(contents(db)).toEqual(before);
     expect(waitTables(db)).toEqual([]);
   });
 
   it("keeps a wait when its routine is deleted, and leaves it to any routine run", () => {
     const db = databaseAtWithSeed(33);
-    migrateOpenBotDatabase(db);
+    migratePokebotsDatabase(db);
     db.prepare(`INSERT INTO agent_waits
       (wait_id, agent_id, request_delivery_id, request_text, note, routine_id, created_at)
       VALUES ('wait-1', 'chief', 'delivery-1', 'Ship it.', 'Build', 'routine-1', '2026-01-02')`).run();
@@ -243,7 +243,7 @@ describe("agent wait check migration", () => {
     if (version < 71) migrateUpTo(db, 71);
     const before = contents(db);
     expect(before.agent_waits).toHaveLength(2);
-    migrateOpenBotDatabase(db);
+    migratePokebotsDatabase(db);
     expect(contents(db)).toEqual(withChecks(before));
     expect(db.prepare("PRAGMA foreign_key_check").all()).toEqual([]);
     expect(db.prepare("PRAGMA integrity_check").get()).toEqual({ integrity_check: "ok" });
@@ -255,17 +255,17 @@ describe("agent wait check migration", () => {
     const columnsBefore = columns(db);
     db.exec(`CREATE TEMP TRIGGER fail_marker BEFORE INSERT ON schema_migrations WHEN new.version=72
       BEGIN SELECT RAISE(ABORT, 'late failure'); END;`);
-    expect(() => migrateOpenBotDatabase(db)).toThrow("migration to version 72 failed");
+    expect(() => migratePokebotsDatabase(db)).toThrow("migration to version 72 failed");
     expect(contents(db)).toEqual(before);
     expect(columns(db)).toEqual(columnsBefore);
     expect(db.prepare("SELECT version FROM schema_migrations WHERE version=72").all()).toEqual([]);
     expect(db.prepare("PRAGMA foreign_keys").get()).toEqual({ foreign_keys: 1 });
     db.exec("DROP TRIGGER fail_marker");
-    migrateOpenBotDatabase(db);
+    migratePokebotsDatabase(db);
     expect(contents(db)).toEqual(withChecks(before));
     db.prepare("UPDATE agent_waits SET job_pid=7, job_started_at='boot:1' WHERE wait_id='wait-new'").run();
     const upgraded = contents(db);
-    migrateOpenBotDatabase(db);
+    migratePokebotsDatabase(db);
     expect(contents(db)).toEqual(upgraded);
   });
 
@@ -273,9 +273,9 @@ describe("agent wait check migration", () => {
     const db = databaseWithWaits(71);
     const before = contents(db);
     db.exec("INSERT INTO schema_migrations VALUES(73, 'now')");
-    expect(() => migrateOpenBotDatabase(db)).toThrow("newer than this application supports");
+    expect(() => migratePokebotsDatabase(db)).toThrow("newer than this application supports");
     db.exec("DELETE FROM schema_migrations WHERE version=73; DELETE FROM schema_migrations WHERE version=47");
-    expect(() => migrateOpenBotDatabase(db)).toThrow("missing version 47");
+    expect(() => migratePokebotsDatabase(db)).toThrow("missing version 47");
     expect(contents(db)).toEqual(before);
     expect(columns(db)).not.toContain("job_pid");
   });

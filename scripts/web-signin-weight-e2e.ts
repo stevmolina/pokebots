@@ -33,11 +33,11 @@ import { extname, join, resolve } from "node:path";
 import { gzipSync } from "node:zlib";
 import { isDynamicRecord, isNumber } from "@pokebots/contracts/runtime-values";
 import { translateFor } from "@pokebots/i18n";
-import { createOpenBotLogger } from "@pokebots/logging";
+import { createPokebotsLogger } from "@pokebots/logging";
 import { type Browser, type BrowserContext, devices, type Page, webkit } from "playwright-core";
 import { median } from "./dev-automation/bench-stats";
 
-const logger = createOpenBotLogger("web-signin-weight-e2e");
+const logger = createPokebotsLogger("web-signin-weight-e2e");
 const english = translateFor("en");
 const ROOT = resolve(import.meta.dirname, "..");
 const API_DIR = resolve(ROOT, "apps/auth-api");

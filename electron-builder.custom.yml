@@ -6,7 +6,8 @@
 #   OPENBOT_BRAND_AUTH_API_URL=https://api.pokebots.xyz \
 #   OPENBOT_BRAND_SIGNAL_URL=wss://signal.pokebots.xyz/v1/signal bun run build &&
 #   bunx electron-builder --dir --mac --arm64 --config electron-builder.custom.yml
-# It differs from `electron-builder.yml` in these ways: no `openbot:` link handler, no update feed,
+# It differs from `electron-builder.yml` in these ways: its link handler is `pokebots:` only, so that
+# it does not take `openbot:` from the official app (`src/main/link-scheme-registration.ts`), no update feed,
 # no signing or notarization, output in `dist-custom`, the name "Pokebots", and a blue icon so it is
 # easy to tell from the official lavender app.
 # The name: `productName` names the bundle, the Dock tile, the menu bar and the privacy lists of
@@ -35,6 +36,10 @@
 # Keep the rest of this file in step with `electron-builder.yml`.
 appId: app.openbot.custom
 productName: Pokebots
+protocols:
+  - name: Pokebots links
+    schemes:
+      - pokebots
 # Its own data folder, so Pokebots and the official OpenBot run side by side (src/main/own-data-folder.ts).
 extraMetadata:
   openbotUserDataName: Pokebots

@@ -158,7 +158,7 @@ async function drawColumn(
     y += lineHeight;
   }
 
-  const label = translateFor("en")("sitePage.marketplace.addToOpenBot");
+  const label = translateFor("en")("sitePage.marketplace.addToPokebots");
   context.font = `600 24px ${FONT}`;
   const pillWidth = context.measureText(label).width + 64;
   context.fillStyle = colors.primary;

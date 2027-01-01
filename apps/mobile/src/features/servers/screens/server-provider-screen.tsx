@@ -85,7 +85,7 @@ const RUNTIME_ACTION_ICONS = {
   check: RefreshCw,
 } as const satisfies Record<RuntimeAction, LucideIcon>;
 
-/** The Version line names the CLI that runs: the one the user installed, or OpenBot's download. */
+/** The Version line names the CLI that runs: the one the user installed, or Pokebots's download. */
 const VERSION_SOURCE_KEYS = {
   system: "mobile.server.providers.versionInstalledByUser",
   managed: "mobile.server.providers.versionDownloaded",

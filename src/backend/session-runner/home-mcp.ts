@@ -32,10 +32,10 @@ export function homeMcpAgentId(
 
 /** The note that sends a trusted runner session from its own search to the home catalog. */
 export const HOME_MCP_NOTE =
-  "The tools of your MCP servers run on the home server: they are in this catalog, not in your own tool search. Find them with the tool_search here, load their schemas with tool_describe, and run one with openbot.tool_call.";
+  "The tools of your MCP servers run on the home server: they are in this catalog, not in your own tool search. Find them with the tool_search here, load their schemas with tool_describe, and run one with pokebots.tool_call.";
 
 /** The call note of a describe answer that holds only home MCP tools. */
-export const HOME_MCP_CALL = "Run each with openbot.tool_call {name, arguments}.";
+export const HOME_MCP_CALL = "Run each with pokebots.tool_call {name, arguments}.";
 
 /** One MCP tool as a trusted runner session discovers it: no configuration or credential. */
 export interface HomeMcpTool {

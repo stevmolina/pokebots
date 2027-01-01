@@ -1,8 +1,8 @@
-// The release build turns on Electron's ASAR integrity fuse: before any OpenBot code runs, Electron
+// The release build turns on Electron's ASAR integrity fuse: before any Pokebots code runs, Electron
 // compares the SHA-256 of the `app.asar` header with a hash in the executable (Windows) or in
 // `Info.plist` (macOS), and stops with no message when they differ. Electron opens the archive with
-// write sharing, so another program, such as an agent that rebuilds OpenBot, can change it while
-// OpenBot runs. The next start then fails silently (#4488). This watch tells the user while OpenBot
+// write sharing, so another program, such as an agent that rebuilds Pokebots, can change it while
+// Pokebots runs. The next start then fails silently (#4488). This watch tells the user while Pokebots
 // can still show a message.
 import { execFile } from "node:child_process";
 import { createHash } from "node:crypto";
@@ -10,12 +10,12 @@ import { closeSync, type FSWatcher, fstatSync, openSync, readSync, watch } from 
 import { join } from "node:path";
 import { promisify } from "node:util";
 import type { AppTranslate } from "@pokebots/i18n";
-import { createOpenBotLogger, toLogValue } from "@pokebots/logging";
+import { createPokebotsLogger, toLogValue } from "@pokebots/logging";
 import { Option, Schema } from "effect";
 import { dialog, shell } from "electron";
 import { DOWNLOAD_URL } from "./download-url";
 
-const logger = createOpenBotLogger("app-archive");
+const logger = createPokebotsLogger("app-archive");
 // A copy of the archive writes for some seconds. Check once the writes stop.
 const SETTLE_MS = 2_000;
 

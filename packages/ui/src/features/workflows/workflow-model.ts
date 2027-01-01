@@ -82,7 +82,7 @@ export interface WorkflowSlackWorkspace {
   channels: readonly { id: string; name: string }[];
 }
 
-/** An OpenBot channel that an output posts its result to. */
+/** A Pokebots channel that an output posts its result to. */
 export interface WorkflowChannel {
   id: string;
   name: string;
@@ -137,7 +137,7 @@ export interface WorkflowCatalogs {
   telegram?: readonly WorkflowTelegramChat[] | undefined;
   /** The Slack workspaces of the host. Only the host that runs the workflow has them. */
   slack?: readonly WorkflowSlackWorkspace[] | undefined;
-  /** The open OpenBot channels of the host. Only this computer gives them. */
+  /** The open Pokebots channels of the host. Only this computer gives them. */
   channels?: readonly WorkflowChannel[] | undefined;
   imageModels: readonly WorkflowImageModel[];
   /**

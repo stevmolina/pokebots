@@ -4,7 +4,7 @@
 import { hostname } from "node:os";
 import { LOCAL_SERVER_ID, SIGNED_OUT_CHANNEL_MEMBER_ID } from "@pokebots/contracts/ipc";
 import type { ShiplySession } from "@pokebots/contracts/team-protocol/shiply-v1";
-import { createOpenBotLogger } from "@pokebots/logging";
+import { createPokebotsLogger } from "@pokebots/logging";
 import { Effect } from "effect";
 import type { AgentDeviceHost, AgentDeviceOrigin } from "../backend/agent-devices/device-host";
 import type { DeviceSource } from "./device-service";
@@ -17,7 +17,7 @@ import { ShiplyLinkStore } from "./shiply-link-store";
 import { ShiplyLive } from "./shiply-live";
 import { ShiplyService } from "./shiply-service";
 
-const logger = createOpenBotLogger("shiply-host");
+const logger = createPokebotsLogger("shiply-host");
 /** The member key of a person at this computer who is signed out. */
 export const SHIPLY_LOCAL_MEMBER = LOCAL_SERVER_ID;
 

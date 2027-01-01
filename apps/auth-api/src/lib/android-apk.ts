@@ -8,7 +8,7 @@
 
 import { isNewerMobileVersion } from "@pokebots/contracts/mobile-features";
 import { ANDROID_APK_FIRST_VERSION, MOBILE_LATEST_VERSIONS } from "../server/mobile-features-config";
-import { OPENBOT_LINKS } from "./landing-links";
+import { POKEBOTS_LINKS } from "./landing-links";
 
 export interface AndroidApkRelease {
   /** The tag of the GitHub release. */
@@ -28,7 +28,7 @@ export function androidApkRelease(version: string): AndroidApkRelease {
   if (!VERSION_PATTERN.test(version)) throw new Error(`${version} is not a store version of the Android app.`);
   const tag = `android-v${version}`;
   const asset = `OpenBot-${version}.apk`;
-  return { tag, asset, url: `${OPENBOT_LINKS.releases}/download/${tag}/${asset}` };
+  return { tag, asset, url: `${POKEBOTS_LINKS.releases}/download/${tag}/${asset}` };
 }
 
 /**

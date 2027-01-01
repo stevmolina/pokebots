@@ -174,6 +174,10 @@ jobs:
     if: ${{ !cancelled() && (needs.detect.result != 'success' || needs.detect.outputs.code == 'true' || needs.detect.outputs.docs == 'true') }}
     runs-on: ubuntu-latest
     timeout-minutes: 60
+    permissions:
+      contents: read
+      # The service documentation check reads the pull request body.
+      pull-requests: read
     env:
       CODE: ${{ needs.detect.result != 'success' || needs.detect.outputs.code == 'true' }}
     steps:
@@ -255,6 +259,22 @@ jobs:
         run: |
           bun scripts/update-size-report.ts
           bun scripts/update-budget.ts build $FLAGS
+
+      # A change of a service must change docs/services.md, or say why not in the pull request body.
+      # The body comes from the API, so that a rerun sees an edit of it.
+      - name: Check the service documentation
+        if: >-
+          github.event_name == 'pull_request' && github.repository == 'stevmolina/pokebots' &&
+          github.event.pull_request.user.login != 'dependabot[bot]'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          EVENT_BODY: ${{ github.event.pull_request.body }}
+        run: |
+          bun scripts/check-service-docs-e2e.ts
+          PR_BODY="$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER" --jq '.body // ""')" || PR_BODY="$EVENT_BODY"
+          export PR_BODY
+          bun scripts/check-service-docs.ts
 
   catalogs:
     # Split from `Check` for time: these checks read only the working tree, not the git history.
@@ -1565,6 +1585,18 @@ jobs:
           - name: Run the update publisher E2E test
             if: ${{ !cancelled() }}
             run: bun run test:update-publisher
+
+          - name: Run the release watcher E2E test
+            if: ${{ !cancelled() }}
+            run: bun run test:release-watch
+
+      - name: Upload the release watcher E2E report
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-watch-e2e
+          path: .openbot-build/release-watch-e2e/report.json
+          if-no-files-found: ignore
 
       - name: Upload the share extension page E2E report
         if: always()

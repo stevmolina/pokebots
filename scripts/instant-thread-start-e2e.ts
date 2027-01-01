@@ -30,14 +30,14 @@ import {
 } from "@pokebots/contracts/team-protocol/agent-thread-placement-v1";
 import { AGENT_THREAD_RUNTIME_CAPABILITY } from "@pokebots/contracts/team-protocol/agent-thread-runtime-v1";
 import { TEAM_MESSAGE_CLIENT_ID_CAPABILITY } from "@pokebots/contracts/team-protocol/current";
-import { createOpenBotLogger } from "@pokebots/logging";
+import { createPokebotsLogger } from "@pokebots/logging";
 import { plugin } from "bun";
 import { createMemo, createRoot, createSignal, flush } from "solid-js";
 
 const rendererArgument = process.argv.find((argument) => argument.startsWith("--renderer="))?.slice(11);
 const RENDERER = resolve(rendererArgument ?? resolve(import.meta.dirname, "../src/renderer/src"));
 const OUT = resolve(import.meta.dirname, "../.openbot-build/instant-thread-start-e2e");
-const logger = createOpenBotLogger("instant-thread-start-e2e");
+const logger = createPokebotsLogger("instant-thread-start-e2e");
 
 const values = new Map<string, string>();
 const storage = {

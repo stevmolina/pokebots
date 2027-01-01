@@ -170,7 +170,7 @@ export function WorkspaceConversation(props: {
   const signInWithCode = (provider: AgentProviderId) => connection.alternative(provider, "composer");
   const signInAccount = (provider: AgentProviderId, accountId: string) =>
     providerAccounts()?.connect(provider, accountId, "composer");
-  const responseStyle = createServerResponseStyle(activeServer, window.openbot.hostAdmin);
+  const responseStyle = createServerResponseStyle(activeServer, window.pokebots.hostAdmin);
   const { customAgents } = useCustomAgents();
   const localEndpoints = useCustomProviders();
   const {

@@ -4,7 +4,7 @@
  *
  * ```
  * https://openbot.run/agents/<id>    the link a person shares and the app copies
- * openbot://agents/<id>              the link the page button opens
+ * openbot://agents/<id>             the link the page button opens
  * /app?agent=<id>                    the page's link to the browser client, on the same origin
  * ```
  *
@@ -13,9 +13,11 @@
  * installing is still a press of Install there.
  */
 
+import { isAppLinkProtocol, WEB_BUTTON_LINK_SCHEME } from "./link-schemes";
+
 export const OPENBOT_AGENT_TEMPLATE_ORIGIN = "https://openbot.run";
-export const OPENBOT_AGENT_TEMPLATE_PATH_PREFIX = "/agents/";
-export const OPENBOT_AGENT_TEMPLATE_HOST = "agents";
+export const POKEBOTS_AGENT_TEMPLATE_PATH_PREFIX = "/agents/";
+export const POKEBOTS_AGENT_TEMPLATE_HOST = "agents";
 export const WEB_APP_AGENT_TEMPLATE_PARAM = "agent";
 
 /** The Worker makes ids from 16 random bytes in base64url, which is 22 characters. */
@@ -54,7 +56,7 @@ export function agentTemplateShareOrigin(apiOrigin: string): string {
 export function createAgentTemplateShareUrl(id: string, origin: string = OPENBOT_AGENT_TEMPLATE_ORIGIN): string {
   assertAgentTemplateId(id);
   if (!isAgentTemplateShareOrigin(origin)) throw new Error("The Pokebots agent link origin is invalid.");
-  return `${origin}${OPENBOT_AGENT_TEMPLATE_PATH_PREFIX}${id}`;
+  return `${origin}${POKEBOTS_AGENT_TEMPLATE_PATH_PREFIX}${id}`;
 }
 
 /**
@@ -72,9 +74,9 @@ export function agentTemplateIdFromWebAppSearch(search: string): string | null {
   return id !== null && isAgentTemplateId(id) ? id : null;
 }
 
-export function createOpenBotAgentTemplateUrl(id: string): string {
+export function createPokebotsAgentTemplateUrl(id: string): string {
   assertAgentTemplateId(id);
-  return `openbot://${OPENBOT_AGENT_TEMPLATE_HOST}/${id}`;
+  return `${WEB_BUTTON_LINK_SCHEME}://${POKEBOTS_AGENT_TEMPLATE_HOST}/${id}`;
 }
 
 /** The template id a link names, in either form. Throws for anything else. */
@@ -90,9 +92,8 @@ export function parseAgentTemplateUrl(value: string): string {
   const canonical =
     url.protocol === "https:" &&
     url.origin === OPENBOT_AGENT_TEMPLATE_ORIGIN &&
-    url.pathname.startsWith(OPENBOT_AGENT_TEMPLATE_PATH_PREFIX);
-  const customScheme =
-    (url.protocol === "openbot:" || url.protocol === "pokebots:") && url.hostname === OPENBOT_AGENT_TEMPLATE_HOST;
+    url.pathname.startsWith(POKEBOTS_AGENT_TEMPLATE_PATH_PREFIX);
+  const customScheme = isAppLinkProtocol(url.protocol) && url.hostname === POKEBOTS_AGENT_TEMPLATE_HOST;
   if (
     (!canonical && !customScheme) ||
     url.username !== "" ||
@@ -105,7 +106,7 @@ export function parseAgentTemplateUrl(value: string): string {
   }
 
   const rest = canonical
-    ? url.pathname.slice(OPENBOT_AGENT_TEMPLATE_PATH_PREFIX.length)
+    ? url.pathname.slice(POKEBOTS_AGENT_TEMPLATE_PATH_PREFIX.length)
     : url.pathname.replace(/^\//u, "");
   const segments = rest.split("/");
   if (segments.length !== 1) throw new Error("The Pokebots agent link is invalid.");

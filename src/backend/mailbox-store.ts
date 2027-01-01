@@ -62,7 +62,7 @@ import { routineNameInLimit } from "./database/legacy-conversation-message";
 import { mailboxReactionRowKey } from "./database/mailbox-projection";
 import { MailboxDeliveryGate } from "./mailbox-delivery-gate";
 import { runIdOrigins } from "./message-run-ids";
-import type { OpenBotDatabase } from "./openbot-database";
+import type { PokebotsDatabase } from "./pokebots-database";
 import { isRecord } from "./protocol";
 import { recordRestartActivity } from "./restart-activity";
 
@@ -71,7 +71,7 @@ const MAX_ATTACHMENTS = INPUT_LIMITS.attachments;
 const FAILED_REQUEST_REASON_LIMIT = 2_000;
 /** The key of the note for a failed request (`answerFailedRequest`). Stored keys use it. */
 const FAILED_REQUEST_KEY_PREFIX = "failed-request:";
-/** The key of the result that OpenBot relays when a requested turn ends. Stored keys use it. */
+/** The key of the result that Pokebots relays when a requested turn ends. Stored keys use it. */
 export const AUTO_RESULT_KEY_PREFIX = "auto-result:";
 /** The key of a teammate's result that went back to the queue after a restart (`requeueResultAfterRestart`). */
 const RESTARTED_RESULT_KEY_PREFIX = "restarted-result:";
@@ -201,7 +201,7 @@ export interface UsageLimitContinuation {
 }
 
 /**
- * The turns that OpenBot added to a delivery because its plan still had open steps. `queued` is set
+ * The turns that Pokebots added to a delivery because its plan still had open steps. `queued` is set
  * from the end of one turn to the start of the next; the queue then shows the delivery as running.
  */
 interface PlanContinuationMarker {
@@ -238,7 +238,7 @@ interface StoredDelivery {
   steerFallback?: QueueSteerFallback;
   /** The interrupted turn whose work continues after a usage-limit switch. Kept out of queue snapshots. */
   resumeAfterUsageLimit?: UsageLimitContinuation;
-  /** OpenBot's automatic plan continuations of this delivery. Kept out of queue snapshots. */
+  /** Pokebots's automatic plan continuations of this delivery. Kept out of queue snapshots. */
   planContinuation?: PlanContinuationMarker;
 }
 
@@ -372,7 +372,7 @@ export interface DeliveryContext {
   senderTaskId?: string;
   /** The person that the host saw send the message, or an automatic sender of the host. */
   senderMember?: ConversationMessageSender;
-  /** True when `openbot.start_task` created this delivery as the opening brief of a side thread. */
+  /** True when `pokebots.start_task` created this delivery as the opening brief of a side thread. */
   agentTaskStart?: true;
   /** This request asks Claude for one claude.ai artifact. */
   createArtifact?: true;
@@ -438,7 +438,7 @@ export const MESSAGING_LANE = "\u0001messaging";
 export class MailboxStore {
   readonly #statePath: string;
   readonly #files: AttachmentFiles;
-  readonly #database: OpenBotDatabase;
+  readonly #database: PokebotsDatabase;
   readonly #queueUpdates = new Set<string>();
   /** Whether a message of this external conversation runs in the agent's messaging lane. */
   #usesMessagingLane: (agentId: string, linkId: string) => boolean = () => true;
@@ -481,7 +481,7 @@ export class MailboxStore {
    * `database` is the one connection of the process to `openbot.db`, the one that `AgentStore` holds.
    * A second connection would run the migrations again and compete for the write lock.
    */
-  constructor(userDataPath: string, sharedRoot: string, database: OpenBotDatabase) {
+  constructor(userDataPath: string, sharedRoot: string, database: PokebotsDatabase) {
     this.#statePath = join(userDataPath, "mailbox.json");
     this.#files = new AttachmentFiles({
       userDataPath,
@@ -3060,7 +3060,7 @@ export class MailboxStore {
 
   /**
    * Whether the recipient answered this teammate request with its own `send_message` reply in the turn
-   * that ran it (or an earlier turn of a run that resumed after a usage limit). The result that OpenBot
+   * that ran it (or an earlier turn of a run that resumed after a usage limit). The result that Pokebots
    * relays when the turn ends and the note for a failed request do not count, and neither does a reply
    * from a later turn, so the turn completion and a later history import decide the same.
    */
@@ -3089,7 +3089,7 @@ export class MailboxStore {
   }
 
   /**
-   * Whether OpenBot sent the answer of the turn that ran this teammate request to the teammate, as its
+   * Whether Pokebots sent the answer of the turn that ran this teammate request to the teammate, as its
    * result, when that turn ended. Its turn then ended quiet when it held only text (#8021), so a later
    * history import decides the same. The note for a failed request does not count.
    */
@@ -3264,7 +3264,7 @@ export class MailboxStore {
         for (const sent of deliveriesOf.get(request.id) ?? []) {
           if (sent.recipientAgentId === agentId) continue;
           const teammate = sent.recipientAgentId;
-          // A message to this agent from the teammate's turn for the request answers it too: OpenBot then
+          // A message to this agent from the teammate's turn for the request answers it too: Pokebots then
           // sends the teammate's answer no more (`TurnLifecycle.#sendsResult`).
           const teammateTurns = sent.turnId
             ? [sent.turnId, ...(sent.resumeAfterUsageLimit?.previousTurnIds ?? [])]
@@ -3980,7 +3980,7 @@ export class MailboxStore {
   }, Effect.uninterruptible).bind(this);
 
   /**
-   * A teammate's result whose turn stopped when OpenBot or its provider restarted, back at its place in
+   * A teammate's result whose turn stopped when Pokebots or its provider restarted, back at its place in
    * the queue, so the agent that asked continues with it (#11857). The result has no side effect of its
    * own, and no turn reads it again otherwise. Only once for each delivery, so a turn that stops at each
    * start does not run again with no end. Returns whether it went back to the queue.
@@ -4603,7 +4603,7 @@ export class MailboxStore {
     }
   }, Effect.uninterruptible).bind(this);
 
-  /** True when this message is the opening brief of `openbot.start_task`, not a later self-session message. */
+  /** True when this message is the opening brief of `pokebots.start_task`, not a later self-session message. */
   #isStartTaskBrief(messageId: string): boolean {
     for (const [key, id] of Object.entries(this.#state.idempotency)) {
       if (id === messageId && key.startsWith(AGENT_TASK_START_KEY_PREFIX)) return true;

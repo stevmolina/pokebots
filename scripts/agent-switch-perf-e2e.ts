@@ -26,7 +26,7 @@ import assert from "node:assert/strict";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { isDynamicRecord, isNumber, isString } from "@pokebots/contracts/runtime-values";
-import { createOpenBotLogger } from "@pokebots/logging";
+import { createPokebotsLogger } from "@pokebots/logging";
 import type { RemoteRequestRecord } from "@pokebots/team-client/sync-profile";
 import type { Page } from "playwright-core";
 import { argument, WAIT_MS } from "./channel-e2e-support";
@@ -42,7 +42,7 @@ const POLL_MS = 100;
 const QUIET_MS = 2_000;
 const RETURNS = 3;
 const CHAT_READ = /^\/v1\/agents\/[^/]+\/conversation-page/;
-const logger = createOpenBotLogger(NAME);
+const logger = createPokebotsLogger(NAME);
 
 const label = argument("label") ?? "current";
 assert.match(label, /^\w[\w.-]*$/, "--label takes a folder name, not a path.");
@@ -216,11 +216,11 @@ async function returnTo(page: Page, syncPath: string, name: string): Promise<Cha
     ),
   );
   const remoteId = await page.evaluate<string>(`(async () => {
-    const servers = await window.openbot.servers.list();
+    const servers = await window.pokebots.servers.list();
     const remote = servers.find((server) => server.active);
     const local = servers.find((server) => server.kind === "local");
     if (remote?.kind !== "remote" || !local) throw new Error("The joined server is not open.");
-    await window.openbot.servers.select(local.id);
+    await window.pokebots.servers.select(local.id);
     return remote.id;
   })()`);
   await page.waitForFunction(
@@ -237,7 +237,7 @@ async function returnTo(page: Page, syncPath: string, name: string): Promise<Cha
     const before = [...document.querySelectorAll(".conversation-scroll [data-chat-search-message]")].map((row) =>
       row.getAttribute("data-chat-search-message"));
     const at = performance.timeOrigin + performance.now();
-    void window.openbot.servers.select(${JSON.stringify(remoteId)});
+    void window.pokebots.servers.select(${JSON.stringify(remoteId)});
     return { at, before };
   })()`);
   const shown = await shownAt(page, name, before);
@@ -313,10 +313,10 @@ const session = await connectToDevApp(instance.remoteDebuggingPort, logger, {
 try {
   const page = session.page;
   const server = await page.evaluate<string | null>(`(async () => {
-    const servers = await window.openbot.servers.list();
+    const servers = await window.pokebots.servers.list();
     const remote = servers.find((server) => server.kind === "remote");
     if (!remote) return null;
-    if (!remote.active) await window.openbot.servers.select(remote.id);
+    if (!remote.active) await window.pokebots.servers.select(remote.id);
     return remote.name;
   })()`);
   assert.ok(server, "The test client has no remote server. Restart the test client after the host registers.");

@@ -16,7 +16,7 @@ import {
 import { type DynamicRecord, isOneOf } from "@pokebots/contracts/runtime-values";
 import { databaseRow, databaseRows } from "../database/database-rows";
 import { withTransaction } from "../database/sqlite-transaction";
-import type { OpenBotDatabase } from "../openbot-database";
+import type { PokebotsDatabase } from "../pokebots-database";
 
 /** A delivery the runtime can send: its place and the text, which a quiet run never has. */
 export interface RoutineResultOutgoing {
@@ -49,9 +49,9 @@ const ROUTINE_RESULT_EXPIRY_MS = 24 * 60 * 60 * 1000;
 const DELIVERY_LIST_LIMIT = 50;
 
 export class RoutineResultStore {
-  readonly #database: OpenBotDatabase;
+  readonly #database: PokebotsDatabase;
 
-  constructor(database: OpenBotDatabase) {
+  constructor(database: PokebotsDatabase) {
     this.#database = database;
   }
 

@@ -28,7 +28,7 @@ import {
   requiredNumberColumn,
   requiredStringColumn,
 } from "../database/database-rows";
-import type { OpenBotDatabase } from "../openbot-database";
+import type { PokebotsDatabase } from "../pokebots-database";
 import { workflowTransaction } from "./workflow-transaction";
 
 const OPEN_RUN_STATUSES = ["running", "approval", "stopping"] as const;
@@ -94,9 +94,9 @@ export interface GitHubActionRecord {
 }
 
 export class WorkflowGitHubStore {
-  readonly #database: OpenBotDatabase;
+  readonly #database: PokebotsDatabase;
 
-  constructor(options: { database: OpenBotDatabase }) {
+  constructor(options: { database: PokebotsDatabase }) {
     this.#database = options.database;
   }
 
@@ -234,7 +234,7 @@ export class WorkflowGitHubStore {
       );
   }
 
-  /** The runs that OpenBot's bot caused on the item since `since`, in every workflow. */
+  /** The runs that Pokebots's bot caused on the item since `since`, in every workflow. */
   botRunsSince(item: Pick<WorkflowGitHubItem, "repository" | "number">, since: Date): number {
     return requiredNumberColumn(
       databaseRow(
@@ -252,7 +252,7 @@ export class WorkflowGitHubStore {
   /**
    * Whether a GitHub output of the workflow made the change that the event reports: its key matches
    * one that the output kept since `since`, or an output of the workflow on the item is on its way and
-   * has no key yet. The caller asks only for events that OpenBot's bot caused.
+   * has no key yet. The caller asks only for events that Pokebots's bot caused.
    */
   selfCaused(
     workflowId: string,

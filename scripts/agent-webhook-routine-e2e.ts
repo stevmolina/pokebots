@@ -1,4 +1,4 @@
-// Checks that an agent creates a webhook routine from its chat with `openbot.create_webhook_routine`.
+// Checks that an agent creates a webhook routine from its chat with `pokebots.create_webhook_routine`.
 // Runs the real agent service, tool router and events service on a temporary profile with a fake
 // Codex app-server. The fake calls the tool through `tool_call`, as a model does, and logs the tool
 // result that it gets. The relay is a fake that gives a URL, or fails while it is "down".
@@ -48,7 +48,7 @@ const { AgentService } = await import("../src/backend/agent-service");
 const { AgentStore } = await import("../src/backend/agent-store");
 const { runCauseEffect } = await import("../src/backend/effect-boundary");
 const { MailboxStore } = await import("../src/backend/mailbox-store");
-const { OpenBotDatabase } = await import("../src/backend/openbot-database");
+const { PokebotsDatabase } = await import("../src/backend/pokebots-database");
 const { agentWebhookRoutineWriter, HostEventsService, hostAgentWebhookKeys } = await import(
   "../src/main/host-events-service"
 );
@@ -61,7 +61,7 @@ const CALL_MARK = "WEBHOOK-CALL";
 
 /**
  * A Codex app-server with the methods that the service calls. A turn whose input has
- * `WEBHOOK-CALL <<ARGS{json}ARGS>>` calls `openbot.create_webhook_routine` with that JSON through
+ * `WEBHOOK-CALL <<ARGS{json}ARGS>>` calls `pokebots.create_webhook_routine` with that JSON through
  * `tool_call`, logs the result, and ends. Other turns answer "Done.".
  */
 const FAKE_CODEX = `#!/usr/bin/env node
@@ -281,7 +281,7 @@ const vault = new VaultService({
 });
 await Effect.runPromise(vault.load());
 const apiKeys = new AgentApiKeys(join(root, "agent-api-keys"), vault.items);
-const database = new OpenBotDatabase(userData);
+const database = new PokebotsDatabase(userData);
 const store = new AgentStore(userData, home, database);
 const mailbox = new MailboxStore(userData, store.sharedRoot, store.database);
 let relayUp = true;

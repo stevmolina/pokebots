@@ -104,7 +104,7 @@ try {
   assert.deepEqual(none.sent, [], "no request without a key");
   assert.equal(none.reading.rateLimits, null);
 
-  // 2. The case of #3548: the key is only in the environment that started OpenBot.
+  // 2. The case of #3548: the key is only in the environment that started Pokebots.
   process.env.OPENCODE_API_KEY = "fake-env";
   const env = await readUsage(null, ["fake-env"]);
   report.environmentKey = env;

@@ -29,7 +29,7 @@ export class WindowsTopmostKeeper {
 
   readonly #check = (): void => {
     for (const window of this.#windows) {
-      // `isAlwaysOnTop` reads the flag of the window, not the last value that OpenBot set. "normal", as
+      // `isAlwaysOnTop` reads the flag of the window, not the last value that Pokebots set. "normal", as
       // "floating" would put the window behind the taskbar on Windows, where it can lose the flag again.
       if (!window.isDestroyed() && window.isVisible() && !window.isAlwaysOnTop()) window.setAlwaysOnTop(true, "normal");
     }

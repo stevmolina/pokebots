@@ -59,7 +59,7 @@ function shortPath(path: string) {
  * An approval that an agent waits on, answered from the phone. It shows what the desktop card shows
  * and says what each answer does on the host. A request that the phone has only in part offers Deny
  * only: Allow must not cover text the user cannot see. With `readsWhole`, the card reads the whole
- * request from the host and then offers Allow. A bug report or an idea for the OpenBot team shows its
+ * request from the host and then offers Allow. A bug report or an idea for the Pokebots team shows its
  * title and text in a box that scrolls, as the desktop card shows the whole report. A bug report
  * about the phone app also shows what this phone adds to it: the report is public, so the user reads
  * the version, the system and the log lines before Send.

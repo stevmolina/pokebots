@@ -7,12 +7,12 @@ import type { Meta, StoryObj } from "storybook-solidjs-vite";
 // here it arrives only once this story is opened.
 import "../../styles.css";
 import "./ArticleMedia.stories.css";
-import aChannel from "../../content/guides/media/openbot-101/a-channel.webp";
-import aThread from "../../content/guides/media/openbot-101/a-thread.webp";
-import pickAModel from "../../content/guides/media/openbot-101/pick-a-model.webp";
+import aChannel from "../../content/guides/media/pokebots-101/a-channel.webp";
+import aThread from "../../content/guides/media/pokebots-101/a-thread.webp";
+import pickAModel from "../../content/guides/media/pokebots-101/pick-a-model.webp";
 import { formatArticleDate } from "../../lib/content-collection";
 import { GUIDES_COLLECTION } from "../../lib/guides";
-import { EXTERNAL_LINK_REL, OPENBOT_LINKS } from "../../lib/landing-links";
+import { EXTERNAL_LINK_REL, POKEBOTS_LINKS } from "../../lib/landing-links";
 import { Button } from "../ui/button";
 import { ArticleGradient } from "./ArticleGradient";
 import { ArticleImage } from "./ArticleMedia";
@@ -20,9 +20,9 @@ import { ArticleImage } from "./ArticleMedia";
 // The string the mount's colours are drawn from. A real article passes its own
 // title, so a mounted picture matches the artwork on the card the reader arrived
 // from; here it is a control, so the colour families can be compared.
-const ARTICLE_TITLE = "How to Use OpenBot: Set Up Your First AI Agent";
-const GUIDE = GUIDES_COLLECTION.articles.find((article) => article.slug === "openbot-101");
-if (!GUIDE) throw new Error("The openbot-101 guide must be in the guides registry.");
+const ARTICLE_TITLE = "How to Use Pokebots: Set Up Your First AI Agent";
+const GUIDE = GUIDES_COLLECTION.articles.find((article) => article.slug === "pokebots-101");
+if (!GUIDE) throw new Error("The pokebots-101 guide must be in the guides registry.");
 
 const meta = {
   title: "Site/Article media",
@@ -34,13 +34,13 @@ type Story = StoryObj<typeof meta>;
 function StoryHeader() {
   return (
     <header class="landing-header">
-      <a class="landing-brand" href="/" aria-label="OpenBot home">
+      <a class="landing-brand" href="/" aria-label="Pokebots home">
         <AppLogo variant="production" class="landing-brand-logo" />
-        <span>OpenBot</span>
+        <span>Pokebots</span>
       </a>
       <div class="site-header-actions">
         <Button
-          href={OPENBOT_LINKS.contact}
+          href={POKEBOTS_LINKS.contact}
           target="_blank"
           rel={EXTERNAL_LINK_REL}
           variant="secondary"
@@ -90,7 +90,7 @@ export const ProductShot: Story = {
 
 /**
  * How a mounted screenshot reads on a real article page: the same header, title,
- * hero artwork and column as /guides/openbot-101, with the article gradient moving
+ * hero artwork and column as /guides/pokebots-101, with the article gradient moving
  * around the pictures.
  */
 export const InTheArticle: Story = {
@@ -143,8 +143,8 @@ export const InTheArticle: Story = {
             <h2>Install it, then connect a provider</h2>
             <p>
               Take the installer from GitHub Releases. Then give it a provider. In onboarding, in Settings or in the
-              model picker, select a provider and press Download: OpenBot installs and pins its own managed copy of that
-              command-line tool.
+              model picker, select a provider and press Download: Pokebots installs and pins its own managed copy of
+              that command-line tool.
             </p>
             <ArticleImage
               src={pickAModel}
@@ -238,8 +238,8 @@ export const ColourFamilies: Story = {
   render: () => (
     <ProseColumn>
       {[
-        "How to Use OpenBot: Set Up Your First AI Agent",
-        "What Is OpenBot? Models, Providers and Agents Explained",
+        "How to Use Pokebots: Set Up Your First AI Agent",
+        "What Is Pokebots? Models, Providers and Agents Explained",
         "One agent, many providers",
         "Run the team server yourself",
       ].map((title) => (

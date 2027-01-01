@@ -3,7 +3,7 @@ import { DatabaseSync, type SQLOutputValue } from "node:sqlite";
 import { afterEach, describe, expect, it } from "vitest";
 import { CRM_TABLES_AFTER_MIGRATION } from "./crm/crm-schema";
 import { THREAD_EVENT_COMPACTION_TABLES_AFTER_MIGRATION } from "./migrations/0065-thread-event-compaction";
-import { migrateOpenBotDatabase } from "./openbot-database-schema";
+import { migratePokebotsDatabase } from "./pokebots-database-schema";
 
 // Failure modes: the upgrade changes or loses a row of any table; a failed upgrade leaves the table
 // or its marker; a newer or incomplete history is accepted; a role can point to no connection; a
@@ -24,7 +24,7 @@ function databaseAt(version: number): DatabaseSync {
 function migrateUpTo(db: DatabaseSync, version: number): void {
   db.exec(`CREATE TEMP TRIGGER stop_at_version BEFORE INSERT ON schema_migrations WHEN new.version > ${version}
     BEGIN SELECT RAISE(ABORT, 'fixture stop'); END;`);
-  expect(() => migrateOpenBotDatabase(db)).toThrow(`migration to version ${version + 1} failed`);
+  expect(() => migratePokebotsDatabase(db)).toThrow(`migration to version ${version + 1} failed`);
   db.exec("DROP TRIGGER stop_at_version");
 }
 
@@ -98,7 +98,7 @@ describe("messaging allowed roles migration", () => {
       if (version < 43) migrateUpTo(db, 43);
       if (version < 25) seedConnection(db);
       const before = contents(db);
-      migrateOpenBotDatabase(db);
+      migratePokebotsDatabase(db);
       expect(contents(db)).toEqual({
         ...withNoMemorySite(before),
         projection_messaging_allowed_roles: [],
@@ -137,13 +137,13 @@ describe("messaging allowed roles migration", () => {
     const before = contents(db);
     db.exec(`CREATE TEMP TRIGGER fail_marker BEFORE INSERT ON schema_migrations WHEN new.version=44
       BEGIN SELECT RAISE(ABORT, 'late failure'); END;`);
-    expect(() => migrateOpenBotDatabase(db)).toThrow("migration to version 44 failed");
+    expect(() => migratePokebotsDatabase(db)).toThrow("migration to version 44 failed");
     expect(contents(db)).toEqual(before);
     expect(roleTables(db)).toEqual([]);
     expect(db.prepare("SELECT version FROM schema_migrations WHERE version=44").all()).toEqual([]);
     expect(db.prepare("PRAGMA foreign_keys").get()).toEqual({ foreign_keys: 1 });
     db.exec("DROP TRIGGER fail_marker");
-    migrateOpenBotDatabase(db);
+    migratePokebotsDatabase(db);
     expect(contents(db)).toEqual({
       ...withNoMemorySite(before),
       projection_messaging_allowed_roles: [],
@@ -180,9 +180,9 @@ describe("messaging allowed roles migration", () => {
     seed(db, 43);
     const before = contents(db);
     db.exec("INSERT INTO schema_migrations VALUES(73, 'now')");
-    expect(() => migrateOpenBotDatabase(db)).toThrow("newer than this application supports");
+    expect(() => migratePokebotsDatabase(db)).toThrow("newer than this application supports");
     db.exec("DELETE FROM schema_migrations WHERE version=73; DELETE FROM schema_migrations WHERE version=20");
-    expect(() => migrateOpenBotDatabase(db)).toThrow("missing version 20");
+    expect(() => migratePokebotsDatabase(db)).toThrow("missing version 20");
     expect(contents(db)).toEqual(before);
     expect(roleTables(db)).toEqual([]);
   });
@@ -190,7 +190,7 @@ describe("messaging allowed roles migration", () => {
   it("refuses a role of no connection, and keeps a connection that has roles", () => {
     const db = databaseAt(43);
     seed(db, 43);
-    migrateOpenBotDatabase(db);
+    migratePokebotsDatabase(db);
     const insert = db.prepare(`INSERT INTO projection_messaging_allowed_roles
       (connection_id, role_id, role_name, created_at) VALUES (?, '400', 'Maintainers', '2026-01-03')`);
     expect(() => insert.run("connection-unknown")).toThrow("FOREIGN KEY constraint failed");

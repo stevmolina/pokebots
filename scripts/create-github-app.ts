@@ -4,7 +4,7 @@ import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import { homedir } from "node:os";
 import { join, resolve } from "node:path";
-import { createOpenBotLogger, registerSecretValue, toLogValue } from "@pokebots/logging";
+import { createPokebotsLogger, registerSecretValue, toLogValue } from "@pokebots/logging";
 import { z } from "zod";
 
 /**
@@ -16,13 +16,13 @@ import { z } from "zod";
  * The script serves one page on 127.0.0.1. The page sends the manifest to GitHub, GitHub asks you to
  * confirm the app, and then sends you back here with a code. The script trades that code for the
  * app's settings. It prints the Client ID, which is public, and writes the client secret, the private
- * key and the webhook secret to `~/.config/openbot/github-app-<slug>.json` with mode 0600. OpenBot
+ * key and the webhook secret to `~/.config/openbot/github-app-<slug>.json` with mode 0600. Pokebots
  * does not use them: keep them in a password manager.
  *
  * https://docs.github.com/en/apps/sharing-github-apps/registering-a-github-app-from-a-manifest
  */
 
-const logger = createOpenBotLogger("create-github-app");
+const logger = createPokebotsLogger("create-github-app");
 /** GitHub accepts the code for one hour. The script waits for less. */
 const WAIT_MS = 30 * 60_000;
 const MANIFEST_PATH = resolve(import.meta.dirname, "github-app/manifest.json");

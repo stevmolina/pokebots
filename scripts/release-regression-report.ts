@@ -41,7 +41,7 @@ const WATCH_LIMIT = 0.1;
 const RED_Z = 3.09;
 const YELLOW_Z = 1.645;
 /**
- * Causes that the user, the provider account or the network decide, not OpenBot. The names are the
+ * Causes that the user, the provider account or the network decide, not Pokebots. The names are the
  * cause_code values of system_turn_completed.
  */
 const OUTSIDE_CAUSES = [

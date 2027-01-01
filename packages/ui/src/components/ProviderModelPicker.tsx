@@ -167,7 +167,7 @@ interface ProviderModelPickerProps {
   workspaceOnly?: boolean | undefined;
   /**
    * The agent's provider when this build does not know it. The host still runs the agent, so the
-   * picker shows its model, and it cannot open until OpenBot is updated.
+   * picker shows its model, and it cannot open until Pokebots is updated.
    */
   foreignProvider?: ForeignProviderId | undefined;
   /**
@@ -1183,7 +1183,7 @@ export function ProviderModelPicker(props: ProviderModelPickerProps) {
               if (ownsSelection()) props.onReasoningEffortChange?.(effort);
               else setQueuedEffort({ key, effort });
             }
-            // The provider the tab's status is for: a custom agent has no runtime OpenBot downloads.
+            // The provider the tab's status is for: a custom agent has no runtime Pokebots downloads.
             const runtime = () => {
               const value = props.runtimeStatuses?.[status().id];
               if (

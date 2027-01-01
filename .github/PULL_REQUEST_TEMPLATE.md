@@ -1,6 +1,6 @@
 ## Linked issue
 
-<!-- `Closes #123`. A new feature or a change to how OpenBot works needs an issue with the `approved` label first: see https://github.com/nightly-labs/openbot/blob/main/CONTRIBUTING.md#what-you-can-send -->
+<!-- `Closes #123`. A new feature or a change to how Pokebots works needs an issue with the `approved` label first: see https://github.com/nightly-labs/openbot/blob/main/CONTRIBUTING.md#what-you-can-send -->
 
 ## Type of change
 
@@ -14,10 +14,12 @@
 
 <!-- Describe the user-visible outcome and why this is the smallest useful change. -->
 
+<!-- Changed a service (provider, host, credential or deployment)? Update docs/services.md. If CI asks for it and the page needs no change, add this line outside of a comment: Service docs: not needed - <reason> -->
+
 ## Verification
 
 - [ ] Narrow checks for what changed: `bun run check:paths <paths>`, a targeted `tsc`, and the affected test files — CI owns the full suite
-- [ ] Surfaces touched are named under "What changed": renderer, mobile, `apps/auth-api`, the three `--pokebots-*` palettes, IPC contracts and `mock-openbot.ts`, reverse states, migrations, documentation
+- [ ] Surfaces touched are named under "What changed": renderer, mobile, `apps/auth-api`, the three `--pokebots-*` palettes, IPC contracts and `mock-pokebots.ts`, reverse states, migrations, documentation
 - [ ] A feature for agents, chats, channels, routines or server settings also works on a joined server (desktop, `openbot.run/app`, mobile when it fits a phone), or "What changed" says why it is local only
 - [ ] Phone app: "What changed" says "done", "not needed because ..." or "follow-up: #...". A change of `apps/mobile` names the device that checked it, or says that no device did
 - [ ] Relevant manual smoke test completed, or not applicable

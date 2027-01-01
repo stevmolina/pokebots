@@ -8,7 +8,7 @@ import {
   WEBHOOK_SIGNATURE_HEADER,
   WEBHOOK_TIMESTAMP_HEADER,
 } from "@pokebots/contracts/signal-protocol/webhook-route";
-import { createOpenBotLogger } from "@pokebots/logging";
+import { createPokebotsLogger } from "@pokebots/logging";
 import { RoutineInputError } from "@pokebots/team-client/routine-schedule";
 import { Effect } from "effect";
 import type { RoutineOperationFailed } from "./routine-scheduler";
@@ -119,7 +119,7 @@ export function webhookSecretKeyName(routineId: string): string {
   return `WEBHOOK_SECRET_${routineId.replaceAll("-", "").toUpperCase()}`;
 }
 
-const logger = createOpenBotLogger("webhook-routine");
+const logger = createPokebotsLogger("webhook-routine");
 
 /** The agent keys that `removeWebhookSecretKey` reads and removes. */
 export interface WebhookSecretKeys {

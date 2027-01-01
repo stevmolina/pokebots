@@ -1,7 +1,7 @@
 import { LOCAL_SERVER_ID } from "@pokebots/contracts/ipc";
 import { onSettled } from "solid-js";
 import type { Meta, StoryObj } from "storybook-solidjs-vite";
-import type { MockOpenBotOptions } from "../src/preview/mock-openbot";
+import type { MockPokebotsOptions } from "../src/preview/mock-pokebots";
 import {
   AGENT_ID,
   endedWorkerOptions,
@@ -29,7 +29,7 @@ function AgentThreadsApp(props: {
   active: string | null;
   /** The threads with a tab in the side panel, beside the agent's own chat. */
   side?: string[];
-  options?: MockOpenBotOptions;
+  options?: MockPokebotsOptions;
   startNew?: boolean;
   panel?: boolean;
 }) {

@@ -5,7 +5,7 @@ import {
   PLAN_CONTINUATION_ITEM_TYPE,
 } from "@pokebots/contracts/ipc";
 import { sourceText } from "@pokebots/i18n/source";
-import { createOpenBotLogger, toLogValue } from "@pokebots/logging";
+import { createPokebotsLogger, toLogValue } from "@pokebots/logging";
 import { Cause, Effect, Schema } from "effect";
 import { RequestTimeoutError } from "../agent-client";
 import type { AgentStore } from "../agent-store";
@@ -43,8 +43,8 @@ import type { ThreadLifecycle } from "./thread-lifecycle";
 
 type UnresolvedDelivery = DeliveryContext["delivery"];
 
-const logger = createOpenBotLogger("provider-history");
-const eventLogger = createOpenBotLogger("thread-event-compaction");
+const logger = createPokebotsLogger("provider-history");
+const eventLogger = createPokebotsLogger("thread-event-compaction");
 
 export interface BootRecoveryHooks {
   /** The channel and messaging threads. A channel thread names its channel: its turns run in their own lane. */
@@ -106,14 +106,14 @@ const restartKey = (entryId: string) => `restart-continuation:${entryId}`;
  *   provider what really happened to each orphaned delivery instead of
  *   assuming, and conservatively keeps `interrupted` on any doubt — never
  *   repeats uncertain side effects. A delivery is orphaned when the process
- *   that ran it is gone: the previous OpenBot run, or a provider CLI that
+ *   that ran it is gone: the previous Pokebots run, or a provider CLI that
  *   exited. Any other unsettled delivery is a live turn of this run. A
  *   provider exit that cut the agent's text fails the delivery instead, so
  *   the chat says that the answer is not complete (#9729). After a restart
  *   into an update, the turns that it stopped continue instead: Pokebots
  *   stopped them on purpose, and a note tells the agent to check its work.
  * - `backfillProviderHistory` merges provider-side turns that happened while
- *   OpenBot was down into the persisted conversation. Then it compacts, in small
+ *   Pokebots was down into the persisted conversation. Then it compacts, in small
  *   transactions, the imported Codex and Claude items that a release before
  *   compaction kept in full.
  * - `compactThreadEvents` then removes, also in small transactions, the message

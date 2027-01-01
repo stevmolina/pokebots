@@ -27,13 +27,13 @@ import {
   type DeviceViewKey,
 } from "@pokebots/contracts/team-protocol/device-view-v1";
 import { sourceText } from "@pokebots/i18n/source";
-import { createOpenBotLogger } from "@pokebots/logging";
+import { createPokebotsLogger } from "@pokebots/logging";
 import { Effect, Schema } from "effect";
 import type * as Ws from "ws";
 
 const requireModule = createRequire(import.meta.url);
 const webSockets: typeof Ws = requireModule(join(dirname(requireModule.resolve("ws/package.json")), "index.js"));
-const logger = createOpenBotLogger("device-service");
+const logger = createPokebotsLogger("device-service");
 
 export class DeviceError extends Schema.TaggedError<DeviceError>()("DeviceError", { message: Schema.String }) {}
 

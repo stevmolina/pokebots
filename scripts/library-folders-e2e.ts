@@ -38,7 +38,7 @@ const { AgentStore } = await import("../src/backend/agent-store");
 const { runCauseEffect } = await import("../src/backend/effect-boundary");
 const { LIBRARY_FOLDERS_FILE, LibraryFoldersStore } = await import("../src/backend/library-folders-store");
 const { MailboxStore } = await import("../src/backend/mailbox-store");
-const { OpenBotDatabase } = await import("../src/backend/openbot-database");
+const { PokebotsDatabase } = await import("../src/backend/pokebots-database");
 const { StorageUsageScanner, StorageUsageService } = await import("../src/backend/storage-usage");
 const { LibraryFoldersService } = await import("../src/main/library-folders-service");
 
@@ -275,7 +275,7 @@ const storedSchema = z.object({
 
 /** One profile: a database, the stores and an agent service, with or without Library folders. */
 async function startHost(directory: string, withFolders: boolean) {
-  const database = new OpenBotDatabase(directory);
+  const database = new PokebotsDatabase(directory);
   const store = new AgentStore(directory, home, database);
   const mailbox = new MailboxStore(directory, store.sharedRoot, store.database);
   const foldersPath = join(directory, LIBRARY_FOLDERS_FILE);

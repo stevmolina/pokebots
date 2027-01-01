@@ -113,7 +113,7 @@ try {
       const blob = await new Promise<Blob | null>((done) => canvas.toBlob(done, "image/png"));
       if (!blob) throw new Error("The canvas made no PNG.");
       const bytes = new Uint8Array(await blob.arrayBuffer());
-      const drafts = await window.openbot.agent.importAttachmentData(
+      const drafts = await window.pokebots.agent.importAttachmentData(
         [{ name: fileName, mimeType: "image/png", bytes }],
         "local",
       );

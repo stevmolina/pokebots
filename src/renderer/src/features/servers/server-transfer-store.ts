@@ -2,7 +2,7 @@ import type {
   InstanceTransferPreview,
   InstanceTransferResult,
   InstanceTransferSummary,
-  OpenBotDesktopApi,
+  PokebotsDesktopApi,
 } from "@pokebots/contracts/ipc";
 import { toast } from "@pokebots/ui";
 import type {
@@ -21,10 +21,10 @@ import { desktopAnalytics } from "../../analytics";
  * host. In the browser client they go to the connected host, and a download has no folder to show.
  */
 export type ServerTransferCalls = Omit<
-  OpenBotDesktopApi["instanceTransfer"],
+  PokebotsDesktopApi["instanceTransfer"],
   "showExport" | "copy" | "onUploadProgress"
 > &
-  Partial<Pick<OpenBotDesktopApi["instanceTransfer"], "showExport" | "onUploadProgress">>;
+  Partial<Pick<PokebotsDesktopApi["instanceTransfer"], "showExport" | "onUploadProgress">>;
 
 interface ServerTransferState {
   screen: InstanceTransferScreen;

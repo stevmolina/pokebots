@@ -1,4 +1,4 @@
-// The Python bridge between OpenBot and Keeper Commander. The installer writes it next to Commander,
+// The Python bridge between Pokebots and Keeper Commander. The installer writes it next to Commander,
 // and the Keeper driver runs it with the Python of that install. It is kept here as text, so the app
 // bundle needs no extra file. A raw template keeps the backslashes of the Python code.
 

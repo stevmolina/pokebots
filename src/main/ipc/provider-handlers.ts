@@ -192,7 +192,7 @@ export function providerIpcHandlers({
 }
 
 /**
- * Codex keeps its key in its own login, not in OpenBot's store, so the store does not register it for
+ * Codex keeps its key in its own login, not in Pokebots's store, so the store does not register it for
  * redaction. It is registered here, before Codex can echo it in a log line.
  */
 export function signInCodexWithApiKey(service: Pick<AgentService, "signInCodexWithApiKey">, key: string) {
@@ -220,7 +220,7 @@ function parseManagedProviderId(value: unknown): ManagedProviderId {
   return provider;
 }
 
-/** A managed runtime, or a provider that OpenBot installs with the provider's own installer. */
+/** A managed runtime, or a provider that Pokebots installs with the provider's own installer. */
 export function parseDownloadableProviderId(value: unknown): DownloadableProviderId {
   const provider = parseProviderId(value);
   if (!isDownloadableProvider(provider)) throw new Error("Pokebots does not manage this provider's CLI.");

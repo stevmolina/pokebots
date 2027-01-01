@@ -1,6 +1,7 @@
+import { APP_LINK_SCHEME } from "@pokebots/contracts/link-schemes";
 import type { RemoteFailure } from "./remote-control-plane";
-// The OpenBot Discord app's OAuth install. One bot serves every Discord server (guild): a member who
-// can manage the server adds it once, and the server is linked to one OpenBot host, which answers all
+// The Pokebots Discord app's OAuth install. One bot serves every Discord server (guild): a member who
+// can manage the server adds it once, and the server is linked to one Pokebots host, which answers all
 // of its messages. The Worker exchanges the code because the client secret lives here, and records
 // only which host answers the server. The bot token stays in Signal: this Worker does not get it, and
 // it revokes the user token that the exchange gives. The sealed grant goes back to the desktop in the
@@ -46,6 +47,8 @@ const StatePayload = Schema.Struct({
   n: Schema.String,
   k: Schema.String,
   e: Schema.Number,
+  /** The scheme of the link that returns the install to the app. Without it, the released one. */
+  s: Schema.optional(Schema.Literal(APP_LINK_SCHEME)),
 });
 type StatePayload = typeof StatePayload.Type;
 // The token response of the `bot` scope names the guild that added the bot.
@@ -78,7 +81,7 @@ export class DiscordAppService {
     const clientSecret = bindings.DISCORD_CLIENT_SECRET?.trim();
     const stateSecret = bindings.DISCORD_STATE_SECRET?.trim();
     if (!clientId || !clientSecret || !stateSecret || new TextEncoder().encode(stateSecret).byteLength < 32) {
-      throw new DiscordAppError(503, "discord_not_configured", "The OpenBot Discord app is not configured.");
+      throw new DiscordAppError(503, "discord_not_configured", "The Pokebots Discord app is not configured.");
     }
     this.#database = bindings.DB;
     this.#clientId = clientId;
@@ -100,7 +103,13 @@ export class DiscordAppService {
   readonly authorizeUrl = Effect.fn("DiscordAppService.authorizeUrl")(function* (
     this: DiscordAppService,
     user: AuthUser,
-    input: { hostId: string; hostNonce: string; hostPublicKey: string; redirectUri: string },
+    input: {
+      hostId: string;
+      hostNonce: string;
+      hostPublicKey: string;
+      redirectUri: string;
+      appScheme?: typeof APP_LINK_SCHEME;
+    },
   ): Effect.fn.Return<string, DiscordAppError | DiscordOperationError> {
     if (!NONCE_PATTERN.test(input.hostNonce) || !isRawP256PublicKey(input.hostPublicKey)) {
       return yield* new DiscordAppError(400, "invalid_discord_request", "The Discord sign-in request is invalid.");
@@ -120,6 +129,7 @@ export class DiscordAppService {
       n: input.hostNonce,
       k: input.hostPublicKey,
       e: this.#now() + STATE_TTL_MS,
+      ...(input.appScheme ? { s: input.appScheme } : {}),
     });
     const url = new URL("https://discord.com/oauth2/authorize");
     url.searchParams.set("client_id", this.#clientId);
@@ -144,7 +154,10 @@ export class DiscordAppService {
   readonly complete = Effect.fn("DiscordAppService.complete")(function* (
     this: DiscordAppService,
     input: { code: string; state: string; redirectUri: string },
-  ): Effect.fn.Return<{ nonce: string; grant: string }, DiscordAppError | DiscordOperationError> {
+  ): Effect.fn.Return<
+    { nonce: string; grant: string; appScheme?: typeof APP_LINK_SCHEME },
+    DiscordAppError | DiscordOperationError
+  > {
     const state = yield* this.#verifyState(input.state);
     const response = yield* discordCall(() =>
       this.#fetch(`${DISCORD_API}/oauth2/token`, {
@@ -159,7 +172,7 @@ export class DiscordAppService {
       }),
     );
     const body = yield* discordCall(() => response.json().catch(() => null));
-    // OpenBot does not use the user token. Revoke it at once; a failure does not stop the connect.
+    // Pokebots does not use the user token. Revoke it at once; a failure does not stop the connect.
     if (isDynamicRecord(body) && isString(body.access_token)) yield* this.#revoke(body.access_token);
     if (!response.ok) {
       return yield* new DiscordAppError(502, "discord_exchange_failed", "Discord did not accept the install.");
@@ -197,10 +210,11 @@ export class DiscordAppService {
       return yield* new DiscordAppError(
         409,
         "discord_guild_taken",
-        "Another OpenBot server answers this Discord server. Disconnect it there first.",
+        "Another Pokebots server answers this Discord server. Disconnect it there first.",
       );
     }
     return {
+      ...(state.s ? { appScheme: state.s } : {}),
       nonce: state.n,
       grant: yield* discordCall(() =>
         sealDiscordGuildGrant(state.k, state.n, { guildId: guild.id, guildName: guild.name, appId: this.#clientId }),

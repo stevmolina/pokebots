@@ -54,7 +54,7 @@ import { ChannelImages } from "../src/backend/channel-images";
 import { ChannelService } from "../src/backend/channel-service";
 import { runCauseEffect } from "../src/backend/effect-boundary";
 import { MailboxStore } from "../src/backend/mailbox-store";
-import { OpenBotDatabase } from "../src/backend/openbot-database";
+import { PokebotsDatabase } from "../src/backend/pokebots-database";
 import { readSharedRoomLaunchMark } from "../src/backend/shared-room-proposals";
 import { ChannelBridgeService } from "../src/main/channel-bridge-service";
 import { RoomsService } from "../src/main/rooms-service";
@@ -104,7 +104,7 @@ const guestModel = (provider: AgentProviderId, id: string): AgentModelOption => 
 });
 
 async function openHost(service: RoomsUnderTest, directory: string, person: string, agents: Array<[string, string]>) {
-  const database = new OpenBotDatabase(directory);
+  const database = new PokebotsDatabase(directory);
   await Effect.runPromise(database.initialize());
   const summaries = agents.map(([id, name]) => agentSummary(directory, id, name));
   const scheduled: string[] = [];

@@ -62,7 +62,7 @@ export interface PasswordVault {
   connected(): boolean;
   /**
    * The logins saved for `origin`, or null while no vault is connected. `agentId` is the agent that
-   * fills: the OpenBot Vault gives it only the logins that it can use, and without it only the logins
+   * fills: the Pokebots Vault gives it only the logins that it can use, and without it only the logins
    * for every agent. A password manager of the user has no agent scope and ignores it.
    */
   loginsFor(origin: string, agentId?: string): Effect.Effect<VaultLogin[] | null, PasswordVaultError>;

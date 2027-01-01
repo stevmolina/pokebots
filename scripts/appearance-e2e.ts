@@ -12,9 +12,9 @@ import { execFileSync } from "node:child_process";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { type AppAppearance, type AppAppearancePreference, isAppAppearance } from "@pokebots/contracts/app-appearance";
-import type { OpenBotDesktopApi } from "@pokebots/contracts/ipc";
+import type { PokebotsDesktopApi } from "@pokebots/contracts/ipc";
 import { en } from "@pokebots/i18n";
-import { createOpenBotLogger } from "@pokebots/logging";
+import { createPokebotsLogger } from "@pokebots/logging";
 import type { Page } from "playwright-core";
 import { assertMutationAllowed, connectToDevApp } from "./dev-automation/cdp-client";
 import { readDevInstanceRecords } from "./dev-automation/instance-registry";
@@ -22,7 +22,7 @@ import { readDevInstanceRecords } from "./dev-automation/instance-registry";
 // The page functions below run in the app window, where the preload bridge sets this.
 declare global {
   interface Window {
-    openbot: OpenBotDesktopApi;
+    pokebots: PokebotsDesktopApi;
   }
 }
 
@@ -47,14 +47,14 @@ assertMutationAllowed({
   instanceNamed: true,
   target: instance.instanceId,
 });
-const logger = createOpenBotLogger("appearance-e2e");
+const logger = createPokebotsLogger("appearance-e2e");
 const session = await connectToDevApp(instance.remoteDebuggingPort, logger, {
   expectedRendererPort: instance.rendererPort,
   ownerPid: instance.pid,
 });
 
 async function savedPreference(page: Page): Promise<AppAppearancePreference> {
-  const preference = await page.evaluate(() => window.openbot.getAppAppearancePreference());
+  const preference = await page.evaluate(() => window.pokebots.getAppAppearancePreference());
   assert.ok(isAppAppearance(preference.appearance));
   return preference;
 }
@@ -93,7 +93,7 @@ async function chooseAppearance(page: Page, next: AppAppearance) {
   await themeButton(page).click();
   await page.getByRole("option", { name: LABEL[next], exact: true }).click();
   await page.waitForFunction(
-    async (expected) => (await window.openbot.getAppAppearancePreference()).appearance === expected,
+    async (expected) => (await window.pokebots.getAppAppearancePreference()).appearance === expected,
     next,
   );
 }
@@ -105,11 +105,11 @@ async function chooseTransparentWindow(page: Page, next: boolean) {
   if ((await toggle.isChecked()) !== next)
     await page.getByText(en["settings.appearance.transparentWindow.title"], { exact: true }).click();
   await page.waitForFunction(
-    async (expected) => (await window.openbot.getAppAppearancePreference()).transparentWindow === expected,
+    async (expected) => (await window.pokebots.getAppAppearancePreference()).transparentWindow === expected,
     next,
   );
   await page.waitForFunction(
-    (expected) => document.documentElement.hasAttribute("data-openbot-window-glass") === expected,
+    (expected) => document.documentElement.hasAttribute("data-pokebots-window-glass") === expected,
     next,
   );
 }
@@ -128,7 +128,7 @@ function shownPalette(page: Page) {
     const root = document.documentElement;
     const style = getComputedStyle(root);
     return {
-      attribute: root.dataset.openbotColorScheme ?? null,
+      attribute: root.dataset.pokebotsColorScheme ?? null,
       canvas: style.getPropertyValue("--pokebots-bg-canvas").trim(),
       colorScheme: style.colorScheme,
       bodyBackground: getComputedStyle(document.body).backgroundColor,
@@ -138,7 +138,7 @@ function shownPalette(page: Page) {
 }
 
 async function waitForScheme(page: Page, scheme: "light" | "dark") {
-  await page.waitForFunction((expected) => document.documentElement.dataset.openbotColorScheme === expected, scheme);
+  await page.waitForFunction((expected) => document.documentElement.dataset.pokebotsColorScheme === expected, scheme);
   const shown = await shownPalette(page);
   assert.equal(shown.canvas, CANVAS[scheme], `The canvas token is not the ${scheme} canvas.`);
   assert.equal(shown.colorScheme, scheme, `The root color-scheme is not ${scheme}.`);
@@ -160,7 +160,7 @@ const glass = [];
 try {
   // Transparent window changes `prefers-color-scheme`, so the theme checks start with it off.
   if (original.transparentWindow)
-    await page.evaluate(() => window.openbot.setAppAppearancePreference({ transparentWindow: false }));
+    await page.evaluate(() => window.pokebots.setAppAppearancePreference({ transparentWindow: false }));
   for (const appearance of ["light", "dark"] as const) {
     await chooseAppearance(page, appearance);
     const shown = await waitForScheme(page, appearance);
@@ -186,7 +186,7 @@ try {
   }
   await page.emulateMedia({ colorScheme: null });
 
-  const { platform } = await page.evaluate(() => window.openbot.getAppInfo());
+  const { platform } = await page.evaluate(() => window.pokebots.getAppInfo());
   if (platform === "darwin") {
     const computerLight = light?.shown.systemLight;
     for (const appearance of ["light", "dark"] as const) {
@@ -229,7 +229,7 @@ try {
   }
 } finally {
   await page.emulateMedia({ colorScheme: null });
-  await page.evaluate((preference) => window.openbot.setAppAppearancePreference(preference), original);
+  await page.evaluate((preference) => window.pokebots.setAppAppearancePreference(preference), original);
   writeFileSync(resolve(OUT, "report.json"), `${JSON.stringify({ original, results, glass }, null, 2)}\n`);
   await session.close();
 }

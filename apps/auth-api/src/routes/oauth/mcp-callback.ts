@@ -14,7 +14,7 @@ const LOOPBACK_REDIRECT_URL = "http://127.0.0.1:28417/mcp-auth";
  *
  * The browser goes on to the loopback listener of the computer it runs on, with the query as it came:
  * `code` and `state`, or the `error` of a refusal. The Worker keeps nothing and shows no page. The
- * code is worth nothing here: PKCE binds it to the verifier that only the OpenBot process that
+ * code is worth nothing here: PKCE binds it to the verifier that only the Pokebots process that
  * started the sign-in holds. The target is fixed, so this route cannot send a browser anywhere else.
  */
 function mcpCallbackResponse({ request }: { request: Request }): Response {

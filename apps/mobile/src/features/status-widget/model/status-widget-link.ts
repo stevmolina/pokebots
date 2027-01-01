@@ -1,4 +1,5 @@
 // A relative path, so the widget script can load this module outside the app.
+import { isAppLinkProtocol } from "@pokebots/contracts/link-schemes";
 import { openEntityLinkTarget } from "../../links/model/entity-link-navigator";
 import { liveActivityRoute } from "../../live-activity/model/live-activity-link";
 import type { OutsideTarget } from "../../workspace/model/outside-target";
@@ -24,7 +25,7 @@ export function statusWidgetChatUrl(
 export function isStatusWidgetLink(path: string): boolean {
   try {
     const url = new URL(path);
-    if (url.protocol !== "openbot:" && url.protocol !== "pokebots:") return false;
+    if (!isAppLinkProtocol(url.protocol)) return false;
     return url.host === "widget" || url.pathname === "/widget";
   } catch {
     return false;
@@ -55,7 +56,7 @@ export function statusWidgetRoute(path: string, initial = true): string | null {
     return null;
   }
   const target = readStatusWidgetLink(path);
-  if (!target?.serverId) return liveActivityRoute("openbot://live-activity?list=1", initial);
-  const open = statusWidgetChatUrl("openbot://live-activity", target.serverId, target.agentId, target.threadId);
+  if (!target?.serverId) return liveActivityRoute("pokebots://live-activity?list=1", initial);
+  const open = statusWidgetChatUrl("pokebots://live-activity", target.serverId, target.agentId, target.threadId);
   return liveActivityRoute(open, initial);
 }

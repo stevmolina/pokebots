@@ -1,4 +1,4 @@
-// Measures how much of each Claude request reads the prompt cache after the events that OpenBot
+// Measures how much of each Claude request reads the prompt cache after the events that Pokebots
 // causes between turns. Runs the real Claude CLI with the user's Claude login, on Claude Haiku, in
 // a temporary git workspace. Each variant runs these turns in one session:
 //   1. the first turn of a new process,

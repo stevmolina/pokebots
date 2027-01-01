@@ -25,7 +25,7 @@ import {
   STANDARD_WEBHOOKS_FORMAT,
   type WebhookSignatureFormat,
 } from "@pokebots/contracts/signal-protocol/webhook-route";
-import { createOpenBotLogger } from "@pokebots/logging";
+import { createPokebotsLogger } from "@pokebots/logging";
 import { Context, Deferred, Effect, Exit, Layer, ManagedRuntime, Option, Result, Scope, Semaphore } from "effect";
 import WebSocket from "ws";
 import {
@@ -44,7 +44,7 @@ import type { IngressQueueKey } from "./ingress-queue-key";
 import { type RemoteWorkflowError, remoteDecode } from "./remote-service-effects";
 import { downloadTelegramFile, signalHttpOrigin, uploadTelegramFile } from "./telegram-files";
 
-const logger = createOpenBotLogger("signal-ingress");
+const logger = createPokebotsLogger("signal-ingress");
 
 /** The route of a kept delivery, as Signal keeps its order: one Slack team, Discord guild or Telegram chat. */
 function queuedRoute(message: QueuedSignalMessage): string {
@@ -168,7 +168,7 @@ interface WebhookIngressAnswer {
 
 export type WebhookIngressHandler = (delivery: WebhookIngressDelivery) => Effect.Effect<WebhookIngressAnswer, unknown>;
 
-/** One event of the OpenBot GitHub App, with the exact body that GitHub signed. */
+/** One event of the Pokebots GitHub App, with the exact body that GitHub signed. */
 export interface GitHubIngressDelivery {
   event: string;
   deliveryId: string;

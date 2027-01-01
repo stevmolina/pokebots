@@ -7,7 +7,7 @@ import {
   decodeMachineMetrics,
   decodeStorageDisk,
   type MachineAlertSettings,
-  type OpenBotDesktopApi,
+  type PokebotsDesktopApi,
 } from "@pokebots/contracts/ipc";
 import {
   LIBRARY_FOLDERS_CAPABILITY,
@@ -37,7 +37,7 @@ export function webMachineCalls(
   request: (serverId: string) => TeamApiRequest,
   hasCapability: (capability: string) => boolean,
 ): SidebarCardsPort & {
-  storage: Pick<OpenBotDesktopApi["storage"], "getLibraryFolders" | "changeLibraryFolders">;
+  storage: Pick<PokebotsDesktopApi["storage"], "getLibraryFolders" | "changeLibraryFolders">;
   hostAdmin: NonNullable<FilesPort["hostAdmin"]>;
 } {
   async function alerts(serverId: string, settings?: MachineAlertSettings) {

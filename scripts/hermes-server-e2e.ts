@@ -278,7 +278,7 @@ async function host(): Promise<void> {
 
   /** A shell command as `openbot` in a new container on the data volume. */
   const oneShot = `${server}-shell`;
-  const asOpenBot = (script: string, extra: string[] = [], timeoutMs?: number) =>
+  const asPokebots = (script: string, extra: string[] = [], timeoutMs?: number) =>
     run(
       "docker",
       [
@@ -323,7 +323,7 @@ async function host(): Promise<void> {
     check("image", true, `${image}, OpenBot ${version}`);
 
     // Hermes as the service user, with the Download of the Hermes row: a Cancel, then the install.
-    const installed = await asOpenBot(
+    const installed = await asPokebots(
       `curl -fsSL https://bun.sh/install | bash -s bun-v${BUN_VERSION} >/dev/null 2>&1
       cd /src && ~/.bun/bin/bun scripts/hermes-server-e2e.ts --install
       ~/.local/bin/hermes --version
@@ -358,7 +358,7 @@ async function host(): Promise<void> {
     );
     check("hermes install", true, installed.stdout.trim().split("\n").at(-1) ?? "");
 
-    // The real server: OpenBot finds Hermes and reads its model, with no sign-in of the account.
+    // The real server: Pokebots finds Hermes and reads its model, with no sign-in of the account.
     await must("docker", [
       "run",
       "--detach",
@@ -403,7 +403,7 @@ async function host(): Promise<void> {
     await must("docker", ["stop", "--timeout", "60", server]);
 
     // The driver of this checkout as `openbot`, with the user's Hermes: a turn and a resume.
-    const driven = await asOpenBot(
+    const driven = await asPokebots(
       "cd /src && ~/.bun/bin/bun scripts/hermes-server-e2e.ts --inside",
       ["-v", `${REPO}:/src:ro`],
       600_000,

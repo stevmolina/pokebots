@@ -3,7 +3,7 @@
 // There is one screen, one keyboard and one pointer, and every agent and thread that has Computer
 // Use reaches them through the same driver daemon. The daemon acts in the background and takes no
 // turns itself, so two conversations that type at the same time can each send keys into the other's
-// window. OpenBot owns the address each provider's driver proxy connects to (`CuaDriverActionTap`),
+// window. Pokebots owns the address each provider's driver proxy connects to (`CuaDriverActionTap`),
 // and each conversation gets an address of its own, so the tap knows which actor sent a request.
 // This module decides when that request may reach the daemon.
 //
@@ -23,10 +23,10 @@
 // the daemon's socket. They keep honest agents out of each other's way.
 
 import { createHash } from "node:crypto";
-import { createOpenBotLogger, type Logger } from "@pokebots/logging";
+import { createPokebotsLogger, type Logger } from "@pokebots/logging";
 import { Deferred, Effect, Exit, Option, Schema } from "effect";
 
-const logger = createOpenBotLogger("computer-use-coordinator");
+const logger = createPokebotsLogger("computer-use-coordinator");
 
 /** The actor of a request that came in on the shared address, which names no conversation. */
 export const COMPUTER_USE_SHARED_ACTOR_KEY = "shared";
@@ -37,7 +37,7 @@ export const COMPUTER_USE_REMOTE_ACTOR_KEY = "remote";
 export interface ComputerUseActor {
   /** Stable for one conversation: a digest of its agent and thread, or one of the keys above. */
   key: string;
-  /** The OpenBot agent, or `null` for the shared and the remote actor. */
+  /** The Pokebots agent, or `null` for the shared and the remote actor. */
   agentId: string | null;
   /** The public thread: the agent's own chat or one of its side threads. */
   threadId: string | null;

@@ -29,7 +29,7 @@ import { ChannelImages } from "../src/backend/channel-images";
 import { ChannelService } from "../src/backend/channel-service";
 import { runCauseEffect } from "../src/backend/effect-boundary";
 import { MailboxStore } from "../src/backend/mailbox-store";
-import { OpenBotDatabase } from "../src/backend/openbot-database";
+import { PokebotsDatabase } from "../src/backend/pokebots-database";
 import { ChannelBridgeService } from "../src/main/channel-bridge-service";
 import { RoomsService } from "../src/main/rooms-service";
 import { startRoomsApiFixture } from "./rooms-api-fixture";
@@ -90,7 +90,7 @@ function agentSummary(root: string, id: string, name: string): AgentSummary {
 interface Host {
   name: string;
   directory: string;
-  database: OpenBotDatabase;
+  database: PokebotsDatabase;
   channels: ChannelService;
   bridge: ChannelBridgeService;
   scheduled: string[];
@@ -98,7 +98,7 @@ interface Host {
 }
 
 async function openHost(name: string, token: string, directory: string, agents: Array<[string, string]>) {
-  const database = new OpenBotDatabase(directory);
+  const database = new PokebotsDatabase(directory);
   await Effect.runPromise(database.initialize());
   const scheduled: string[] = [];
   const summaries = agents.map(([id, agentName]) => agentSummary(directory, id, agentName));

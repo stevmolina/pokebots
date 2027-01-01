@@ -17,10 +17,10 @@
 import assert from "node:assert/strict";
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
-import { createOpenBotLogger } from "@pokebots/logging";
+import { createPokebotsLogger } from "@pokebots/logging";
 import { type Browser, devices, type Page, webkit } from "playwright-core";
 
-const logger = createOpenBotLogger("web-streaming-frames-bench");
+const logger = createPokebotsLogger("web-streaming-frames-bench");
 const ROOT = resolve(import.meta.dirname, "..");
 const OUT = resolve(ROOT, ".openbot-build", "web-streaming-frames");
 const STORY = "web-workspace--long-conversation";
@@ -85,7 +85,7 @@ function streamAndCount(page: Page, marker: string, gapMs: number): Promise<Stre
       };
       requestAnimationFrame(frame);
       const started = performance.now();
-      await globalThis.openbotWebBench.stream(tokens, text, false, gap);
+      await globalThis.pokebotsWebBench.stream(tokens, text, false, gap);
       // Text that waits for a frame is applied in the next one, and drawn in the one after.
       await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
       const streamMs = Math.round(performance.now() - started);
@@ -139,19 +139,19 @@ async function openStory(browser: Browser, device: string, record: boolean): Pro
   const page = await context.newPage();
   // A Storybook that just started builds the story on its first load.
   await page.goto(`${storybook}/iframe.html?id=${STORY}&viewMode=story`, { timeout: 300_000 });
-  await page.waitForFunction("globalThis.openbotWebBench !== undefined", undefined, { timeout: 300_000 });
-  await page.evaluate("globalThis.openbotWebBench.ready");
+  await page.waitForFunction("globalThis.pokebotsWebBench !== undefined", undefined, { timeout: 300_000 });
+  await page.evaluate("globalThis.pokebotsWebBench.ready");
   await page.locator(".conversation-scroll").waitFor({ state: "attached", timeout: 60_000 });
-  await page.evaluate("globalThis.openbotWebBench.idle()");
+  await page.evaluate("globalThis.pokebotsWebBench.idle()");
   await steadyFrames(page);
   return page;
 }
 
 async function openChat(page: Page): Promise<void> {
-  const { open } = await page.evaluate<{ open: string }>("globalThis.openbotWebBench.agentNames");
+  const { open } = await page.evaluate<{ open: string }>("globalThis.pokebotsWebBench.agentNames");
   await page.locator(".sidebar-chat-list").getByText(open, { exact: true }).first().click();
   await page.locator(".conversation-scroll").waitFor({ state: "visible", timeout: 30_000 });
-  await page.evaluate("globalThis.openbotWebBench.idle()");
+  await page.evaluate("globalThis.pokebotsWebBench.idle()");
   await steadyFrames(page);
 }
 
@@ -172,7 +172,7 @@ async function measure(
     if (reading.chatVisible) {
       // The reply reaches the screen: the reveal of the last words ends after the turn does.
       await page.locator(".conversation-scroll").getByText(marker).first().waitFor({ timeout: 30_000 });
-      await page.evaluate("globalThis.openbotWebBench.idle()");
+      await page.evaluate("globalThis.pokebotsWebBench.idle()");
     }
     await page.screenshot({ path: resolve(OUT, `${label}-${name}-${pace}.png`) });
     return reading;
@@ -201,7 +201,7 @@ function median(readings: StreamReading[]): StreamReading {
 
 declare global {
   // The driver that `src/renderer/src/preview/bench-web-runtime.ts` installs in the story.
-  var openbotWebBench: { stream(tokens: number, marker: string, other?: boolean, gapMs?: number): Promise<void> };
+  var pokebotsWebBench: { stream(tokens: number, marker: string, other?: boolean, gapMs?: number): Promise<void> };
 }
 
 mkdirSync(OUT, { recursive: true });

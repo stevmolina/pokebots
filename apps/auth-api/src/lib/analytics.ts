@@ -18,11 +18,11 @@ import { type CollectionId, type ContentCollection, findArticle } from "./conten
 import { DOWNLOAD_PLATFORM_ORDER, type DownloadPlatform } from "./download-platforms";
 import { DPA_ROUTE } from "./dpa";
 import {
-  OPENBOT_ALTERNATE_DOWNLOAD_LINKS,
-  OPENBOT_ANDROID_APK_LINK,
-  OPENBOT_DOWNLOAD_LINKS,
-  OPENBOT_DOWNLOAD_PAGE_LINKS,
-  OPENBOT_LINKS,
+  POKEBOTS_ALTERNATE_DOWNLOAD_LINKS,
+  POKEBOTS_ANDROID_APK_LINK,
+  POKEBOTS_DOWNLOAD_LINKS,
+  POKEBOTS_DOWNLOAD_PAGE_LINKS,
+  POKEBOTS_LINKS,
 } from "./landing-links";
 import { MARKETPLACE_TAB_ROUTES } from "./marketplace-routes";
 import { MOBILE_APPS } from "./mobile-apps";
@@ -132,7 +132,7 @@ type LandingDestination =
   | "claude";
 
 type CollectionIndexRoute = ContentCollection["indexRoute"];
-type DownloadPagePath = (typeof OPENBOT_DOWNLOAD_PAGE_LINKS)[keyof typeof OPENBOT_DOWNLOAD_PAGE_LINKS];
+type DownloadPagePath = (typeof POKEBOTS_DOWNLOAD_PAGE_LINKS)[keyof typeof POKEBOTS_DOWNLOAD_PAGE_LINKS];
 type MarketplaceTabPath = (typeof MARKETPLACE_TAB_ROUTES)[keyof typeof MARKETPLACE_TAB_ROUTES];
 /**
  * The screens a report may name. Article paths carry the slug so one article can be told from
@@ -168,7 +168,7 @@ const FIXED_SCREEN_PATHS = [
   COMMERCIAL_LICENSE_ROUTE,
   DPA_ROUTE,
   CLA_ROUTE,
-  ...Object.values(OPENBOT_DOWNLOAD_PAGE_LINKS),
+  ...Object.values(POKEBOTS_DOWNLOAD_PAGE_LINKS),
   ...Object.values(MARKETPLACE_TAB_ROUTES),
   "/news",
   "/guides",
@@ -230,23 +230,23 @@ function createOpenPanelClient(options: OpenPanelOptions): OpenPanelClient {
 
 /** The download routes of each platform, reversed so a click can name the platform it asked for. */
 const DOWNLOAD_PLATFORMS_BY_HREF = new Map<string, LandingDownloadPlatform>([
-  [OPENBOT_DOWNLOAD_LINKS.macos, "macos"],
-  [OPENBOT_DOWNLOAD_LINKS.windows, "windows"],
-  [OPENBOT_DOWNLOAD_LINKS.linux, "linux"],
-  [OPENBOT_ALTERNATE_DOWNLOAD_LINKS.macos, "macos"],
-  [OPENBOT_ALTERNATE_DOWNLOAD_LINKS.linux, "linux"],
+  [POKEBOTS_DOWNLOAD_LINKS.macos, "macos"],
+  [POKEBOTS_DOWNLOAD_LINKS.windows, "windows"],
+  [POKEBOTS_DOWNLOAD_LINKS.linux, "linux"],
+  [POKEBOTS_ALTERNATE_DOWNLOAD_LINKS.macos, "macos"],
+  [POKEBOTS_ALTERNATE_DOWNLOAD_LINKS.linux, "linux"],
   [MOBILE_APPS.ios.href, "ios"],
   [MOBILE_APPS.android.href, "android"],
   // The APK is the Android app too. The event has no property that separates it from Google Play.
-  [OPENBOT_ANDROID_APK_LINK, "android"],
+  [POKEBOTS_ANDROID_APK_LINK, "android"],
 ]);
 
 const LINK_DESTINATIONS = new Map<string, LandingDestination>([
-  [OPENBOT_LINKS.download, "download_section"],
-  ...Object.values(OPENBOT_DOWNLOAD_PAGE_LINKS).map((path) => [path, "download_page"] as const),
-  [OPENBOT_LINKS.news, "news"],
-  [OPENBOT_LINKS.guides, "guides"],
-  [OPENBOT_LINKS.contact, "contact"],
+  [POKEBOTS_LINKS.download, "download_section"],
+  ...Object.values(POKEBOTS_DOWNLOAD_PAGE_LINKS).map((path) => [path, "download_page"] as const),
+  [POKEBOTS_LINKS.news, "news"],
+  [POKEBOTS_LINKS.guides, "guides"],
+  [POKEBOTS_LINKS.contact, "contact"],
   [TEAMS_ROUTE, "teams"],
   [PRICING_ROUTE, "pricing"],
   // The copies in other languages are the same destinations.
@@ -256,27 +256,27 @@ const LINK_DESTINATIONS = new Map<string, LandingDestination>([
   [pagePaths("/contact").pt, "contact"],
   [pagePaths("/teams").pt, "teams"],
   [pagePaths("/pricing").pt, "pricing"],
-  [OPENBOT_LINKS.x, "x"],
-  [OPENBOT_LINKS.threads, "threads"],
-  [OPENBOT_LINKS.linkedin, "linkedin"],
-  [OPENBOT_LINKS.reddit, "reddit"],
-  [OPENBOT_LINKS.instagram, "instagram"],
-  [OPENBOT_LINKS.tiktok, "tiktok"],
-  [OPENBOT_LINKS.facebook, "facebook"],
-  [OPENBOT_LINKS.discord, "discord"],
-  [OPENBOT_LINKS.repository, "repository"],
-  [OPENBOT_LINKS.releases, "releases"],
+  [POKEBOTS_LINKS.x, "x"],
+  [POKEBOTS_LINKS.threads, "threads"],
+  [POKEBOTS_LINKS.linkedin, "linkedin"],
+  [POKEBOTS_LINKS.reddit, "reddit"],
+  [POKEBOTS_LINKS.instagram, "instagram"],
+  [POKEBOTS_LINKS.tiktok, "tiktok"],
+  [POKEBOTS_LINKS.facebook, "facebook"],
+  [POKEBOTS_LINKS.discord, "discord"],
+  [POKEBOTS_LINKS.repository, "repository"],
+  [POKEBOTS_LINKS.releases, "releases"],
   // The same destination on this site: the release notes, reported under the name they had.
-  [OPENBOT_LINKS.changelog, "releases"],
-  [OPENBOT_LINKS.license, "license"],
-  [OPENBOT_LINKS.privacy, "privacy"],
+  [POKEBOTS_LINKS.changelog, "releases"],
+  [POKEBOTS_LINKS.license, "license"],
+  [POKEBOTS_LINKS.privacy, "privacy"],
   [PRIVACY_POLICY_ROUTE, "privacy"],
-  [OPENBOT_LINKS.documentation, "documentation"],
-  [OPENBOT_LINKS.troubleshooting, "troubleshooting"],
-  [OPENBOT_LINKS.architecture, "architecture"],
-  [OPENBOT_LINKS.contributing, "contributing"],
-  [OPENBOT_LINKS.codex, "codex"],
-  [OPENBOT_LINKS.claude, "claude"],
+  [POKEBOTS_LINKS.documentation, "documentation"],
+  [POKEBOTS_LINKS.troubleshooting, "troubleshooting"],
+  [POKEBOTS_LINKS.architecture, "architecture"],
+  [POKEBOTS_LINKS.contributing, "contributing"],
+  [POKEBOTS_LINKS.codex, "codex"],
+  [POKEBOTS_LINKS.claude, "claude"],
 ]);
 
 const EVENT_PROPERTY_ALLOWLIST = {
@@ -368,12 +368,12 @@ class LandingAnalytics {
     const handleClick = (event: MouseEvent) => {
       const target = event.target;
       const link = target instanceof Element ? target.closest<HTMLAnchorElement>("a[href]") : null;
-      if (link?.getAttribute("href")?.startsWith("openbot://")) {
+      if (/^(?:pokebots|openbot):\/\//u.test(link?.getAttribute("href") ?? "")) {
         this.#track("join_page_action", { action: "open_app" });
         return;
       }
       const href = link?.getAttribute("href");
-      const platform = DOWNLOAD_PLATFORM_ORDER.find((id) => OPENBOT_DOWNLOAD_LINKS[id] === href);
+      const platform = DOWNLOAD_PLATFORM_ORDER.find((id) => POKEBOTS_DOWNLOAD_LINKS[id] === href);
       if (platform) this.#track("join_page_action", { action: "download", platform });
     };
     return this.#replaceClickListener(document, handleClick, "/join");

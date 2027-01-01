@@ -2,7 +2,7 @@
 import { readFileSync } from "node:fs";
 import { DatabaseSync } from "node:sqlite";
 import { afterEach, describe, expect, it } from "vitest";
-import { migrateOpenBotDatabase } from "./openbot-database-schema";
+import { migratePokebotsDatabase } from "./pokebots-database-schema";
 
 // Failure modes: a database that v0.1.12 to v0.2.1 made loses a row on its first upgrade to the migration
 // registry; the upgrade leaves a schema that a new install does not have; a foreign key or a page is broken.
@@ -44,7 +44,7 @@ function releasedDatabase({ tag, markers }: ReleasedSchema): DatabaseSync {
 function freshDatabase(): DatabaseSync {
   const db = new DatabaseSync(":memory:");
   databases.push(db);
-  migrateOpenBotDatabase(db, { appliedAt });
+  migratePokebotsDatabase(db, { appliedAt });
   return db;
 }
 
@@ -256,7 +256,7 @@ describe("upgrade from a released schema before the migration registry", () => {
     const kept = Object.fromEntries(Object.entries(releasedColumns).filter(([table]) => !CHANGED_TABLES.has(table)));
     const before = releasedRows(db, kept);
 
-    migrateOpenBotDatabase(db, { appliedAt });
+    migratePokebotsDatabase(db, { appliedAt });
 
     expect(releasedRows(db, kept)).toEqual(before);
     expectHealthy(db);
@@ -354,7 +354,7 @@ describe("upgrade from a released schema before the migration registry", () => {
     db.exec(`CREATE TEMP TRIGGER fail_marker BEFORE INSERT ON schema_migrations WHEN new.version = 8
       BEGIN SELECT RAISE(ABORT, 'late failure'); END;`);
 
-    expect(() => migrateOpenBotDatabase(db, { appliedAt })).toThrow("migration to version 8 failed");
+    expect(() => migratePokebotsDatabase(db, { appliedAt })).toThrow("migration to version 8 failed");
     expect(userTables(db)).toEqual(Object.keys(tables).sort());
     expect(releasedRows(db, tables)).toEqual(before);
     expect(columnNames(db, "projection_reactions")).toEqual(tables.projection_reactions);
@@ -366,7 +366,7 @@ describe("upgrade from a released schema before the migration registry", () => {
     expect(db.prepare("PRAGMA foreign_keys").get()).toEqual({ foreign_keys: 1 });
 
     db.exec("DROP TRIGGER fail_marker");
-    migrateOpenBotDatabase(db, { appliedAt });
+    migratePokebotsDatabase(db, { appliedAt });
     expectHealthy(db);
     expect(db.prepare("SELECT COUNT(*) AS count FROM projection_thread_messages").get()).toEqual({ count: 3 });
   });

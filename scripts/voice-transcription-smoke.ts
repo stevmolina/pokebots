@@ -24,7 +24,7 @@ import {
   VOICE_MODELS,
   type VoiceLanguage,
 } from "@pokebots/contracts/ipc";
-import { createOpenBotLogger } from "@pokebots/logging";
+import { createPokebotsLogger } from "@pokebots/logging";
 import { Effect } from "effect";
 import { VoiceApiKeyStore } from "../src/main/voice-api-key-store";
 import { openScribeSocket } from "../src/main/voice-cloud-stream";
@@ -60,7 +60,7 @@ const MAXIMUM_WORD_ERROR_RATE = 0.15;
 const PCM_FROM_JSON = `data:text/javascript,process.prependListener("message",(m)=>{if(m&&typeof m==="object"&&Array.isArray(m.pcm))m.pcm=Uint8Array.from(m.pcm)});`;
 const FAILURES: readonly VoiceTranscriptionFailure[] = ["runtime-unavailable", "model-load-failed", "inference-failed"];
 
-const logger = createOpenBotLogger("voice-transcription-smoke");
+const logger = createPokebotsLogger("voice-transcription-smoke");
 
 /**
  * Each sample starts with a short word: a model that loses the first word fails here. The English

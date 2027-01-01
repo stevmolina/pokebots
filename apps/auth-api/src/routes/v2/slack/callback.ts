@@ -4,8 +4,8 @@ import { runApiResponse } from "../../../server/effect-runtime";
 import { requestSlackApp, slackInstallReturnPage } from "../../../server/request-auth";
 import { SlackAppError } from "../../../server/slack-app";
 
-// Slack returns here after the OpenBot app's install. The sealed grant goes to `/slack/connect` in
-// the URL fragment, which the browser does not send to any server, and that page opens OpenBot.
+// Slack returns here after the Pokebots app's install. The sealed grant goes to `/slack/connect` in
+// the URL fragment, which the browser does not send to any server, and that page opens Pokebots.
 export const Route = createFileRoute("/v2/slack/callback")({
   server: {
     handlers: {
@@ -29,7 +29,11 @@ export const Route = createFileRoute("/v2/slack/callback")({
               return redirect(
                 new URL(`${result.returnUrl}?${new URLSearchParams({ nonce: result.nonce, grant: result.grant })}`),
               );
-            target.hash = new URLSearchParams({ nonce: result.nonce, grant: result.grant }).toString();
+            target.hash = new URLSearchParams({
+              nonce: result.nonce,
+              grant: result.grant,
+              ...(result.appScheme ? { scheme: result.appScheme } : {}),
+            }).toString();
             return redirect(target);
           }),
           (error) => {

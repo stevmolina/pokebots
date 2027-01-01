@@ -1,9 +1,9 @@
-# OpenBot Telegram bot
+# Pokebots Telegram bot
 
-The one OpenBot Telegram bot, `@meetOpenBot` (bot ID `8630107594`). The OpenBot app links a chat
-with a one-use `t.me` link, and the chat is linked to the OpenBot server that made the link. People
+The one Pokebots Telegram bot, `@meetOpenBot` (bot ID `8630107594`). The Pokebots app links a chat
+with a one-use `t.me` link, and the chat is linked to the Pokebots server that made the link. People
 mention the bot in a group, reply to it, or send it a direct message, and the Telegram Orchestrator
-agent on that OpenBot server asks the right agent and answers. No code runs here: this file lists the
+agent on that Pokebots server asks the right agent and answers. No code runs here: this file lists the
 settings of the bot in @BotFather.
 
 Only Signal (`remote/api`) has the bot token. Telegram posts each update to Signal, and Signal makes
@@ -16,11 +16,11 @@ Make the bot with `/newbot` in [@BotFather](https://t.me/BotFather), and copy th
 
 - **Privacy mode** (`/setprivacy`): Disable. With privacy mode on, Telegram does not send a plain
   `@meetOpenBot` mention to a bot that is not an admin of the group, so only replies work there.
-  With it off, Telegram sends the bot every message of the group. OpenBot answers only a mention, a
+  With it off, Telegram sends the bot every message of the group. Pokebots answers only a mention, a
   reply to the bot, or a message of a reply chain that an agent answers. A group must remove the bot
   and add it again before the new setting applies. An admin bot gets every message in both cases.
 - **Allow groups**: keep it on (the default).
-- **Commands**: set none. `/start` is only the link from the OpenBot app, and `stop` is a word or a
+- **Commands**: set none. `/start` is only the link from the Pokebots app, and `stop` is a word or a
   button, not a command.
 - **Profile photo** (`/setuserpic`): a square image of 512×512 or more, with a solid background.
   Telegram stores it as JPEG, so a transparent background becomes black. Telegram shows it in a
@@ -80,7 +80,7 @@ curl -s "https://api.telegram.org/bot<token>/getWebhookInfo"
 
 - With privacy mode on, a plain mention does not reach a bot that is not an admin of the group.
   Only replies to the bot and commands do. This is why privacy mode is off.
-- A basic group has no reply threads. OpenBot keeps the reply chain in memory, so after a restart an
+- A basic group has no reply threads. Pokebots keeps the reply chain in memory, so after a restart an
   older chain needs a mention or a reply to the bot.
 - A group has no private message. When a person who is not the requester presses an approval button,
   the bot answers in the chat.

@@ -1,5 +1,5 @@
 /**
- * Routine results: an agent routine's answer sent on to a messaging place outside OpenBot.
+ * Routine results: an agent routine's answer sent on to a messaging place outside Pokebots.
  *
  * The routine's run is not changed: it succeeds when its agent answers, and the delivery of that answer
  * has a status of its own. When a run of a routine with a destination succeeds, the sweep keeps its
@@ -30,13 +30,13 @@ import type {
   SetRoutineResultDestinationInput,
 } from "@pokebots/contracts/ipc";
 import { sourceText } from "@pokebots/i18n/source";
-import { createOpenBotLogger } from "@pokebots/logging";
+import { createPokebotsLogger } from "@pokebots/logging";
 import { Cause, Context, Effect, Exit, Fiber, Layer, ManagedRuntime, Schema, Scope, Semaphore } from "effect";
 import { isNoUpdateAnswer } from "../agent/routine-quiet-runs";
 import type { MessagingPostFailure } from "../messaging/messaging-threads";
 import type { RoutineResultOutgoing, RoutineResultStore } from "./routine-result-store";
 
-const logger = createOpenBotLogger("routine-results");
+const logger = createPokebotsLogger("routine-results");
 
 /** How far back a sweep looks for a run whose answer has no delivery yet. */
 const SWEEP_WINDOW_MS = 7 * 24 * 60 * 60 * 1000;

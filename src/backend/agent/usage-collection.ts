@@ -2,12 +2,12 @@ import { randomUUID } from "node:crypto";
 import { accountUsageCoversModel, isKeyOnlyProvider } from "@pokebots/contracts/agent-providers";
 import { type AgentSummary, isAgentModel, type UsageTokens, WORKFLOWS_USAGE_ID } from "@pokebots/contracts/ipc";
 import { type DynamicRecord, isDynamicRecord } from "@pokebots/contracts/runtime-values";
-import { createOpenBotLogger } from "@pokebots/logging";
+import { createPokebotsLogger } from "@pokebots/logging";
 import type { AgentUsage } from "../database/agent-usage";
 import type { ProviderSession } from "../database/provider-sessions";
 import { getRecord, getString } from "../protocol";
 
-const logger = createOpenBotLogger("usage-collection");
+const logger = createPokebotsLogger("usage-collection");
 const GROK_USD_TICKS = 10_000_000_000;
 
 function count(value: unknown): number | null {
@@ -211,7 +211,7 @@ export function workflowUsageObserver(
 
 /**
  * Collects the usage of one background side session under its agent: a memory review, an
- * `openbot.web_search` turn, or the spoken summary of a long answer for live voice. The side session
+ * `pokebots.web_search` turn, or the spoken summary of a long answer for live voice. The side session
  * has its own id, so its counters never meet those of the agent's turns.
  */
 export function sideSessionUsageObserver(

@@ -142,7 +142,7 @@ async function runHost(root: string): Promise<void> {
   const { AgentStore } = await import("../src/backend/agent-store");
   const { runCauseEffect } = await import("../src/backend/effect-boundary");
   const { MailboxStore } = await import("../src/backend/mailbox-store");
-  const { OpenBotDatabase } = await import("../src/backend/openbot-database");
+  const { PokebotsDatabase } = await import("../src/backend/pokebots-database");
   const unused = () => Effect.die(new Error("Not used by this check."));
   const browser: AgentBrowserHost = {
     listTabs: () => [],
@@ -164,7 +164,7 @@ async function runHost(root: string): Promise<void> {
     agentTab: () => null,
   };
   const userData = join(root, "user-data");
-  const database = new OpenBotDatabase(userData);
+  const database = new PokebotsDatabase(userData);
   const store = new AgentStore(userData, join(root, "home"), database);
   const mailbox = new MailboxStore(userData, store.sharedRoot, database);
   let armed = false;

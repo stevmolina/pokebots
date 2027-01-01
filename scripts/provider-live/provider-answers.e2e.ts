@@ -18,7 +18,7 @@ test("the agent answers a message", async ({ app, screen, browser }) => {
   const agentId = await browser.evaluate(
     async (input) =>
       (
-        await window.openbot.agent.createAgent({
+        await window.pokebots.agent.createAgent({
           name: input.name,
           description: "Answers one test message.",
           avatarSeed: `live-${input.provider}`,
@@ -46,9 +46,9 @@ test("the agent answers a message", async ({ app, screen, browser }) => {
     await app.screenshot("no-answer").catch(() => undefined);
     throw error;
   } finally {
-    // The agent has a folder in the user's OpenBot home, outside the profile.
+    // The agent has a folder in the user's Pokebots home, outside the profile.
     await browser
-      .evaluate((id) => window.openbot.agent.deleteAgent(id).then(() => null), agentId)
+      .evaluate((id) => window.pokebots.agent.deleteAgent(id).then(() => null), agentId)
       .catch(() => undefined);
   }
 });

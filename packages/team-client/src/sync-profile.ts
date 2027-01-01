@@ -52,18 +52,18 @@ const QUERY_KEY = /^[A-Za-z]+$/;
 let installed: RemoteSyncProfileSink | null = null;
 let inFlight = 0;
 
-/** Desktop main installs its file sink here. Web and the harness use `globalThis.__openbotSyncProfile`. */
+/** Desktop main installs its file sink here. Web and the harness use `globalThis.__pokebotsSyncProfile`. */
 export function installRemoteSyncProfileSink(sink: RemoteSyncProfileSink | null): void {
   installed = sink;
 }
 
 declare global {
   // The sink that the `perf:remote` harness installs in a web page before the app loads.
-  var __openbotSyncProfile: RemoteSyncProfileSink | undefined;
+  var __pokebotsSyncProfile: RemoteSyncProfileSink | undefined;
 }
 
 function activeSink(): RemoteSyncProfileSink | null {
-  return installed ?? globalThis.__openbotSyncProfile ?? null;
+  return installed ?? globalThis.__pokebotsSyncProfile ?? null;
 }
 
 function now(): number {

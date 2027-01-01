@@ -222,7 +222,7 @@
 }
 
 /* On-light text on the light-theme success fill is 3:1. The darker success-text fill keeps AA. */
-:root[data-openbot-color-scheme="light"] .ui-block-card[data-status="answered"] .ui-block-header > .ui-block-status {
+:root[data-pokebots-color-scheme="light"] .ui-block-card[data-status="answered"] .ui-block-header > .ui-block-status {
   background: var(--pokebots-success-text);
 }
 

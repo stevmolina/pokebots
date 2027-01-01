@@ -5,7 +5,7 @@ import type {
   DynamicIslandPromptItem,
 } from "@pokebots/contracts/ipc";
 import type { DynamicIslandViewState } from "@pokebots/ui";
-import { OpenBotDynamicIsland } from "@pokebots/ui/features/dynamic-island/OpenBotDynamicIsland";
+import { PokebotsDynamicIsland } from "@pokebots/ui/features/dynamic-island/PokebotsDynamicIsland";
 import type { JSX } from "@solidjs/web";
 import { createMemo, createSignal } from "solid-js";
 import { fn } from "storybook/test";
@@ -38,7 +38,7 @@ function DynamicIslandDemo(props: DynamicIslandDemoProps): JSX.Element {
     <DynamicIslandDisplayComparison
       defaultState={props.defaultState}
       renderIsland={(preview) => (
-        <OpenBotDynamicIsland
+        <PokebotsDynamicIsland
           presentation={presentation()}
           state={preview.state()}
           displayMode={preview.displayMode}
@@ -312,7 +312,7 @@ export const OpenChatReturnsToIdle: Story = {
       renderIsland={(preview) => {
         const [presentation, setPresentation] = createSignal(presentationFor("chat", "standard", "single"));
         return (
-          <OpenBotDynamicIsland
+          <PokebotsDynamicIsland
             presentation={presentation()}
             state={preview.state()}
             displayMode={preview.displayMode}

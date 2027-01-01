@@ -13,15 +13,15 @@ import { WebWorkspace } from "../src/renderer/src/features/web-client/WebWorkspa
 import type { WebRuntimeFactory } from "../src/renderer/src/features/web-client/web-client-context";
 import { STORY_AGENT } from "../src/renderer/src/preview/fixtures";
 import { mockAccountCatalogFetch } from "../src/renderer/src/preview/mock-account-catalog";
-import { createMockOpenBot } from "../src/renderer/src/preview/mock-openbot";
+import { createMockPokebots } from "../src/renderer/src/preview/mock-pokebots";
 import { mockWebRuntimeFor } from "../src/renderer/src/preview/mock-web-runtime";
-import { OpenBotPlayground } from "../src/renderer/src/preview/OpenBotPlayground";
+import { PokebotsPlayground } from "../src/renderer/src/preview/PokebotsPlayground";
 import { steerWait, steerWaitMessages, steerWaitOptions } from "../src/renderer/stories/steer-wait-fixtures";
 import "../src/renderer/src/styles.css";
 import "../src/renderer/src/features/web-client/web-client.css";
 
 const view = new URL(location.href).searchParams.get("view");
-const mock = createMockOpenBot({ ...steerWaitOptions(), steerWaits: [] });
+const mock = createMockPokebots({ ...steerWaitOptions(), steerWaits: [] });
 const [waits, setWaits] = createSignal<AgentSteerWait[]>([]);
 let current: AgentSteerWait[] = [];
 let refuses = false;
@@ -142,6 +142,6 @@ function Thread() {
 }
 
 render(() => {
-  if (view === "app") return <OpenBotPlayground dependencies={{ createMock: () => mock, renderApp: () => <App /> }} />;
+  if (view === "app") return <PokebotsPlayground dependencies={{ createMock: () => mock, renderApp: () => <App /> }} />;
   return view === "thread" ? <Thread /> : <Web />;
 }, document.body);

@@ -14,7 +14,7 @@ import { createRequire } from "node:module";
 import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { sourceText } from "@pokebots/i18n/source";
-import { createOpenBotLogger } from "@pokebots/logging";
+import { createPokebotsLogger } from "@pokebots/logging";
 import type { RemoteConnectionFailure, RemoteRecoveryStatus } from "@pokebots/team-client";
 import { type OnLoadResultObject, plugin } from "bun";
 
@@ -28,7 +28,7 @@ const LAST_SERVER_WAIT_MS = 15_000;
 const PEER_CONNECT_DEADLINE_MS = 30_000;
 /** Timers of many cases run together, so an event can come this much later than its time. */
 const TIMER_SLACK_MS = 1_200;
-const logger = createOpenBotLogger("mobile-startup-server-e2e");
+const logger = createPokebotsLogger("mobile-startup-server-e2e");
 const require = createRequire(import.meta.url);
 
 /** What the hidden page of a server answers to a connect. */

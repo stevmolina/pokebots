@@ -115,7 +115,7 @@
 set -euo pipefail
 umask 077
 
-CONFIG=${OPENBOT_VPS_UPDATE_CONFIG:-/etc/openbot-vps-update.env}
+CONFIG=${POKEBOTS_VPS_UPDATE_CONFIG:-${OPENBOT_VPS_UPDATE_CONFIG:-/etc/openbot-vps-update.env}}
 # shellcheck disable=SC1090 # Root owns the file; `setup` writes it.
 if [ -r "$CONFIG" ]; then . "$CONFIG"; fi
 

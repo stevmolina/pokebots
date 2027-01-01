@@ -61,7 +61,8 @@ fi
 if [ "$mode" = hosted ]; then
   while IFS='=' read -r key value; do
     case $key in
-      OPENBOT_HOSTED_HOST_ID | OPENBOT_HOSTED_CLAIM) export "$key=$value" ;;
+      OPENBOT_HOSTED_HOST_ID | POKEBOTS_HOSTED_HOST_ID) export "OPENBOT_HOSTED_HOST_ID=$value" ;;
+      OPENBOT_HOSTED_CLAIM | POKEBOTS_HOSTED_CLAIM) export "OPENBOT_HOSTED_CLAIM=$value" ;;
     esac
   done <"$state/env"
   export OPENBOT_HOSTED_SERVER=1
@@ -75,8 +76,8 @@ requested_size=""
 if [ -r /opt/OpenBot/hosted/openbot.env ]; then
   while IFS='=' read -r key value || [ -n "$key" ]; do
     case $key in
-      OPENBOT_AUTH_API_URL) export "$key=$value" ;;
-      OPENBOT_DISPLAY_SIZE) requested_size=$value ;;
+      OPENBOT_AUTH_API_URL | POKEBOTS_AUTH_API_URL) export "OPENBOT_AUTH_API_URL=$value" ;;
+      OPENBOT_DISPLAY_SIZE | POKEBOTS_DISPLAY_SIZE) requested_size=$value ;;
     esac
   done </opt/OpenBot/hosted/openbot.env
 fi

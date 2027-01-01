@@ -11,15 +11,15 @@
 import assert from "node:assert/strict";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
-import type { ConversationPage, OpenBotDesktopApi, QueueDeliveryStatus } from "@pokebots/contracts/ipc";
-import { createOpenBotLogger } from "@pokebots/logging";
+import type { ConversationPage, PokebotsDesktopApi, QueueDeliveryStatus } from "@pokebots/contracts/ipc";
+import { createPokebotsLogger } from "@pokebots/logging";
 import { assertMutationAllowed, connectToDevApp } from "./dev-automation/cdp-client";
 import { readDevInstanceRecords } from "./dev-automation/instance-registry";
 
 // The page functions below run in the app window, where the preload bridge sets this.
 declare global {
   interface Window {
-    openbot: OpenBotDesktopApi;
+    pokebots: PokebotsDesktopApi;
   }
 }
 
@@ -56,19 +56,19 @@ assertMutationAllowed({
   instanceNamed: true,
   target: instance.instanceId,
 });
-const session = await connectToDevApp(instance.remoteDebuggingPort, createOpenBotLogger("mailbox-reconcile-e2e"), {
+const session = await connectToDevApp(instance.remoteDebuggingPort, createPokebotsLogger("mailbox-reconcile-e2e"), {
   expectedRendererPort: instance.rendererPort,
   ownerPid: instance.pid,
 });
 const page = session.page;
 
 function readPage(): Promise<ConversationPage> {
-  return page.evaluate((id) => window.openbot.agent.readConversationPage({ agentId: id, limit: 100 }), agentId);
+  return page.evaluate((id) => window.pokebots.agent.readConversationPage({ agentId: id, limit: 100 }), agentId);
 }
 
 try {
   const receipt = await page.evaluate(
-    ({ id, text }) => window.openbot.agent.sendMessage({ agentId: id, text, clientMessageId: crypto.randomUUID() }),
+    ({ id, text }) => window.pokebots.agent.sendMessage({ agentId: id, text, clientMessageId: crypto.randomUUID() }),
     { id: agentId, text: PROMPT },
   );
   const deliveryId = receipt.deliveries.find((delivery) => delivery.recipientAgentId === agentId)?.id;

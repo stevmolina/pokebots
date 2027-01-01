@@ -16,7 +16,7 @@ import { type JSX, Portal } from "@solidjs/web";
 import { createSignal, createStore, For, onSettled, Show } from "solid-js";
 import type { Meta, StoryObj } from "storybook-solidjs-vite";
 import { requireFixture, STORY_AGENT_SUMMARIES, STORY_AGENTS } from "../src/preview/fixtures";
-import type { MockOpenBotControls } from "../src/preview/mock-openbot";
+import type { MockPokebotsControls } from "../src/preview/mock-pokebots";
 import { openChat, PrototypeApp } from "./prototype-support";
 
 const meta = {
@@ -215,7 +215,7 @@ function CaseCard(props: { name: Case; onClose: () => void }): JSX.Element {
  */
 function ComposerStackPlayground(props: { artifacts?: boolean } = {}) {
   let root: HTMLDivElement | undefined;
-  let mock: MockOpenBotControls | undefined;
+  let mock: MockPokebotsControls | undefined;
   const [queueShown, setQueueShown] = createSignal(false);
   const [stack, setStack] = createSignal<Element | null>(null);
   const [shown, setShown] = createStore<Partial<Record<Case, boolean>>>({});

@@ -467,7 +467,7 @@ export function ConversationPanels(panelProps: { onOpenUsage?: ((trigger: HTMLBu
   const routineRunCommand = createMemo(() => {
     if (props.runtime) return props.runtime.routineRunCommand;
     return serverCanAdminister(props.server, ROUTINE_RUN_COMMAND_CAPABILITY)
-      ? window.openbot.agent.automationRunCommand
+      ? window.pokebots.agent.automationRunCommand
       : undefined;
   });
   const routineResultsServerId = createMemo((): string | RoutineResultsCalls | undefined => {
@@ -487,7 +487,7 @@ export function ConversationPanels(panelProps: { onOpenUsage?: ((trigger: HTMLBu
   const readMemoryLimit = (serverId: string): Promise<number> => {
     const web = props.runtime?.agentMemoryLimit;
     if (props.runtime) return web ? web() : Promise.reject(new Error(t("conversation.panels.tryAgain")));
-    return window.openbot.hostAdmin.getAgentMemoryLimit(serverId).then(({ limit }) => limit);
+    return window.pokebots.hostAdmin.getAgentMemoryLimit(serverId).then(({ limit }) => limit);
   };
   const [remoteMemoryLimit, setRemoteMemoryLimit] = createSignal<{ serverId: string; limit: number } | null>(null);
   createEffect(

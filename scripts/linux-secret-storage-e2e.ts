@@ -1,9 +1,9 @@
 // Runs the real Electron with the secret storage of `src/main/secret-storage-cipher.ts` and checks
 // that a secret lives through a restart when the Linux keyring loses its key:
-// 1. With no keyring, OpenBot makes its own 0600 key file, and the secret opens after a restart.
+// 1. With no keyring, Pokebots makes its own 0600 key file, and the secret opens after a restart.
 // 2. With a keyring that keeps its key, `safeStorage` keeps the secret and no key file is made.
 // 3. When the next start has a new keyring (one that keeps its items only in memory, or a locked
-//    one that Chromium replaces), the old secret does not open. OpenBot then makes the key file, and
+//    one that Chromium replaces), the old secret does not open. Pokebots then makes the key file, and
 //    a secret that it writes after that opens after the next restart with yet another keyring.
 // 4. A hosted server (boat): an older release kept the secret in an unlocked login keyring, as
 //    `scripts/hosting/openbot-hosted-server` starts it. The upgrade keeps the keyring and makes no key
@@ -129,7 +129,7 @@ try {
     assert.equal(read?.madeKeyFile, false, "no keyring: a restart uses the same key file");
   }
 
-  // 5. The macOS rules, with no keyring: the Keychain refused OpenBot.
+  // 5. The macOS rules, with no keyring: the Keychain refused Pokebots.
   {
     const steps = await runCase("macOS rules: no keyring", [
       { name: "first start writes", step: "write", value: "secret-without-keychain", platform: "darwin" },

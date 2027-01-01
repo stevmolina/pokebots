@@ -7,7 +7,7 @@
 import {
   isWorkflowStepKind,
   nodeAgentId,
-  type OpenBotDesktopApi,
+  type PokebotsDesktopApi,
   type StartWorkflowRunInput,
   WORKFLOW_AUTO_VERSION_INTERVAL_MS,
   WORKFLOW_MAX_VERSIONS,
@@ -136,7 +136,7 @@ function previewQuote(kind: "image" | "video", duration: number, resolution: str
 export function mockWorkflows(
   seeds: readonly MockWorkflowSeed[],
   emit: (workflowId: string) => void,
-): OpenBotDesktopApi["workflows"] {
+): PokebotsDesktopApi["workflows"] {
   const records = new Map<string, MockWorkflowRecord>();
   const stamp = () => new Date().toISOString();
   /** The webhook triggers that have a secret, as `<workflowId>/<nodeId>`. The host makes a route only then. */

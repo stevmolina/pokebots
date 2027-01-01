@@ -9,10 +9,10 @@
 import assert from "node:assert/strict";
 import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
-import { createOpenBotLogger } from "@pokebots/logging";
+import { createPokebotsLogger } from "@pokebots/logging";
 import { type Page, webkit } from "playwright-core";
 
-const logger = createOpenBotLogger("web-reconnect-notice-e2e");
+const logger = createPokebotsLogger("web-reconnect-notice-e2e");
 const ROOT = resolve(import.meta.dirname, "..");
 const OUT = resolve(ROOT, ".openbot-build", "web-reconnect-notice");
 const STORY = "web-workspace--connection-drop";

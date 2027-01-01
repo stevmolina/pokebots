@@ -4,14 +4,14 @@ import { onCleanup } from "solid-js";
 import { describe, expect, it, vi } from "vitest";
 import { channelStoryMemberMessage } from "../../../stories/channel-story-support";
 import { StoryConversation } from "../../../stories/conversation-story-support";
-import { createMockOpenBot } from "../../../stories/mock-openbot";
+import { createMockPokebots } from "../../../stories/mock-pokebots";
 import type { ConversationChannelSource } from "./conversation-types";
 
 const url = "https://gloss.stevmolina.com/";
 const owner = { agentId: "room-agent", threadId: "room-thread" };
 
 async function clickRoomLink(browserOwner: typeof owner | null, failTab = false) {
-  const mock = createMockOpenBot();
+  const mock = createMockPokebots();
   const openUrl = vi.fn(async () => undefined);
   const openMessageLink = vi.fn(async () => null);
   const openTab = vi.fn(async () => {

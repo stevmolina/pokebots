@@ -63,7 +63,7 @@ export class McpHostSignIns {
   /**
    * The same sign-in, with no tab: the page address waits in `relayPage` for the administrator's own
    * computer to open, and the grant comes back through `SignInRelayHost`. `deepLinkRedirectUrl` is
-   * the link that computer returns to OpenBot on, when it has one (`sign-in-relay-deep-link-v1`).
+   * the link that computer returns to Pokebots on, when it has one (`sign-in-relay-deep-link-v1`).
    */
   startRelay(input: TestMcpServerInput, deepLinkRedirectUrl?: string) {
     return this.#pages.start(

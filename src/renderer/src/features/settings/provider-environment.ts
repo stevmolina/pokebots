@@ -2,7 +2,7 @@ import {
   type AgentProviderId,
   agentProviderName,
   isProviderEnvironmentProvider,
-  type OpenBotDesktopApi,
+  type PokebotsDesktopApi,
   type ProviderEnvironment,
   type ProviderEnvironmentVariableInput,
 } from "@pokebots/contracts/ipc";
@@ -12,12 +12,12 @@ import { createHostSetting } from "./host-setting-state";
 
 /** The variable calls of one server's host. The desktop reaches them through main. */
 export type HostProviderEnvironmentCalls = Pick<
-  OpenBotDesktopApi["hostAdmin"],
+  PokebotsDesktopApi["hostAdmin"],
   "getProviderEnvironment" | "setProviderEnvironment"
 >;
 
 export interface HostProviderEnvironmentOptions {
-  /** The calls of a client with no `window.openbot`, such as the web client. */
+  /** The calls of a client with no `window.pokebots`, such as the web client. */
   calls?: HostProviderEnvironmentCalls;
 }
 
@@ -37,7 +37,7 @@ export function createProviderEnvironment(
   status: () => unknown,
 ): () => ((provider: AgentProviderId) => ProviderEnvironmentControl | undefined) | undefined {
   const { t } = useText();
-  const calls = (): HostProviderEnvironmentCalls => source()?.calls ?? window.openbot.hostAdmin;
+  const calls = (): HostProviderEnvironmentCalls => source()?.calls ?? window.pokebots.hostAdmin;
 
   /** Runs when a provider page opens, so its effects end when the page closes. */
   function open(provider: AgentProviderId): ProviderEnvironmentControl | undefined {

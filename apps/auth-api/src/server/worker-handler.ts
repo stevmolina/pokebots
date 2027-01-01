@@ -20,6 +20,7 @@ import {
   RemoteControlPlane,
   type RemoteFailure,
 } from "./remote-control-plane";
+import { renamedContentRedirect } from "./renamed-content";
 import { SalesAnalyticsDelivery } from "./sales-analytics-delivery";
 import { checkSignalEntry, SIGNAL_ENTRY_CRON, type SignalEntryBindings } from "./signal-entry-failover";
 import type { WorkerBindings } from "./types";
@@ -48,6 +49,8 @@ export function createWorkerHandler(
       const bindings = workerBindings.DB ? { ...workerBindings, DB: observedD1(workerBindings.DB) } : workerBindings;
       const hostRedirect = canonicalHostRedirect(request);
       if (hostRedirect) return hostRedirect;
+      const renamed = renamedContentRedirect(request);
+      if (renamed) return renamed;
       if (request.method === "GET" && new URL(request.url).pathname === "/billing/checkout-return") {
         return runApiEffect(checkoutReturnResponse(request, bindings));
       }

@@ -318,9 +318,9 @@ export const messages = {
   "settings.shortcutRecorder.needsModifier": "请在快捷键中加入 {keys}。",
   "settings.analytics.title": "将分析数据关联到我的账号",
   "settings.analytics.description":
-    "开启：使用情况和可靠性元数据连同你的账号 ID 和邮箱发送到 Pokebots 自托管的分析服务，包括你和你的助手访问的网站、工具使用情况和每日设置摘要。关闭：仅随一个随机安装 ID 发送基本使用情况，例如轮次和 token 数量。绝不发送聊天、文件和提示词。",
+    "开启：使用情况和可靠性元数据连同你的账号 ID 和邮箱发送到 Pokebots 的分析服务，包括你和你的助手访问的网站、工具使用情况和每日设置摘要。关闭：仅随一个随机安装 ID 发送基本使用情况，例如轮次和 token 数量。绝不发送聊天、文件和提示词。",
   "settings.analytics.webDescription":
-    "开启：使用情况和可靠性元数据连同你的账号 ID 和邮箱发送到 Pokebots 自托管的分析服务。关闭：相同的元数据仅随一个随机安装 ID 发送。绝不发送聊天、文件和提示词。该设置仅对该浏览器生效。",
+    "开启：使用情况和可靠性元数据连同你的账号 ID 和邮箱发送到 Pokebots 的分析服务。关闭：相同的元数据仅随一个随机安装 ID 发送。绝不发送聊天、文件和提示词。该设置仅对该浏览器生效。",
   "settings.localAccess.title": "允许此电脑上的 Bot OS 管理我的机器人",
   "settings.localAccess.description":
     "开启：在此电脑上以你的身份运行的程序可以读取你的机器人的聊天和文件，还可以读取和更改机器人及其指令、记忆、技能和自动化任务。它们不需要账号。你的机器人也可能是这样的程序，包括部分访问权限为“仅工作区”的机器人。关闭：程序无法执行这些操作。",
@@ -488,7 +488,7 @@ export const messages = {
   "settings.profile.share.copied": "图片已复制",
   "settings.profile.share.copyFailed": "无法复制图片。",
   "settings.profile.share.createFailed": "无法生成图片。",
-  "settings.profile.share.fileName": "openbot-activity.png",
+  "settings.profile.share.fileName": "pokebots-activity.png",
   // The text in the image to share.
   "settings.profile.share.caption": "我与 Pokebots 的过去六个月",
   "settings.profile.activity.title": "这台电脑上的活动",
@@ -537,7 +537,7 @@ export const messages = {
   "settings.profile.sessions.disconnectFailed": "无法断开该会话，请重试。",
   "settings.profile.sessions.disconnectConfirm.title": "断开该会话？",
   "settings.profile.sessions.disconnectConfirm.description": "这台设备将退出你的账号登录，必须重新登录才能连接。",
-  // The Updates tab. {target} is "OpenBot v1.2.3" or settings.updates.target.latest.
+  // The Updates tab. {target} is "Pokebots v1.2.3" or settings.updates.target.latest.
   "settings.updates.title": "Pokebots 更新",
   "settings.updates.track.title": "更新通道",
   "settings.updates.track.description": "稳定版只接收经过测试的 Pokebots 版本。",
@@ -578,7 +578,7 @@ export const messages = {
   "settings.updates.keepAgentsRunning.title": "更新期间保持代理运行",
   "settings.updates.keepAgentsRunning.description":
     "Pokebots 为更新而重启时，Codex、Claude 和 OpenCode 的回复会继续生成。其他提供商以及访问权限为“仅工作区”的 OpenCode 智能体仍像以前一样停止后恢复。更改在重启 Pokebots 后生效。",
-  // Restart OpenBot, or install a downloaded update, when no agent works.
+  // Restart Pokebots, or install a downloaded update, when no agent works.
   "settings.updates.idleRestart.title": "重启 Pokebots",
   "settings.updates.idleRestart.relaunchDescription": "助手空闲时 Pokebots 会重启。新的自动化任务会等到那时再运行。",
   "settings.updates.idleRestart.updateDescription":

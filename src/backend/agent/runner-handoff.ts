@@ -16,24 +16,24 @@
  */
 import { setTimeout as sleep } from "node:timers/promises";
 import { sourceText } from "@pokebots/i18n/source";
-import { createOpenBotLogger } from "@pokebots/logging";
+import { createPokebotsLogger } from "@pokebots/logging";
 import { Effect, Option, Schema } from "effect";
 import type { AgentClient } from "../agent-client";
 import { deleteAggregateHistory } from "../database/database-core";
 import { withTransaction } from "../database/sqlite-transaction";
 import type { MailboxStore } from "../mailbox-store";
-import type { OpenBotDatabase } from "../openbot-database";
+import type { PokebotsDatabase } from "../pokebots-database";
 import { type AppServerRequest, getRecord, getString } from "../protocol";
 import { BrokerAgentClient } from "../runner-client/broker-agent-client";
 import type { ProviderRunner } from "../runner-client/provider-runner";
 import { RUNNER_PROVIDERS, type RunnerProvider } from "../runner-client/runner-connection";
 import type { AttentionRegistry } from "./attention-registry";
 import type { ConversationRuntime } from "./conversation-runtime";
-import { openBotToolFailure } from "./routine-tools";
+import { pokebotsToolFailure } from "./routine-tools";
 import { decodeRunnerTurns, encodeRunnerTurns } from "./runner-turns";
 import type { TurnLifecycle } from "./turn-lifecycle";
 
-const logger = createOpenBotLogger("runner-handoff");
+const logger = createPokebotsLogger("runner-handoff");
 
 /** The shape of the record. An app that reads another one does not adopt. */
 const RUNNER_HANDOFF_VERSION = 2;
@@ -125,7 +125,7 @@ const decodeRecord = Schema.decodeUnknownOption(HandoffRecord, { onExcessPropert
 
 export interface RunnerHandoffOptions {
   runner: ProviderRunner | undefined;
-  database: OpenBotDatabase;
+  database: PokebotsDatabase;
   mailbox: MailboxStore;
   conversation: ConversationRuntime;
   attention: AttentionRegistry;
@@ -448,7 +448,7 @@ export class RunnerHandoff {
     let tool = getString(request.params, "tool");
     if (tool === "tool_call") tool = getString(getRecord(request.params, "arguments"), "name");
     if (this.#waiting.has(call) || (tool && REPEATABLE_TOOLS.has(tool))) return null;
-    return { result: openBotToolFailure(sourceText("error.agent.toolResultUnknown")) };
+    return { result: pokebotsToolFailure(sourceText("error.agent.toolResultUnknown")) };
   }
 
   #keepAnswer(call: string, result: unknown): void {

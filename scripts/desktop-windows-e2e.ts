@@ -6,7 +6,7 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { setTimeout as wait } from "node:timers/promises";
 import { en } from "@pokebots/i18n";
-import { createOpenBotLogger } from "@pokebots/logging";
+import { createPokebotsLogger } from "@pokebots/logging";
 import type { Page } from "playwright-core";
 import { assertMutationAllowed, connectToDevApp, findBrowserProcessId } from "./dev-automation/cdp-client";
 import { readDevInstanceRecords } from "./dev-automation/instance-registry";
@@ -78,7 +78,7 @@ mkdirSync(out, { recursive: true });
 writeFileSync(actions, swift);
 execFileSync("xcrun", ["swiftc", actions, "-o", nativeApp], { timeout: 30_000 });
 
-const session = await connectToDevApp(instance.remoteDebuggingPort, createOpenBotLogger("desktop-windows-e2e"), {
+const session = await connectToDevApp(instance.remoteDebuggingPort, createPokebotsLogger("desktop-windows-e2e"), {
   expectedRendererPort: instance.rendererPort,
   ownerPid: instance.pid,
 });
@@ -111,25 +111,25 @@ function agentButton(page: Page, agentName: string) {
 }
 
 async function select(page: Page, serverId: string) {
-  const servers = await page.evaluate(() => window.openbot.servers.list());
+  const servers = await page.evaluate(() => window.pokebots.servers.list());
   const index = servers.slice(0, 9).findIndex((server) => server.id === serverId);
   assert.ok(index >= 0, "The server must have a keyboard shortcut.");
   await page.keyboard.press(`Meta+${index + 1}`);
   await page.waitForFunction(
-    async (id) => (await window.openbot.servers.list()).find((server) => server.active)?.id === id,
+    async (id) => (await window.pokebots.servers.list()).find((server) => server.active)?.id === id,
     serverId,
     { timeout: 20_000, polling: 100 },
   );
 }
 
 function active(page: Page) {
-  return page.evaluate(async () => (await window.openbot.servers.list()).find((server) => server.active)?.id);
+  return page.evaluate(async () => (await window.pokebots.servers.list()).find((server) => server.active)?.id);
 }
 
 function saveChannel(page: Page, id: string, channelId: string, channelName: string) {
   return page.evaluate(
     ({ serverId, channel, label }) =>
-      window.openbot.agent.channelCommand(
+      window.pokebots.agent.channelCommand(
         {
           type: "save",
           operationId: crypto.randomUUID(),
@@ -172,7 +172,7 @@ async function closeWindow(page: Page, title: string) {
 
 try {
   assert.equal(context.pages().filter((page) => page.url().includes("window=additional")).length, 0);
-  const seeded = await primary.evaluate(() => window.openbot.agent.listAgents());
+  const seeded = await primary.evaluate(() => window.pokebots.agent.listAgents());
   assert.ok(seeded[0], "Expected an agent in the seeded local profile.");
   const [localAgent, otherAgent] = seeded;
   assert.ok(localAgent && otherAgent, "Expected two agents in the seeded local profile.");
@@ -184,7 +184,7 @@ try {
   const initialServer = await active(primary);
   assert.equal(await active(extra), initialServer);
   assert.ok(
-    (await extra.evaluate(() => window.openbot.agent.listAgents())).some((agent) => agent.id === localAgent.id),
+    (await extra.evaluate(() => window.pokebots.agent.listAgents())).some((agent) => agent.id === localAgent.id),
   );
   steps.push("Native File menu opened a unique full window without changing native window focus.");
   await agentButton(extra, otherAgent.name).click();
@@ -193,7 +193,7 @@ try {
   await extra.screenshot({ path: resolve(out, "after-local-extra.png") });
   steps.push("Each window kept a different local chat open.");
 
-  const joined = await primary.evaluate((label) => window.openbot.localServers.create(label), name);
+  const joined = await primary.evaluate((label) => window.pokebots.localServers.create(label), name);
   assert.equal(joined.kind, "remote");
   joinedId = joined.id;
   await select(extra, joined.id);
@@ -214,7 +214,7 @@ try {
   steps.push("Windows held independent server selections and both rendered the joined server's live channel rename.");
 
   const appeared = context.waitForEvent("page", { timeout: 15_000 });
-  await primary.evaluate((target) => window.openbot.openChatWindow(target), {
+  await primary.evaluate((target) => window.pokebots.openChatWindow(target), {
     serverId: "local",
     agentId: localAgent.id,
   });
@@ -250,13 +250,13 @@ try {
   try {
     if (joinedId && !primary.isClosed()) {
       await primary.evaluate(async (id) => {
-        await window.openbot.servers.select("local");
-        await window.openbot.localServers.delete(id);
+        await window.pokebots.servers.select("local");
+        await window.pokebots.localServers.delete(id);
       }, joinedId);
     }
     if (extra && !extra.isClosed()) await closeWindow(extra, extraTitle);
     if (popout && !popout.isClosed()) await popout.close();
-    if (!primaryClosed && !primary.isClosed()) await primary.evaluate(() => window.openbot.servers.select("local"));
+    if (!primaryClosed && !primary.isClosed()) await primary.evaluate(() => window.pokebots.servers.select("local"));
   } finally {
     writeFileSync(resolve(out, "report.json"), `${JSON.stringify(report, null, 2)}\n`);
     await session.close();

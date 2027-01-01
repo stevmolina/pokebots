@@ -10,26 +10,26 @@ import { AITeammatesVsAIChatbots } from "./ai-teammates-vs-ai-chatbots";
 import { AIWorkspaceVsChat } from "./ai-workspace-vs-chat";
 import { ImportGrokBotAgents } from "./import-grok-bot-agents";
 import { ImportHermesAgents } from "./import-hermes-agents";
-import { InstallOpenBotVPS } from "./install-openbot-vps";
-import { OpenBot101 } from "./openbot-101";
-import { OpenBotHostedServers } from "./openbot-hosted-servers";
-import { OpenBotMarketplace } from "./openbot-marketplace";
+import { InstallPokebotsVPS } from "./install-openbot-vps";
+import { PokebotsHostedServers } from "./openbot-hosted-servers";
+import { Pokebots101 } from "./pokebots-101";
+import { PokebotsMarketplace } from "./pokebots-marketplace";
 import { WhatAreAIAgents } from "./what-are-ai-agents";
-import { WtfIsOpenBot } from "./wtf-is-openbot";
+import { WtfIsPokebots } from "./wtf-is-pokebots";
 
 export const GUIDE_BODIES: Readonly<Record<string, ArticleBody>> = {
   "ai-agent-workflow": AIAgentWorkflow,
   "ai-teammates-vs-ai-chatbots": AITeammatesVsAIChatbots,
   "ai-workspace-vs-chat": AIWorkspaceVsChat,
-  "install-openbot-vps": InstallOpenBotVPS,
+  "install-openbot-vps": InstallPokebotsVPS,
   "import-hermes-agents": ImportHermesAgents,
   "import-grok-bot-agents": ImportGrokBotAgents,
   "ai-agents-examples": AIAgentsExamples,
   "ai-agents-vs-agentic-ai": AIAgentsVsAgenticAI,
   "agentic-ai-definition": AgenticAIDefinition,
   "what-are-ai-agents": WhatAreAIAgents,
-  "openbot-101": OpenBot101,
-  "openbot-hosted-servers": OpenBotHostedServers,
-  "openbot-marketplace": OpenBotMarketplace,
-  "wtf-is-openbot": WtfIsOpenBot,
+  "pokebots-101": Pokebots101,
+  "openbot-hosted-servers": PokebotsHostedServers,
+  "pokebots-marketplace": PokebotsMarketplace,
+  "wtf-is-pokebots": WtfIsPokebots,
 };

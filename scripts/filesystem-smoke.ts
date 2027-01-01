@@ -549,7 +549,7 @@ async function runImagegenSmoke(): Promise<void> {
 
 /**
  * The smoke's client. `confinement` is for the Workspace only smoke: Codex and Claude take the sandbox
- * with each session, and Grok, OpenCode and Cursor start in the process sandbox that OpenBot gives them. A
+ * with each session, and Grok, OpenCode and Cursor start in the process sandbox that Pokebots gives them. A
  * null model means the first one the provider lists, or `--model`. `stateDirectory` is where a
  * Workspace only Claude query keeps its skill plugin.
  */

@@ -799,7 +799,7 @@ export const messages = {
   "server.settings.brainContext": "הקשר מהמוח",
   "server.settings.brainContextEnable": "להתחיל צ'אטים עם הקשר מהמוח",
   "server.settings.brainContextDescription":
-    "לפני ההודעה הראשונה בצ'אט חדש, ואחרי 6 שעות של שקט, סוכנים עם חיבור ל-Second Brain מקבלים את מה שהמוח יודע על ההודעה. אם המוח לא עונה תוך 4.5 שניות, הצ'אט מתחיל בלעדיו.",
+    "לפני ההודעה הראשונה בצ'אט חדש, ואחרי 6 שעות של שקט, סוכנים עם חיבור ל-Second Brain מקבלים את מה שהמוח יודע על ההודעה. אם המוח לא עונה תוך 4.5 שניות, הצ'אט מתחיל בלעדיו. אותו דבר קורה באמצע צ'אט כשהודעה פותחת נושא חדש, עם מגבלה של 2 שניות.",
   "server.settings.brainContextLoadFailed": "לא ניתן לטעון את הגדרת ההקשר מהמוח.",
   "server.settings.roomsListening": "האזנה ל-Rooms",
   "server.settings.roomsListeningDescription":

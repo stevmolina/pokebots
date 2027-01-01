@@ -19,7 +19,7 @@ export const SERVER_SAFE_MODE_ROUTES = {
 
 /**
  * Why the server stopped its start loop.
- * - `newer_database`: a newer OpenBot release changed the data. This release cannot open it.
+ * - `newer_database`: a newer Pokebots release changed the data. This release cannot open it.
  * - `start_failed`: the start failed several times in a row.
  */
 export const SERVER_SAFE_MODE_REASONS = ["newer_database", "start_failed"] as const;
@@ -28,7 +28,7 @@ export type ServerSafeModeReasonCode = (typeof SERVER_SAFE_MODE_REASONS)[number]
 /** The answer of `SERVER_SAFE_MODE_ROUTES.reason`. */
 export interface ServerSafeModeReason {
   reason: ServerSafeModeReasonCode;
-  /** The OpenBot version that the server runs. */
+  /** The Pokebots version that the server runs. */
   appVersion: string;
   /** When the server stopped its start loop, in milliseconds since the epoch. */
   haltedAt: number;

@@ -30,18 +30,18 @@ function check(name: string, passed: boolean, detail?: unknown) {
 const report: { passed: boolean; checks: typeof checks; error?: string } = { passed: false, checks };
 
 async function idle(page: Page): Promise<void> {
-  await page.evaluate("globalThis.openbotWebBench.idle()");
+  await page.evaluate("globalThis.pokebotsWebBench.idle()");
 }
 
 async function olderReads(page: Page): Promise<number> {
-  const calls = await page.evaluate("({ ...globalThis.openbotWebBench.calls })");
+  const calls = await page.evaluate("({ ...globalThis.pokebotsWebBench.calls })");
   assert.ok(isDynamicRecord(calls), "The bench call counts are not an object.");
   const value = calls.conversationOlder;
   return isNumber(value) ? value : 0;
 }
 
 async function agentName(page: Page, key: "open" | "other"): Promise<string> {
-  const name = await page.evaluate(`globalThis.openbotWebBench.agentNames.${key}`);
+  const name = await page.evaluate(`globalThis.pokebotsWebBench.agentNames.${key}`);
   assert.ok(isString(name) && name.length > 0, `The bench has no ${key} agent name.`);
   return name;
 }
@@ -89,8 +89,8 @@ const browser = await chromium.launch(
 try {
   const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
   await page.goto(`${storybook}/iframe.html?id=${STORY}&viewMode=story`);
-  await page.waitForFunction("globalThis.openbotWebBench !== undefined", undefined, { timeout: 300_000 });
-  await page.evaluate("globalThis.openbotWebBench.ready");
+  await page.waitForFunction("globalThis.pokebotsWebBench !== undefined", undefined, { timeout: 300_000 });
+  await page.evaluate("globalThis.pokebotsWebBench.ready");
   await page.getByText("Question 158:").first().waitFor({ timeout: 120_000 });
   await idle(page);
   const open = await agentName(page, "open");
@@ -106,7 +106,7 @@ try {
   await page.getByText("Question 158:").first().waitFor({ timeout: 60_000 });
   await idle(page);
 
-  await page.evaluate("globalThis.openbotWebBench.resetCalls()");
+  await page.evaluate("globalThis.pokebotsWebBench.resetCalls()");
   const second = await scrollToTop(page, ["Question 100:"]);
   const secondOlderReads = await olderReads(page);
   mkdirSync(OUT, { recursive: true });
@@ -120,7 +120,7 @@ try {
   // A short conversation gets more than one page of messages while it is not open.
   await openAgent(page, other);
   await openAgent(page, open);
-  await page.evaluate('globalThis.openbotWebBench.append(60, "Later")');
+  await page.evaluate('globalThis.pokebotsWebBench.append(60, "Later")');
   await openAgent(page, other);
   await page.getByText("Later 59:").first().waitFor({ timeout: 60_000 });
   await idle(page);

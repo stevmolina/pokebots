@@ -1,11 +1,11 @@
 // Linux: a keyring that is locked at start, that is not running yet, or that keeps its items only in
-// memory gives `safeStorage` another key after a restart, or no key. Every secret that OpenBot
+// memory gives `safeStorage` another key after a restart, or no key. Every secret that Pokebots
 // stored is then lost, the account session too, so the user must sign in after each restart.
-// After the first such failure on this computer, OpenBot encrypts its secrets with its own key in a
+// After the first such failure on this computer, Pokebots encrypts its secrets with its own key in a
 // 0600 file in userData. That is file-permission protection, as on a self-hosted server. A keyring
 // that works keeps the secrets.
-// macOS: a Keychain that refuses OpenBot (a "Deny" at its prompt, or no usable login keychain) gives
-// `safeStorage` no key, so no secret could be saved (#10281). OpenBot then makes the same key file.
+// macOS: a Keychain that refuses Pokebots (a "Deny" at its prompt, or no usable login keychain) gives
+// `safeStorage` no key, so no secret could be saved (#10281). Pokebots then makes the same key file.
 // A Keychain that works keeps the new secrets, also after a refusal made the key file. A value that does not decrypt does not make the key file
 // on macOS: there, that is not a keyring that changed its key. Windows always uses `safeStorage`.
 import { createCipheriv, createDecipheriv, randomBytes, randomUUID } from "node:crypto";
@@ -21,7 +21,7 @@ import {
   writeSync,
 } from "node:fs";
 import { dirname } from "node:path";
-import { createOpenBotLogger } from "@pokebots/logging";
+import { createPokebotsLogger } from "@pokebots/logging";
 import { app, safeStorage } from "electron";
 import { isMissingFileError } from "../backend/file-errors";
 
@@ -33,7 +33,7 @@ const KEY_BYTES = 32;
 const IV_BYTES = 12;
 const TAG_BYTES = 16;
 
-const logger = createOpenBotLogger("secret-storage");
+const logger = createPokebotsLogger("secret-storage");
 
 export interface SecretStorageCipher {
   canPersist: () => boolean;
@@ -44,7 +44,7 @@ export interface SecretStorageCipher {
 export interface SecretStorage {
   /** A cipher that throws `unavailableMessage()` when nothing can encrypt. */
   cipher: (unavailableMessage: () => string) => SecretStorageCipher;
-  /** True when the keyring failed in this process and OpenBot made the key file for it. */
+  /** True when the keyring failed in this process and Pokebots made the key file for it. */
   madeKeyFile: () => boolean;
 }
 

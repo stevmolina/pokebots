@@ -11,7 +11,7 @@ export const DEFAULT_QUIT_GUARD: QuitGuard = "working";
 
 /** As it crosses IPC. Null marks a choice that this run of the app does not offer. */
 export interface AppBehaviorPreference {
-  /** Open OpenBot when the user signs in. Null in a development run and on a server. */
+  /** Open Pokebots when the user signs in. Null in a development run and on a server. */
   launchAtLogin: boolean | null;
   /**
    * Hide the main window on close and show a tray icon, rather than quit. macOS always hides the

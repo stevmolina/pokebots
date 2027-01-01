@@ -1,4 +1,4 @@
-// Proton Pass as a driver of the password-manager engine. OpenBot runs Proton's own CLI (`pass-cli`)
+// Proton Pass as a driver of the password-manager engine. Pokebots runs Proton's own CLI (`pass-cli`)
 // as a separate program; it does not include its code.
 //
 // A `browser` connection signs the user in on this host with Proton's web sign-in, in a temporary
@@ -21,7 +21,7 @@ import {
 } from "@pokebots/contracts/ipc";
 import { type DynamicRecord, isDynamicRecord } from "@pokebots/contracts/runtime-values";
 import { isFixedSourceText, sourceText } from "@pokebots/i18n/source";
-import { createOpenBotLogger, registerSecretValue, toLogValue } from "@pokebots/logging";
+import { createPokebotsLogger, registerSecretValue, toLogValue } from "@pokebots/logging";
 import { Effect, Exit, Result, Schema, Scope, Semaphore } from "effect";
 import { causeHelpers } from "../../backend/effect-boundary";
 import {
@@ -36,7 +36,7 @@ import type { EncryptedRecordStore } from "./encrypted-record-store";
 import { type ExtraPasswordAnswer, openExtraPasswordPipe } from "./extra-password-pipe";
 import { allowedSignInPage } from "./password-managers-service";
 
-const logger = createOpenBotLogger("proton-pass");
+const logger = createPokebotsLogger("proton-pass");
 const { io } = causeHelpers(PasswordManagerError);
 
 /** The vault that a `browser` connection reads. The user moves the logins that Pokebots may use into it. */
@@ -185,7 +185,7 @@ function vaultNames(output: string): string[] {
   return namesIn(JSON.parse(output));
 }
 
-/** The OpenBot vault first, because a page names the first vault as the one that agents use. */
+/** The Pokebots vault first, because a page names the first vault as the one that agents use. */
 function sharedVaultFirst(names: readonly string[]): string[] {
   // The new name first, then the older one, then the other vaults in the order of the CLI.
   const rank = (name: string) => {
@@ -341,7 +341,7 @@ export interface ProtonPassDriverOptions {
   /** The CLI sessions of this host. Outside every root that an agent can write. */
   dataDirectory: string;
   hostName: string;
-  /** Installs the pinned CLI, or null when OpenBot has no CLI build for this computer. */
+  /** Installs the pinned CLI, or null when Pokebots has no CLI build for this computer. */
   installCli: ((signal: AbortSignal) => Effect.Effect<string, PasswordManagerError>) | null;
   runCli?: ProtonPassCliRunner;
   now?: () => number;

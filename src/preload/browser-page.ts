@@ -1,7 +1,7 @@
 import { contextBridge } from "electron";
 
 // The preload of the agent browser tabs. It has no IPC and exposes no world: the page gets no
-// `window.openbot` and no path to main. It only runs `matchChromePageValues` in the page world of
+// `window.pokebots` and no path to main. It only runs `matchChromePageValues` in the page world of
 // each frame, before the page's own scripts.
 
 /**

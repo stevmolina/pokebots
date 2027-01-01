@@ -21,9 +21,9 @@ import assert from "node:assert/strict";
 import { execFileSync, spawn } from "node:child_process";
 import { existsSync, mkdirSync, openSync, readFileSync, writeFileSync } from "node:fs";
 import { delimiter, dirname, join, resolve } from "node:path";
-import type { OpenBotDesktopApi } from "@pokebots/contracts/ipc";
+import type { PokebotsDesktopApi } from "@pokebots/contracts/ipc";
 import { isDynamicRecord, isNumber, isString } from "@pokebots/contracts/runtime-values";
-import { createOpenBotLogger } from "@pokebots/logging";
+import { createPokebotsLogger } from "@pokebots/logging";
 import type { Page } from "playwright-core";
 import { argument } from "./channel-e2e-support";
 import { type AutomationSession, connectToDevApp } from "./dev-automation/cdp-client";
@@ -33,14 +33,14 @@ import { resolveDevelopmentAppDataRoot } from "./development-state-paths";
 // The page functions below run in the app window, where the preload bridge sets this.
 declare global {
   interface Window {
-    openbot: OpenBotDesktopApi;
+    pokebots: PokebotsDesktopApi;
   }
 }
 
 const NAME = "remote-host-restart-reconnect-e2e";
 const ROOT = resolve(import.meta.dirname, "..");
 const OUT = resolve(ROOT, ".openbot-build", NAME);
-const logger = createOpenBotLogger(NAME);
+const logger = createPokebotsLogger(NAME);
 const pauseSeconds = Number(argument("pause") ?? "90");
 assert.ok(Number.isFinite(pauseSeconds) && pauseSeconds >= 0, "--pause takes a number of seconds.");
 const timeoutSeconds = Number(argument("timeout") ?? "420");
@@ -125,7 +125,7 @@ function connect(record: DevInstanceRecord): Promise<AutomationSession> {
 
 /** The state of the dev host in the test client's server list. */
 async function hostState(client: Page, serverId: string): Promise<string | null> {
-  const servers = await client.evaluate(() => window.openbot.servers.list());
+  const servers = await client.evaluate(() => window.pokebots.servers.list());
   return servers.find((server) => server.id === serverId)?.state ?? null;
 }
 
@@ -179,7 +179,7 @@ try {
   clientSession = await until("the test client's window", STACK_DEADLINE_MS, () => connect(client));
   const clientPage = clientSession.page;
   const server = await until("the test client to show the host online", STACK_DEADLINE_MS, async () => {
-    const servers = await clientPage.evaluate(() => window.openbot.servers.list());
+    const servers = await clientPage.evaluate(() => window.pokebots.servers.list());
     return servers.find((item) => item.kind === "remote" && item.state === "online");
   });
   logger.info("The test client shows the host online over WebRTC.");
@@ -216,7 +216,7 @@ try {
   hostSession = await until("the new host window", STACK_DEADLINE_MS, () => connect(restarted));
   const hostPage = hostSession.page;
   report.times.hostOnline = await until("the new host to be online on Signal", STACK_DEADLINE_MS, async () => {
-    const status = await hostPage.evaluate(() => window.openbot.host.getStatus());
+    const status = await hostPage.evaluate(() => window.pokebots.host.getStatus());
     return status.phase === "online" ? Date.now() : null;
   });
   logger.info("The new host is online on Signal. The script waits for the test client.");

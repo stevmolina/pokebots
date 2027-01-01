@@ -7,7 +7,7 @@
 // The other member answers, and then a typed "continue" to the stopped one resumes the same request.
 // The follow-up becomes the request of that task, so this is the hard case. It checks that the
 // stop left no empty reply row, and that the packet of the resumed member does not carry the reply
-// of the member that answered first. OpenBot does not store the packet, so the script reads it from
+// of the member that answered first. Pokebots does not store the packet, so the script reads it from
 // the Claude session transcript of the resumed member. It finds that session in the dev database, in
 // read-only mode. It makes its own channel and deletes it. Writes
 // .openbot-build/channel-reply-quality-e2e/report.json.

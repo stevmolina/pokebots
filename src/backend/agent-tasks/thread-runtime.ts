@@ -7,7 +7,7 @@ import {
 import { isString } from "@pokebots/contracts/runtime-values";
 import { sessionRunOn } from "../agent-threads/session-placement";
 import { cachedStatement } from "../database/statement-cache";
-import type { OpenBotDatabase } from "../openbot-database";
+import type { PokebotsDatabase } from "../pokebots-database";
 
 /**
  * The provider, model and effort that a side thread picked for itself, or null when the thread follows
@@ -15,7 +15,7 @@ import type { OpenBotDatabase } from "../openbot-database";
  * such as a provider that this build does not know, reads as null: the thread then follows its agent
  * and the person can pick again.
  */
-export function threadRuntime(database: OpenBotDatabase, threadId: string | null): AgentTaskRuntime | null {
+export function threadRuntime(database: PokebotsDatabase, threadId: string | null): AgentTaskRuntime | null {
   if (threadId === null) return null;
   const row = cachedStatement(
     database.connection,
@@ -121,7 +121,7 @@ export function sessionPlacementOf(agent: AgentSummary): SessionRunnerPlacement 
  * messaging conversation), which always runs here.
  */
 export function agentForThread<Agent extends AgentSummary>(
-  database: OpenBotDatabase,
+  database: PokebotsDatabase,
   agent: Agent,
   threadId: string | null,
 ): Agent {
@@ -135,7 +135,7 @@ export function agentForThread<Agent extends AgentSummary>(
 }
 
 /** The agent as its own chat runs it: on the runner of its own chat, or on this server. */
-export function agentForOwnChat<Agent extends AgentSummary>(database: OpenBotDatabase, agent: Agent): Agent {
+export function agentForOwnChat<Agent extends AgentSummary>(database: PokebotsDatabase, agent: Agent): Agent {
   const runOn = sessionRunOn(database, agent.id, null);
   if (runOn === null) return agent;
   const sessionRunner: SessionRunnerPlacement = { runOn, session: ownChatSession(agent.id) };

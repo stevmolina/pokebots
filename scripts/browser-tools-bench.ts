@@ -29,7 +29,7 @@ import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { type AgentAnalytics, analyticsRange } from "@pokebots/contracts/ipc";
 import { type DynamicRecord, isDynamicRecord } from "@pokebots/contracts/runtime-values";
-import { createOpenBotLogger, toLogValue } from "@pokebots/logging";
+import { createPokebotsLogger, toLogValue } from "@pokebots/logging";
 import { type Browser, chromium, type Page } from "playwright-core";
 import { developmentInstanceIdForWorktree, developmentUserDataName } from "../src/main/development-profile";
 import { LessonCalendar, TARGET_LESSON } from "./browser-lesson-calendar-fixture";
@@ -41,7 +41,7 @@ import { readScriptArguments } from "./script-arguments";
 import { NO_SCALE } from "./seed-dev-scale";
 import { seedDevelopmentState } from "./seed-dev-state";
 
-const logger = createOpenBotLogger("browser-tools-bench", (line) => process.stderr.write(`${line}\n`), "info");
+const logger = createPokebotsLogger("browser-tools-bench", (line) => process.stderr.write(`${line}\n`), "info");
 
 const PROJECT_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const OUTPUT_ROOT = join(PROJECT_ROOT, ".openbot-build", "browser-tools-bench");
@@ -963,12 +963,12 @@ async function connect(app: BenchApp): Promise<{ browser: Browser; page: Page }>
   const page = await waitFor("the app window", READY_TIMEOUT_MS, async () => {
     for (const candidate of browser.contexts().flatMap((context) => context.pages())) {
       if (!isAppWindowUrl(candidate.url())) continue;
-      if ((await candidate.evaluate("typeof window.openbot").catch(() => "")) === "object") return candidate;
+      if ((await candidate.evaluate("typeof window.pokebots").catch(() => "")) === "object") return candidate;
     }
     return null;
   });
   await waitFor("the agent list", READY_TIMEOUT_MS, () =>
-    page.evaluate<number>("window.openbot.agent.listAgents().then((agents) => agents.length)"),
+    page.evaluate<number>("window.pokebots.agent.listAgents().then((agents) => agents.length)"),
   );
   await signInBenchAccount(page, logger);
   return { browser, page };
@@ -985,7 +985,7 @@ interface Usage {
 
 async function readUsage(page: Page, agentId: string): Promise<Usage> {
   const analytics = await page.evaluate<AgentAnalytics | null>(
-    `window.openbot.agent.getAnalytics(${json(analyticsRange(agentId, 2))}, "local")`,
+    `window.pokebots.agent.getAnalytics(${json(analyticsRange(agentId, 2))}, "local")`,
   );
   const totals = analytics?.totals;
   return {
@@ -1001,12 +1001,12 @@ async function readUsage(page: Page, agentId: string): Promise<Usage> {
 /** True when the agent has no queued or running work and its last message is a finished reply. */
 async function agentIdle(page: Page, agentId: string): Promise<boolean> {
   return page.evaluate<boolean>(`(async (agentId) => {
-    const queue = await window.openbot.agent.listQueue(agentId);
+    const queue = await window.pokebots.agent.listQueue(agentId);
     // A new agent's first message is its hidden welcome setup message: no delivery shows it, and
     // queue.welcome is set until its turn ends.
     if (queue.welcome) return false;
     if (queue.deliveries.some((one) => ["queued", "starting", "running"].includes(one.status))) return false;
-    const page = await window.openbot.agent.readConversationPage({ agentId, limit: 1 });
+    const page = await window.pokebots.agent.readConversationPage({ agentId, limit: 1 });
     const last = page.messages[page.messages.length - 1];
     return Boolean(last && last.source !== "user" && last.status !== "streaming");
   })(${json(agentId)})`);
@@ -1018,7 +1018,7 @@ interface Reply {
 }
 
 async function readReply(page: Page, agentId: string): Promise<Reply> {
-  return page.evaluate<Reply>(`window.openbot.agent
+  return page.evaluate<Reply>(`window.pokebots.agent
     .readConversationPage({ agentId: ${json(agentId)}, limit: 20 })
     .then((page) => {
       const messages = page.messages;
@@ -1067,7 +1067,7 @@ async function saveMcpServers(page: Page, cdpUrl: string): Promise<Map<string, s
   const ids = new Map<string, string>();
   for (const config of configs) {
     const saved = await page.evaluate<{ id: string; name: string }[]>(
-      `window.openbot.agent.saveMcpServer(${json({ config })}, "local")`,
+      `window.pokebots.agent.saveMcpServer(${json({ config })}, "local")`,
     );
     const id = saved.find((server) => server.name === config.name)?.id;
     if (!id) throw new Error(`The ${config.name} MCP server was not saved.`);
@@ -1079,7 +1079,7 @@ async function saveMcpServers(page: Page, cdpUrl: string): Promise<Map<string, s
 async function enableOnly(page: Page, servers: Map<string, string>, name: string | undefined): Promise<void> {
   for (const [serverName, mcpServerId] of servers) {
     await page.evaluate(
-      `window.openbot.agent.setMcpServerEnabled(${json({ mcpServerId, enabled: serverName === name })}, "local").then(() => null)`,
+      `window.pokebots.agent.setMcpServerEnabled(${json({ mcpServerId, enabled: serverName === name })}, "local").then(() => null)`,
     );
   }
 }
@@ -1148,7 +1148,7 @@ async function runOnce(
     durationMs: 0,
   };
   const agent = await page.evaluate<{ id: string }>(
-    `window.openbot.agent.createAgent(${json({
+    `window.pokebots.agent.createAgent(${json({
       name: `Bench ${variant.id} ${task.id} ${repeat}`,
       description: "Browser tools benchmark agent.",
       avatarSeed: `bench-${variant.id.toLowerCase()}-${repeat}`,
@@ -1168,25 +1168,25 @@ async function runOnce(
     );
     // The agent gets its thread with its first turn, and a tool sees only a tab of the agent's thread.
     const threadId = await page.evaluate<string | null>(
-      `window.openbot.agent.listAgents().then((agents) => agents.find((one) => one.id === ${json(agent.id)})?.threadId ?? null)`,
+      `window.pokebots.agent.listAgents().then((agents) => agents.find((one) => one.id === ${json(agent.id)})?.threadId ?? null)`,
     );
     if (threadId === null) throw new Error("The bench agent has no thread after its warm-up turn.");
     let tab: { id: string; url: string } | null = null;
     if (!task.noTab) {
       const opened = await page.evaluate<{ id: string }>(
-        `window.openbot.browser.open(${json({ url: task.startUrl, ownerThreadId: threadId, ownerAgentId: agent.id, focus: false })})`,
+        `window.pokebots.browser.open(${json({ url: task.startUrl, ownerThreadId: threadId, ownerAgentId: agent.id, focus: false })})`,
       );
       tab = { id: opened.id, url: task.startUrl };
       for (const url of task.extraTabs?.() ?? [])
         await page.evaluate(
-          `window.openbot.browser.open(${json({ url, ownerThreadId: threadId, ownerAgentId: agent.id, focus: false })})`,
+          `window.pokebots.browser.open(${json({ url, ownerThreadId: threadId, ownerAgentId: agent.id, focus: false })})`,
         );
       await waitFor(
         "the start page",
         60 * SECOND,
         () =>
           page.evaluate<boolean | null>(
-            `window.openbot.browser.listTabs().then((tabs) => tabs.find((one) => one.id === ${json(opened.id)})?.loading === false || null)`,
+            `window.pokebots.browser.listTabs().then((tabs) => tabs.find((one) => one.id === ${json(opened.id)})?.loading === false || null)`,
           ),
         500,
       );
@@ -1194,7 +1194,7 @@ async function runOnce(
     const before = await readUsage(page, agent.id);
     const started = Date.now();
     await page.evaluate(
-      `window.openbot.agent.sendMessage(${json({ agentId: agent.id, text: taskPrompt(variant, task, tab, cdpUrl, marker) })}).then(() => null)`,
+      `window.pokebots.agent.sendMessage(${json({ agentId: agent.id, text: taskPrompt(variant, task, tab, cdpUrl, marker) })}).then(() => null)`,
     );
     // The message is queued first; wait until its turn has started before idle can mean "done".
     await waitFor(
@@ -1247,10 +1247,10 @@ async function runOnce(
     // The agent can open tabs of its own, so every tab it owns closes.
     await page
       .evaluate(
-        `window.openbot.browser.listTabs().then((tabs) => Promise.all(tabs.filter((one) => one.ownerAgentId === ${json(agent.id)}).map((one) => window.openbot.browser.close(one.id))))`,
+        `window.pokebots.browser.listTabs().then((tabs) => Promise.all(tabs.filter((one) => one.ownerAgentId === ${json(agent.id)}).map((one) => window.pokebots.browser.close(one.id))))`,
       )
       .catch(() => undefined);
-    await page.evaluate(`window.openbot.agent.deleteAgent(${json(agent.id)}, "local")`).catch(() => undefined);
+    await page.evaluate(`window.pokebots.agent.deleteAgent(${json(agent.id)}, "local")`).catch(() => undefined);
   }
   return row;
 }

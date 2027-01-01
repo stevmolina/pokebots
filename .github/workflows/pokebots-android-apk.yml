@@ -2,6 +2,7 @@
 # where pokebots.xyz links to it. The link stays the same for each build. The signing key is a secret of
 # the `android-release` environment, which only the `main` branch can use.
 #
+# `Pokebots Apple release` starts it when a push needs a new APK. A person can start it too.
 # Do not rename this file: the build number is its run number, and Android refuses a lower one.
 # See docs/RELEASING.md#pokebots-android-apk.
 name: Pokebots Android APK

@@ -1,10 +1,10 @@
-import { type OpenBotDesktopApi, rankVoiceVocabulary } from "@pokebots/contracts/ipc";
+import { type PokebotsDesktopApi, rankVoiceVocabulary } from "@pokebots/contracts/ipc";
 import type { ManagedVoiceCorrection } from "@pokebots/contracts/managed-voice";
 import type { GeminiLivePort } from "@pokebots/team-client/gemini-live-call";
 import { useGeminiLiveTimings } from "./stores/gemini-live-preference";
 
 type GeminiLiveCalls = Pick<
-  OpenBotDesktopApi["voice"],
+  PokebotsDesktopApi["voice"],
   | "geminiLiveAvailable"
   | "geminiLiveToken"
   | "geminiLiveAsk"
@@ -13,9 +13,9 @@ type GeminiLiveCalls = Pick<
   | "learnDictionaryEdit"
 >;
 
-/** Read on each call: tests and stories replace `window.openbot` per case. */
+/** Read on each call: tests and stories replace `window.pokebots` per case. */
 function calls(): GeminiLiveCalls {
-  return window.openbot.voice;
+  return window.pokebots.voice;
 }
 
 function desktopVoiceVocabulary(serverId: string): Promise<string[]> {

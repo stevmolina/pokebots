@@ -709,7 +709,7 @@ export function createConversationViewScope(props: ConversationProps) {
     const call = props.runtime
       ? props.runtime.chatPullCalls
       : id
-        ? (input: Parameters<typeof window.openbot.chatPulls.run>[0]) => window.openbot.chatPulls.run(input, id)
+        ? (input: Parameters<typeof window.pokebots.chatPulls.run>[0]) => window.pokebots.chatPulls.run(input, id)
         : undefined;
     return call ? liveSource(call) : null;
   });
@@ -3257,7 +3257,7 @@ export function createConversationViewScope(props: ConversationProps) {
         const input = { agentId, ...(runtime ? { runtime } : {}), ...(runOn ? { runOn } : {}) };
         const taskId = props.runtime
           ? await props.runtime.reserveLiveThread?.(input)
-          : await window.openbot.voice.reserveLiveThread(input, serverId);
+          : await window.pokebots.voice.reserveLiveThread(input, serverId);
         if (!taskId || !current()) return;
         setReservation({ visit, taskId });
         next = { agentId, serverId, taskId };

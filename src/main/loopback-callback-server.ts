@@ -12,11 +12,11 @@
 import { createServer, type IncomingMessage, type Server } from "node:http";
 import type { Socket } from "node:net";
 import type { AppTextKey } from "@pokebots/i18n";
-import { createOpenBotLogger } from "@pokebots/logging";
+import { createPokebotsLogger } from "@pokebots/logging";
 import type { LanguageService } from "./language-service";
 import { listenLoopback, listenLoopbackExact } from "./listen-loopback";
 
-const logger = createOpenBotLogger("loopback-callback-server");
+const logger = createPokebotsLogger("loopback-callback-server");
 
 /** The names a request may claim to have reached. Anything else is a page rebinding a name here. */
 const LOOPBACK_HOSTS = new Set(["127.0.0.1", "localhost"]);

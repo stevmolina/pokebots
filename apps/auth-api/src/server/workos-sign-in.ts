@@ -1,5 +1,5 @@
 import { isAvatarMimeType, isValidAvatarImage } from "@pokebots/contracts/avatar-images";
-import { MOBILE_COMPANY_SIGN_IN_RETURN } from "@pokebots/contracts/company-sign-in";
+import { MOBILE_COMPANY_SIGN_IN_RETURNS } from "@pokebots/contracts/company-sign-in";
 import { AVATAR_IMAGE_LIMITS } from "@pokebots/contracts/input-limits";
 import { isAvatarColor } from "@pokebots/contracts/ipc-agent-identity";
 import { normalizeEmailAddress } from "@pokebots/contracts/validation";
@@ -151,7 +151,7 @@ export class WorkosSignInService {
     )
       return yield* invalid();
     const target = new URL(input.returnTo);
-    const mobile = input.returnTo === MOBILE_COMPANY_SIGN_IN_RETURN;
+    const mobile = MOBILE_COMPANY_SIGN_IN_RETURNS.includes(input.returnTo);
     const loopback =
       target.protocol === "http:" &&
       ["localhost", "127.0.0.1"].includes(target.hostname) &&

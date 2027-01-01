@@ -122,7 +122,7 @@ async function useProvider(
 ): Promise<void> {
   let models: ListedModel[] = [];
   await poll(`${provider} models to be listed`, MODEL_DISCOVERY_TIMEOUT_MS, SECOND, async () => {
-    models = await context.evaluate<ListedModel[]>("window.openbot.agent.listModels()");
+    models = await context.evaluate<ListedModel[]>("window.pokebots.agent.listModels()");
     return models.some(
       (model) => model.provider === provider && (requiredModel === undefined || model.id === requiredModel),
     );
@@ -135,7 +135,7 @@ async function useProvider(
   context.logger.info(`${provider}: ${choice.id} (${reasoningEffort}) for ${agentIds.join(", ")}`);
   for (const agentId of agentIds) {
     await context.evaluate(
-      `window.openbot.agent.updateAgent(${json({ agentId, provider, model: choice.id, reasoningEffort })}).then(() => null)`,
+      `window.pokebots.agent.updateAgent(${json({ agentId, provider, model: choice.id, reasoningEffort })}).then(() => null)`,
     );
   }
 }
@@ -171,11 +171,11 @@ interface SentDelivery {
 async function turnsEnded(context: ScenarioContext, deliveries: SentDelivery[]): Promise<boolean> {
   return context.evaluate<boolean>(`(async (sent) => {
     for (const { agentId, id } of sent) {
-      const queue = await window.openbot.agent.listQueue(agentId);
+      const queue = await window.pokebots.agent.listQueue(agentId);
       const delivery = queue.deliveries.find((one) => one.id === id);
       if (!delivery || ["queued", "starting", "running"].includes(delivery.status)) return false;
       if (delivery.status !== "completed" && delivery.status !== "interrupted") continue;
-      const page = await window.openbot.agent.readConversationPage({ agentId, limit: 1 });
+      const page = await window.pokebots.agent.readConversationPage({ agentId, limit: 1 });
       const last = page.messages[page.messages.length - 1];
       if (!last || last.source === "user" || last.status === "streaming") return false;
     }
@@ -189,7 +189,7 @@ interface TurnOutcome {
 }
 
 async function lastReply(context: ScenarioContext, agentId: string): Promise<TurnOutcome> {
-  return context.evaluate<TurnOutcome>(`window.openbot.agent
+  return context.evaluate<TurnOutcome>(`window.pokebots.agent
     .readConversationPage({ agentId: ${json(agentId)}, limit: 1 })
     .then((page) => {
       const last = page.messages[page.messages.length - 1];
@@ -208,7 +208,7 @@ async function runTurns(context: ScenarioContext, agentIds: string[], text: stri
   const sent: SentDelivery[] = [];
   for (const agentId of agentIds) {
     const deliveryIds = await context.evaluate<string[]>(
-      `window.openbot.agent.sendMessage(${json({ agentId, text })}).then((receipt) => receipt.deliveries.map((one) => one.id))`,
+      `window.pokebots.agent.sendMessage(${json({ agentId, text })}).then((receipt) => receipt.deliveries.map((one) => one.id))`,
     );
     for (const id of deliveryIds) sent.push({ agentId, id });
   }
@@ -310,14 +310,14 @@ async function openTabs(context: ScenarioContext, count: number): Promise<void> 
   try {
     for (let index = 1; index <= count; index += 1) {
       await context.evaluate(
-        `window.openbot.browser.open(${json({ url: `${origin}/?tab=${index}`, focus: false })}).then(() => null)`,
+        `window.pokebots.browser.open(${json({ url: `${origin}/?tab=${index}`, focus: false })}).then(() => null)`,
       );
     }
     await poll("the tabs to load", 2 * MINUTE, SECOND, () =>
-      context.evaluate<boolean>("window.openbot.browser.listTabs().then((tabs) => tabs.every((tab) => !tab.loading))"),
+      context.evaluate<boolean>("window.pokebots.browser.listTabs().then((tabs) => tabs.every((tab) => !tab.loading))"),
     );
     context.record({
-      "browser.tabs": await context.evaluate<number>("window.openbot.browser.listTabs().then((tabs) => tabs.length)"),
+      "browser.tabs": await context.evaluate<number>("window.pokebots.browser.listTabs().then((tabs) => tabs.length)"),
     });
     await context.wait(MINUTE);
   } finally {
@@ -498,7 +498,7 @@ function manyAgents(total: number, channelMembers: number): Scenario {
         title: string;
         instructions: string;
       }
-      const channels = await context.evaluate<ListedChannel[]>("window.openbot.agent.listChannels()");
+      const channels = await context.evaluate<ListedChannel[]>("window.pokebots.agent.listChannels()");
       const channel = channels.find((one) => one.id === "scale-channel-001");
       if (!channel) throw new Error("The scaled seed has no channel scale-channel-001.");
       const save = {
@@ -516,7 +516,7 @@ function manyAgents(total: number, channelMembers: number): Scenario {
           leadAgentId: members[0],
         },
       };
-      await context.evaluate(`window.openbot.agent.channelCommand(${json(save)}).then(() => null)`);
+      await context.evaluate(`window.pokebots.agent.channelCommand(${json(save)}).then(() => null)`);
       // A channel opens in the conversation view, as an agent does.
       await openChannel(context, channel.name);
       await context.wait(5 * SECOND);
@@ -544,7 +544,7 @@ function manyAgents(total: number, channelMembers: number): Scenario {
       const sent: SentDelivery[] = [];
       for (const agentId of direct) {
         const deliveryIds = await context.evaluate<string[]>(
-          `window.openbot.agent.sendMessage(${json({ agentId, text: SHORT_REPLY_PROMPT })}).then((receipt) => receipt.deliveries.map((one) => one.id))`,
+          `window.pokebots.agent.sendMessage(${json({ agentId, text: SHORT_REPLY_PROMPT })}).then((receipt) => receipt.deliveries.map((one) => one.id))`,
         );
         for (const id of deliveryIds) sent.push({ agentId, id });
       }
@@ -558,7 +558,7 @@ function manyAgents(total: number, channelMembers: number): Scenario {
           replyToMessageId: null,
           attachmentDraftIds: [],
         };
-        await context.evaluate(`window.openbot.agent.channelCommand(${json(command)}).then(() => null)`);
+        await context.evaluate(`window.pokebots.agent.channelCommand(${json(command)}).then(() => null)`);
       }
       const sendMs = Date.now() - started;
       // The fake writes each ended turn to its log, so this wait sends nothing to the app.
@@ -589,7 +589,7 @@ function manyAgents(total: number, channelMembers: number): Scenario {
       await poll("the direct turns to settle", 2 * MINUTE, 2 * SECOND, () => turnsEnded(context, sent));
       await poll("the channel tasks to settle", 2 * MINUTE, 2 * SECOND, async () => {
         const active = await context.evaluate<number>(
-          `window.openbot.agent.listChannels().then((all) => all.find((one) => one.id === ${json(channel.id)})?.activeTasks ?? 0)`,
+          `window.pokebots.agent.listChannels().then((all) => all.find((one) => one.id === ${json(channel.id)})?.activeTasks ?? 0)`,
         );
         return active === 0;
       });
@@ -762,7 +762,7 @@ export const SCENARIOS: Scenario[] = [
         members: { agentId: string }[];
         activeTasks: number;
       }
-      const channels = await context.evaluate<ListedChannel[]>("window.openbot.agent.listChannels()");
+      const channels = await context.evaluate<ListedChannel[]>("window.pokebots.agent.listChannels()");
       const channel = channels.find((one) => one.members.length >= 3);
       if (!channel) throw new Error("The showcase seed has no channel with 3 members.");
       const members = channel.members.slice(0, 3).map((member) => member.agentId);
@@ -779,11 +779,11 @@ export const SCENARIOS: Scenario[] = [
           replyToMessageId: null,
           attachmentDraftIds: [],
         };
-        await context.evaluate(`window.openbot.agent.channelCommand(${json(command)}).then(() => null)`);
+        await context.evaluate(`window.pokebots.agent.channelCommand(${json(command)}).then(() => null)`);
       }
       const activeTasks = (): Promise<number> =>
         context.evaluate<number>(
-          `window.openbot.agent.listChannels().then((all) => all.find((one) => one.id === ${json(channel.id)})?.activeTasks ?? 0)`,
+          `window.pokebots.agent.listChannels().then((all) => all.find((one) => one.id === ${json(channel.id)})?.activeTasks ?? 0)`,
         );
       await poll("the channel tasks to start", MINUTE, SECOND, async () => (await activeTasks()) > 0);
       await poll(
@@ -806,7 +806,7 @@ export const SCENARIOS: Scenario[] = [
     description: "Computer Use state read (starts the driver when permitted), idle 2 min",
     seed: SHOWCASE,
     act: async (context) => {
-      const state = await context.evaluate<{ status: string }>("window.openbot.computerUse.getState()");
+      const state = await context.evaluate<{ status: string }>("window.pokebots.computerUse.getState()");
       context.logger.info(`Computer Use: ${state.status}`);
       context.record({ "computerUse.ready": state.status === "ready" ? 1 : 0 });
       await context.wait(2 * MINUTE);
@@ -818,10 +818,10 @@ export const SCENARIOS: Scenario[] = [
     seed: SHOWCASE,
     act: async (context) => {
       const preference = await context.evaluate<DynamicIslandPreference>(
-        "window.openbot.dynamicIsland.getPreference()",
+        "window.pokebots.dynamicIsland.getPreference()",
       );
       await context.evaluate(
-        `window.openbot.dynamicIsland.setPreference(${json({ ...preference, enabled: false })}).then(() => null)`,
+        `window.pokebots.dynamicIsland.setPreference(${json({ ...preference, enabled: false })}).then(() => null)`,
       );
       await context.wait(2 * MINUTE);
     },

@@ -593,7 +593,7 @@ export class CustomEndpoints {
 
   /**
    * Drops the moves that wait for `harness` when it did not start. Those agents are on a model that
-   * their harness no longer lists, so they move to a model that it lists, as after a restart of OpenBot.
+   * their harness no longer lists, so they move to a model that it lists, as after a restart of Pokebots.
    * It runs in the chain, so an edit that moves the endpoint back drops the moves first.
    */
   abandonMovesTo(harness: CustomProviderHarness): Effect.Effect<void> {
@@ -782,7 +782,7 @@ export class CustomEndpoints {
           : providerFallback);
       if (!fallback) continue;
       // The effort that the saved id names comes first: an id such as `gemini-3.1-pro-high` is from
-      // the time when OpenBot saved each effort as a model, and its stored effort can be another one.
+      // the time when Pokebots saved each effort as a model, and its stored effort can be another one.
       const keptEffort =
         family && family.reasoningEffortConfigurable !== false
           ? ([effortInModelId(agent.model), agent.reasoningEffort].find(
@@ -837,7 +837,7 @@ function sameCustomAgent(model: string, agentModel: string): boolean {
  * The listed model and effort that a saved model ID names as `<model>-<effort>`.
  *
  * Antigravity 1.3.0 and later list `gemini-3.1-pro` with a Low and a High effort. Earlier versions of
- * OpenBot listed and saved each effort as a model of its own, `gemini-3.1-pro-high`. An agent saved on
+ * Pokebots listed and saved each effort as a model of its own, `gemini-3.1-pro-high`. An agent saved on
  * one of these keeps its model and effort. Only an effort that the listed model offers matches.
  */
 function effortVariant(

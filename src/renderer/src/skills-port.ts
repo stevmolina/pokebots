@@ -3,7 +3,7 @@ import {
   type InstalledSkill,
   type InstallSkillInput,
   LOCAL_SERVER_ID,
-  type OpenBotDesktopApi,
+  type PokebotsDesktopApi,
   type SetEnabledSkillInput,
   type UninstallSkillInput,
 } from "@pokebots/contracts/ipc";
@@ -15,7 +15,7 @@ import {
  */
 export interface SkillsPort {
   agent: Pick<
-    OpenBotDesktopApi["agent"],
+    PokebotsDesktopApi["agent"],
     | "addMarketplaceAgent"
     | "cancelMcpSignIn"
     | "completeMcpSignInRelay"
@@ -44,11 +44,11 @@ export interface SkillsPort {
     | "testMcpServer"
     | "uninstallAgentSkill"
   >;
-  hostAdmin: Pick<OpenBotDesktopApi["hostAdmin"], "getAgentAccess" | "getIntegrationStatus">;
-  marketplaceAgents: Pick<OpenBotDesktopApi["marketplaceAgents"], "get" | "getListing" | "install" | "list">;
-  macAutomation: Pick<OpenBotDesktopApi["macAutomation"], "request">;
+  hostAdmin: Pick<PokebotsDesktopApi["hostAdmin"], "getAgentAccess" | "getIntegrationStatus">;
+  marketplaceAgents: Pick<PokebotsDesktopApi["marketplaceAgents"], "get" | "getListing" | "install" | "list">;
+  macAutomation: Pick<PokebotsDesktopApi["macAutomation"], "request">;
   skills: Pick<
-    OpenBotDesktopApi["skills"],
+    PokebotsDesktopApi["skills"],
     | "get"
     | "getBySlug"
     | "install"
@@ -62,9 +62,9 @@ export interface SkillsPort {
   >;
 }
 
-/** Read on each call: tests and stories replace `window.openbot` per case. */
+/** Read on each call: tests and stories replace `window.pokebots` per case. */
 export function skillsPort(): SkillsPort {
-  return window.openbot;
+  return window.pokebots;
 }
 
 /** The marketplace reads the agent skills dialog uses for descriptions and details. */

@@ -3,7 +3,7 @@ import { sourceText } from "@pokebots/i18n/source";
 
 /**
  * The Telegram Orchestrator: the agent that receives every new Telegram conversation, in every chat
- * that added the OpenBot bot. It answers simple questions itself and gives other work to one teammate
+ * that added the Pokebots bot. It answers simple questions itself and gives other work to one teammate
  * with `send_message`; the teammate's answer comes back to the same reply chain (`messagingReturn`),
  * and the orchestrator posts it.
  *

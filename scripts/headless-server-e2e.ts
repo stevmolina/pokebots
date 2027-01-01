@@ -21,8 +21,8 @@ import { mkdirSync, openSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { basename, resolve } from "node:path";
 import { isAgentProvider } from "@pokebots/contracts/agent-providers";
-import { canAdministerServer, type OpenBotDesktopApi } from "@pokebots/contracts/ipc";
-import { createOpenBotLogger } from "@pokebots/logging";
+import { canAdministerServer, type PokebotsDesktopApi } from "@pokebots/contracts/ipc";
+import { createPokebotsLogger } from "@pokebots/logging";
 import { z } from "zod";
 import { assertMutationAllowed, connectToDevApp } from "./dev-automation/cdp-client";
 import { type DevInstanceRecord, readDevInstanceRecords } from "./dev-automation/instance-registry";
@@ -30,7 +30,7 @@ import { type DevInstanceRecord, readDevInstanceRecords } from "./dev-automation
 // The page functions below run in the app window, where the preload bridge sets this.
 declare global {
   interface Window {
-    openbot: OpenBotDesktopApi;
+    pokebots: PokebotsDesktopApi;
   }
 }
 
@@ -116,7 +116,7 @@ interface Report {
   error?: string;
 }
 
-const logger = createOpenBotLogger("headless-server-e2e");
+const logger = createPokebotsLogger("headless-server-e2e");
 const checks: Check[] = [];
 const check = (name: string, passed: boolean, detail: unknown = null) => {
   checks.push({ name, passed, detail });
@@ -307,7 +307,7 @@ try {
   );
   const page = session.page;
   const server = await until("the test client to reach the host", STACK_DEADLINE_MS, async () => {
-    const servers = await page.evaluate(() => window.openbot.servers.list());
+    const servers = await page.evaluate(() => window.pokebots.servers.list());
     return servers.find((item) => item.kind === "remote" && item.state === "online");
   });
   check("the test client is joined to the host and the host is online", true, {
@@ -315,7 +315,7 @@ try {
     role: server.role,
   });
   const serverId = server.id;
-  const agents = await page.evaluate((id) => window.openbot.agent.listAgents(id), serverId);
+  const agents = await page.evaluate((id) => window.pokebots.agent.listAgents(id), serverId);
   check("the test client lists the host's agents over the Team API", agents.length > 0, {
     count: agents.length,
     names: agents.map((agent) => agent.name),
@@ -374,14 +374,14 @@ try {
       ? agents.filter((agent) => agent.name.startsWith(NAME_PREFIX))
       : [];
     for (const leftover of leftovers) {
-      await page.evaluate(([agentId, id]) => window.openbot.agent.deleteAgent(agentId, id), [
+      await page.evaluate(([agentId, id]) => window.pokebots.agent.deleteAgent(agentId, id), [
         leftover.id,
         serverId,
       ] as const);
     }
     const created = await page.evaluate(
       ([id, chosen, url, prefix]) =>
-        window.openbot.agent.createAgent(
+        window.pokebots.agent.createAgent(
           {
             name: `${prefix} ${Date.now()}`,
             description: "Made by scripts/headless-server-e2e.ts. Safe to delete.",
@@ -398,7 +398,7 @@ try {
     try {
       const reply = await until("the agent's reply", TURN_DEADLINE_MS, async () => {
         const conversation = await page.evaluate(
-          ([agentId, id]) => window.openbot.agent.readConversation(agentId, id),
+          ([agentId, id]) => window.pokebots.agent.readConversation(agentId, id),
           [created.id, serverId] as const,
         );
         const answer = conversation.messages.find(
@@ -415,7 +415,7 @@ try {
     } finally {
       // Only an owner or an admin can delete an agent: over HTTP the test client is a member.
       if (!keep && canAdministerServer(server.role)) {
-        await page.evaluate(([agentId, id]) => window.openbot.agent.deleteAgent(agentId, id), [
+        await page.evaluate(([agentId, id]) => window.pokebots.agent.deleteAgent(agentId, id), [
           created.id,
           serverId,
         ] as const);

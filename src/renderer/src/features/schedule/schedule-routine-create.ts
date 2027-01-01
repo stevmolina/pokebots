@@ -18,7 +18,7 @@ import { serverRoleCanAdminister, serverSupportsCapability } from "../servers/se
 
 /** The agent routine calls of one desktop server. The schedule page can show a server that is not the active one. */
 function desktopAgentRoutinesApi(serverId: string): AgentRoutinesApi {
-  const agent = window.openbot.agent;
+  const agent = window.pokebots.agent;
   return {
     listRoutines: (agentId) => agent.listRoutines(agentId, serverId),
     listRoutineRuns: (input) => agent.listRoutineRuns(input, serverId),

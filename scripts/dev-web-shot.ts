@@ -12,13 +12,13 @@ import assert from "node:assert/strict";
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { translateFor } from "@pokebots/i18n";
-import { createOpenBotLogger } from "@pokebots/logging";
+import { createPokebotsLogger } from "@pokebots/logging";
 import { chromium, type Page } from "playwright-core";
 import { argument } from "./channel-e2e-support";
 import { isSameWorktree, readDevStackRecords } from "./dev-automation/stack-registry";
 import { signInToWebClient } from "./web-client-sign-in";
 
-const logger = createOpenBotLogger("dev-web-shot");
+const logger = createPokebotsLogger("dev-web-shot");
 const ROOT = resolve(import.meta.dirname, "..");
 const OUT_DIRECTORY = resolve(ROOT, ".openbot-build", "web-shot");
 const READY_MS = 60_000;

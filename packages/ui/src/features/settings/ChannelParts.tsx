@@ -1,19 +1,20 @@
 /**
  * The parts that the chat channel pages share: Slack, Discord, Telegram and WhatsApp. Each page
- * connects places where people talk to OpenBot (a workspace, a Discord server, a chat, a number), and
+ * connects places where people talk to Pokebots (a workspace, a Discord server, a chat, a number), and
  * one orchestrator agent answers there. The pages differ only in how a place connects and in their own extra sections.
  */
 
-import type {
-  AgentModelId,
-  AgentProviderId,
-  AgentStatus,
-  AvatarHue,
-  ClientAgentModelOption,
-  CustomAgentSummary,
-  CustomProviderSummary,
-  MessagingConnection,
-  MessagingPlatform,
+import {
+  type AgentModelId,
+  type AgentProviderId,
+  type AgentStatus,
+  type AvatarHue,
+  type ClientAgentModelOption,
+  type CustomAgentSummary,
+  type CustomProviderSummary,
+  DEFAULT_MESSAGING_BOT_NAME,
+  type MessagingConnection,
+  type MessagingPlatform,
 } from "@pokebots/contracts/ipc";
 import type { AppTextKey } from "@pokebots/i18n";
 import {
@@ -83,7 +84,8 @@ export interface ChannelAvatar {
  */
 export interface ChannelText {
   title: AppTextKey;
-  description: AppTextKey;
+  /** May name the bot: see `textParams`. */
+  description: AppTextKey | "connector.slack.description" | "connector.discord.description";
   connect: AppTextKey;
   attentionTitle: `connector.${MessagingPlatform}.attentionTitle`;
   attentionDescription: AppTextKey;
@@ -99,8 +101,8 @@ export interface ChannelText {
   orchestratorDescription: AppTextKey;
   orchestratorNone: AppTextKey;
   orchestratorNoneDescription: AppTextKey;
-  /** The last line of the orchestrator card: how people reach OpenBot. */
-  note: AppTextKey;
+  /** The last line of the orchestrator card: how people reach the bot. May name it: see `textParams`. */
+  note: AppTextKey | "connector.slack.inviteNote";
   connectStepBrowser: AppTextKey;
   connectStepAllow: AppTextKey;
   connectStepReturn: AppTextKey;
@@ -160,6 +162,8 @@ export function pausedChannelState(connections: readonly MessagingConnection[]):
 export function ChannelPage(
   props: IntegrationPageSlots & {
     text: ChannelText;
+    /** The bot's name in `description`, for a platform where the app's owner names the bot. */
+    botName?: string | undefined;
     logo: JSX.Element;
     state: ChannelState;
     connections: readonly MessagingConnection[];
@@ -188,7 +192,7 @@ export function ChannelPage(
       name={t(props.text.title)}
       status={props.state.status}
       statusLabel={t(props.state.label)}
-      subtitle={t(props.text.description)}
+      subtitle={t(props.text.description, { botName: props.botName ?? DEFAULT_MESSAGING_BOT_NAME })}
       actions={
         <Show when={!props.unknown}>
           <Show when={!setUp()} fallback={props.headerAction}>
@@ -303,10 +307,12 @@ function ChannelOrchestratorFace(props: { avatar: ChannelAvatar; size?: "md" | "
 
 /**
  * The orchestrators of a channel. With none, the card holds the step that adds one. The last line says
- * how people reach OpenBot.
+ * how people reach Pokebots.
  */
 export function ChannelOrchestratorSection(props: {
   text: ChannelText;
+  /** The bot's name in `note`, for a platform where the app's owner names the bot. */
+  botName?: string | undefined;
   avatar: ChannelAvatar;
   agents: readonly ChannelAgent[];
   busy: boolean;
@@ -348,7 +354,7 @@ export function ChannelOrchestratorSection(props: {
           </Item>
         </Show>
         <Text class="integration-card-note" variant="caption" tone="muted">
-          {t(props.text.note)}
+          {t(props.text.note, { botName: props.botName ?? DEFAULT_MESSAGING_BOT_NAME })}
         </Text>
       </ItemGroup>
     </SettingsSection>

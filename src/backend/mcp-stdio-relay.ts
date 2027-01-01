@@ -25,7 +25,7 @@ export interface StdioMcpLaunch {
   /**
    * The client closed its first request, `initialize`, before the server answered: it stopped
    * waiting for the server to start. OpenCode 2.2.7 waits 30 seconds and then continues without the
-   * server, with no error, although OpenBot's own test waits 60 (#8520).
+   * server, with no error, although Pokebots's own test waits 60 (#8520).
    */
   onStartAbandoned?: () => void;
 }
@@ -47,7 +47,7 @@ const STOP_GRACE_MS = 2_000;
 const OUTPUT_DRAIN_MS = 1_000;
 
 /**
- * Starts a stdio MCP server in OpenBot's process and serves it to one provider over Streamable HTTP
+ * Starts a stdio MCP server in Pokebots's process and serves it to one provider over Streamable HTTP
  * on 127.0.0.1, with a bearer token.
  *
  * A Workspace only provider runs in a sandbox, and the MCP servers that it starts run in that

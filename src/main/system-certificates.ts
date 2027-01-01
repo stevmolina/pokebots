@@ -18,8 +18,8 @@ export function trustSystemCertificates(): void {
 /** The file in the user data folder that holds the roots for agent CLIs. */
 export const AGENT_CERTIFICATES_FILE = "agent-certificates.pem";
 
-// A bundle that one of these names is the user's choice, so OpenBot then adds nothing. `httpx` reads
-// `SSL_CERT_FILE` before `SSL_CERT_DIR`, so a file from OpenBot would hide the user's folder.
+// A bundle that one of these names is the user's choice, so Pokebots then adds nothing. `httpx` reads
+// `SSL_CERT_FILE` before `SSL_CERT_DIR`, so a file from Pokebots would hide the user's folder.
 const USER_CERTIFICATE_VARIABLES = ["SSL_CERT_FILE", "SSL_CERT_DIR"] as const;
 
 class AgentCertificatesFailed extends Schema.TaggedError<AgentCertificatesFailed>()("AgentCertificatesFailed", {
@@ -30,7 +30,7 @@ class AgentCertificatesFailed extends Schema.TaggedError<AgentCertificatesFailed
  * `SSL_CERT_FILE` for each provider process, pointing at the roots that this process trusts.
  *
  * Python agent CLIs read `certifi` only: Kimi CLI connects to an MCP server through `httpx`, so a
- * server behind a TLS-inspecting network passed OpenBot's test and failed each call of the agent
+ * server behind a TLS-inspecting network passed Pokebots's test and failed each call of the agent
  * with `CERTIFICATE_VERIFY_FAILED` (#6616). `httpx` and OpenSSL read the bundle in `SSL_CERT_FILE`
  * in place of their own list, so the file holds the bundled roots as well as the system roots: a
  * program that reads it loses no root. Empty when the system adds no root to the bundled list.

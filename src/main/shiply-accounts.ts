@@ -6,7 +6,7 @@
 import { type DynamicRecord, isDynamicRecord } from "@pokebots/contracts/runtime-values";
 import type { ShiplyStatus } from "@pokebots/contracts/team-protocol/shiply-v1";
 import { sourceText } from "@pokebots/i18n/source";
-import { createOpenBotLogger, registerSecretValues } from "@pokebots/logging";
+import { createPokebotsLogger, registerSecretValues } from "@pokebots/logging";
 import { Effect } from "effect";
 import { readLimitedBody } from "../backend/limited-body";
 import {
@@ -23,7 +23,7 @@ import {
 import { ShiplyIncludedAccount, type ShiplyIncludedSource } from "./shiply-included-account";
 import type { ShiplyLinkRecord, ShiplyLinkStore } from "./shiply-link-store";
 
-const logger = createOpenBotLogger("shiply-accounts");
+const logger = createPokebotsLogger("shiply-accounts");
 const REFRESH_EARLY_MS = 60_000;
 const SCOPES = ["devices", "replays", "control", "spend"];
 const HOST_SCOPE = "host";

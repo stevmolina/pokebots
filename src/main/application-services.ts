@@ -3,7 +3,7 @@ import { isManagedRuntimeProvider, type ManagedProviderId } from "@pokebots/cont
 import { ANALYTICS_GENERATIONS, openPanelTransport, ReportQueue } from "@pokebots/telemetry";
 import { fileReportStorage } from "@pokebots/telemetry/node";
 import { makeWASocket } from "@pokebots/whatsapp/baileys";
-import { makeOpenBotSignalRepository } from "@pokebots/whatsapp/signal-repository";
+import { makePokebotsSignalRepository } from "@pokebots/whatsapp/signal-repository";
 import { Effect, Fiber, Schema } from "effect";
 import { toAgentRemovalFailed } from "../backend/agent/agent-removal";
 import { perAgentScreensEnabled } from "../backend/agent/agent-screens";
@@ -158,12 +158,13 @@ import {
   threadSettlementKey,
 } from "@pokebots/contracts/ipc";
 import { decodeRecord, requiredString } from "@pokebots/contracts/ipc-decoding";
+import { APP_LINK_SCHEME } from "@pokebots/contracts/link-schemes";
 import { isValidSemver } from "@pokebots/contracts/release-version";
 import { CHANNEL_ROUTES } from "@pokebots/contracts/team-protocol/channels-v1";
 import { applyVoiceDictionaryCleanup, extractWorkspaceTerms } from "@pokebots/contracts/voice-dictionary";
 import { localeDirection } from "@pokebots/i18n";
 import { sourceText } from "@pokebots/i18n/source";
-import { createOpenBotLogger, redactSecrets, registerSecretValue, toLogValue } from "@pokebots/logging";
+import { createPokebotsLogger, redactSecrets, registerSecretValue, toLogValue } from "@pokebots/logging";
 import { REMOTE_ACCOUNT_CHECK_INTERVAL_MS } from "@pokebots/team-client";
 import { installRemoteSyncProfileSink } from "@pokebots/team-client/sync-profile";
 import {
@@ -202,9 +203,9 @@ import { slackDriver } from "../backend/messaging/slack/slack-driver";
 import { telegramDriver } from "../backend/messaging/telegram/telegram-driver";
 import { whatsAppDriver } from "../backend/messaging/whatsapp/whatsapp-driver";
 import { WhatsAppRuntime } from "../backend/messaging/whatsapp/whatsapp-runtime";
-import { OpenBotDatabase } from "../backend/openbot-database";
 import { PASSWORD_MANAGER_BRANDS } from "../backend/password-vault";
 import { passwordVaultRouter } from "../backend/password-vault-router";
+import { PokebotsDatabase } from "../backend/pokebots-database";
 import { sweepProviderTemp } from "../backend/provider-temp";
 import { SidebarLayoutStore } from "../backend/sidebar-layout-store";
 import { StorageUsageScanner, StorageUsageService } from "../backend/storage-usage";
@@ -605,7 +606,7 @@ import {
   type UpdateAdapter,
   UpdateService,
 } from "./update-service";
-import { listSiblingOpenBotInstances } from "./update-sibling-instances";
+import { listSiblingPokebotsInstances } from "./update-sibling-instances";
 import { UPDATE_SIGNING_PUBLIC_KEYS } from "./update-signing-keys";
 import { VaultService } from "./vault-service";
 import { VaultStore } from "./vault-store";
@@ -634,8 +635,14 @@ import { spawnVoiceTranscriptionHost } from "./voice-transcription-host-process"
 import { VoiceTranscriptionService } from "./voice-transcription-service";
 import { WebhookRelay } from "./webhook-relay";
 import { WindowsTopmostKeeper } from "./windows-topmost-keeper";
+import {
+  claudeConfigFolders,
+  describeWorkspaceFolder,
+  PREVIOUS_WORKSPACE_FOLDER_NAME,
+  workspaceFolderAtStart,
+} from "./workspace-folder";
 
-const logger = createOpenBotLogger("application-services");
+const logger = createPokebotsLogger("application-services");
 
 /** A side thread as the automatic settle reads it (`thread-settlement-archived-v1`). */
 function autoSettleThread(task: AgentThreadRecord, reason: AutoSettleThread["reason"]): AutoSettleThread {
@@ -1185,13 +1192,13 @@ async function createMessagingServices({
     Effect.runPromise(signalIngress.dispose()),
   );
   // Development only: `bun run dev:slack` names this loopback port, so a Slack install returns to this
-  // dev app and not to an installed OpenBot that owns `openbot://`.
+  // dev app and not to an installed Pokebots that owns `openbot://`.
   const developmentSlackCallbackPort = app.isPackaged ? 0 : Number(process.env.OPENBOT_DEV_SLACK_CALLBACK_PORT ?? 0);
   // The WhatsApp numbers linked as devices of this computer. Their keys stay in `<userData>/whatsapp`.
   const whatsapp = new WhatsAppRuntime({
     root: join(app.getPath("userData"), "whatsapp"),
     createSocket: (config) => makeWASocket(config),
-    makeSignalRepository: makeOpenBotSignalRepository,
+    makeSignalRepository: makePokebotsSignalRepository,
   });
   const messaging = new MessagingService({
     threads: service.messaging,
@@ -1231,7 +1238,7 @@ async function createMessagingServices({
       }),
     ),
     slackApp: {
-      authorize: (input) =>
+      authorize: ({ opensPage, ...input }) =>
         Effect.suspend(() => {
           const hostId = readHostId();
           if (!hostId)
@@ -1247,6 +1254,7 @@ async function createMessagingServices({
                 body: JSON.stringify({
                   hostId,
                   ...input,
+                  ...installReturnScheme(opensPage),
                   ...(developmentSlackCallbackPort > 0
                     ? { returnUrl: `http://127.0.0.1:${developmentSlackCallbackPort}${SLACK_DEV_CALLBACK_PATH}` }
                     : {}),
@@ -1266,7 +1274,7 @@ async function createMessagingServices({
       openExternal: openLink,
     },
     discordApp: {
-      authorize: (input) =>
+      authorize: ({ opensPage, ...input }) =>
         Effect.suspend(() => {
           const hostId = readHostId();
           if (!hostId)
@@ -1279,7 +1287,7 @@ async function createMessagingServices({
               {
                 method: "POST",
                 headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({ hostId, ...input }),
+                body: JSON.stringify({ hostId, ...input, ...installReturnScheme(opensPage) }),
               },
               (value) => requiredString(decodeRecord(value, "Discord sign-in"), "authorizeUrl"),
             )
@@ -1332,7 +1340,7 @@ async function createMessagingServices({
   );
   teardown.push(TEARDOWN_ORDER.messaging, "the messaging connections", () => Effect.runPromise(messaging.stop()));
   if (developmentSlackCallbackPort > 0) {
-    // As `openbot://` does for a packaged build, a finished install brings OpenBot to the front.
+    // As `openbot://` does for a packaged build, a finished install brings Pokebots to the front.
     const callback = await startSlackDevCallbackServer(developmentSlackCallbackPort, async (nonce, grant) => {
       const received = await runCauseEffect(messaging.completeSlackWorkspace(nonce, grant));
       if (received) app.focus({ steal: true });
@@ -1634,12 +1642,28 @@ export async function createApplicationServices({
     join(app.getPath("userData"), AGENT_DEFAULTS_PREFERENCE_FILE),
   );
   await runCauseEffect(agentDefaults.load());
+  // Before anything reads the agent folders. A local server gets its folder from the app that starts it,
+  // and a development build never moves the folder of the installed app.
+  const workspaceFolder =
+    localServerChild || !app.isPackaged
+      ? { root: join(homedir(), PREVIOUS_WORKSPACE_FOLDER_NAME) }
+      : workspaceFolderAtStart(
+          {
+            home: homedir(),
+            userData: app.getPath("userData"),
+            otherDataFolders: [join(app.getPath("appData"), PREVIOUS_WORKSPACE_FOLDER_NAME)],
+            claudeConfigFolders: claudeConfigFolders(homedir(), app.getPath("userData"), process.env),
+            executablePath: process.execPath,
+          },
+          process.env.POKEBOTS_WORKSPACE_ROLLBACK === "1",
+        );
+  if ("status" in workspaceFolder) logger.info(describeWorkspaceFolder(workspaceFolder));
   const store = new AgentStore(
     app.getPath("userData"),
     homedir(),
-    new OpenBotDatabase(app.getPath("userData"), checkDatabaseIntegrityInHost),
+    new PokebotsDatabase(app.getPath("userData"), checkDatabaseIntegrityInHost),
     () => agentDefaults.get(),
-    localServerChild?.agentRoot,
+    localServerChild?.agentRoot ?? workspaceFolder.root,
   );
   const downloadsServerDefaultClis = hostedServer !== null || serverModeEnvironment !== null;
   const antigravityPreinstallMarker = join(app.getPath("userData"), "antigravity-preinstall-pending");
@@ -1664,21 +1688,21 @@ export async function createApplicationServices({
   teardown.push(TEARDOWN_ORDER.database, "the database", () => store.database.close(), { afterAbandonedSteps: true });
   const managedSkills = new ManagedSkillService(
     app.isPackaged
-      ? join(process.resourcesPath, "managed-skills", "openbot-site-hosting", "SKILL.md")
-      : resolve(__dirname, "../../resources/managed-skills/openbot-site-hosting/SKILL.md"),
+      ? join(process.resourcesPath, "managed-skills", "pokebots-site-hosting", "SKILL.md")
+      : resolve(__dirname, "../../resources/managed-skills/pokebots-site-hosting/SKILL.md"),
   );
   const skillCreator = new ManagedSkillService(
     app.isPackaged
-      ? join(process.resourcesPath, "managed-skills", "openbot-skill-creator", "SKILL.md")
-      : resolve(__dirname, "../../resources/managed-skills/openbot-skill-creator/SKILL.md"),
+      ? join(process.resourcesPath, "managed-skills", "pokebots-skill-creator", "SKILL.md")
+      : resolve(__dirname, "../../resources/managed-skills/pokebots-skill-creator/SKILL.md"),
     undefined,
     undefined,
     SKILL_CREATOR_SKILL_SLUG,
   );
   const dataSkill = new ManagedSkillService(
     app.isPackaged
-      ? join(process.resourcesPath, "managed-skills", "openbot-data", "SKILL.md")
-      : resolve(__dirname, "../../resources/managed-skills/openbot-data/SKILL.md"),
+      ? join(process.resourcesPath, "managed-skills", "pokebots-data", "SKILL.md")
+      : resolve(__dirname, "../../resources/managed-skills/pokebots-data/SKILL.md"),
     undefined,
     undefined,
     DATA_SKILL_SLUG,
@@ -1771,7 +1795,7 @@ export async function createApplicationServices({
       BrowserWindow.getAllWindows()
         .map((window) => window.webContents)
         .filter((contents) => contents.getURL().startsWith("openbot-app://app/index.html")),
-    logger: createOpenBotLogger("renderer-bundles"),
+    logger: createPokebotsLogger("renderer-bundles"),
   });
   teardown.push(0, "UI updates", () => rendererBundles.stop());
   // A broken update folder must not stop the app: it then shows its own UI.
@@ -1793,7 +1817,7 @@ export async function createApplicationServices({
   // The computers of members that share their connection with this server, for computer proxies.
   const browserEgress = new BrowserEgressHost(teamWebRtcBridge);
   teardown.push(TEARDOWN_ORDER.browserEgress, "the computer proxies of members", () => browserEgress.dispose());
-  // Only a hosted, self-hosted or container server: one unit or container holds OpenBot and every
+  // Only a hosted, self-hosted or container server: one unit or container holds Pokebots and every
   // agent process. The desktop app does not hold turns for memory.
   const machineLoad = new MachineMetricsSampler(app.getPath("userData"));
   const hostMemory =
@@ -1822,7 +1846,7 @@ export async function createApplicationServices({
     ? join(process.resourcesPath, "agent-runtime", "cpu-limit.cjs")
     : resolve(__dirname, "../../resources/agent-runtime/cpu-limit.cjs");
   // Every provider process also gets the system roots that this process trusts, so a Python agent CLI
-  // reaches an MCP server behind a TLS-inspecting network as OpenBot's test does (#6616). Codex reads
+  // reaches an MCP server behind a TLS-inspecting network as Pokebots's test does (#6616). Codex reads
   // the system roots itself, so its driver leaves the file out (#8112).
   const certificateEnvironment = await Effect.runPromise(
     agentCertificateEnvironment(join(app.getPath("userData"), AGENT_CERTIFICATES_FILE)).pipe(
@@ -2131,7 +2155,7 @@ export async function createApplicationServices({
    * The installed CLIs are the computer's, the partial downloads are this profile's.
    *
    * Development gives every renderer port and every `--isolated` worktree a `userData` of its own,
-   * so a store kept there started empty each time: OpenBot fell back to the user's own CLI, offered
+   * so a store kept there started empty each time: Pokebots fell back to the user's own CLI, offered
    * the pinned version against it, and downloaded 144 MB again for a profile that would be replaced
    * by the next port. The packaged app's `userData` is `appData/OpenBot` already, so the shared
    * store is the path it always used. The switch is read here rather than imported from the entry
@@ -2269,7 +2293,7 @@ export async function createApplicationServices({
   );
   /*
    * The MCP sign-ins, in their own file with the same cipher. `mcp-remote` used to keep these where
-   * OpenBot could not redact them; here they are covered by the same rule as every other secret.
+   * Pokebots could not redact them; here they are covered by the same rule as every other secret.
    *
    * Unreadable is not fatal, for the same reason as the keys above: every signed-in server asks for
    * a sign-in again, and nothing else on this machine stops working.
@@ -2293,7 +2317,7 @@ export async function createApplicationServices({
   /*
    * Where a returning grant lands. The loopback listener is the address RFC 8252 gives a native
    * app and the only one some authorization servers accept - Canva refuses `openbot://mcp-auth`
-   * on its own authorization page, where OpenBot cannot see the failure or explain it.
+   * on its own authorization page, where Pokebots cannot see the failure or explain it.
    *
    * A port that cannot be bound is not fatal: the deep link is still registered with the
    * operating system, and the servers that accept it keep working. It is logged because it
@@ -2358,7 +2382,7 @@ export async function createApplicationServices({
     // The identity of this deployment's app: its own account service names it to an MCP
     // authorization server that takes no registration. Unset keeps the released identity.
     clientMetadataUrl: accountMcpClientMetadataUrl(),
-    logger: createOpenBotLogger("mcp-oauth"),
+    logger: createPokebotsLogger("mcp-oauth"),
   });
   const brain = new BrainService({ oauth: mcpOAuth, connections: () => service.listMcpServers() });
   mcpOAuthAuthority = mcpOAuth;
@@ -2420,7 +2444,7 @@ export async function createApplicationServices({
   teardown.push(TEARDOWN_ORDER.linkAccount, "the Link account", () => Effect.runPromise(linkAccount.dispose()));
   /*
    * The Bitwarden connection. A host connection's API key and master password are stored, so the
-   * host unlocks again after a restart; its CLI data and OpenBot's copy of `bw` stay outside every
+   * host unlocks again after a restart; its CLI data and Pokebots's copy of `bw` stay outside every
    * root an agent can write.
    */
   const bitwardenCliTarget = runtimeTarget(process.platform, process.arch);
@@ -2497,7 +2521,7 @@ export async function createApplicationServices({
   );
   /*
    * The password-manager engine. 1Password and Bitwarden keep their own services, panels and
-   * teardown, and the browser reads their logins directly. The Proton Pass CLI data, OpenBot's
+   * teardown, and the browser reads their logins directly. The Proton Pass CLI data, Pokebots's
    * copy of `pass-cli` and its Keeper Commander install stay outside every root an agent can write.
    */
   const protonPassCliTarget = runtimeTarget(process.platform, process.arch);
@@ -2562,7 +2586,7 @@ export async function createApplicationServices({
         ),
     }),
   });
-  // Looked up again on demand, because a user may install the driver while OpenBot runs, and the
+  // Looked up again on demand, because a user may install the driver while Pokebots runs, and the
   // panel's "Check again" has to see it.
   const resolveCuaDriverExecutable = () => {
     const installDirectory = process.env.CUA_DRIVER_RS_INSTALL_DIR ?? process.env.CUA_DRIVER_BIN_DIR;
@@ -2678,11 +2702,11 @@ export async function createApplicationServices({
       })
     : null;
   /*
-   * The rim OpenBot draws over the window an agent works in.
+   * The rim Pokebots draws over the window an agent works in.
    *
    * It asks the daemon two read-only questions over a connection of its own: whether any agent
    * holds a live session, and where every window is. Both answers come from the daemon's own view,
-   * which an MCP client of OpenBot's could not see: the tools report only the sessions of the lease
+   * which an MCP client of Pokebots's could not see: the tools report only the sessions of the lease
    * that asks, and the agent's lease is its own.
    */
   // When an agent on a joined server started using this computer, or null. Set below, once the
@@ -2753,7 +2777,7 @@ export async function createApplicationServices({
     computerUseHighlight.destroy();
     await Effect.runPromise(computerUseReads.close());
   });
-  // The overlays are OpenBot windows, so they can mark only the display OpenBot is on. With an agent
+  // The overlays are Pokebots windows, so they can mark only the display Pokebots is on. With an agent
   // display of its own, the driver works where they cannot be drawn.
   const agentsShareDisplay = !hasSeparateAgentDisplay(process.platform);
   // Not on Wayland windows either, as the agent dock and the Dynamic Island: a Wayland client cannot
@@ -2849,7 +2873,7 @@ export async function createApplicationServices({
           )
         : null,
     // Only a hosted server counts its plan storage from the user's files. A computer or a server of
-    // the user shows its own disk, and a scan of its home folder would read files that are not OpenBot's.
+    // the user shows its own disk, and a scan of its home folder would read files that are not Pokebots's.
     ...(hostedServer ? { userFiles: new UserFilesBytes(userData, homedir()) } : {}),
   };
   const storageUsage = new StorageUsageService(new StorageUsageScanner(storageSources), storageSources);
@@ -2984,8 +3008,8 @@ export async function createApplicationServices({
         ensureToolRuntimesReady: () => providerRuntimes.ensureToolRuntimesReady(),
         toolRuntimes: () => providerRuntimes.mcpToolRuntimes(),
       }),
-    // `desktopCapturer` captures the display OpenBot is on. With an agent display of its own, that
-    // is only the OpenBot window, so agents take their screenshots with the Computer Use driver.
+    // `desktopCapturer` captures the display Pokebots is on. With an agent display of its own, that
+    // is only the Pokebots window, so agents take their screenshots with the Computer Use driver.
     screenCapture: hasSeparateAgentDisplay(process.platform)
       ? null
       : new ScreenCapturer({
@@ -3041,11 +3065,11 @@ export async function createApplicationServices({
     // built-in default.
     developmentDefaults: appVariant === "dev",
     homeAgentRules: homeAgentRules.preference,
-    // Read at the start of each turn: a new chat of an agent with a Second Brain connection starts
-    // with what the brain knows about its first message.
+    // Read at the start of each turn: a new chat or a new topic of an agent with a Second Brain
+    // connection starts with what the brain knows about the message.
     // The Pokebots account first, so the agent needs no Second Brain app; then the OAuth sign-in of
     // the agent's own Second Brain row.
-    brainStartContext: ({ agent, question }) => {
+    brainStartContext: ({ agent, question, lookup }) => {
       if (!brainContext.get().enabled) return Effect.succeed(null);
       const connection =
         service
@@ -3065,7 +3089,7 @@ export async function createApplicationServices({
             ? { report: (outcome: BrainSkipReason | "ok") => reportBrainOutcome(nativeIntegrations, outcome) }
             : {}),
         },
-        { question, cwd: agent.workspacePath },
+        { question, cwd: agent.workspacePath, midChat: lookup === "new-topic" },
       );
     },
     credentials: {
@@ -3666,7 +3690,7 @@ export async function createApplicationServices({
   cuaDriver.onStateChanged((state) => service.setComputerUseCapability(computerUseCapability(state)));
   // Only when a live session would hold the wrong tool set: this deactivates every agent's stored
   // provider session, so the driver stays quiet for a grant, for the warm-up below, and from the
-  // moment OpenBot quits, where the sessions are being left for the next run.
+  // moment Pokebots quits, where the sessions are being left for the next run.
   const computerUseReason = trackToolAdditions(() => (cuaDriver.mcpServerForProviders() ? ["computer-use"] : []));
   cuaDriver.onMcpServerChanged(() => {
     void runCauseEffect(service.notifyComputerUseChanged(computerUseReason())).catch((error) =>
@@ -3708,7 +3732,7 @@ export async function createApplicationServices({
   // The fiber ends with an exit rather than a failure, because agent initialization waits for it
   // whether it worked or not.
   // Per-agent screens start their own driver on first use. The shared daemon would attach to
-  // OpenBot's display, and every agent would be handed that one socket.
+  // Pokebots's display, and every agent would be handed that one socket.
   const computerUseWarmUp = Effect.runFork(
     Effect.gen(function* () {
       if (perAgentScreensEnabled()) {
@@ -3729,7 +3753,7 @@ export async function createApplicationServices({
   }
   /*
    * Where the decision put the download: onboarding, which is the screen this start is about to
-   * show. A user who finished onboarding before OpenBot downloaded a runtime at all is asked for
+   * show. A user who finished onboarding before Pokebots downloaded a runtime at all is asked for
    * one here too, but only when this machine already has an MCP server to start.
    *
    * Nothing waits for it and nothing reports it. MCP is optional, so a failed download must not
@@ -4230,7 +4254,7 @@ export async function createApplicationServices({
   });
   // The endpoints saved before this start. The start does not wait for their servers: an OpenCode
   // that started before the answer restarts with it, after a turn in progress. A server that starts
-  // with the computer can come up after OpenBot, so the question is asked again a few times.
+  // with the computer can come up after Pokebots, so the question is asked again a few times.
   modelReasoningWait = Effect.runFork(
     Effect.gen(function* () {
       for (const wait of MODEL_REASONING_RETRY_WAITS_MS) {
@@ -4970,7 +4994,7 @@ export async function createApplicationServices({
     hostComputerInUse: (event) => {
       const window = windows.getMainWindow();
       if (!window || window.isDestroyed()) return false;
-      // Also a locked screen. In a Wayland session, `computerIdle` counts the input in OpenBot only.
+      // Also a locked screen. In a Wayland session, `computerIdle` counts the input in Pokebots only.
       if (powerMonitor.getSystemIdleState(awayAfterMs / 1_000) !== "active") return false;
       if (computerIdle.seconds() * 1_000 >= awayAfterMs) return false;
       if (window.isFocused()) return true;
@@ -5509,7 +5533,7 @@ export async function createApplicationServices({
       : new LocalServers({
           registryPath: join(app.getPath("userData"), LOCAL_SERVERS_FILE),
           userDataRoot: join(app.getPath("userData"), "local-servers"),
-          agentRoot: join(homedir(), "OpenBot", "Servers"),
+          agentRoot: join(workspaceFolder.root, "Servers"),
           runtimeRoot: providerRuntimesRoot,
           cipher: safeStorageCipher("error.app.macSecureStorageUnavailable"),
           remoteServers,
@@ -5846,13 +5870,13 @@ export async function createApplicationServices({
     beforeInstall: () => prepareForUpdateInstall(containerInstaller ? CONTAINER_INSTALL_TIMEOUT_MS : undefined),
     ...(containerInstaller ? { installTimeoutMs: CONTAINER_INSTALL_TIMEOUT_MS } : {}),
     // Packaged runs share one application bundle across macOS users. Installing while another
-    // login session runs OpenBot from that bundle would replace it underneath that session, so
+    // login session runs Pokebots from that bundle would replace it underneath that session, so
     // the service refuses the install until every sibling session stopped. Unpackaged runs never
     // enable updates, so there is nothing to guard there.
     ...(app.isPackaged
       ? {
           checkSiblingInstances: () =>
-            listSiblingOpenBotInstances({
+            listSiblingPokebotsInstances({
               executablePath: app.getPath("exe"),
               currentPid: process.pid,
               platform: process.platform,
@@ -5915,7 +5939,7 @@ export async function createApplicationServices({
       yield* routineFlowRuntime.sweep();
       // Ends the workflow steps a restart cut off, and moves the runs on.
       yield* workflowRuntime.sweep();
-      // Marks the posts a restart cut off, and sends the answers that ended while OpenBot was closed.
+      // Marks the posts a restart cut off, and sends the answers that ended while Pokebots was closed.
       yield* routineResultRuntime.recover();
     }),
   );
@@ -6378,6 +6402,15 @@ function earliestTime(left: number | null, right: number | null): number | null 
  * agents that use it from a joined server. The host name when there is none.
  */
 let cachedComputerName: string | null = null;
+/**
+ * Asks the account service to return a Slack or Discord install in this app's own scheme, when this
+ * computer opens the page and handles that scheme. A joined client that opens it itself may be an
+ * older app, so the host then asks for nothing and the page uses the released scheme.
+ */
+function installReturnScheme(opensPage: boolean): { appScheme?: string } {
+  return opensPage && app.isDefaultProtocolClient(APP_LINK_SCHEME) ? { appScheme: APP_LINK_SCHEME } : {};
+}
+
 function localComputerName(): string {
   if (cachedComputerName === null) cachedComputerName = readComputerName();
   return cachedComputerName;

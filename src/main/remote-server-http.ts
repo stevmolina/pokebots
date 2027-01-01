@@ -20,7 +20,7 @@ import { TEAM_APP_VERSION_HEADER, TEAM_PROTOCOL_VERSION_HEADER } from "@pokebots
 import { decodeTeamProtocolV1CurrentHttpResponse } from "@pokebots/contracts/team-protocol/v1-adapter";
 import { decodeTeamProtocolV2Json, type TeamProtocolV2Json } from "@pokebots/contracts/team-protocol/v2";
 import { sourceText } from "@pokebots/i18n/source";
-import { createOpenBotLogger } from "@pokebots/logging";
+import { createPokebotsLogger } from "@pokebots/logging";
 import {
   evaluateSlowRpc,
   parseServerTimingMs,
@@ -33,7 +33,7 @@ import type { ResponseDecoder } from "./remote-host-decoding";
 import { RemoteProtocolError, RemoteRequestError } from "./remote-server-errors";
 
 const REMOTE_REQUEST_TIMEOUT_MS = 15_000;
-const slowCallLogger = createOpenBotLogger("slow-call");
+const slowCallLogger = createPokebotsLogger("slow-call");
 
 export interface RemoteJsonRequestOptions {
   method?: string | undefined;

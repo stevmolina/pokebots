@@ -39,13 +39,14 @@ import {
   workspaceAccessEnforced,
 } from "@pokebots/contracts/ipc";
 import { isDynamicRecord } from "@pokebots/contracts/runtime-values";
+import { LEGACY_MCP_SERVER_PREFIX, MCP_SERVER_PREFIX } from "@pokebots/contracts/tool-names";
 import { matchingSourceKeys, sourceText } from "@pokebots/i18n/source";
-import { createOpenBotLogger, redactText } from "@pokebots/logging";
+import { createPokebotsLogger, redactText } from "@pokebots/logging";
 import { classifyFailure } from "@pokebots/telemetry";
 import { classifyUserError } from "@pokebots/user-errors";
 import { Cause, Deferred, Effect, Exit, Fiber, Result, Schema, Scope, Semaphore } from "effect";
 import { isOpenCodeInternalFailure, OPENCODE_INTERNAL_FAILURE } from "./../acp-flavor-opencode";
-import { googleSignInByOpenBot, startAcpAuthentication } from "./../acp-sign-in";
+import { googleSignInByPokebots, startAcpAuthentication } from "./../acp-sign-in";
 import {
   type AgentClient,
   AgentProcessExitError,
@@ -110,7 +111,7 @@ import { RUNNER_IDLE_CLOSED_MESSAGE, type SessionRunnerPort } from "../session-r
 import { shortenDiagnostic } from "./../stderr-diagnostics";
 import { stopProcessTree } from "../windows-process-tree";
 import { normalizeAccountUsage, usageWindowHasReset, usageWindowResetSince } from "./account-usage";
-import { captureBrowser, signInPageByOpenBot } from "./browser-capture";
+import { captureBrowser, signInPageByPokebots } from "./browser-capture";
 import { CliCodeLoginFailed, type CliCodePrompt, PROMPT_TIMEOUT_MS, startCliCodeLogin } from "./cli-code-login";
 import { CliLoginFailed, CliLoginFlow, toCliLoginFailed } from "./cli-login-flow";
 import { CodexLoginFlow, toCodexLoginFailed } from "./codex-login";
@@ -153,12 +154,12 @@ import { providerForAgent, providerLabel } from "./thread-items";
 import { UsageReadGate } from "./usage-read-gate";
 import { checkAgentFolders, workspaceExcludedFolders, workspaceWritableRoots } from "./workspace-sandbox";
 
-const logger = createOpenBotLogger("provider-runtime");
+const logger = createPokebotsLogger("provider-runtime");
 /**
  * Stderr records that the classifiers sort out as noise. They can quote a tool call's output or a
  * command line, so they go to the console only and not to the provider log file.
  */
-const stderrLogger = createOpenBotLogger("provider-stderr");
+const stderrLogger = createPokebotsLogger("provider-stderr");
 
 const ACCOUNT_USAGE_READ_TIMEOUT_MS = 30_000;
 /** A read this recent answers a second request, such as one that waited for the read before it. */
@@ -260,10 +261,10 @@ function fromAnotherDevice(provider: AgentProvider, atHost: boolean): boolean {
   return !(atHost && provider === "antigravity" && process.platform === "win32");
 }
 /**
- * Starts that fail in a row before OpenBot stops starting a provider by itself. A start that fails,
+ * Starts that fail in a row before Pokebots stops starting a provider by itself. A start that fails,
  * that times out, or whose process ends within `STABLE_RUN_MS` counts. Each start of the Windows
  * Gemini server unpacks about 310 MB, and a loop of starts filled the disk. Only the restarts that
- * OpenBot starts by itself stop: each request, such as a message or a routine, starts the provider
+ * Pokebots starts by itself stop: each request, such as a message or a routine, starts the provider
  * again. A short failure, such as a slow account check, must not stop routines until a user acts (#8071).
  */
 const START_FAILURE_LIMIT = 3;
@@ -720,10 +721,10 @@ export class ProviderRuntime implements ProviderPort {
   readonly #modelCatalog: ModelCatalog;
   readonly #off: Set<AgentProvider>;
   readonly #saveProviderUse: (provider: AgentProvider, on: boolean) => Effect.Effect<void, ProviderOperationFailed>;
-  /** The managed CLIs that the user chose to run in their own install, also when OpenBot's copy is newer. */
+  /** The managed CLIs that the user chose to run in their own install, also when Pokebots's copy is newer. */
   readonly #installedChosen: Set<AgentProvider>;
   /**
-   * The managed CLIs whose newer copy from OpenBot failed each start, so the CLI that the user installed
+   * The managed CLIs whose newer copy from Pokebots failed each start, so the CLI that the user installed
    * runs in its place until the app restarts, the copy changes, or the user chooses (#10174). Not saved.
    */
   readonly #installedFallback = new Set<AgentProvider>();
@@ -1290,7 +1291,7 @@ export class ProviderRuntime implements ProviderPort {
   /**
    * A client for one session that a home server runs on this computer (`session-runner-v1`). It signs in
    * with this computer's own sign-in of the provider, never with a provider account of an agent here,
-   * and gets none of this computer's MCP servers: the session's OpenBot tools come from the home as
+   * and gets none of this computer's MCP servers: the session's Pokebots tools come from the home as
    * dynamic tools. Nothing binds it to this computer's agents; the caller owns and stops it.
    */
   createSessionRunnerClient(provider: AgentProvider): AgentClient {
@@ -1457,7 +1458,7 @@ export class ProviderRuntime implements ProviderPort {
               !accounts.usageLeavesSession
             ) {
               // The CLI stopped when idle. A short process reads the usage, as for an account after the first,
-              // so use outside OpenBot shows and the CLI stays stopped (#6818). The gate paces these reads.
+              // so use outside Pokebots shows and the CLI stays stopped (#6818). The gate paces these reads.
               usage = yield* Effect.acquireUseRelease(
                 this.#authenticateClient(provider, cli, { interruptibleStart: true }),
                 ({ client }) => this.#refreshUsage(client, defaultUsageModel(provider), false),
@@ -2000,7 +2001,7 @@ export class ProviderRuntime implements ProviderPort {
    * Only a signed-out row is checked again: the CLI also writes the file to refresh a token, and a
    * provider that stopped at `START_FAILURE_LIMIT` must wait for the user or for a request. A change
    * that comes while a check runs keeps its new version, so a later poll checks it. A sign-in or a
-   * Connect that OpenBot started checks the account itself when it ends.
+   * Connect that Pokebots started checks the account itself when it ends.
    */
   #checkSignInFiles(): void {
     if (this.#status.phase === "starting" || this.#status.phase === "restarting" || this.#providerRefresh) return;
@@ -2137,8 +2138,8 @@ export class ProviderRuntime implements ProviderPort {
   /**
    * Signs the user in to one provider, in the way that provider's driver declares. `openExternal`
    * is only reached by a `browser` or `muse-device` sign-in, whose login hands back a URL; a
-   * `cli-command` sign-in opens its own browser window from the CLI OpenBot spawns, and an
-   * `external` sign-in happens outside OpenBot, so Connect only asks the provider again.
+   * `cli-command` sign-in opens its own browser window from the CLI Pokebots spawns, and an
+   * `external` sign-in happens outside Pokebots, so Connect only asks the provider again.
    */
   readonly connectProvider = Effect.fn("ProviderRuntime.connectProvider")(function* (
     this: ProviderRuntime,
@@ -2201,7 +2202,7 @@ export class ProviderRuntime implements ProviderPort {
         yield* this.#cliLogin
           .start(provider, (cli) =>
             Effect.gen(function* () {
-              const browser = signInPageByOpenBot(onHost, signIn.command) ? yield* captureBrowser(openExternal) : {};
+              const browser = signInPageByPokebots(onHost, signIn.command) ? yield* captureBrowser(openExternal) : {};
               const { argv, savedSignIn } = signIn.command;
               const target = cliSpawnTarget(
                 cli.executable,
@@ -2264,7 +2265,7 @@ export class ProviderRuntime implements ProviderPort {
                   }
                 : {}),
               privateTemp: temp && { ...temp, provider: providerLabel(provider) },
-              ...(provider === "antigravity" && googleSignInByOpenBot(onHost)
+              ...(provider === "antigravity" && googleSignInByPokebots(onHost)
                 ? { openGoogleSignIn: openExternal }
                 : {}),
             }).pipe(
@@ -3137,7 +3138,7 @@ export class ProviderRuntime implements ProviderPort {
           this.#environmentReloadPending.delete(provider);
           // The new copy runs from now on, also when a client of the user's CLI ran during the update.
           this.#installedFallback.delete(provider);
-          // An update asks for OpenBot's copy, so it ends the choice of the user's own CLI.
+          // An update asks for Pokebots's copy, so it ends the choice of the user's own CLI.
           if (this.#installedChosen.delete(provider))
             yield* this.#saveInstalledChoice(provider, false).pipe(
               Effect.catch(() => Effect.sync(() => logger.warn("The provider CLI choice did not save.", { provider }))),
@@ -3750,7 +3751,7 @@ export class ProviderRuntime implements ProviderPort {
   }).bind(this);
 
   /**
-   * `installed`: runs the CLI the user installed, also when OpenBot's copy is newer. A launcher of
+   * `installed`: runs the CLI the user installed, also when Pokebots's copy is newer. A launcher of
    * theirs, such as a script that picks Pi's settings folder, then runs again (#6327). Otherwise the
    * newer of the two runs, as before the choice. The provider restarts when its turns end. A provider
    * that runs on its CLI, such as DeepSeek on Pi, takes the choice at its next start: both CLIs stay
@@ -4557,7 +4558,7 @@ export class ProviderRuntime implements ProviderPort {
   }, Effect.uninterruptible);
 
   /**
-   * Connects a provider that OpenBot never spawns a login for. The user signed in with the
+   * Connects a provider that Pokebots never spawns a login for. The user signed in with the
    * provider's own CLI in a terminal, so this only starts a fresh client and asks the provider
    * which account it now has. A provider with a free tier answers with an account either way.
    */
@@ -4668,7 +4669,7 @@ export class ProviderRuntime implements ProviderPort {
     } = {},
   ) {
     requestedProviders = requestedProviders.filter((provider) => !this.#off.has(provider));
-    // A provider OpenBot stopped starting keeps its row as it is, and no process starts.
+    // A provider Pokebots stopped starting keeps its row as it is, and no process starts.
     const stopped = requestedProviders.filter(
       (provider) => this.#startStopped(provider) && !this.#clients.has(provider),
     );
@@ -4838,7 +4839,7 @@ export class ProviderRuntime implements ProviderPort {
                 return message;
               }
               // Codex could not reach its service to check the account, for example before the network
-              // is ready. A later check works, so OpenBot tries again and does not count it (#11632).
+              // is ready. A later check works, so Pokebots tries again and does not count it (#11632).
               const unreachable = provider === "codex" && stage === "account" && isCodexServiceUnreachable(error);
               const retrying = unreachable && this.#scheduleStartRetry(provider, !disposed());
               // An expired sign-in fails the account check in the CLI's own words, such as Codex's
@@ -5001,7 +5002,7 @@ export class ProviderRuntime implements ProviderPort {
       // half is a value the redactor does not match.
       const redacted = this.#redactMcp(raw);
       const message = shortenDiagnostic(redacted);
-      // An agent that tears down its sessions while OpenBot stops it (idle release, restart, quit)
+      // An agent that tears down its sessions while Pokebots stops it (idle release, restart, quit)
       // can write an error for each one. It is not a failure the user can act on, so it goes to the log.
       if (origin?.duringStop) {
         stderrLogger.warn("A provider wrote an error while Pokebots stopped it.", {
@@ -5090,11 +5091,11 @@ export class ProviderRuntime implements ProviderPort {
         return;
       }
       if (client.provider === "acp" && origin?.stderr) {
-        // A custom agent can be any program, and its stderr is a log in a form OpenBot cannot read.
+        // A custom agent can be any program, and its stderr is a log in a form Pokebots cannot read.
         // A Python traceback is one record per line, so one failure was a stack of toasts with lines
         // such as `raise HTTPError(...)` (#10908). Failures reach the user in the protocol: a failed
         // request or turn, and a crash as the process exit, which keeps the last stderr line.
-        // OpenBot's own reports of the agent, such as a model list that failed, have no stderr mark.
+        // Pokebots's own reports of the agent, such as a model list that failed, have no stderr mark.
         stderrLogger.warn("A custom agent logged a diagnostic.", { provider: client.provider, message });
         return;
       }
@@ -5243,19 +5244,21 @@ export class ProviderRuntime implements ProviderPort {
    * same failure can name neither the server nor its URL, such as the `rmcp` worker's `Unexpected
    * content type: … when send initialized notification` (#7895), so `#configuredMcpServerIn` finds
    * no server in it. Codex names a server by its key (`codexMcpServerKey`): the name in the form it
-   * accepts with `openbot_` in front, or without it when that key is reserved or the user's. Each
+   * accepts with `pokebots_` in front, or without it when that key is reserved or the user's. Each
    * server of that file goes to Codex turned off (`codexDisabledServers`), so it does not start and
-   * a failure under either key is the failure of OpenBot's server. A key that matches no row, and a
+   * a failure under either key is the failure of Pokebots's server. A key that matches no row, and a
    * built-in server, go to the log only, as from stderr.
    */
   #reportMcpStartupStatus(client: AgentClient, params: unknown): void {
     const key = getString(params, "name");
     if (getString(params, "status") !== "failed" || !key) return;
     const message = shortenDiagnostic(this.#redactMcp(getString(params, "error") ?? ""));
-    // A row's `openbot_` key comes first: a row named `openbot_x` travels as `openbot_openbot_x`.
+    // A row's prefixed key comes first: a row named `pokebots_x` travels as `pokebots_pokebots_x`. A
+    // runner of an earlier release uses the `openbot_` prefix.
     const rows = this.#credentials.mcpServers();
     const config =
-      rows.find((row) => key === `openbot_${providerMcpServerName(row.name)}`) ??
+      rows.find((row) => key === `${MCP_SERVER_PREFIX}${providerMcpServerName(row.name)}`) ??
+      rows.find((row) => key === `${LEGACY_MCP_SERVER_PREFIX}${providerMcpServerName(row.name)}`) ??
       rows.find((row) => key === providerMcpServerName(row.name));
     const builtIn = config?.id === COMPUTER_USE_MCP_SERVER_ID || config?.id === GITHUB_CONNECTOR_MCP_SERVER_ID;
     const server = config && !builtIn ? config.name : null;
@@ -5378,7 +5381,7 @@ export class ProviderRuntime implements ProviderPort {
   }
 
   /**
-   * Whether OpenBot must not start the provider by itself: its starts failed `START_FAILURE_LIMIT` times
+   * Whether Pokebots must not start the provider by itself: its starts failed `START_FAILURE_LIMIT` times
    * in a row and no process runs. A restart, an automatic refresh and a poll then wait for a request.
    */
   #startPaused(provider: AgentProvider): boolean {
@@ -5392,7 +5395,7 @@ export class ProviderRuntime implements ProviderPort {
   }
 
   /**
-   * Counts one failed start, and answers whether OpenBot now stops restarting the provider by itself.
+   * Counts one failed start, and answers whether Pokebots now stops restarting the provider by itself.
    * `reason` is the failure's message: a failure that only the user can fix also stops the requests.
    */
   #countStartFailure(provider: AgentProvider, reason?: string | null): boolean {
@@ -5418,7 +5421,7 @@ export class ProviderRuntime implements ProviderPort {
   }
 
   /**
-   * OpenBot's copy failed each start, and the CLI that the user installed was passed over because it
+   * Pokebots's copy failed each start, and the CLI that the user installed was passed over because it
    * is older. That CLI starts now, and the row offers the copy back. The copy showed its version but
    * failed its first request, so the next refresh started it again and the provider stayed off (#10174).
    * A CLI of the user's that lacks parts runs only when the user chooses it.
@@ -5445,7 +5448,7 @@ export class ProviderRuntime implements ProviderPort {
     return true;
   }
 
-  /** Shows on the provider row that OpenBot stopped starting it, and answers the message. */
+  /** Shows on the provider row that Pokebots stopped starting it, and answers the message. */
   #showStartStopped(provider: AgentProvider): string {
     const row = this.#status.providers?.find((candidate) => candidate.id === provider);
     const message = this.#startStoppedMessage(provider, row?.message);
@@ -5491,7 +5494,7 @@ export class ProviderRuntime implements ProviderPort {
   /**
    * Starts a provider whose CLI did not answer in time, or whose start OpenCode failed, again later,
    * with the backoff and the attempt count of `#handleExit`. Answers the status message for a
-   * timeout: whether OpenBot tries again, or the user has to.
+   * timeout: whether Pokebots tries again, or the user has to.
    */
   #retryAfterTimeout(provider: AgentProvider, schedule: boolean): string {
     return sourceText(
@@ -5500,7 +5503,7 @@ export class ProviderRuntime implements ProviderPort {
     );
   }
 
-  /** Starts a provider again after 5, 10 and 20 s, at most 3 times. Answers whether OpenBot will try again. */
+  /** Starts a provider again after 5, 10 and 20 s, at most 3 times. Answers whether Pokebots will try again. */
   #scheduleStartRetry(provider: AgentProvider, schedule: boolean): boolean {
     const attempts = this.#restartAttempts.get(provider) ?? 0;
     if (!schedule || attempts >= 3) return false;
@@ -5695,7 +5698,7 @@ export class ProviderRuntime implements ProviderPort {
    * Shows that a provider could not use an MCP server from this app's list, once for each server and
    * kind in this run: a server spawns for each session, so the same line arrives at every start. The
    * provider works without the server, so its row keeps no error, and the toast links to the MCP
-   * settings. The provider connects with its own client, so OpenBot's connection test can pass while
+   * settings. The provider connects with its own client, so Pokebots's connection test can pass while
    * the provider fails, and the toast does not send the user to the test for the cause (#7370).
    */
   #reportMcpServerFailure(

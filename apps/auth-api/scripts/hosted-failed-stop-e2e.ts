@@ -1,8 +1,8 @@
 // Runs the real account server hosted-server service on a migrated SQLite database, with a boat API
-// that answers as after a stop that it cancelled. boat runs the pre-stop hook, which stops OpenBot and
+// that answers as after a stop that it cancelled. boat runs the pre-stop hook, which stops Pokebots and
 // makes the flag in /run, and then it can cancel the stop, for example when it cannot pause a Docker
-// container that restarts. The sandbox then runs with OpenBot stopped. A client or a connector that
-// cannot reach such a server must make the Worker run the command that starts OpenBot for an old flag.
+// container that restarts. The sandbox then runs with Pokebots stopped. A client or a connector that
+// cannot reach such a server must make the Worker run the command that starts Pokebots for an old flag.
 // A server that boat still stops must not get the command, and a failed command must not fail the wake.
 // The command runs after the reply.
 //
@@ -118,7 +118,7 @@ async function reachWith(options: {
   };
 }
 
-/** The command starts OpenBot only for a flag older than 5 minutes, and touches nothing else. */
+/** The command starts Pokebots only for a flag older than 5 minutes, and touches nothing else. */
 function commandStartsOnlyForAnOldFlag(commands: { path: string; body: unknown }[]) {
   const body = commands[0]?.body;
   if (!isDynamicRecord(body)) return false;

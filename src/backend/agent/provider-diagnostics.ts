@@ -2,12 +2,12 @@
  * Whether a provider diagnostic is about an MCP server rather than about the agent's work.
  *
  * A CLI writes its MCP subsystem's failures to the same stderr as its own. OpenCode reads the user's
- * MCP list from their own files, so OpenBot neither owns those servers nor can act on them, and a
+ * MCP list from their own files, so Pokebots neither owns those servers nor can act on them, and a
  * server that does not start leaves the turn running with fewer tools. Two of them arrive on every
- * restart, because a server spawns per session and OpenBot opens a short session to read the model
+ * restart, because a server spawns per session and Pokebots opens a short session to read the model
  * list. That belongs in the log, not in an error the user is asked to read.
  *
- * OpenBot's own bridge servers carry its name, and stay visible: a failure there is a failure of
+ * Pokebots's own bridge servers carry its name, and stay visible: a failure there is a failure of
  * this app. A server this app configured is an MCP line too. The caller finds that server and
  * reports it as the server's failure, not the provider's: the user asked for it here, and only they
  * can fix it.
@@ -71,7 +71,7 @@ export const MCP_PROVIDER_FAILURE_TEXT = {
 
 /**
  * Whether an MCP diagnostic says that the server did not answer in time. A provider can wait less
- * than OpenBot's connection test, so a server that downloads packages at its start can pass the
+ * than Pokebots's connection test, so a server that downloads packages at its start can pass the
  * test and still time out in the provider. `deadline has elapsed` is the Rust `tokio` timeout text.
  * A bare `timeout` does not count: a server name or a quoted option such as `--timeout` can hold it.
  */
@@ -90,7 +90,7 @@ function isMcpTimeoutDiagnostic(message: string): boolean {
  * nothing to do about it. No turn, model switch, or sign-in reads that export, so it belongs in the
  * log.
  *
- * Only the exporter's own subsystem names count. A message that names OpenBot, or a network failure
+ * Only the exporter's own subsystem names count. A message that names Pokebots, or a network failure
  * that does not name telemetry, is the provider's work and stays visible.
  */
 export function isTelemetryExportDiagnostic(message: string): boolean {
@@ -100,7 +100,7 @@ export function isTelemetryExportDiagnostic(message: string): boolean {
   );
 }
 
-/** What OpenBot keeps of one echo: the method and the error text, never the request body. */
+/** What Pokebots keeps of one echo: the method and the error text, never the request body. */
 export interface AcpRequestEcho {
   method: string | null;
   error: string | null;
@@ -111,11 +111,11 @@ export interface AcpRequestEcho {
  *
  * An agent built on the TypeScript ACP SDK, such as Cline's CLI, writes `Error handling request`
  * with the request and its error to stderr each time it answers a request with an error. The same
- * error reaches OpenBot as the reply, and the call that waits for it reports it. A signed-out Cline
+ * error reaches Pokebots as the reply, and the call that waits for it reports it. A signed-out Cline
  * answers the model-list session with "Authentication required", and the user met the copy as a
  * "Provider error" toast just after the download. It belongs in the log.
  *
- * The SDK prints both objects over several lines, which reach OpenBot as one record each, so the
+ * The SDK prints both objects over several lines, which reach Pokebots as one record each, so the
  * reader follows the brackets to the end of the error object. Call it with every record, before any
  * other filter: a line inside the echo, such as `message: "Internal error",`, reads as an error of
  * its own. It returns the echo when its last line arrives, `null` while one is still open, and
@@ -229,7 +229,7 @@ export function isGitSpawnDiagnostic(message: string): boolean {
  *
  * The TypeScript ACP SDK that a Node agent is built on writes `Error handling request`, the whole
  * request and the error to stderr each time a handler fails, and then sends the same error as the
- * JSON-RPC answer. OpenBot reports that answer where the request was made: a failed prompt in the
+ * JSON-RPC answer. Pokebots reports that answer where the request was made: a failed prompt in the
  * chat. The stderr copy reached the user as an `Error handling request {` toast, with nothing to act
  * on and the request's own fields in it (#1193). Newer SDKs write `Error handling notification` for a
  * notification, which has no answer and no action for the user either.
@@ -280,7 +280,7 @@ export function isGlogBelowErrorDiagnostic(message: string): boolean {
  * `2026-11-04T23:00:00.123456Z  INFO devin::acp: request failed, will retry` (`tracing`) or
  * `[2026-11-04T23:00:00Z INFO  devin::acp] …` (`env_logger`).
  *
- * ACP gives stderr to the agent for its logs; a failure reaches OpenBot as an answer or as the exit.
+ * ACP gives stderr to the agent for its logs; a failure reaches Pokebots as an answer or as the exit.
  * Devin CLI 3000.11.234 writes its info records to stderr, and a word such as "failed" in one let it
  * through as a provider error (#5064). The level of the record decides instead.
  *
@@ -489,7 +489,7 @@ export function isRequestBodyLimitDiagnostic(message: string): boolean {
  * a part when the model catalog lists its kind, or when the part has a kind it does not know, such as
  * an MCP resource; OpenCode itself refuses a kind that the protocol cannot carry. The part stays in
  * the provider session, so each turn fails the same way until a new session. A custom endpoint gets
- * images by default, and its refusal names no OpenBot setting: "the selected model route accepts text
+ * images by default, and its refusal names no Pokebots setting: "the selected model route accepts text
  * only" (#6033), OpenAI's "image_url is only supported by certain models", and OpenRouter's "No
  * endpoints found that support image input". Kimi refuses a PDF that a read tool added: "the message
  * at position 124 with role 'user' contains an invalid part type: file" (#8654). Z.ai's text-only

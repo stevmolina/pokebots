@@ -165,7 +165,7 @@ try {
   assert.ok(agent, agentId ? `No visible agent has the id ${agentId}.` : "This check needs one visible agent.");
   const providerId = argument("provider");
   if (providerId && providerId !== agent.provider) {
-    const models = await desktop.evaluate(() => window.openbot.agent.listModels());
+    const models = await desktop.evaluate(() => window.pokebots.agent.listModels());
     const target = models.find((model) => model.provider === providerId);
     assert.ok(target && isAgentProvider(target.provider), `No model of ${providerId} is available. Sign in first.`);
     restore = agent;

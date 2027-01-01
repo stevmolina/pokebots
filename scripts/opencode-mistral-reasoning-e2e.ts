@@ -167,12 +167,12 @@ const other: CustomProviderConfig = {
   models: [{ id: OTHER_MODEL, name: "Lab model" }],
 };
 
-/** The layer OpenBot sends, with only the endpoint's base URL moved to the fake server. */
+/** The layer Pokebots sends, with only the endpoint's base URL moved to the fake server. */
 function configFor(providers: readonly CustomProviderConfig[]): {
   readonly format: "provider" | "providers";
-  /** The endpoint's entry as OpenBot wrote it, with the test key replaced, for the report. */
+  /** The endpoint's entry as Pokebots wrote it, with the test key replaced, for the report. */
   readonly entry: unknown;
-  /** The settings that OpenBot wrote: `settings` in `providers`, `options` in `provider`. */
+  /** The settings that Pokebots wrote: `settings` in `providers`, `options` in `provider`. */
   readonly settings: { readonly baseURL: unknown; readonly headerTimeout: unknown; readonly chunkTimeout: unknown };
   readonly content: string;
 } {

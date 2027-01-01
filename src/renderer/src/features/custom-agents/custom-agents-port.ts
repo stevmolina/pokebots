@@ -6,18 +6,18 @@ import {
   type CustomAgentUsage,
   type DeleteCustomAgentInput,
   LOCAL_SERVER_ID,
-  type OpenBotDesktopApi,
+  type PokebotsDesktopApi,
   type SaveCustomAgentInput,
 } from "@pokebots/contracts/ipc";
 
 /** What the custom agents context reaches in main: the ACP agents the user added. */
 interface CustomAgentsPort {
-  customAgents: OpenBotDesktopApi["customAgents"];
+  customAgents: PokebotsDesktopApi["customAgents"];
 }
 
-/** Read on each call: tests and stories replace `window.openbot` per case. */
+/** Read on each call: tests and stories replace `window.pokebots` per case. */
 function customAgentsPort(): CustomAgentsPort {
-  return window.openbot;
+  return window.pokebots;
 }
 
 /**

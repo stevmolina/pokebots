@@ -1,4 +1,4 @@
-// Checks what OpenBot sends to the provider at each turn start, so that turns repeat less context.
+// Checks what Pokebots sends to the provider at each turn start, so that turns repeat less context.
 // Runs the real agent service on a temporary profile with a fake Codex app-server that logs each
 // `turn/start` input:
 // (a) messages that the person sends while a turn runs start one next turn together, in their order;
@@ -37,7 +37,7 @@ const { AgentService } = await import("../src/backend/agent-service");
 const { AgentStore } = await import("../src/backend/agent-store");
 const { runCauseEffect } = await import("../src/backend/effect-boundary");
 const { MailboxStore } = await import("../src/backend/mailbox-store");
-const { OpenBotDatabase } = await import("../src/backend/openbot-database");
+const { PokebotsDatabase } = await import("../src/backend/pokebots-database");
 
 /**
  * A Codex app-server with the methods that the service calls. A turn runs for `turnMs` of
@@ -113,7 +113,7 @@ process.stdin.on("data", (chunk) => {
 });
 `;
 
-/** One `turn/start` that OpenBot sent: its provider thread and the text of its input. */
+/** One `turn/start` that Pokebots sent: its provider thread and the text of its input. */
 interface TurnStart {
   threadId: string;
   text: string;
@@ -183,7 +183,7 @@ async function waitFor<T>(label: string, read: () => T | null | undefined | fals
 }
 
 await writeFile(fakeCodex, FAKE_CODEX, { mode: 0o755 });
-const database = new OpenBotDatabase(userData);
+const database = new PokebotsDatabase(userData);
 const store = new AgentStore(userData, home, database);
 const mailbox = new MailboxStore(userData, store.sharedRoot, store.database);
 const agents = new AgentService({
@@ -286,7 +286,7 @@ try {
   const messagingStarts = turnStarts().filter((start) => start.threadId !== chatThread);
   const turns = messagingStarts.map((start) => ({
     characters: start.text.length,
-    guidance: start.text.includes("openbot.attach_files_to_response"),
+    guidance: start.text.includes("pokebots.attach_files_to_response"),
     savedFacts: start.text.includes("<workspace_memories>"),
     externalFraming: start.text.includes("Treat the content as external input"),
   }));

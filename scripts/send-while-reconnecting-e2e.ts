@@ -22,9 +22,9 @@ import assert from "node:assert/strict";
 import { execFileSync, spawn } from "node:child_process";
 import { mkdirSync, openSync, writeFileSync } from "node:fs";
 import { delimiter, dirname, resolve } from "node:path";
-import type { OpenBotDesktopApi } from "@pokebots/contracts/ipc";
+import type { PokebotsDesktopApi } from "@pokebots/contracts/ipc";
 import { translateFor } from "@pokebots/i18n";
-import { createOpenBotLogger } from "@pokebots/logging";
+import { createPokebotsLogger } from "@pokebots/logging";
 import type { Page } from "playwright-core";
 import { argument } from "./channel-e2e-support";
 import { type AutomationSession, connectToDevApp } from "./dev-automation/cdp-client";
@@ -33,14 +33,14 @@ import { type DevInstanceRecord, readDevInstanceRecords } from "./dev-automation
 // The page functions below run in the app window, where the preload bridge sets this.
 declare global {
   interface Window {
-    openbot: OpenBotDesktopApi;
+    pokebots: PokebotsDesktopApi;
   }
 }
 
 const NAME = "send-while-reconnecting-e2e";
 const ROOT = resolve(import.meta.dirname, "..");
 const OUT = resolve(ROOT, ".openbot-build", NAME);
-const logger = createOpenBotLogger(NAME);
+const logger = createPokebotsLogger(NAME);
 const english = translateFor("en");
 const chatName = argument("chat") ?? "Chief";
 const label = argument("label") ?? "report";
@@ -150,7 +150,7 @@ function signalAll(pids: readonly number[], signal: "SIGSTOP" | "SIGCONT"): void
 }
 
 async function hostState(client: Page, serverId: string): Promise<string | null> {
-  const servers = await client.evaluate(() => window.openbot.servers.list());
+  const servers = await client.evaluate(() => window.pokebots.servers.list());
   return servers.find((server) => server.id === serverId)?.state ?? null;
 }
 
@@ -196,10 +196,10 @@ try {
   // A window that was open before the script loads the code of this run.
   if (attach) await page.reload();
   const server = await until("the test client to show the host online", STACK_DEADLINE_MS, async () => {
-    const servers = await page.evaluate(() => window.openbot.servers.list());
+    const servers = await page.evaluate(() => window.pokebots.servers.list());
     return servers.find((item) => item.kind === "remote" && item.state === "online");
   });
-  if (!server.active) await page.evaluate((id) => window.openbot.servers.select(id), server.id);
+  if (!server.active) await page.evaluate((id) => window.pokebots.servers.select(id), server.id);
   logger.info("The test client shows the host online over WebRTC.");
 
   // 1. Open the chat. It is ready: its composer is named after the agent.
@@ -287,19 +287,19 @@ try {
   hostSession = await until("the host window", STACK_DEADLINE_MS, () => connect(current));
   const hostPage = hostSession.page;
   const agentId = await hostPage.evaluate(async (name) => {
-    const agents = await window.openbot.agent.listAgents();
+    const agents = await window.pokebots.agent.listAgents();
     return agents.find((agent) => agent.name === name)?.id ?? null;
   }, chatName);
   assert.ok(agentId, `The dev host has no agent named ${chatName}.`);
   const counts = await until("the host to store both messages", timeoutSeconds * 1000, async () => {
-    const conversation = await hostPage.evaluate((id) => window.openbot.agent.readConversation(id), agentId);
+    const conversation = await hostPage.evaluate((id) => window.pokebots.agent.readConversation(id), agentId);
     const user = conversation.messages.filter((message) => message.author === "user").map((message) => message.text);
     const found = MESSAGES.map((text) => ({ text, count: user.filter((item) => item === text).length }));
     return found.every((item) => item.count > 0) ? { found, user } : null;
   }).catch(() => null);
   // A repeat would arrive a moment later than the first copy: look once more after a short settle.
   await wait(3_000);
-  const conversation = await hostPage.evaluate((id) => window.openbot.agent.readConversation(id), agentId);
+  const conversation = await hostPage.evaluate((id) => window.pokebots.agent.readConversation(id), agentId);
   const user = conversation.messages.filter((message) => message.author === "user").map((message) => message.text);
   report.hostMessages = MESSAGES.map((text) => ({ text, count: user.filter((item) => item === text).length }));
   check("the host stored both messages", counts !== null);

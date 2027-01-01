@@ -1,6 +1,6 @@
 // Runs turns end to end on the real OpenCode driver against a fake `opencode acp` that picks its key
 // as OpenCode 1.18.30 to 1.18.35 do: config `options.apiKey` first, then the `auth.json` key, then
-// `OPENCODE_API_KEY`. An old key in `auth.json` used to win over the key pasted into OpenBot (#2544).
+// `OPENCODE_API_KEY`. An old key in `auth.json` used to win over the key pasted into Pokebots (#2544).
 // Checks that an expired key reads as the expired-key error, not "Internal error"; that a replaced
 // key reaches a new process and the same thread there, although `auth.json` still holds the old
 // key; that with no stored key the config names no key, so the user's own sign-in stays in use;
@@ -57,7 +57,7 @@ let endpoints: CustomProviderConfig[] = [];
 process.env.FAKE_LOG = log;
 // `FAKE_AUTH_KEY` stands for the key in OpenCode's own `auth.json`.
 process.env.FAKE_AUTH_KEY = "expired";
-// OpenBot reads OpenCode's own key store here, never the developer's.
+// Pokebots reads OpenCode's own key store here, never the developer's.
 const openCodeData = join(root, "data", "opencode");
 process.env.XDG_DATA_HOME = join(root, "data");
 delete process.env.OPENCODE_AUTH_CONTENT;
@@ -165,7 +165,7 @@ try {
   report.authRequired = { error: authError };
 
   // 6. OpenCode 2.2.5 sends a refused OpenCode Go key as `-32000` with no reason. With a saved key the
-  // error names that key and its fix. With no saved key OpenBot cannot tell a refused key from a
+  // error names that key and its fix. With no saved key Pokebots cannot tell a refused key from a
   // missing one, so the error stays the missing sign-in.
   delete process.env.FAKE_PROVIDER_AUTH;
   storedKey = "expired-v2";
@@ -207,7 +207,7 @@ try {
   await runCauseEffect(sixth.stop());
   storedKey = null;
   process.env.FAKE_AUTH_KEY = "expired-v2";
-  // The Go key in OpenCode's own `auth.json` keeps the Go text, which names OpenBot's settings (#10166).
+  // The Go key in OpenCode's own `auth.json` keeps the Go text, which names Pokebots's settings (#10166).
   await mkdir(openCodeData, { recursive: true });
   await writeFile(
     join(openCodeData, "auth.json"),

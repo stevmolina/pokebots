@@ -11,9 +11,9 @@
 // The call needs the account's Code Assist project, from `loadCodeAssist`, and Google refuses it
 // (403) unless the User-Agent names Antigravity. Google sends the "Gemini Models" group only to the
 // desktop app's version, not to the CLI's, so the User-Agent names the desktop version (#7215). A
-// Google account sign-in (`oauth-personal`, the only one whose token OpenBot reads) uses its quota on
+// Google account sign-in (`oauth-personal`, the only one whose token Pokebots reads) uses its quota on
 // the daily host, so the quota comes only from that host: the other host's room for the account can
-// be wrong, and a wrong "spent" reading would hold Gemini turns. OpenBot reads the access token from
+// be wrong, and a wrong "spent" reading would hold Gemini turns. Pokebots reads the access token from
 // the CLI's token file and never refreshes it: the CLI refreshes it while it runs. A token that has
 // expired, an API key sign-in, or a failed call gives no reading, and the usage popover then shows no
 // Gemini usage.
@@ -79,7 +79,7 @@ const QuotaBucket = Schema.Struct({
 });
 type QuotaBucket = typeof QuotaBucket.Type;
 
-/** The `retrieveUserQuotaSummary` answer. Fields that OpenBot does not read are left out. */
+/** The `retrieveUserQuotaSummary` answer. Fields that Pokebots does not read are left out. */
 const AntigravityQuotaSummary = Schema.Struct({
   groups: Schema.optional(
     Schema.Array(
@@ -162,7 +162,7 @@ function localTestUrl(override: string | undefined): string | null {
 
 /**
  * The access token of the CLI's token file, or `null` when the file has none or it has expired: the
- * CLI refreshes it at its next call, and OpenBot does not keep the CLI's client secret.
+ * CLI refreshes it at its next call, and Pokebots does not keep the CLI's client secret.
  */
 function validAccessToken(text: string): string | null {
   const token = Option.getOrNull(decodeTokenFile(text))?.token;

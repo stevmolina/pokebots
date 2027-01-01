@@ -24,6 +24,12 @@ import {
   isOneOf,
   isString,
 } from "@pokebots/contracts/runtime-values";
+import {
+  BROWSER_TOOL_NAMESPACE,
+  LEGACY_BROWSER_TOOL_NAMESPACE,
+  LEGACY_TOOL_NAMESPACE,
+  TOOL_NAMESPACE,
+} from "@pokebots/contracts/tool-names";
 import { normalizeEmailAddress } from "@pokebots/contracts/validation";
 import {
   ANALYTICS_GENERATIONS,
@@ -138,7 +144,7 @@ const MAX_INVENTORY_ITEMS = 32;
 const ANALYTICS_SCHEMA_VERSION = ANALYTICS_GENERATIONS.desktop_host;
 const CURATED_AGENT_PREFIX = "openbot-curated-agent-";
 const LISTING_SLUG_PATTERN = /^[a-z0-9][a-z0-9-]{0,63}$/u;
-/** An OpenBot version, such as `0.52.1` or `0.53.0-beta.2`. */
+/** A Pokebots version, such as `0.52.1` or `0.53.0-beta.2`. */
 const APP_VERSION_PATTERN = /^\d{1,4}\.\d{1,4}\.\d{1,6}(?:-[0-9A-Za-z.]{1,24})?$/u;
 const TOOL_NAME_PATTERN = /^[A-Za-z0-9_.-]{1,64}$/u;
 const TOOL_KINDS = [
@@ -156,11 +162,13 @@ const TOOL_KINDS = [
   "subagent",
   "other",
 ] as const;
-// OpenBot's own tool servers. Every other server name is the user's, so only these and catalog
-// plugins keep their tool names.
+// Pokebots' own tool servers, with the names from before the rename. Every other server name is the
+// user's, so only these and catalog plugins keep their tool names.
 const BUILTIN_TOOL_SERVERS = new Map<string, (typeof TOOL_KINDS)[number]>([
-  ["openbot", "openbot"],
-  ["openbot_browser", "browser"],
+  [TOOL_NAMESPACE, "openbot"],
+  [BROWSER_TOOL_NAMESPACE, "browser"],
+  [LEGACY_TOOL_NAMESPACE, "openbot"],
+  [LEGACY_BROWSER_TOOL_NAMESPACE, "browser"],
   [COMPUTER_USE_MCP_SERVER_NAME, "computer_use"],
 ]);
 const ROUTINE_TERMINAL_STATUSES = ["succeeded", "failed", "interrupted", "cancelled"] as const;
@@ -1040,7 +1048,7 @@ export class HostAnalytics {
     const server = usage.server;
     if (usage.kind !== "mcp" || !server) return { kind: usage.kind, calls: 0, failed: 0 };
     // A user's server can report under a built-in name, such as `openbot browser` shown as
-    // `openbot_browser`. It then stays custom, and a resolver that fails also gives custom.
+    // `pokebots_browser`. It then stays custom, and a resolver that fails also gives custom.
     let configured: { slug: string | null } | null;
     try {
       configured = this.#resolveMcpServer(server);

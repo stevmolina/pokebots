@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
 import { pipeline } from "node:stream/promises";
 import { ATTACHMENT_LIMITS } from "@pokebots/contracts/input-limits";
-import { createOpenBotLogger, redactText } from "@pokebots/logging";
+import { createPokebotsLogger, redactText } from "@pokebots/logging";
 import { Effect, Exit, Fiber, Scope } from "effect";
 import {
   type AttachmentOperationError,
@@ -101,7 +101,7 @@ const removeUploadRoot = Effect.fn("BrowserUploads.removeRoot")((path: string) =
   ),
 );
 
-const logger = createOpenBotLogger("browser-uploads");
+const logger = createPokebotsLogger("browser-uploads");
 
 const MAX_BROWSER_UPLOAD_INPUTS_PER_TAB = 10;
 const MAX_BROWSER_UPLOAD_BYTES_PER_TAB = ATTACHMENT_LIMITS.totalBytes;
@@ -139,7 +139,7 @@ function uploadKey(
 }
 
 /**
- * Staging for `openbot_browser.upload_files`.
+ * Staging for `pokebots_browser.upload_files`.
  *
  * A tab keeps a file input's selection until the page navigates, and a page can keep the `File` objects
  * it took from an earlier selection for just as long, so the files behind both have to outlive the tool

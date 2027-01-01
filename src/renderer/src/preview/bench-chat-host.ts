@@ -1,6 +1,6 @@
 import type { AgentEvent, ConversationMessage, ConversationPage, TeamRealtimeEvent } from "@pokebots/contracts/ipc";
 import { requireFixture, STORY_AGENT_SUMMARIES } from "./fixtures";
-import { createMockOpenBot, type MockOpenBotControls } from "./mock-openbot";
+import { createMockPokebots, type MockPokebotsControls } from "./mock-pokebots";
 
 /**
  * The host of the `chat` phase of `bun run perf:web` (`scripts/web-client-perf-chat.ts`): many agents,
@@ -186,7 +186,7 @@ export function createChatBenchHost(options: ChatBenchOptions) {
       status: "completed",
     };
   };
-  const mock: MockOpenBotControls = createMockOpenBot({
+  const mock: MockPokebotsControls = createMockPokebots({
     agents,
     channels: [],
     snapshots: Object.fromEntries(

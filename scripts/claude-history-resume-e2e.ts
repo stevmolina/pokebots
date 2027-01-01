@@ -6,7 +6,7 @@
 // 1. The first import reads all turns.
 // 2. The next start with an unchanged transcript reads all turns again and saves its turn list.
 // 3. A start with an unchanged transcript sends only the newest turn.
-// 4. New turns, made while OpenBot was closed, import.
+// 4. New turns, made while Pokebots was closed, import.
 // 5. A rewind: a new prompt answers from inside an older turn, so later turns leave the branch. The
 //    turn list changed, so the read sends all the turns of the new branch, and the new turn imports.
 // 6. A rewritten transcript reads all turns, and its turns import.
@@ -24,7 +24,7 @@ import { Effect } from "effect";
 import { AgentStore } from "../src/backend/agent-store";
 import { claudeHistoryReader } from "../src/backend/claude-history";
 import { runCauseEffect } from "../src/backend/effect-boundary";
-import { OpenBotDatabase } from "../src/backend/openbot-database";
+import { PokebotsDatabase } from "../src/backend/pokebots-database";
 import { importProviderHistory } from "../src/backend/provider-history-import";
 
 const OUT = resolve(import.meta.dirname, "../.openbot-build/claude-history-resume-e2e");
@@ -116,7 +116,7 @@ async function run(): Promise<void> {
   const projectDirectory = join(root, "claude", "projects", PROJECT);
   mkdirSync(projectDirectory, { recursive: true });
   const transcript = join(projectDirectory, `${SESSION}.jsonl`);
-  const database = new OpenBotDatabase(join(root, "state"));
+  const database = new PokebotsDatabase(join(root, "state"));
   try {
     const agentStore = new AgentStore(join(root, "state"), join(root, "home"), database);
     await runCauseEffect(agentStore.initialize());

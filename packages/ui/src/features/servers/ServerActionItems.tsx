@@ -93,7 +93,7 @@ export function ServerActionItems(
     props.server.role === "owner" &&
     Boolean(props.canRemove?.(props.server.id));
   // A restart while the machine starts would stop it and begin the start again. A running machine whose
-  // OpenBot does not answer can restart. The account service refuses the restart of some hosted servers.
+  // Pokebots does not answer can restart. The account service refuses the restart of some hosted servers.
   const canRestart = () =>
     Boolean(props.onRestart) &&
     props.server.kind === "remote" &&

@@ -28,7 +28,7 @@ import {
 import { PUSH_NOTIFICATION_DIRECT_CAPABILITY } from "@pokebots/contracts/team-protocol/push-notification-direct-v1";
 import { PUSH_NOTIFICATION_THREADS_CAPABILITY } from "@pokebots/contracts/team-protocol/push-notification-threads-v1";
 import { translateFor } from "@pokebots/i18n";
-import { createOpenBotLogger, redactText } from "@pokebots/logging";
+import { createPokebotsLogger, redactText } from "@pokebots/logging";
 import { encodeLiveActivityBytes, LIVE_ACTIVITY_SECRET_BYTES } from "@pokebots/team-client/live-activity-seal";
 import { type PushNotificationContent, pushNotificationKeys } from "@pokebots/team-client/push-notification-seal";
 import { Effect } from "effect";
@@ -56,7 +56,7 @@ const MUTED = "recipient-muted-iphone";
 const SILENT = "recipient-silent-iphone";
 const ALERT_PHONES = [IPHONE, IPAD, ANDROID];
 const english = translateFor("en");
-const logger = createOpenBotLogger("member-dm-notifications-e2e");
+const logger = createPokebotsLogger("member-dm-notifications-e2e");
 
 const events = new EventEmitter<{ event: [AgentEvent] }>();
 const sent: NotificationRelayRequest[] = [];

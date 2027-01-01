@@ -487,7 +487,7 @@ export function SettingsModal(props: SettingsModalProps) {
           <Show when={shiply()} keyed>
             {(target) => (
               <Loading>
-                <ShiplySettings calls={target.calls} openUrl={(url) => void window.openbot.openUrl(url)} />
+                <ShiplySettings calls={target.calls} openUrl={(url) => void window.pokebots.openUrl(url)} />
               </Loading>
             )}
           </Show>

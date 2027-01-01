@@ -18,7 +18,7 @@
 //   or removed: the safe mode does not open the database and writes no user data.
 // - The hourly `check` of scripts/hosting/openbot-hosted-update (real bash, stub `systemctl`, `stage`
 //   and `apply`) sees the empty marker, stages, stops the safe mode, installs a staged release and
-//   starts OpenBot again. With no marker, a running OpenBot is left alone.
+//   starts Pokebots again. With no marker, a running Pokebots is left alone.
 // Run: `bun scripts/server-safe-mode-e2e.ts`. Writes .openbot-build/server-safe-mode-e2e/report.json.
 import assert from "node:assert/strict";
 import { createHash, generateKeyPairSync, randomBytes, randomUUID, sign } from "node:crypto";
@@ -73,7 +73,7 @@ import { sourceText } from "@pokebots/i18n/source";
 import { plugin } from "bun";
 import { Effect, Exit } from "effect";
 import { runCauseEffect } from "../src/backend/effect-boundary";
-import { OpenBotDatabase } from "../src/backend/openbot-database";
+import { PokebotsDatabase } from "../src/backend/pokebots-database";
 import type { TeamWebRtcChannel } from "../src/main/team-webrtc-bridge";
 
 const OUT = resolve(import.meta.dirname, "../.openbot-build/server-safe-mode-e2e");
@@ -423,7 +423,7 @@ const peers: InstanceType<typeof TeamWebRtcHostPeer>[] = [];
 try {
   // --- The profile of the server before the safe mode: a database and a team with three roles. ---
   mkdirSync(userData, { recursive: true });
-  const database = new OpenBotDatabase(userData);
+  const database = new PokebotsDatabase(userData);
   await runCauseEffect(database.initialize());
   const databaseFile = relative(userData, database.path);
   database.close();
@@ -824,7 +824,7 @@ try {
     return { files: Object.keys(after).sort() };
   });
 
-  await step("openbot-hosted-update check: the marker of the safe mode starts OpenBot again", async () => {
+  await step("openbot-hosted-update check: the marker of the safe mode starts Pokebots again", async () => {
     const results: { name: string; calls: string[]; exitCode: number }[] = [];
     for (const entry of CHECK_CASES) {
       const result = runCheck(entry);

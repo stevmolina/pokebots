@@ -13,7 +13,7 @@
 // It writes .openbot-build/remote-connect-analytics-e2e/report.json and exits non-zero on a failure.
 import { mkdir, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
-import { createOpenBotLogger } from "@pokebots/logging";
+import { createPokebotsLogger } from "@pokebots/logging";
 import { ANALYTICS_GENERATIONS } from "@pokebots/telemetry";
 import { HostAnalytics, type HostOpenPanelClient } from "../src/main/analytics";
 import { REMOTE_CONNECT_PHASES, RemoteConnectTrace } from "../src/main/remote-connect-trace";
@@ -193,7 +193,7 @@ try {
   await mkdir(OUT, { recursive: true });
   await writeFile(join(OUT, "report.json"), `${JSON.stringify({ passed, checks }, null, 2)}\n`);
 }
-const logger = createOpenBotLogger("remote-connect-analytics-e2e");
+const logger = createPokebotsLogger("remote-connect-analytics-e2e");
 for (const item of checks) {
   if (item.passed) logger.info(`ok ${item.name}`);
   else logger.error(`FAIL ${item.name}`);

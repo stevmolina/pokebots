@@ -113,7 +113,7 @@ export interface ProviderRuntimeDescriptor {
   readonly versionEnvironment?: Readonly<Record<string, string>>;
   /**
    * The program names of older installs whose CLI had another name. Such an install cannot run, but
-   * its version tells the update after an app upgrade that OpenBot installed this provider.
+   * its version tells the update after an app upgrade that Pokebots installed this provider.
    */
   readonly legacyExecutableNames?: readonly string[];
   parseVersion(output: string): string;
@@ -607,7 +607,7 @@ const PROVIDER_RUNTIME_DESCRIPTORS: Record<ManagedRuntimeId, ProviderRuntimeDesc
     },
     // The launcher starts the Node.js runtime and the script beside it, so the whole folder goes to
     // `bin/`. The archive has no licence file; the manifest names the terms Cursor publishes instead.
-    // GNU tar on Linux reads no zip, so the Windows zip is read by OpenBot.
+    // GNU tar on Linux reads no zip, so the Windows zip is read by Pokebots.
     stage: Effect.fn("ProviderRuntime.cursor.stage")(function* ({
       spec,
       downloadedPath,
@@ -650,7 +650,7 @@ const PROVIDER_RUNTIME_DESCRIPTORS: Record<ManagedRuntimeId, ProviderRuntimeDesc
       }
     }),
     // The Windows launcher is a `.cmd` file, which `execFile` cannot start, so the version comes from
-    // the manifest that OpenBot wrote, as for Antigravity.
+    // the manifest that Pokebots wrote, as for Antigravity.
     versionFile: CURSOR_MANIFEST,
     parseVersion: parseCursorManifestVersion,
   },
@@ -774,7 +774,7 @@ const PROVIDER_RUNTIME_DESCRIPTORS: Record<ManagedRuntimeId, ProviderRuntimeDesc
     },
     // The launcher loads Python from `_internal` beside it, so the whole folder goes to `bin/`. The
     // macOS Python framework keeps its links: copies of the files would break its code signature.
-    // GNU tar on Linux reads no zip, so the Windows zip is read by OpenBot. The licence comes from
+    // GNU tar on Linux reads no zip, so the Windows zip is read by Pokebots. The licence comes from
     // the tagged source, as Cline's does.
     stage: Effect.fn("ProviderRuntime.kimi.stage")(function* ({
       spec,

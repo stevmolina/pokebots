@@ -564,7 +564,7 @@
  * The light palette darkens each colour for text. A note or a shape keeps the hue at a fixed light
  * tone there, as the note paper does, so it is bright and clean. The ink colour becomes a light neutral tone.
  */
-:root[data-openbot-color-scheme="light"] .wfn-stage .wfn-hud-tools .wfn-hud-tool[data-art] .wfn-tool-art {
+:root[data-pokebots-color-scheme="light"] .wfn-stage .wfn-hud-tools .wfn-hud-tool[data-art] .wfn-tool-art {
   --wfn-art-base: oklch(from var(--wfn-art-color) 0.82 calc(c * 0.75) h);
   --wfn-art-light: oklch(from var(--wfn-art-color) 0.93 calc(c * 0.35) h);
 }

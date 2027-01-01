@@ -5,7 +5,7 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import type { Socket } from "node:net";
 import { resolve } from "node:path";
-import { createOpenBotLogger } from "@pokebots/logging";
+import { createPokebotsLogger } from "@pokebots/logging";
 import { runTeamEffect } from "@pokebots/team-client";
 import { RemoteDirectoryError, RemoteTeamDirectoryClient } from "@pokebots/team-client/remote-directory";
 import { createRemoteConnectionRecovery } from "@pokebots/team-client/remote-recovery";
@@ -183,4 +183,4 @@ try {
 }
 mkdirSync(out, { recursive: true });
 writeFileSync(resolve(out, "report.json"), JSON.stringify({ results }, null, 2));
-createOpenBotLogger("fresh-connection-retry-e2e").info("All account retry cases passed.");
+createPokebotsLogger("fresh-connection-retry-e2e").info("All account retry cases passed.");

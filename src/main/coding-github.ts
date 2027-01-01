@@ -1,11 +1,11 @@
 import { isDynamicRecord } from "@pokebots/contracts/runtime-values";
-import { createOpenBotLogger } from "@pokebots/logging";
+import { createPokebotsLogger } from "@pokebots/logging";
 import { Effect } from "effect";
 import { type PullRequestRef, pullRequestKey } from "../backend/agent-tasks/thread-pull-requests";
 import type { CodingGitHub, CodingPullRequestStatus } from "../backend/coding-completion/types";
 import { GitHubApi, type GitHubApiAnswer, type GitHubApiOptions } from "./github-api";
 
-const logger = createOpenBotLogger("coding-github");
+const logger = createPokebotsLogger("coding-github");
 
 const SIGNED_IN_BUDGET = 60;
 const ANONYMOUS_BUDGET = 8;

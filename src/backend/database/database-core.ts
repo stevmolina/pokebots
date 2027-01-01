@@ -3,19 +3,19 @@ import { appendFileSync, statSync } from "node:fs";
 import { chmod, copyFile, mkdir, readFile } from "node:fs/promises";
 import { basename, dirname, join } from "node:path";
 import { DatabaseSync, type StatementSync } from "node:sqlite";
-import { createOpenBotLogger } from "@pokebots/logging";
+import { createPokebotsLogger } from "@pokebots/logging";
 import { Effect, Result } from "effect";
 import {
   assertQuickCheckResult,
-  migrateOpenBotDatabase,
-  openBotDatabaseNeedsMigration,
-} from "../openbot-database-schema";
+  migratePokebotsDatabase,
+  pokebotsDatabaseNeedsMigration,
+} from "../pokebots-database-schema";
 import { storedIO, storedSync } from "../stored-state-effects";
 import { databaseRow, errorCode, requiredNumberColumn, requiredStringColumn } from "./database-rows";
 import { withTransaction } from "./sqlite-transaction";
 import { cachedStatement, forgetStatements } from "./statement-cache";
 
-const logger = createOpenBotLogger("database");
+const logger = createPokebotsLogger("database");
 
 export interface OrchestrationEventInput {
   aggregateType: string;
@@ -90,7 +90,7 @@ export class DatabaseCore {
     if (this.#db) return;
     yield* storedIO(() => mkdir(dirname(this.path), { recursive: true, mode: 0o700 }));
     // Read before the open: the first statement makes a new write-ahead log. Another program that
-    // opens the file while OpenBot is stopped, also read-only, leaves one too.
+    // opens the file while Pokebots is stopped, also read-only, leaves one too.
     const walBytes = yield* storedSync(() => statSync(`${this.path}-wal`, { throwIfNoEntry: false })?.size);
     const closedCleanly = walBytes === undefined;
     // The check can take minutes on a large file. Without these lines a slow start gives no reason.
@@ -120,7 +120,7 @@ export class DatabaseCore {
         // A migration checks the file on this thread after it runs, so a check before it would read it twice.
         const checkIntegrity = this.#checkIntegrity;
         const problems =
-          closedCleanly || !checkIntegrity || (yield* storedSync(() => openBotDatabaseNeedsMigration(db)))
+          closedCleanly || !checkIntegrity || (yield* storedSync(() => pokebotsDatabaseNeedsMigration(db)))
             ? null
             : yield* checkIntegrity(this.path);
         if (problems) yield* storedSync(() => assertQuickCheckResult(problems));
@@ -258,7 +258,7 @@ export class DatabaseCore {
   }
 
   #migrate(closedCleanly: boolean): void {
-    migrateOpenBotDatabase(this.connection, { closedCleanly });
+    migratePokebotsDatabase(this.connection, { closedCleanly });
   }
 
   #startWalCheckpoints(): void {

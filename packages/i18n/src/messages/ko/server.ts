@@ -611,7 +611,7 @@ export const messages = {
   "server.settings.providersDescription": "이 서버를 실행하는 컴퓨터의 AI 제공자를 관리해요.",
   "server.settings.providersSwitchNote": "{name}의 AI 제공자를 관리하려면 해당 서버로 전환하세요.",
   "server.settings.providersSwitch": "이 서버로 전환",
-  // Server Settings > Updates: the OpenBot update of a joined server's host. {name} is the server.
+  // Server Settings > Updates: the Pokebots update of a joined server's host. {name} is the server.
   "server.settings.updatesTitle": "업데이트",
   "server.settings.updatesDescription": "이 서버를 실행하는 컴퓨터의 Pokebots을 업데이트해요.",
   "server.update.hostTitle": "{name}의 Pokebots",
@@ -769,7 +769,7 @@ export const messages = {
   "server.settings.brainContext": "브레인 컨텍스트",
   "server.settings.brainContextEnable": "브레인 컨텍스트로 채팅 시작",
   "server.settings.brainContextDescription":
-    "새 채팅의 첫 메시지 전과 6시간 동안 조용한 뒤, Second Brain에 연결된 에이전트는 그 메시지에 대해 브레인이 아는 내용을 받습니다. 브레인이 4.5초 안에 응답하지 않으면 채팅은 그것 없이 시작됩니다.",
+    "새 채팅의 첫 메시지 전과 6시간 동안 조용한 뒤, Second Brain에 연결된 에이전트는 그 메시지에 대해 브레인이 아는 내용을 받습니다. 브레인이 4.5초 안에 응답하지 않으면 채팅은 그것 없이 시작됩니다. 채팅 중간에 메시지가 새 주제를 시작할 때도 마찬가지이며, 제한 시간은 2초입니다.",
   "server.settings.brainContextLoadFailed": "브레인 컨텍스트 설정을 불러오지 못했습니다.",
   "server.settings.roomsListening": "Rooms 듣기",
   "server.settings.roomsListeningDescription":

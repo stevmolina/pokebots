@@ -600,7 +600,7 @@ import { WORKSPACE_ONLY_PROCESS_LIMIT_CAPABILITY } from "@pokebots/contracts/tea
 import { parseTwoStepKey, twoStepCode } from "@pokebots/contracts/two-step-code";
 import { UI_CONFIRM_PREVIEW_ANSWER_ID } from "@pokebots/contracts/ui-blocks";
 import { sourceText } from "@pokebots/i18n/source";
-import { createOpenBotLogger, redactSecrets } from "@pokebots/logging";
+import { createPokebotsLogger, redactSecrets } from "@pokebots/logging";
 import { createAgentComputerPort } from "@pokebots/team-client/agent-computer";
 import { AgentThreadLists, readAgentTasksSummaries } from "@pokebots/team-client/agent-thread-lists";
 import { chatActivity, chatListText } from "@pokebots/team-client/chat-state";
@@ -625,7 +625,7 @@ import { LIBRARY_FOLDERS_FILE, LibraryFoldersStore } from "../src/backend/librar
 import { MailboxStore } from "../src/backend/mailbox-store";
 import { MessageDeleteRefused } from "../src/backend/message-delete";
 import { MessagePinRefused } from "../src/backend/message-pins";
-import { OpenBotDatabase } from "../src/backend/openbot-database";
+import { PokebotsDatabase } from "../src/backend/pokebots-database";
 import { canConfineProcesses } from "../src/backend/process-confinement";
 import { RoutineResultError } from "../src/backend/routine-results/routine-results";
 import type { OwnedRoutineRecord } from "../src/backend/routine-store";
@@ -2960,7 +2960,7 @@ const machine = new MachineAlertMonitor({
   members: () => store.listMembers(),
   onError: (message) => logged.push(message),
 });
-const database = new OpenBotDatabase(join(root, "user-data"));
+const database = new PokebotsDatabase(join(root, "user-data"));
 let server: TeamApiServer | null = null;
 let channelHost: TeamApiServer | null = null;
 let channelHostUrl = "";
@@ -3764,7 +3764,7 @@ async function runRouteChecks() {
         return accountUsers[ticket] ?? null;
       }),
     now: () => clock,
-    logger: createOpenBotLogger("team-api-e2e", (line) => logged.push(line)),
+    logger: createPokebotsLogger("team-api-e2e", (line) => logged.push(line)),
   });
   const port = await Effect.runPromise(server.start());
   const base = `http://127.0.0.1:${port}`;
@@ -10579,7 +10579,7 @@ async function runRouteChecks() {
         notify: () => {},
       }),
       now: () => clock,
-      logger: createOpenBotLogger("team-api-e2e-channels", (line) => logged.push(line)),
+      logger: createPokebotsLogger("team-api-e2e-channels", (line) => logged.push(line)),
     });
     const at = `http://127.0.0.1:${await Effect.runPromise(channelHost.start())}`;
     channelHostUrl = at;
@@ -13864,7 +13864,7 @@ async function runRouteChecks() {
       browser,
       events: fakeEvents,
       now: () => clock,
-      logger: createOpenBotLogger("team-api-e2e-side-threads", (line) => logged.push(line)),
+      logger: createPokebotsLogger("team-api-e2e-side-threads", (line) => logged.push(line)),
     });
     const at = `http://127.0.0.1:${await Effect.runPromise(sideHost.start())}`;
     const ownerThread = channels.store.ownerThread;

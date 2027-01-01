@@ -18,12 +18,12 @@ import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { isDynamicRecord, isNumber, isString } from "@pokebots/contracts/runtime-values";
-import { createOpenBotLogger } from "@pokebots/logging";
+import { createPokebotsLogger } from "@pokebots/logging";
 import { type Browser, chromium, type Page } from "playwright-core";
 import { AgentStore } from "../src/backend/agent-store";
 import { runCauseEffect } from "../src/backend/effect-boundary";
 import { MailboxStore } from "../src/backend/mailbox-store";
-import { OpenBotDatabase } from "../src/backend/openbot-database";
+import { PokebotsDatabase } from "../src/backend/pokebots-database";
 import { developmentInstanceIdForWorktree, developmentUserDataName } from "../src/main/development-profile";
 import { MANAGED_SKILL_FOLDERS, MANAGED_SKILL_SLUGS } from "../src/main/managed-skill-service";
 import { writeSetupState } from "../src/main/setup-store";
@@ -44,7 +44,7 @@ const IDLE_MS = 15_000;
 const SKILL_FILES = MANAGED_SKILL_SLUGS.size * MANAGED_SKILL_FOLDERS.length;
 const CLOCK_TICKS_PER_SECOND = Number(execFileSync("getconf", ["CLK_TCK"], { encoding: "utf8" }));
 
-const logger = createOpenBotLogger("startup-perf", (line) => process.stderr.write(`${line}\n`), "info");
+const logger = createPokebotsLogger("startup-perf", (line) => process.stderr.write(`${line}\n`), "info");
 const wait = (milliseconds: number) => new Promise<void>((done) => setTimeout(done, milliseconds));
 
 const parsed = readScriptArguments({
@@ -165,7 +165,7 @@ async function createProfile(root: string, count: number, accountUrl: string): P
   const configRoot = join(home, ".config");
   const userData = join(configRoot, developmentUserDataName("app", INSTANCE_ID));
   await mkdir(userData, { recursive: true, mode: 0o700 });
-  const store = new AgentStore(userData, home, new OpenBotDatabase(userData));
+  const store = new AgentStore(userData, home, new PokebotsDatabase(userData));
   await runCauseEffect(store.initialize());
   try {
     const mailbox = new MailboxStore(userData, store.sharedRoot, store.database);
@@ -421,7 +421,7 @@ async function measureStart(projectRoot: string, profile: Profile, logName: stri
 async function warmUp(projectRoot: string, profile: Profile, logName: string): Promise<void> {
   const session = await start(projectRoot, profile, logName);
   try {
-    await until("the preload API", () => session.page.evaluate<boolean>("typeof window.openbot === 'object'"));
+    await until("the preload API", () => session.page.evaluate<boolean>("typeof window.pokebots === 'object'"));
     await signInBenchAccount(session.page, logger);
     await until("the agent list", () => session.page.locator(chatRow(profile.agents[0] ?? "")).isVisible());
     await until("the skills of all agents", async () =>
@@ -437,7 +437,7 @@ async function warmUp(projectRoot: string, profile: Profile, logName: string): P
 const workspaces = new Map<string, string>();
 /** The agent workspaces as the profile's own database names them. */
 async function readWorkspaces(profile: Profile): Promise<void> {
-  const store = new AgentStore(profile.userData, profile.home, new OpenBotDatabase(profile.userData));
+  const store = new AgentStore(profile.userData, profile.home, new PokebotsDatabase(profile.userData));
   await runCauseEffect(store.initialize());
   for (const agent of store.list()) workspaces.set(`${profile.userData}/${agent.id}`, agent.workspacePath);
   store.database.close();
@@ -537,7 +537,7 @@ async function runChecks(profile: Profile, pagesUrl: string): Promise<CheckResul
     await until("the agent list", () => page.locator(chatRow(used)).isVisible());
     const agentListMsWhileHeld = Date.now() - session.spawnedAt;
     const tabs = await page.evaluate<{ tabs: { id: string; url: string; title: string }[]; activeTabId: string }>(
-      "window.openbot.browser.getDisplayState()",
+      "window.pokebots.browser.getDisplayState()",
     );
     assert.equal(tabs.tabs.length, agents.length, "A saved tab is not in the list.");
     assert.equal(tabs.activeTabId, `tab-${agents[0]}`);
@@ -549,7 +549,7 @@ async function runChecks(profile: Profile, pagesUrl: string): Promise<CheckResul
     // The first provider start, while the check of the other workspaces is held.
     await openChat(page, used);
     await page.evaluate(
-      `window.openbot.agent.sendMessage({ agentId: ${JSON.stringify(used)}, text: "Hello", attachmentDraftIds: [] }).then(() => null)`,
+      `window.pokebots.agent.sendMessage({ agentId: ${JSON.stringify(used)}, text: "Hello", attachmentDraftIds: [] }).then(() => null)`,
     );
     const sessionLine = await until(
       "the provider session",
@@ -562,9 +562,9 @@ async function runChecks(profile: Profile, pagesUrl: string): Promise<CheckResul
     // The first use of a tab makes one view and loads its page.
     const target = `tab-${agents[1]}`;
     const viewsBeforePreview = (await countViews(session)).views;
-    await page.evaluate(`window.openbot.browser.activate(${JSON.stringify(target)}).then(() => null)`);
+    await page.evaluate(`window.pokebots.browser.activate(${JSON.stringify(target)}).then(() => null)`);
     const preview = await until("the page of the first used tab", () =>
-      page.evaluate<boolean>(`window.openbot.browser.capturePreview(${JSON.stringify(target)}).then(() => true)`),
+      page.evaluate<boolean>(`window.pokebots.browser.capturePreview(${JSON.stringify(target)}).then(() => true)`),
     );
     assert.ok(preview && pageRequests.includes(`/${agents[1]}`));
     const viewsMadeByFirstUse = (await countViews(session)).views - viewsBeforePreview;

@@ -4,9 +4,9 @@
  * in Apps.
  *
  * Running a step with a Higgsfield model is the user's request to spend Higgsfield credits. The
- * request always says `use_unlim: false`: OpenBot never spends a free-trial allowance of unlimited
+ * request always says `use_unlim: false`: Pokebots never spends a free-trial allowance of unlimited
  * generations, because only the user can choose that. The file stays in the user's Higgsfield history
- * with no project, and OpenBot keeps a copy in Storage, as it does for the other media models.
+ * with no project, and Pokebots keeps a copy in Storage, as it does for the other media models.
  */
 
 import { readFile } from "node:fs/promises";
@@ -40,7 +40,7 @@ import type { MediaImageRole } from "./workflow-walk";
 export const HIGGSFIELD_MCP_HOST = "mcp.higgsfield.ai";
 
 /**
- * The hosts that Higgsfield serves results from. OpenBot downloads a result from these hosts only:
+ * The hosts that Higgsfield serves results from. Pokebots downloads a result from these hosts only:
  * the CloudFront host of the generation history, and Higgsfield's own hosts.
  */
 const HIGGSFIELD_MEDIA_HOSTS: ReadonlySet<string> = new Set(["d8j0ntlcm91z4.cloudfront.net"]);

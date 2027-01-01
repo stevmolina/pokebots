@@ -1,4 +1,4 @@
-import type { DeleteSharedTableInput, OpenBotDesktopApi, SharedTable } from "@pokebots/contracts/ipc";
+import type { DeleteSharedTableInput, PokebotsDesktopApi, SharedTable } from "@pokebots/contracts/ipc";
 
 /**
  * What the conversation domain reaches in main: agent and direct message pages, sends, reads,
@@ -6,9 +6,9 @@ import type { DeleteSharedTableInput, OpenBotDesktopApi, SharedTable } from "@po
  */
 export interface ConversationPort {
   /** A chat window opens the page of a browser takeover in the main window. */
-  dynamicIsland: Pick<OpenBotDesktopApi["dynamicIsland"], "openBrowserTakeover">;
+  dynamicIsland: Pick<PokebotsDesktopApi["dynamicIsland"], "openBrowserTakeover">;
   agent: Pick<
-    OpenBotDesktopApi["agent"],
+    PokebotsDesktopApi["agent"],
     | "addPreviewPage"
     | "readAgentSessionSettings"
     | "listAgentNotificationLevels"
@@ -35,7 +35,7 @@ export interface ConversationPort {
     | "withdrawFeedback"
   >;
   browser: Pick<
-    OpenBotDesktopApi["browser"],
+    PokebotsDesktopApi["browser"],
     | "capturePreview"
     | "finishLocalSignIn"
     | "onLiveViewEvent"
@@ -45,7 +45,7 @@ export interface ConversationPort {
     | "stopLiveView"
   >;
   servers: Pick<
-    OpenBotDesktopApi["servers"],
+    PokebotsDesktopApi["servers"],
     | "listDirectThreads"
     | "markDirectRead"
     | "onDirectMessage"
@@ -54,15 +54,15 @@ export interface ConversationPort {
     | "sendDirectMessage"
     | "setDirectTyping"
   >;
-  storage: Pick<OpenBotDesktopApi["storage"], "openLocation">;
+  storage: Pick<PokebotsDesktopApi["storage"], "openLocation">;
   /** The reader's level for each agent of a joined server, which decides what Delete offers. */
-  hostAdmin: Pick<OpenBotDesktopApi["hostAdmin"], "getAgentAccess">;
-  browserDock: Pick<OpenBotDesktopApi["browserDock"], "publishPresentation" | "onAction" | "onShown">;
+  hostAdmin: Pick<PokebotsDesktopApi["hostAdmin"], "getAgentAccess">;
+  browserDock: Pick<PokebotsDesktopApi["browserDock"], "publishPresentation" | "onAction" | "onShown">;
 }
 
-/** Read on each call: tests and stories replace `window.openbot` per case. */
+/** Read on each call: tests and stories replace `window.pokebots` per case. */
 export function conversationPort(): ConversationPort {
-  return window.openbot;
+  return window.pokebots;
 }
 
 /** Cleanup can run after IPC shuts down; process shutdown also frees these in-memory pages. */

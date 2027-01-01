@@ -10,7 +10,7 @@ import { once } from "node:events";
 import { mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { join } from "node:path";
-import { createOpenBotLogger, toLogValue } from "@pokebots/logging";
+import { createPokebotsLogger, toLogValue } from "@pokebots/logging";
 import { Effect } from "effect";
 import { app, BrowserWindow, protocol } from "electron";
 import { type WebSocket as ServerSocket, WebSocketServer } from "ws";
@@ -34,7 +34,7 @@ interface Settings {
 
 const settings: Settings = JSON.parse(process.env.TEAM_BRIDGE_E2E ?? "{}");
 delete process.env.TEAM_BRIDGE_E2E;
-const logger = createOpenBotLogger("team-bridge-process-host");
+const logger = createPokebotsLogger("team-bridge-process-host");
 
 const HOST_ID = `host-${settings.scenario}-${settings.mode}`;
 const SESSION_ID = `session-${settings.scenario}-${settings.mode}`;

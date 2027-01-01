@@ -2,7 +2,7 @@ import { INPUT_LIMITS } from "@pokebots/contracts/input-limits";
 import type { MemoryEntry } from "@pokebots/contracts/ipc";
 import { sourceText } from "@pokebots/i18n/source";
 import { MemoryStore, type MemoryTables } from "../memory-store";
-import type { OpenBotDatabase } from "../openbot-database";
+import type { PokebotsDatabase } from "../pokebots-database";
 
 const MESSAGING_MEMORY_TABLES: MemoryTables = {
   table: "projection_messaging_memories",
@@ -19,7 +19,7 @@ const MESSAGING_MEMORY_TABLES: MemoryTables = {
  * events, which keep ids only, a memory's events keep its text until the memory is deleted.
  */
 export class MessagingMemoryStore extends MemoryStore {
-  constructor(database: OpenBotDatabase) {
+  constructor(database: PokebotsDatabase) {
     super(database, MESSAGING_MEMORY_TABLES);
   }
 
