@@ -14,6 +14,7 @@ function computer(pokebotsOwner: string, refused: string[] = []) {
     },
     isDefaultProtocolClient: (scheme) => owners.get(scheme) === "Pokebots",
     getApplicationNameForProtocol: (url) => owners.get(url.replace("://", "")) ?? "",
+    removeAsDefaultProtocolClient: (scheme) => owners.delete(scheme),
   };
   return { app, registered, owners };
 }
@@ -29,6 +30,17 @@ describe("registerLinkSchemes", () => {
     const mac = computer("");
     registerLinkSchemes(mac.app, "pokebots");
     expect(mac.registered).toEqual(["pokebots", "openbot"]);
+  });
+  it("does not take openbot while the official app is installed, also when no app handles it", () => {
+    const mac = computer("");
+    registerLinkSchemes(mac.app, "pokebots", true);
+    expect(mac.registered).toEqual(["pokebots"]);
+  });
+  it("gives openbot up when an earlier start took it and the official app is installed", () => {
+    const mac = computer("Pokebots");
+    expect(registerLinkSchemes(mac.app, "pokebots", true)).toEqual([]);
+    expect(mac.registered).toEqual(["pokebots"]);
+    expect(mac.owners.has("openbot")).toBe(false);
   });
   it("writes its own openbot handler again, as Windows needs after a move", () => {
     const pc = computer("Pokebots");

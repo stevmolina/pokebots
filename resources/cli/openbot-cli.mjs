@@ -5,9 +5,10 @@
 // automation folder each time it runs and sends the token only in a request header, so the token is
 // never in a command line, in the output or in a log.
 import { randomUUID } from "node:crypto";
+import { existsSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { homedir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 
 const USAGE = `Usage:
   openbot-cli list [--json]
@@ -44,10 +45,17 @@ class CliError extends Error {
 function automationDir() {
   const override = process.env.POKEBOTS_AUTOMATION_DIR || process.env.OPENBOT_AUTOMATION_DIR;
   if (override) return override;
-  if (process.platform === "darwin") return join(homedir(), "Library", "Application Support", "OpenBot", "automation");
+  // A Pokebots build keeps its own data folder next to the official app, and this file is its own.
+  const official = officialDataFolder();
+  const own = join(dirname(official), "Pokebots");
+  return join(existsSync(own) ? own : official, "automation");
+}
+
+function officialDataFolder() {
+  if (process.platform === "darwin") return join(homedir(), "Library", "Application Support", "OpenBot");
   if (process.platform === "win32")
-    return join(process.env.APPDATA ?? join(homedir(), "AppData", "Roaming"), "OpenBot", "automation");
-  return join(process.env.XDG_CONFIG_HOME ?? join(homedir(), ".config"), "OpenBot", "automation");
+    return join(process.env.APPDATA ?? join(homedir(), "AppData", "Roaming"), "OpenBot");
+  return join(process.env.XDG_CONFIG_HOME ?? join(homedir(), ".config"), "OpenBot");
 }
 
 /** @returns {Promise<{ url: string, token: string }>} */

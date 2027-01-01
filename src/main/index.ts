@@ -169,6 +169,7 @@ import { ensureMacApplicationPresence, secondLaunchResponse } from "./main-windo
 import { MessageLinkRelay, openHttpLink } from "./message-link-relay";
 import { recoverFromNewerDatabase } from "./newer-database-recovery";
 import { createNightWindow } from "./night-window";
+import { officialAppInstalled } from "./official-app";
 import { removeOrcaPaneEnvironment } from "./orca-pane-environment";
 import { prepareOwnDataFolder, readOwnDataFolderName } from "./own-data-folder";
 import {
@@ -401,7 +402,7 @@ if (commandLineUserDataDirectory) {
   // The Pokebots build keeps its own data folder next to the official OpenBot app (own-data-folder.ts).
   const ownDataFolderName = readOwnDataFolderName(app.getAppPath());
   if (ownDataFolderName) {
-    const ownDataFolder = prepareOwnDataFolder(app.getPath("appData"), ownDataFolderName);
+    const ownDataFolder = prepareOwnDataFolder(app.getPath("appData"), ownDataFolderName, officialAppIsInstalled());
     app.setPath("userData", ownDataFolder.path);
     logger.info(`Data folder ${ownDataFolder.path} (${ownDataFolder.move}).`);
   }
@@ -1524,8 +1525,13 @@ async function presentApplication(): Promise<void> {
   }
 }
 
+function officialAppIsInstalled(): boolean {
+  return officialAppInstalled({ platform: process.platform, home: app.getPath("home"), environment: process.env });
+}
+
 function registerLinks(build: "released" | "pokebots" | "beta"): void {
-  for (const scheme of registerLinkSchemes(app, build)) {
+  const official = build === "pokebots" && officialAppIsInstalled();
+  for (const scheme of registerLinkSchemes(app, build, official)) {
     logger.warn(`Unable to register the ${scheme}:// scheme. Links of this scheme will not open Pokebots.`);
   }
 }
