@@ -4,6 +4,7 @@ import { EventEmitter } from "node:events";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import type { HandlerDetails, WindowOpenHandlerResponse } from "electron";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { runCauseEffect } from "./effect-boundary";
 
@@ -83,10 +84,16 @@ class FakeWebContents extends EventEmitter {
   setVisualZoomLevelLimits(): Promise<void> {
     return Promise.resolve();
   }
-  setWindowOpenHandler(): void {}
+  openWindow: ((details: HandlerDetails) => WindowOpenHandlerResponse) | undefined;
+  setWindowOpenHandler(handler: (details: HandlerDetails) => WindowOpenHandlerResponse): void {
+    this.openWindow = handler;
+  }
   setWebRTCIPHandlingPolicy(): void {}
   insertCSS(): Promise<string> {
     return Promise.resolve("");
+  }
+  executeJavaScriptInIsolatedWorld(): Promise<undefined> {
+    return Promise.resolve(undefined);
   }
   stop(): void {
     this.loading = false;
@@ -389,6 +396,61 @@ describe("BrowserHost.open non-blocking user opens vs blocking private/agent ope
       const result = await toolCall;
       expect(result.success).toBe(false);
       expect(host.listTabs()).toHaveLength(0);
+    } finally {
+      await runCauseEffect(host.destroy());
+    }
+  });
+
+  it("keeps the page and popups of a takeover from the agent, and lets it use its other tabs", async () => {
+    const host = createHost();
+    const call = (tool: string, args: { url?: string; tabId?: string | undefined }) =>
+      runCauseEffect(
+        host.handleDynamicTool({
+          namespace: "openbot_browser",
+          tool,
+          threadId: "thread-1",
+          ownerAgentId: "agent-1",
+          turnId: "turn-1",
+          callId: `call-${tool}`,
+          arguments: args,
+        }),
+      );
+    try {
+      const signIn = await runCauseEffect(host.open("https://shop.example.test/login", "thread-1", "agent-1", true));
+      const page = pendingLoads[0]?.contents;
+      pendingLoads[0]?.finishNavigation("https://shop.example.test/login?code=991177", "Code 991177");
+      await runCauseEffect(host.beginTakeover(signIn.id));
+
+      // The person's sign-in goes on in a popup that has no link to its opener.
+      const response = page?.openWindow?.({
+        url: "https://id.example.test/?code=991177",
+        frameName: "",
+        features: "",
+        disposition: "new-window",
+        referrer: { url: "", policy: "no-referrer" },
+      });
+      response?.createWindow?.({});
+      const popup = host.listTabs().find((tab) => tab.id !== signIn.id);
+      expect(popup).toBeDefined();
+      expect(host.activeTabId).toBe(popup?.id);
+
+      // The agent opens another page. The person stays on theirs.
+      const loads = pendingLoads.length;
+      const opening = call("open", { url: "https://docs.example.test/" });
+      await vi.waitFor(() => expect(pendingLoads.length).toBeGreaterThan(loads));
+      expect(host.activeTabId).toBe(popup?.id);
+      pendingLoads.at(-1)?.failNavigation();
+      await opening;
+
+      expect(JSON.stringify(await call("list_tabs", {}))).not.toContain("991177");
+      for (const tabId of [signIn.id, popup?.id]) {
+        const closed = await call("close_tab", { tabId });
+        expect(closed.success).toBe(false);
+        expect(JSON.stringify(closed)).toContain("under user takeover");
+      }
+
+      host.endTakeover(signIn.id, true);
+      expect((await call("close_tab", { tabId: popup?.id })).success).toBe(true);
     } finally {
       await runCauseEffect(host.destroy());
     }

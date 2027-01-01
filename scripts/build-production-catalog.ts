@@ -13,11 +13,11 @@ import {
   type SkillCategory,
 } from "@pokebots/contracts/ipc";
 import { isDynamicRecord, isNumber, isString } from "@pokebots/contracts/runtime-values";
-import { createOpenBotLogger, toLogValue } from "@pokebots/logging";
+import { createPokebotsLogger, toLogValue } from "@pokebots/logging";
 import { unzipSync, zipSync } from "fflate";
 import { parse as parseYaml } from "yaml";
 
-const logger = createOpenBotLogger("build-production-catalog");
+const logger = createPokebotsLogger("build-production-catalog");
 
 const scriptRoot = dirname(fileURLToPath(import.meta.url));
 const projectRoot = resolve(scriptRoot, "..");
@@ -116,7 +116,7 @@ export async function buildProductionCatalog(outputArgument?: string): Promise<s
   validateOutputTarget(output);
   const version = catalogVersionNumber(spec.catalogVersion);
   const license = await readFile(join(sourceRoot, "licenses", "APACHE-2.0.txt"), "utf8");
-  const openbotLicense = await readFile(join(projectRoot, "LICENSE"), "utf8");
+  const pokebotsLicense = await readFile(join(projectRoot, "LICENSE"), "utf8");
   const staging = await mkdtemp(join(tmpdir(), "openbot-production-catalog-"));
 
   try {
@@ -129,7 +129,7 @@ export async function buildProductionCatalog(outputArgument?: string): Promise<s
       const archive =
         skill.source !== "openbot" && pack
           ? await packArchive(pack, spec.sources[skill.source])
-          : await promptArchive(skill, skill.source === "openbot" ? openbotLicense : license, spec.sources);
+          : await promptArchive(skill, skill.source === "openbot" ? pokebotsLicense : license, spec.sources);
       const preview = inspectGeneratedArchive(archive, pack !== undefined);
       if (preview.slug !== skill.slug) {
         throw new Error(`Skill folder ${skill.slug} does not match its SKILL.md name (${preview.slug}).`);
@@ -315,7 +315,7 @@ function packSkillMarkdown(markdown: string, pack: Pack, folder: string, hasAgen
     (alias) => ` A ${alias.replace(/-$/u, "")} \`<name>\` is \`${prefix}-${alias}<name>\`.`,
   );
   const notes = [
-    `This skill is part of ${prefix}. OpenBot installs each ${prefix} skill as its own skill: the skill \`<name>\` is \`${prefix}-<name>\`.${aliases.join("")} Call a skill with \`$${prefix}-<name>\`.`,
+    `This skill is part of ${prefix}. Pokebots installs each ${prefix} skill as its own skill: the skill \`<name>\` is \`${prefix}-<name>\`.${aliases.join("")} Call a skill with \`$${prefix}-<name>\`.`,
     ...(hasAgents
       ? [
           'For `subagent_type: "<agent>"`, when your harness does not know that type, start a general subagent. Give it the body of `agents/<agent>.md` first, then the task.',
@@ -326,7 +326,7 @@ function packSkillMarkdown(markdown: string, pack: Pack, folder: string, hasAgen
       : []),
     `The license and notice are in \`../${prefix}/LICENSE\` and \`../${prefix}/NOTICE.md\`.`,
   ];
-  return `${frontmatter}${markdown.slice(end).trimEnd()}\n\n## ${prefix} in OpenBot\n\n${notes.map((note) => `- ${note}`).join("\n")}\n`;
+  return `${frontmatter}${markdown.slice(end).trimEnd()}\n\n## ${prefix} in Pokebots\n\n${notes.map((note) => `- ${note}`).join("\n")}\n`;
 }
 
 /**
@@ -387,7 +387,7 @@ function installedPackPath(path: string, pack: Pack): string | null {
 
 function packNotice(notice: string, pack: Pack, upstream: UpstreamSource): string {
   const prefix = pack.spec.slug;
-  return `${notice.trimEnd()}\n\nOpenBot publishes that plugin at commit \`${upstream.commit}\` as the skill \`${prefix}\`, which installs\neach folder of its \`skills/\` as the skill \`${prefix}-<folder>\`. The changes are: names of other ${prefix}\nskills in links, commands and mentions start with \`${prefix}-\`, \`disable-model-invocation\` is removed, the\n\`${prefix} in OpenBot\` section is added to each \`SKILL.md\`, a skill that names a subagent gets \`agents/\`, links\nto files outside the skills go to the upstream commit, and the index \`SKILL.md\` is added.\n`;
+  return `${notice.trimEnd()}\n\nOpenBot publishes that plugin at commit \`${upstream.commit}\` as the skill \`${prefix}\`, which installs\neach folder of its \`skills/\` as the skill \`${prefix}-<folder>\`. The changes are: names of other ${prefix}\nskills in links, commands and mentions start with \`${prefix}-\`, \`disable-model-invocation\` is removed, the\n\`${prefix} in Pokebots\` section is added to each \`SKILL.md\`, a skill that names a subagent gets \`agents/\`, links\nto files outside the skills go to the upstream commit, and the index \`SKILL.md\` is added.\n`;
 }
 
 function escapeRegExp(value: string): string {

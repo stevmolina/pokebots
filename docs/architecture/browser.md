@@ -25,7 +25,7 @@ screens switch between the same conversation and workspace components. The share
 panel receives the web live-view runtime and hides unsupported native controls. `BrowserLiveView`
 accepts an explicit runtime; desktop and the existing preview still default to the preload-compatible
 API. The web Storybook runtime uses
-`preview/mock-openbot.ts` through `preview/mock-web-runtime.ts`.
+`preview/mock-pokebots.ts` through `preview/mock-web-runtime.ts`.
 
 The browser runtime uses `packages/team-client` for the directory, authenticated WebRTC peer,
 Signal recovery, file transfers, and browser-view streams. The stream codec lives in contracts;
@@ -89,7 +89,7 @@ so a supplied image or text MIME type cannot enable a preview. Remote support is
 the `media-attachments` capability; released protocol adapters keep their existing meanings.
 
 ZIP attachments use the same contract with `application/zip` and no inline preview. Import copies
-and hashes the archive; OpenBot never extracts it. Remote support is additive through the
+and hashes the archive; Pokebots never extracts it. Remote support is additive through the
 `zip-attachments` capability.
 
 MP4 attachments use the MP3 and MOV contract with `video/mp4`. Remote support is additive through
@@ -542,7 +542,7 @@ settings > Browser profiles and in Agent info > Advanced > Browser profile.
 
 A named profile can use a saved proxy (migration 56: `browser_proxies` and `browser_profile_proxies`).
 Without one it is "Automatic": `{ mode: "system" }`, the proxy settings of the computer that runs
-OpenBot. The shared profile and "Only this agent" are always Automatic. A proxy is one address,
+Pokebots. The shared profile and "Only this agent" are always Automatic. A proxy is one address,
 `scheme://[user[:password]@]host[:port]` with socks5, http or https (`parseBrowserProxyAddress`).
 Without a scheme it is http and needs a port: `user:password@host:port` or the
 `host:port:user:password` form of proxy sellers. The password can contain a raw `/`, `#` or `@`.
@@ -603,6 +603,12 @@ cleanup path, and the prompt asks the agent to use it once a task no longer need
 therefore outlives its turn by design, which is what lets the next turn in the same thread carry on in
 the page the last one left, and what lets the user read the result afterwards.
 
+A `request_takeover` call waits at most 5 minutes (`PERSON_WAIT_MS` in `attention-registry.ts`). Then it
+returns `waiting`, and the card stays open, also after the turn. The agent goes on in its other tabs, and
+a new tab of the agent does not move the person away from the page. When the person selects Done, the
+chat gets one message with the site, never the page address or title, which can hold a code. Cancel sends
+no message. A `submit_secret` card and a routine run keep the old wait.
+
 There is no user-owned tab. A tab carries `ownerThreadId` and `ownerAgentId`, and an agent may read
 and close any tab in its own thread, including one the user opened there. The one hard block is a
 takeover: while the user holds a tab, no agent tool touches it. That is enforced in
@@ -622,7 +628,7 @@ refusal in `AgentService` stays beside it rather than being folded in: it also c
 | Agent deleted | That agent's tabs are closed, including a legacy tab holding only its thread id. Its own browser session is cleared. |
 | Browser profile changed | That agent's tabs are closed. Its next tab opens in the profile it chose. Both profiles keep their data. |
 | Profile cleared or deleted | Every tab in that profile is closed, then its data is cleared. |
-| Takeover held | No agent tool touches that tab, `close_tab` included. |
+| Takeover held | No agent tool touches that tab or its popups and opener, `close_tab` included. `list_tabs` shows only their site. |
 | Renderer crashed | Stays open. The next browser call loads the page again (see below). |
 
 Deleting an agent is the one sweep, and it exists because those tabs are otherwise unreachable: no
@@ -749,7 +755,7 @@ unclear OAuth account selection, CAPTCHA (after the one checkbox click that a sn
 passkeys, and a payment confirmation that the agent cannot complete, such as approval in a bank app,
 use takeover.
 
-A bank's payment code at checkout (3-D Secure) is not an OpenBot secret. When the code is in an email
+A bank's payment code at checkout (3-D Secure) is not a Pokebots secret. When the code is in an email
 or SMS that the agent can read, such as a mail tab that it reloads, the agent types it into the bank's frame, so a weekly order
 does not wait for a person. The browser core guidance (`tool-guidance.ts`) limits this to a checkout
 that the user approved, and to a message that names the same merchant and amount; the agent types the

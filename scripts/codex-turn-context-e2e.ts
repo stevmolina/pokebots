@@ -278,7 +278,7 @@ class Session {
     await this.open();
   }
 
-  /** A new client, as after an OpenBot restart. */
+  /** A new client, as after a Pokebots restart. */
   async restartClient(): Promise<void> {
     await runCauseEffect(this.client.stop());
     this.client = this.#newClient();
@@ -366,7 +366,7 @@ class Session {
     return result;
   }
 
-  /** The user message texts of the thread, as the OpenBot history import reads them. */
+  /** The user message texts of the thread, as the Pokebots history import reads them. */
   async historyUserTexts(): Promise<string[]> {
     const texts: string[] = [];
     await runCauseEffect(

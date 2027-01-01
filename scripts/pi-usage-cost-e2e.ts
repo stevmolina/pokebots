@@ -1,5 +1,5 @@
 // Runs the real `pi` provider driver and the real Pi binary against a fake OpenAI-compatible server,
-// and books each turn's usage in a real OpenBot database, to check that a Pi turn gets the cost that
+// and books each turn's usage in a real Pokebots database, to check that a Pi turn gets the cost that
 // Pi reports. Pi's `get_session_stats` sends the session's tokens and its cost at the rates of Pi's
 // model list; both are session totals, so each turn books the difference from the last one. The
 // agent directory has a `models.json` with a priced model and a model with no rates. Cases: a first
@@ -19,7 +19,7 @@ import { collectProviderUsage } from "../src/backend/agent/usage-collection";
 import type { AgentClient } from "../src/backend/agent-client";
 import { resolvePiCli } from "../src/backend/cli";
 import { runCauseEffect } from "../src/backend/effect-boundary";
-import { OpenBotDatabase } from "../src/backend/openbot-database";
+import { PokebotsDatabase } from "../src/backend/pokebots-database";
 import { type AppServerNotification, getString, isRecord } from "../src/backend/protocol";
 import { requireProviderDriver } from "../src/backend/provider-drivers";
 import { runTurn, startThread, stopClients } from "./provider-fakes/host";
@@ -147,7 +147,7 @@ try {
   const workspace = join(root, "workspace");
   await mkdir(workspace, { recursive: true });
 
-  const database = new OpenBotDatabase(join(root, "profile"));
+  const database = new PokebotsDatabase(join(root, "profile"));
   await runCauseEffect(database.initialize());
   const reader = new DatabaseSync(database.path);
   const cli = await runCauseEffect(resolvePiCli({ bundledExecutable: process.env.PI_CLI }));
@@ -168,7 +168,7 @@ try {
     let params = notification.params;
     if (notification.method === "openbot/usage") {
       report.usageNotices.push(params);
-      // A version of OpenBot from before this change booked Pi's tokens without the cost.
+      // A version of Pokebots from before this change booked Pi's tokens without the cost.
       if (session.dropCost && isRecord(params)) {
         const { cost: _cost, ...rest } = params;
         params = rest;

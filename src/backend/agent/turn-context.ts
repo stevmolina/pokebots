@@ -22,7 +22,7 @@ import {
  * already holds the blocks it was sent.
  */
 export class TurnContext {
-  /** The latest memories that OpenBot gave, and the last that a turn sent. */
+  /** The latest memories that Pokebots gave, and the last that a turn sent. */
   readonly #memories = new Map<string, { current: MemoryContext; delivered: MemoryContext | null }>();
   /** The same for the section-mates. `undefined` as `delivered`: the context can hold any earlier list. */
   readonly #teammates = new Map<

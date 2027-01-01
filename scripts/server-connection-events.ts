@@ -20,7 +20,7 @@ import { execFileSync } from "node:child_process";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { isDynamicRecord } from "@pokebots/contracts/runtime-values";
-import { createOpenBotLogger } from "@pokebots/logging";
+import { createPokebotsLogger } from "@pokebots/logging";
 
 const NAME = "server-connection-events";
 const ROOT = resolve(import.meta.dirname, "..");
@@ -38,7 +38,7 @@ const asJson = process.argv.includes("--json");
 assert.match(host, /^[\w.-]+$/, "--host takes an ssh host name, not a command.");
 assert.ok(Number.isInteger(days) && days >= 1, "--days takes a whole number of days, 1 or more.");
 
-const logger = createOpenBotLogger(NAME);
+const logger = createPokebotsLogger(NAME);
 
 /** One read-only command on the server. `sudo -n` reads the files that only root can open. */
 function read(command: string): string {

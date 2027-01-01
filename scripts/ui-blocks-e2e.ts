@@ -78,12 +78,12 @@ interface AgentAnswer {
   next?: string;
 }
 
-/** Records what OpenBot answers to the agent. The process never starts: only the answer is read. */
+/** Records what Pokebots answers to the agent. The process never starts: only the answer is read. */
 class RecordingClient extends CodexAppServerClient {
   readonly answers = new Map<RequestId, { success: boolean; value: AgentAnswer | null }>();
   readonly #waiters = new Map<RequestId, () => void>();
 
-  /** Resolves when OpenBot answers the request, so that a host timer is awaited, not slept on. */
+  /** Resolves when Pokebots answers the request, so that a host timer is awaited, not slept on. */
   answered(id: RequestId): Promise<void> {
     if (this.answers.has(id)) return Promise.resolve();
     return new Promise((resolve) => this.#waiters.set(id, resolve));
@@ -416,7 +416,9 @@ try {
   await step("an empty answer skips the block", async () => {
     const { id, message } = ask(repliesSpec, "turn-6");
     await answer(id, {}, MEMBER);
-    assert.deepEqual(client.answers.get(id)?.value, { status: "skipped", blockId: `block-${id}` });
+    const { next, ...skipped } = client.answers.get(id)?.value ?? {};
+    assert.deepEqual(skipped, { status: "skipped", blockId: `block-${id}` });
+    assert.match(next ?? "", /Go on with the task by another approach/);
     assert.equal(message.uiBlock?.state.status, "closed");
     // The person pressed Skip, so the card gives no reason of its own: it says "Closed without an answer".
     assert.equal(message.uiBlock?.state.outcome, undefined);

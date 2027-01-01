@@ -106,7 +106,7 @@ function timer(run: () => void, delay: number, interval = 0) {
   return next;
 }
 const browser = Object.assign(new EventTarget(), {
-  openbot: { agent, sharedRooms: { execute } },
+  pokebots: { agent, sharedRooms: { execute } },
   setInterval: (run: () => void, ms: number) => timer(run, ms, ms),
   setTimeout: (run: () => void, ms: number) => timer(run, ms),
   clearInterval: (id: number) => timers.delete(id),

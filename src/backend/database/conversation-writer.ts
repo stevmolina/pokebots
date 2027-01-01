@@ -910,8 +910,8 @@ export function activityTurnId(eventType: string, detail: unknown, activeTurnId:
 }
 
 /**
- * A generated image that OpenBot could not save, or that stopped, keeps its status and its reason when
- * provider history comes again. The history can mark the call completed but gives OpenBot no file, and
+ * A generated image that Pokebots could not save, or that stopped, keeps its status and its reason when
+ * provider history comes again. The history can mark the call completed but gives Pokebots no file, and
  * a completed image with no file showed only "The generated image preview is unavailable" (#10267).
  */
 export function keptUnsavedImage(

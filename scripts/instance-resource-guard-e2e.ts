@@ -3,7 +3,7 @@
 // - `resources/agent-runtime/cpu-limit.cjs` makes os.cpus() follow the CPU limit of a container, for
 //   CommonJS and for ESM imports, in a real Node 24 container with `--cpus 2`.
 // - `ServerMemory` from src/main/server-memory.ts runs as "main" in a Bun container with a 1 GiB
-//   memory limit and no swap, behind docker-init as PID 1, as OpenBot runs behind tini. It must give
+//   memory limit and no swap, behind docker-init as PID 1, as Pokebots runs behind tini. It must give
 //   marked agent processes nice 10 and an OOM value of 500, also after they leave its tree; leave an
 //   unmarked orphan (as Xvfb is) and itself alone; and when a marked detached job fills the memory,
 //   stop the job's largest leaf with SIGTERM before the kernel OOM killer acts, so the shell of the

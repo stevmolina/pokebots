@@ -9,9 +9,9 @@
 import assert from "node:assert/strict";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
-import { type OpenBotDesktopApi, SPEECH_VOICES, type SpeechVoice } from "@pokebots/contracts/ipc";
+import { type PokebotsDesktopApi, SPEECH_VOICES, type SpeechVoice } from "@pokebots/contracts/ipc";
 import { translateFor } from "@pokebots/i18n";
-import { createOpenBotLogger } from "@pokebots/logging";
+import { createPokebotsLogger } from "@pokebots/logging";
 import type { Page } from "playwright-core";
 import { assertMutationAllowed, connectToDevApp } from "./dev-automation/cdp-client";
 import { readDevInstanceRecords } from "./dev-automation/instance-registry";
@@ -19,7 +19,7 @@ import { readDevInstanceRecords } from "./dev-automation/instance-registry";
 // The page functions below run in the app window, where the preload bridge sets this.
 declare global {
   interface Window {
-    openbot: OpenBotDesktopApi;
+    pokebots: PokebotsDesktopApi;
   }
 }
 
@@ -38,7 +38,7 @@ assertMutationAllowed({
   instanceNamed: true,
   target: instance.instanceId,
 });
-const logger = createOpenBotLogger("speech-voice-select-e2e");
+const logger = createPokebotsLogger("speech-voice-select-e2e");
 const session = await connectToDevApp(instance.remoteDebuggingPort, logger, {
   expectedRendererPort: instance.rendererPort,
   ownerPid: instance.pid,
@@ -51,7 +51,7 @@ function voiceName(voice: SpeechVoice): string {
 }
 
 async function savedVoice(page: Page): Promise<SpeechVoice> {
-  return (await page.evaluate(() => window.openbot.voice.getSpeechSettings())).voice;
+  return (await page.evaluate(() => window.pokebots.voice.getSpeechSettings())).voice;
 }
 
 function settingsTitle(page: Page) {
@@ -115,8 +115,8 @@ try {
   }
 } finally {
   await page.evaluate(async (voice) => {
-    const settings = await window.openbot.voice.getSpeechSettings();
-    await window.openbot.voice.setSpeechSettings({ ...settings, voice });
+    const settings = await window.pokebots.voice.getSpeechSettings();
+    await window.pokebots.voice.setSpeechSettings({ ...settings, voice });
   }, original);
   await session.close();
 }

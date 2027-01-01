@@ -29,7 +29,7 @@ try {
       "--emitDeclarationOnly",
       "--incremental",
       "false",
-      // The vendor imports OpenBot's curve module, so the root is the package folder.
+      // The vendor imports Pokebots's curve module, so the root is the package folder.
       "--rootDir",
       PACKAGE,
       "--outDir",

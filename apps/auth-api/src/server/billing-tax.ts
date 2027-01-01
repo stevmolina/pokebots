@@ -93,7 +93,7 @@ const stripeCall = <A>(call: () => Effect.Effect<A, StripeRequestError | StripeT
  *
  * A client from before the billing details step sends no country. While `countryRequired` is off
  * (`BILLING_COUNTRY_REQUIRED`), such a customer gets `null`: a Stripe Tax page, as before this step, so that
- * a desktop app that is not updated can still buy. When it is on, the account must update OpenBot.
+ * a desktop app that is not updated can still buy. When it is on, the account must update Pokebots.
  */
 export const checkoutTax = Effect.fn("BillingTax.checkoutTax")(function* (
   stripe: StripeClient,

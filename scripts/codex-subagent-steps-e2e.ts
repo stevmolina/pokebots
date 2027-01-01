@@ -40,7 +40,7 @@ const { AgentService } = await import("../src/backend/agent-service");
 const { AgentStore } = await import("../src/backend/agent-store");
 const { runCauseEffect } = await import("../src/backend/effect-boundary");
 const { MailboxStore } = await import("../src/backend/mailbox-store");
-const { OpenBotDatabase } = await import("../src/backend/openbot-database");
+const { PokebotsDatabase } = await import("../src/backend/pokebots-database");
 
 const FAKE_CODEX = `#!/usr/bin/env node
 if (process.argv.includes("--version")) {
@@ -233,7 +233,7 @@ async function waitFor<T>(label: string, read: () => T | null | undefined | fals
 }
 
 await writeFile(fakeCodex, FAKE_CODEX, { mode: 0o755 });
-const database = new OpenBotDatabase(userData);
+const database = new PokebotsDatabase(userData);
 const store = new AgentStore(userData, home, database);
 const mailbox = new MailboxStore(userData, store.sharedRoot, store.database);
 const agents = new AgentService({
@@ -299,7 +299,7 @@ try {
   report.consentCards = consentCards;
   report.declineNotices = declineNotices;
   const expectedConsents = { v1: "accept", v2: "accept", unknown: "decline", ended: "decline" };
-  // A running subagent's OpenBot tool call runs as the parent agent (#8657).
+  // A running subagent's Pokebots tool call runs as the parent agent (#8657).
   const readersText = snapshot.messages.find((message) => message.text.startsWith("Readers: "))?.text ?? "";
   report.readers = readersText ? JSON.parse(readersText.slice("Readers: ".length)) : {};
   const expectedReaders = { v1: agent.id, v2: agent.id, unknown: "error", ended: "error" };

@@ -13,12 +13,12 @@ import { CodingJobs } from "../src/backend/agent-tasks/coding-jobs";
 import { AgentThreadStore } from "../src/backend/agent-threads/agent-thread-store";
 import { runCauseEffect } from "../src/backend/effect-boundary";
 import { MailboxStore } from "../src/backend/mailbox-store";
-import { OpenBotDatabase } from "../src/backend/openbot-database";
-import { OPENBOT_DYNAMIC_TOOLS } from "../src/backend/openbot-tools";
+import { PokebotsDatabase } from "../src/backend/pokebots-database";
+import { POKEBOTS_DYNAMIC_TOOLS } from "../src/backend/pokebots-tools";
 import type { DynamicToolCallParams } from "../src/backend/protocol";
 
 const root = await mkdtemp(join(tmpdir(), "openbot-coding-smoke-"));
-const database = new OpenBotDatabase(root);
+const database = new PokebotsDatabase(root);
 const out = resolve(import.meta.dirname, "../.openbot-build/remote-coding-task-smoke");
 const checks: string[] = [];
 try {
@@ -84,7 +84,7 @@ try {
       task: "Fix the approved bug and run focused checks.",
     },
   };
-  assert.ok(OPENBOT_DYNAMIC_TOOLS.tools.some((tool) => tool.name === call.tool));
+  assert.ok(POKEBOTS_DYNAMIC_TOOLS.tools.some((tool) => tool.name === call.tool));
   assert.equal((await Effect.runPromise(tasks.handleTool(call, caller)))?.success, true);
   const task = tasks.snapshot(agent.id).tasks[0];
   assert.ok(task);

@@ -1,7 +1,8 @@
-import { isOpenBotTeamApiHostname } from "./validation";
+import { isAppLinkProtocol, LEGACY_LINK_SCHEME, WEB_BUTTON_LINK_SCHEME } from "./link-schemes";
+import { isPokebotsTeamApiHostname } from "./validation";
 
 export const OPENBOT_INVITE_ORIGIN = "https://openbot.run";
-export const OPENBOT_INVITE_PATH = "/join";
+export const POKEBOTS_INVITE_PATH = "/join";
 export const OPENBOT_CONTROL_PLANE_ORIGIN = "https://api.openbot.run";
 
 /**
@@ -80,21 +81,24 @@ export function selfHostedApiOrigin(apiUrl: string | undefined): string | undefi
 export function createInviteUrl(payload: InviteLinkPayload, options: InviteLinkOptions = {}): string {
   validatePayload(payload, options);
   // Our website does not open a self-hosted invitation, and must not receive its token.
-  if (isSelfHostedApiUrl(new URL(payload.apiUrl), options)) return createOpenBotInviteUrl(payload, options);
-  const url = new URL(OPENBOT_INVITE_PATH, OPENBOT_INVITE_ORIGIN);
+  // People paste a shared invitation into apps that are already installed, so it keeps the released scheme.
+  if (isSelfHostedApiUrl(new URL(payload.apiUrl), options))
+    return createAppInviteUrl(LEGACY_LINK_SCHEME, payload, options);
+  const url = new URL(POKEBOTS_INVITE_PATH, OPENBOT_INVITE_ORIGIN);
   writePayload(url, payload);
   return url.toString();
 }
 
-export function createOpenBotInviteUrl(payload: InviteLinkPayload, options: InviteLinkOptions = {}): string {
+/** The link that opens an invitation in this app, from a page that shows it. */
+export function toPokebotsInviteUrl(value: string, options: InviteLinkOptions = {}): string {
+  return createAppInviteUrl(WEB_BUTTON_LINK_SCHEME, parseInviteUrl(value, options), options);
+}
+
+function createAppInviteUrl(scheme: string, payload: InviteLinkPayload, options: InviteLinkOptions): string {
   validatePayload(payload, options);
-  const url = new URL("openbot://join");
+  const url = new URL(`${scheme}://join`);
   writePayload(url, payload);
   return url.toString();
-}
-
-export function toOpenBotInviteUrl(value: string, options: InviteLinkOptions = {}): string {
-  return createOpenBotInviteUrl(parseInviteUrl(value, options), options);
 }
 
 /**
@@ -117,7 +121,7 @@ export const WEB_APP_INVITE_FIELDS: readonly string[] = INVITE_FIELDS;
 export function inviteUrlFromWebAppSearch(search: string, options: InviteLinkOptions = {}): string | null {
   const params = new URLSearchParams(search);
   if (!INVITE_FIELDS.some((field) => params.has(field))) return null;
-  const url = new URL(OPENBOT_INVITE_PATH, OPENBOT_INVITE_ORIGIN);
+  const url = new URL(POKEBOTS_INVITE_PATH, OPENBOT_INVITE_ORIGIN);
   for (const field of INVITE_FIELDS) for (const value of params.getAll(field)) url.searchParams.append(field, value);
   try {
     return createInviteUrl(parseInviteUrl(url.toString(), options), options);
@@ -130,7 +134,7 @@ export function isCanonicalInviteUrl(value: string, options: InviteLinkOptions =
   try {
     parseInviteUrl(value, options);
     const url = new URL(value);
-    return url.origin === OPENBOT_INVITE_ORIGIN && url.pathname === OPENBOT_INVITE_PATH;
+    return url.origin === OPENBOT_INVITE_ORIGIN && url.pathname === POKEBOTS_INVITE_PATH;
   } catch {
     return false;
   }
@@ -145,11 +149,9 @@ export function parseInviteUrl(value: string, options: InviteLinkOptions = {}): 
   }
 
   const canonical =
-    url.protocol === "https:" && url.origin === OPENBOT_INVITE_ORIGIN && url.pathname === OPENBOT_INVITE_PATH;
+    url.protocol === "https:" && url.origin === OPENBOT_INVITE_ORIGIN && url.pathname === POKEBOTS_INVITE_PATH;
   const customScheme =
-    (url.protocol === "openbot:" || url.protocol === "pokebots:") &&
-    url.hostname === "join" &&
-    (url.pathname === "" || url.pathname === "/");
+    isAppLinkProtocol(url.protocol) && url.hostname === "join" && (url.pathname === "" || url.pathname === "/");
   if (
     (!canonical && !customScheme) ||
     url.username !== "" ||
@@ -191,7 +193,7 @@ export function isValidRemoteApiUrl(value: string, options: InviteLinkOptions = 
           url.port === "" &&
           (url.origin === OPENBOT_CONTROL_PLANE_ORIGIN ||
             TRY_CLOUDFLARE_HOST_PATTERN.test(url.hostname) ||
-            isOpenBotTeamApiHostname(url.hostname))))
+            isPokebotsTeamApiHostname(url.hostname))))
     );
   } catch {
     return false;

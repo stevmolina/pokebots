@@ -1,5 +1,5 @@
 // Use the same Electron fuses, native resources and licenses as the standard build.
-// Keep its update feed, protocol handler and assisted install hooks out of the beta.
+// Keep its update feed, `openbot` link handler and assisted install hooks out of the beta.
 import { z } from "zod";
 
 const resource = z.looseObject({ from: z.string(), to: z.string() });
@@ -30,7 +30,7 @@ const config = {
   },
   artifactName: `Pokebots-${version}-\${os}-x64.\${ext}`,
   publish: null,
-  protocols: [],
+  protocols: [{ name: "Pokebots links", schemes: ["pokebots"] }],
   extraResources: base.extraResources.map((item) =>
     item.to.startsWith("icons/icon-") ? { ...item, from: icon } : item,
   ),

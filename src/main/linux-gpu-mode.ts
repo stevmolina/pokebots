@@ -15,7 +15,7 @@
 // A new Chromium major version tries the GPU again, because it can fix the driver problem. An Electron
 // patch release keeps the Chromium major version, so it does not make a failing computer stop again.
 // `OPENBOT_DISABLE_GPU=1` always uses software rendering. `OPENBOT_DISABLE_GPU=0` always uses the GPU.
-// On a Wayland session, software rendering starts OpenBot again on XWayland (`linux-wayland-output.ts`).
+// On a Wayland session, software rendering starts Pokebots again on XWayland (`linux-wayland-output.ts`).
 // A server (`OPENBOT_SERVER=1` or a hosted server) runs under a virtual display with no GPU, so it
 // always composites on the CPU. It keeps hardware acceleration for WebGL on SwiftShader (#6404): the
 // browser of its agents opens sites such as the Figma editor, which stop without WebGL. A server
@@ -25,7 +25,7 @@
 // Software rendering has no GPU mode left to fall back to. Chromium then ends the whole app after three
 // recent GPU process exits ("GPU process isn't usable. Goodbye."), also when Linux kills the GPU process
 // for memory (#12520). A start with software rendering turns that limit off, so Chromium starts the GPU
-// process again each time. Many exits in a short time are a GPU process that cannot start: OpenBot then
+// process again each time. Many exits in a short time are a GPU process that cannot start: Pokebots then
 // quits through its normal teardown, rather than restart the GPU process forever.
 // A start with hardware acceleration keeps the limit: it makes Chromium fall back to software rendering.
 // The renderer sandbox stays on in all cases.
@@ -33,7 +33,7 @@
 import { mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { isDynamicRecord, isString } from "@pokebots/contracts/runtime-values";
-import { createOpenBotLogger, toLogValue } from "@pokebots/logging";
+import { createPokebotsLogger, toLogValue } from "@pokebots/logging";
 import { app, type Details } from "electron";
 import { isMissingFileError } from "../backend/file-errors";
 import { countCrashDumps } from "./run-marker";
@@ -52,11 +52,11 @@ const GPU_FAILURE_REASONS: ReadonlySet<Details["reason"]> = new Set([
 // context is lost (for example after suspend and resume), and Chromium starts it again. On Linux,
 // `exitCode` is the raw `waitpid` status (#12262): an exit with code 34 is `34 << 8`.
 const GPU_EXIT_ON_CONTEXT_LOST = 34 << 8;
-/** With software rendering, this many GPU process exits in `GPU_RESTART_LOOP_WINDOW_MS` quit OpenBot. */
+/** With software rendering, this many GPU process exits in `GPU_RESTART_LOOP_WINDOW_MS` quit Pokebots. */
 const GPU_RESTART_LOOP_LIMIT = 10;
 const GPU_RESTART_LOOP_WINDOW_MS = 60_000;
 
-const logger = createOpenBotLogger("linux-gpu");
+const logger = createPokebotsLogger("linux-gpu");
 
 /** One GPU failure on this computer, with the Chromium major version that had it. */
 interface GpuFailureRecord {

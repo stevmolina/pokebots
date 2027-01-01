@@ -16,7 +16,7 @@ self-hosted account service with its own keys. See
 - Invitations are `openbot://join` links. Copy a link from the app and send it yourself. The app
   does not send an invitation by email.
 - The browser client at `openbot.run/app` does not work with your service.
-- Hosted servers, the OpenBot GitHub App, Slack, the OpenBot Telegram bot and the iPhone Live
+- Hosted servers, the Pokebots GitHub App, Slack, the Pokebots Telegram bot and the iPhone Live
   Activity relay stay off. Each needs secrets that only we have.
 - The other network connections in [PRIVACY.md](../PRIVACY.md) do not change.
 
@@ -26,7 +26,7 @@ self-hosted account service with its own keys. See
 - A Linux server with Docker Engine, Docker Compose and a static public IPv4 address. See the
   [Signal production requirements](../remote/README.md#production-requirements) for ports and DNS.
 - An SMTP account that accepts TLS on port 465. Sign-in sends a one-time code by email.
-- A clone of the OpenBot release that you run, and [Bun](https://bun.sh).
+- A clone of the Pokebots release that you run, and [Bun](https://bun.sh).
 
 In the examples, the account service is `api.example.com`, Signal is `signal.example.com` and TURN is
 `turn.example.com`. Use your own names.
@@ -124,6 +124,8 @@ Keep the private JWK secret. With it, a person can open each host that uses your
 
 ## 4. Start the app
 
+From the next release, each `OPENBOT_` setting can also have the prefix `POKEBOTS_`.
+
 Do these steps on each computer that hosts or connects.
 
 1. If you signed in to `openbot.run` before, sign out in the app. Otherwise the app sends the old
@@ -170,7 +172,7 @@ a user name or password, or is set without `OPENBOT_AUTH_API_URL`.
 
 ## Updates
 
-After each OpenBot update, pull the same release, keep your `wrangler.jsonc` changes and deploy the
+After each Pokebots update, pull the same release, keep your `wrangler.jsonc` changes and deploy the
 Worker again. The deploy applies the new D1 migrations. Then rebuild Signal with the same
 `docker compose` command.
 
@@ -178,11 +180,11 @@ Worker again. The deploy applies the new D1 migrations. Then rebuild Signal with
 ## WorkOS account sign-in
 
 WorkOS account sign-in is separate from the company-domain sign-in of a server. It accepts any
-email domain. WorkOS authenticates the account; OpenBot invitations and memberships still decide
+email domain. WorkOS authenticates the account; Pokebots invitations and memberships still decide
 which servers it can open. It does not add members from an email domain.
 
 Use a dedicated WorkOS project. In AuthKit, turn off **Sign-up** and add people through
-**Users > Invitations**. This blocks new public accounts. It does not revoke people or OpenBot
+**Users > Invitations**. This blocks new public accounts. It does not revoke people or Pokebots
 sessions that already exist. Turn Sign-up on later when public registration is needed.
 
 Create a confidential OAuth application under **Connect**, managed by you. Allow the openid,
@@ -217,7 +219,7 @@ production issuer.
 The command starts a loopback-only account service with a temporary local D1 database. It prints its
 local origin and exact callback URI. Add that URI to the WorkOS staging OAuth application, then open
 the local origin in the browser and sign in with an invited account. It checks a real WorkOS login
-and the OpenBot browser session without changing production data. The report is
+and the Pokebots browser session without changing production data. The report is
 .openbot-build/workos-staging-signin.json. Stop the command after the check. A new run can select
 another port, so update the registered callback.
 

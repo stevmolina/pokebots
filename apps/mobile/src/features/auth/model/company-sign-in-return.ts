@@ -1,11 +1,9 @@
-import { MOBILE_COMPANY_SIGN_IN_RETURN } from "@pokebots/contracts/company-sign-in";
+import { MOBILE_COMPANY_SIGN_IN_RETURNS } from "@pokebots/contracts/company-sign-in";
 
 /** True for the return link of a company sign-in, which only its browser session takes. */
 export function isCompanySignInReturn(path: string): boolean {
-  return (
-    path === MOBILE_COMPANY_SIGN_IN_RETURN ||
-    path.startsWith(`${MOBILE_COMPANY_SIGN_IN_RETURN}?`) ||
-    path.startsWith(`${MOBILE_COMPANY_SIGN_IN_RETURN}/`)
+  return MOBILE_COMPANY_SIGN_IN_RETURNS.some(
+    (link) => path === link || path.startsWith(`${link}?`) || path.startsWith(`${link}/`),
   );
 }
 

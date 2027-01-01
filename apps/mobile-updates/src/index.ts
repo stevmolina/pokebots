@@ -91,7 +91,7 @@ class UpdateStorage extends Context.Service<
   {
     get(key: string): Effect.Effect<UpdateObject | null, UpdateStorageError>;
   }
->()("@openbot/mobile-updates/UpdateStorage") {
+>()("@pokebots/mobile-updates/UpdateStorage") {
   static layer(bucket: UpdateBucket) {
     return Layer.succeed(
       UpdateStorage,
@@ -154,7 +154,7 @@ const manifestResponse = Effect.fn("MobileUpdates.manifestResponse")(function* (
     return textResponse(400, "The expo-runtime-version header is missing or not valid.");
   }
   if (!CHANNEL_PATTERN.test(channel)) return textResponse(400, "The expo-channel-name header is missing or not valid.");
-  // Version 0 has no directives and no empty answer. No OpenBot binary sends it.
+  // Version 0 has no directives and no empty answer. No Pokebots binary sends it.
   if (headers.get("expo-protocol-version") !== "1") return textResponse(400, "Use expo-protocol-version 1.");
 
   const pointer = yield* readJson(

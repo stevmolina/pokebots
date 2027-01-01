@@ -1,7 +1,7 @@
 import type { AgentApproval } from "@pokebots/contracts/ipc";
 import { sourceText as englishSourceText } from "@pokebots/i18n/source";
 
-/** A bug report or an idea from `openbot.send_feedback`. */
+/** A bug report or an idea from `pokebots.send_feedback`. */
 export interface FeedbackApproval {
   kind: "bug" | "idea";
   title: string;

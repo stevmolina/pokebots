@@ -85,7 +85,7 @@ export function AppearanceSettingsScreen() {
         <>
           <ThemeSection />
           <TextSizeSection />
-          {/* The Pokebots build has one icon: the other icons are the OpenBot logo colors. */}
+          {/* The Pokebots build has one icon: the other icons are the Pokebots logo colors. */}
           {APP_BRAND === "pokebots" ? null : <AppIconSection />}
         </>
       ) : null}

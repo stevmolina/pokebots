@@ -2,9 +2,9 @@
 // temporary profile. The events go through `receiveGitHubDelivery`, as the ingress socket gives them: a
 // comment starts a run; a second comment on the same issue waits and starts when the first run ends; a
 // comment on another issue runs at the same time; the same delivery again records nothing; a bot that is
-// not OpenBot's and OpenBot's own bot are refused by "not a bot"; "not a bot" also refuses a person's
+// not Pokebots's and Pokebots's own bot are refused by "not a bot"; "not a bot" also refuses a person's
 // label on a bot's issue and a bot's label on a person's issue;
-// the fourth run of a chain that OpenBot's bot caused on one issue is skipped (`chain`); an event of a
+// the fourth run of a chain that Pokebots's bot caused on one issue is skipped (`chain`); an event of a
 // repository that no trigger watches gets 404 and a body that is not JSON gets 400; two close times
 // offline are one gap. A fake GitHub API takes the changes of GitHub outputs: a comment output posts
 // once, with the text of the step before it and not the event, and the event of that comment is skipped
@@ -26,7 +26,7 @@ import { join, resolve } from "node:path";
 import type { WorkflowGitHubHistory, WorkflowGraph, WorkflowNode } from "@pokebots/contracts/ipc";
 import { sourceText } from "@pokebots/i18n/source";
 import { Effect } from "effect";
-import { OpenBotDatabase } from "../src/backend/openbot-database";
+import { PokebotsDatabase } from "../src/backend/pokebots-database";
 import { EXTERNAL_EVENT_END } from "../src/backend/webhook-trigger";
 import { githubEventFacts } from "../src/backend/workflows/github-matching";
 import type { WorkflowGitHubApi, WorkflowGitHubChange } from "../src/backend/workflows/workflow-github-api";
@@ -144,7 +144,7 @@ const comment = (repository: string, number: number, login: string, type: "User"
 };
 
 const directory = await mkdtemp(join(tmpdir(), "openbot-github-workflow-"));
-const database = new OpenBotDatabase(directory);
+const database = new PokebotsDatabase(directory);
 let service: WorkflowsHandle | null = null;
 
 try {

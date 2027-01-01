@@ -1,4 +1,4 @@
-import type { OpenBotDesktopApi } from "@pokebots/contracts/ipc";
+import type { PokebotsDesktopApi } from "@pokebots/contracts/ipc";
 
 /**
  * What the browser domain reaches in main: the tabs, the display and control state, and the
@@ -6,7 +6,7 @@ import type { OpenBotDesktopApi } from "@pokebots/contracts/ipc";
  */
 export interface BrowserPort {
   browser: Pick<
-    OpenBotDesktopApi["browser"],
+    PokebotsDesktopApi["browser"],
     | "activate"
     | "close"
     | "dockPictureInPicture"
@@ -22,7 +22,7 @@ export interface BrowserPort {
   >;
 }
 
-/** Read on each call: tests and stories replace `window.openbot` per case. */
+/** Read on each call: tests and stories replace `window.pokebots` per case. */
 export function browserPort(): BrowserPort {
-  return window.openbot;
+  return window.pokebots;
 }

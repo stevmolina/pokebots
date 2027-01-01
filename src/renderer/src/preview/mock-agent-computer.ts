@@ -2,11 +2,11 @@ import {
   type AgentComputerMachine,
   type AgentComputerStatus,
   DISCONNECTED_AGENT_COMPUTER,
-  type OpenBotDesktopApi,
+  type PokebotsDesktopApi,
 } from "@pokebots/contracts/ipc";
 
 /** The Agent Computer account of each server. Any key connects; the list has one running and one paused computer. */
-export function createMockAgentComputer(): OpenBotDesktopApi["agentComputer"] {
+export function createMockAgentComputer(): PokebotsDesktopApi["agentComputer"] {
   const statuses = new Map<string, AgentComputerStatus>();
   const status = (serverId: string) => statuses.get(serverId) ?? DISCONNECTED_AGENT_COMPUTER;
   const machines = (): AgentComputerMachine[] => [

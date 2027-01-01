@@ -552,12 +552,12 @@ export class MuseAgentClient extends EventEmitter<ClientEvents> implements Agent
       this.#options.reportMcpDrops?.(this.provider, handoff.dropped);
       // Muse treats each session server as required, so one server that fails its start, such as one
       // that asks for a sign-in, failed every turn of the chat. The user's servers go as optional:
-      // Muse leaves out one that fails and the chat runs. OpenBot's own bridge stays required.
+      // Muse leaves out one that fails and the chat runs. Pokebots's own bridge stays required.
       const mcpServers = Object.fromEntries([
         ...handoff.servers.map((server) => [server.name, museMcpServer(server, true)] as const),
         ...bridge.servers.map((server) => [server.name, museMcpServer(server, false)] as const),
       ]);
-      // Muse does not say which optional server it left out, so OpenBot reports the one that asks
+      // Muse does not say which optional server it left out, so Pokebots reports the one that asks
       // for a sign-in, as the other providers do. In the background: the chat does not wait for it.
       yield* Effect.forkDetach(this.#reportSignInServers(resolved, handoff.dropped));
       if (Object.keys(mcpServers).length && !host.initializeResult.grantedCapabilities.includes("sessionMcp"))
@@ -604,8 +604,8 @@ export class MuseAgentClient extends EventEmitter<ClientEvents> implements Agent
 
   /**
    * Reports each given http server that has no credential and asks for a sign-in. Muse starts it as
-   * optional and leaves it out, with no report to OpenBot, so the user would get no tools and no
-   * reason. A server that OpenBot signed in to goes through the OAuth proxy, and a server with the
+   * optional and leaves it out, with no report to Pokebots, so the user would get no tools and no
+   * reason. A server that Pokebots signed in to goes through the OAuth proxy, and a server with the
    * user's own header is theirs to manage, so neither is asked about.
    */
   readonly #reportSignInServers = Effect.fn("MuseAgentClient.reportSignInServers")(function* (
@@ -1182,7 +1182,7 @@ function isToolResult(value: unknown): value is DynamicToolResult {
 /**
  * One server in the shape of Muse's `SessionMcpServerConfig`. `optional` sends `mode: "optional"`:
  * Muse then leaves out a server that fails its start, instead of failing each turn of the session.
- * Each Muse version that OpenBot supports takes `mode` (`@muse-code/sdk` 1.3.0 and later declare it).
+ * Each Muse version that Pokebots supports takes `mode` (`@muse-code/sdk` 1.3.0 and later declare it).
  */
 function museMcpServer(server: AcpMcpServer, optional: boolean) {
   const mode = optional ? { mode: "optional" as const } : {};

@@ -372,7 +372,7 @@ export function BrowserDockAdapter(adapterProps: { tab: BrowserTab | undefined; 
     }
   }
 
-  // Only the desktop app has the overlay; the web client has no `window.openbot`.
+  // Only the desktop app has the overlay; the web client has no `window.pokebots`.
   createEffect(
     () => adapterProps.overlay,
     (overlay) => {

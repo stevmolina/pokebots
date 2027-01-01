@@ -23,7 +23,7 @@ const MAXIMUM_THREADS = 64;
 /** A settings file is a plain name in the runtime directory; empty is the default settings. */
 const SESSION_CONFIG_PATTERN = /^(?:[a-z0-9-]+\.cfg)?$/u;
 
-/** The part of the sherpa-onnx offline TTS configuration that OpenBot sets. */
+/** The part of the sherpa-onnx offline TTS configuration that Pokebots sets. */
 interface TtsConfig {
   model: {
     supertonic: {

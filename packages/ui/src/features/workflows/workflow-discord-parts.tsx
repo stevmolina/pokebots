@@ -1,6 +1,6 @@
 /**
  * The Discord settings of a trigger and of an output card. A Discord trigger starts a run when a person
- * mentions OpenBot in a server, a channel and with a role that match it. A Discord output replies to that
+ * mentions Pokebots in a server, a channel and with a role that match it. A Discord output replies to that
  * message, adds a reaction to it, or posts in a channel.
  */
 

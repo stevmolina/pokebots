@@ -1,4 +1,4 @@
-import { createOpenBotLogger } from "@pokebots/logging";
+import { createPokebotsLogger } from "@pokebots/logging";
 import type { WhatsAppAuthStore } from "@pokebots/whatsapp/auth-store";
 import {
   type AnyMessageContent,
@@ -23,9 +23,9 @@ import { Effect } from "effect";
 import { MessagingAdapterError, WhatsAppRefusedError } from "../messaging-types";
 import type { WhatsAppUpsertWindow } from "./whatsapp-events";
 
-const logger = createOpenBotLogger("whatsapp");
+const logger = createPokebotsLogger("whatsapp");
 
-/** The calls OpenBot makes on a Baileys socket. The real socket has this shape; a test passes a fake. */
+/** The calls Pokebots makes on a Baileys socket. The real socket has this shape; a test passes a fake. */
 export interface WhatsAppSocket {
   ev: { on<T extends keyof BaileysEventMap>(event: T, listener: (arg: BaileysEventMap[T]) => void): void };
   ws: {
@@ -95,14 +95,14 @@ const WATCHDOG_INTERVAL_MS = 15_000;
 const SEND_DEADLINE_MS = 5 * 60_000;
 /**
  * How long a post waits for the server's ack, which comes in well under a second. Without an ack in
- * this time the post counts as sent, as it did before OpenBot read acks.
+ * this time the post counts as sent, as it did before Pokebots read acks.
  */
 const ACK_WAIT_MS = 10_000;
 /** How many times a post goes out when its socket keeps closing before WhatsApp confirms it. */
 const SEND_ATTEMPTS = 3;
 /** Posts to one chat keep at least this much time between them, plus up to half of it at random. */
 const CHAT_PACING_MS = 1_000;
-/** How long OpenBot remembers the ids of its own posts, so their echoes are not read as messages. */
+/** How long Pokebots remembers the ids of its own posts, so their echoes are not read as messages. */
 const ECHO_TTL_MS = 20 * 60_000;
 const ECHO_LIMIT = 5_000;
 const GROUP_CACHE_MS = 5 * 60_000;
@@ -196,7 +196,7 @@ export class WhatsAppSession {
   #state: WhatsAppSessionState = "stopped";
   #started = false;
   /** The browser name that this device shows as. A link by pairing code needs a known browser. */
-  #browserName = "OpenBot";
+  #browserName = "Pokebots";
   #attempt = 0;
   #restartedOnce = false;
   /** A QR code was shown in this session, so a 408 means that the codes ran out. */
@@ -272,14 +272,14 @@ export class WhatsAppSession {
 
   /**
    * Opens the socket. A link by pairing code shows as Chrome: WhatsApp answered `bad-request` to the code
-   * request with the browser name OpenBot (November 2026), and the phone showed "Couldn't link device".
-   * A QR link keeps the name OpenBot, which WhatsApp accepts there.
+   * request with the browser name Pokebots (November 2026), and the phone showed "Couldn't link device".
+   * A QR link shows the name Pokebots, which WhatsApp accepts there.
    */
   start(options: { codeLink?: boolean } = {}): void {
     if (this.#started) return;
     this.#started = true;
     this.#historySent = this.#store.linked;
-    this.#browserName = options.codeLink ? "Chrome" : "OpenBot";
+    this.#browserName = options.codeLink ? "Chrome" : "Pokebots";
     this.#attempt = 0;
     this.#setState("connecting");
     void this.#connect();
@@ -330,7 +330,7 @@ export class WhatsAppSession {
   });
 
   /**
-   * True when the message id is one of OpenBot's own posts. The store keeps them for a day, so after a
+   * True when the message id is one of Pokebots's own posts. The store keeps them for a day, so after a
    * restart an echo of a post in the owner's own chat is still not read as a new request.
    */
   isOwnPost(messageId: string): boolean {
@@ -584,7 +584,7 @@ export class WhatsAppSession {
         const result = await ack.promise;
         // `sendMessage` returns when the socket took the bytes, so a post whose socket closed before the
         // ack can be lost. It goes again on the next socket with the same id, as WhatsApp's own retries
-        // do. A stopped session sends nothing more: its posts count as sent, as before OpenBot read acks.
+        // do. A stopped session sends nothing more: its posts count as sent, as before Pokebots read acks.
         if (result === "closed" && this.#started) {
           if (attempt >= SEND_ATTEMPTS) throw new Error("not_confirmed");
           continue;

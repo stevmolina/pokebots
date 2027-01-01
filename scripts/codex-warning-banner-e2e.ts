@@ -39,7 +39,7 @@ const { AgentService } = await import("../src/backend/agent-service");
 const { AgentStore } = await import("../src/backend/agent-store");
 const { runCauseEffect } = await import("../src/backend/effect-boundary");
 const { MailboxStore } = await import("../src/backend/mailbox-store");
-const { OpenBotDatabase } = await import("../src/backend/openbot-database");
+const { PokebotsDatabase } = await import("../src/backend/pokebots-database");
 
 /**
  * A Codex app-server with the methods that the service calls. Each turn sends the warning that
@@ -156,7 +156,7 @@ const browser: AgentBrowserHost = {
   agentTab: () => null,
 };
 
-/** The `turn/start` requests that OpenBot sent on a thread. */
+/** The `turn/start` requests that Pokebots sent on a thread. */
 function turnStarts(threadId: string): number {
   return readFileSync(logPath, "utf8")
     .split("\n")
@@ -183,7 +183,7 @@ async function waitFor<T>(label: string, read: () => T | null | undefined | fals
 }
 
 await writeFile(fakeCodex, FAKE_CODEX, { mode: 0o755 });
-const database = new OpenBotDatabase(userData);
+const database = new PokebotsDatabase(userData);
 const store = new AgentStore(userData, home, database);
 const mailbox = new MailboxStore(userData, store.sharedRoot, store.database);
 const agents = new AgentService({

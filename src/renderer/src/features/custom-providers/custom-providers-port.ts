@@ -1,11 +1,11 @@
-import type { CustomProvidersDesktopApi, OpenBotDesktopApi, ProviderAdminDesktopApi } from "@pokebots/contracts/ipc";
+import type { CustomProvidersDesktopApi, PokebotsDesktopApi, ProviderAdminDesktopApi } from "@pokebots/contracts/ipc";
 import type { ProviderDetectionCalls } from "./stores/provider-detection-store";
 
 /**
  * What the custom providers context reaches in main: the endpoints the user named.
  */
 export interface CustomProvidersPort {
-  customProviders: OpenBotDesktopApi["customProviders"];
+  customProviders: PokebotsDesktopApi["customProviders"];
 }
 
 /**
@@ -14,9 +14,9 @@ export interface CustomProvidersPort {
  */
 export type CustomProvidersEndpointApi = CustomProvidersDesktopApi;
 
-/** Read on each call: tests and stories replace `window.openbot` per case. */
+/** Read on each call: tests and stories replace `window.pokebots` per case. */
 export function customProvidersPort(): CustomProvidersPort {
-  return window.openbot;
+  return window.pokebots;
 }
 
 /** The endpoints of a joined server's host, for an account that administers it. */
@@ -34,12 +34,12 @@ export function hostCustomProvidersApi(
 
 /** What the detection store reaches in main: the scans of one computer and their settings. */
 interface ProviderDetectionPort {
-  providerDetection: OpenBotDesktopApi["providerDetection"];
+  providerDetection: PokebotsDesktopApi["providerDetection"];
 }
 
 /** Read on each call, like `customProvidersPort`. */
 function providerDetectionPort(): ProviderDetectionPort {
-  return window.openbot;
+  return window.pokebots;
 }
 
 /**

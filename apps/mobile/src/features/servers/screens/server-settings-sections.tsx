@@ -340,7 +340,7 @@ export function useAgentSettingsAvailable(serverId: string): boolean {
 }
 
 /**
- * The OpenBot update of the host, the server timezone, the Agents page and the shareable link of
+ * The Pokebots update of the host, the server timezone, the Agents page and the shareable link of
  * this server. Copy link works for every member and also while the host is offline, so the section
  * never hides all its rows. The host serves the other rows to the role of this member and checks it
  * again on each of them.
@@ -526,7 +526,7 @@ export function ServerKeySettings({ server }: { server: MobileServer }) {
   );
 }
 
-/** Opens the OpenBot update of the host. The value is the version that runs there, or a new one. */
+/** Opens the Pokebots update of the host. The value is the version that runs there, or a new one. */
 function ServerUpdatesRow({
   serverId,
   update,

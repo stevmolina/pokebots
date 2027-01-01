@@ -27,7 +27,7 @@ export interface OnboardingProviderRows {
  * row, so that row is in `kept` already.
  *
  * On a joined server's host, only a connected provider counts. A new server comes with the CLIs of
- * OpenBot installed, so each of them needs only a sign-in, and that tells nothing about the user.
+ * Pokebots installed, so each of them needs only a sign-in, and that tells nothing about the user.
  * The providers that report first, such as the API key providers, would otherwise fill the rows,
  * and the popular providers would replace them when they report.
  */

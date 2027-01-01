@@ -46,7 +46,7 @@ import { type DynamicRecord, isDynamicRecord, isString } from "@pokebots/contrac
 import { sharedRoomBotGuestPermission } from "@pokebots/contracts/shared-rooms";
 import { SHARED_ROOM_GUEST_PREFIX, storedSharedRoom } from "@pokebots/contracts/shared-rooms-stored";
 import { isFixedSourceText, matchingSourceKeys, sourceText } from "@pokebots/i18n/source";
-import { createOpenBotLogger } from "@pokebots/logging";
+import { createPokebotsLogger } from "@pokebots/logging";
 import { Deferred, Effect, Exit, Fiber, Result, Schema, Scope } from "effect";
 import { isTextAnswer } from "./agent/routine-quiet-runs";
 import { type ChannelOperationError, channelFailure, channelResult, channelSync } from "./channel-effects";
@@ -81,12 +81,12 @@ import { CHANNEL_REPLY_ID_PREFIX, channelReplyExpectedResult, checkChannelReply,
 import { type ChannelAssignment, type ChannelContext, ChannelStore } from "./channel-store";
 import type { DeliveryContext, MailboxStore } from "./mailbox-store";
 import { type MessageDeleteAccess, MessageDeleteRefused } from "./message-delete";
-import type { OpenBotDatabase } from "./openbot-database";
+import type { PokebotsDatabase } from "./pokebots-database";
 import { SharedRoomChannel, type SharedRoomChannelPort } from "./shared-room-channel";
 import { receivedThread, sentThread } from "./shared-room-threads";
 import { extractJsonObject, StructuredOutputError } from "./structured-output";
 
-const logger = createOpenBotLogger("channel-service");
+const logger = createPokebotsLogger("channel-service");
 const ROOM_TASK_USAGE_LIMIT = sourceText("error.backend.roomTaskUsageLimit");
 
 export interface ChannelHooks {
@@ -326,7 +326,7 @@ export class ChannelService {
   readonly #resumedDeliveries = new Set<string>();
 
   constructor(
-    database: OpenBotDatabase,
+    database: PokebotsDatabase,
     readonly mailbox: MailboxStore,
     readonly images: ChannelImages,
     readonly hooks: ChannelHooks,

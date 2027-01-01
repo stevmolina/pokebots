@@ -1,9 +1,10 @@
-import { lstat, mkdir, readdir, readFile, realpath, rename, unlink, writeFile } from "node:fs/promises";
+import { lstat, mkdir, readdir, readFile, realpath, rename, rmdir, unlink, writeFile } from "node:fs/promises";
 import { dirname, join, relative, resolve, sep } from "node:path";
 import { agentProviderDescriptor } from "@pokebots/contracts/agent-providers";
 import type { AgentSummary, InstalledSkill } from "@pokebots/contracts/ipc";
 import { isDynamicRecord } from "@pokebots/contracts/runtime-values";
-import { createOpenBotLogger, toLogValue } from "@pokebots/logging";
+import { LEGACY_SKILL_SLUGS } from "@pokebots/contracts/tool-names";
+import { createPokebotsLogger, toLogValue } from "@pokebots/logging";
 import { Effect, Result, Schema, Semaphore } from "effect";
 import { parse as parseYaml } from "yaml";
 import { causeHelpers } from "../backend/effect-boundary";
@@ -11,15 +12,15 @@ import { isMissingFileError } from "../backend/file-errors";
 import { SKILL_OWNERSHIP_MARKER } from "../backend/home-skills";
 import { isPathInside } from "../backend/path-containment";
 
-const MANAGED_SKILL_SLUG = "openbot-site-hosting";
-export const SKILL_CREATOR_SKILL_SLUG = "openbot-skill-creator";
-export const DATA_SKILL_SLUG = "openbot-data";
+const MANAGED_SKILL_SLUG = "pokebots-site-hosting";
+export const SKILL_CREATOR_SKILL_SLUG = "pokebots-skill-creator";
+export const DATA_SKILL_SLUG = "pokebots-data";
 /** How to use the Second Brain and Rooms apps of the Apps marketplace, when they are connected. */
 export const SECOND_BRAIN_SKILL_SLUG = "second-brain";
 export const ROOMS_SKILL_SLUG = "rooms";
 /** How Pokebots works, what features and tools exist, and how sessions and side threads coordinate. */
 export const POKEBOTS_GUIDE_SKILL_SLUG = "pokebots-guide";
-/** The skills OpenBot writes into every agent workspace. Add a new managed skill here too. */
+/** The skills Pokebots writes into every agent workspace. Add a new managed skill here too. */
 export const MANAGED_SKILL_SLUGS: ReadonlySet<string> = new Set([
   MANAGED_SKILL_SLUG,
   SKILL_CREATOR_SKILL_SLUG,
@@ -29,13 +30,13 @@ export const MANAGED_SKILL_SLUGS: ReadonlySet<string> = new Set([
   POKEBOTS_GUIDE_SKILL_SLUG,
 ]);
 export const OWNERSHIP_MARKER = SKILL_OWNERSHIP_MARKER;
-/** The workspace skill folders OpenBot writes. Each provider reads at least one of them. */
+/** The workspace skill folders Pokebots writes. Each provider reads at least one of them. */
 export const MANAGED_SKILL_FOLDERS = [".agents/skills", ".claude/skills"] as const;
 
 /** How many skills of one workspace are checked at a time. Each skill has two folders. */
 const SKILL_COPY_CONCURRENCY = 2;
 
-const logger = createOpenBotLogger("managed-skill-service");
+const logger = createPokebotsLogger("managed-skill-service");
 
 interface SyncTargetsResult {
   collisions: string[];
@@ -73,7 +74,15 @@ export class ManagedSkillService {
         return false;
       }
       this.reportResult(result.success);
-      return result.success.failures.length === 0;
+      if (result.success.failures.length > 0) return false;
+      const earlier = LEGACY_SKILL_SLUGS.get(this.slug);
+      // Only after the new copy is in place, so the agent never has neither.
+      if (earlier === undefined) return true;
+      const removed = yield* Effect.result(removeOwnedSkill(agent.workspacePath, earlier));
+      if (Result.isSuccess(removed)) return true;
+      const { workspacePath } = agent;
+      this.#reportOnce(`${workspacePath}:${earlier}`, () => this.reportFailure(workspacePath, removed.failure.cause));
+      return false;
     });
   }
 
@@ -166,13 +175,47 @@ const syncTargets = Effect.fn("ManagedSkill.syncTargets")(function* (
   return { collisions, failures };
 });
 
+/**
+ * Removes the copies of a skill that Pokebots wrote under an earlier name. A folder without the marker
+ * of that name is the user's and stays, and so does each file that the user added to an owned folder.
+ */
+const removeOwnedSkill = Effect.fn("ManagedSkill.removeOwned")(function* (workspacePath: string, slug: string) {
+  const workspaceRoot = yield* managedIO(() => realpath(resolve(workspacePath)));
+  for (const folder of MANAGED_SKILL_FOLDERS) {
+    const parent = join(workspaceRoot, folder, slug);
+    const verified = yield* Effect.result(verifySafeDirectory(workspaceRoot, parent));
+    // A missing folder, a link or a file in this place: nothing that Pokebots made is here.
+    if (Result.isFailure(verified)) continue;
+    const marker = join(parent, OWNERSHIP_MARKER);
+    const file = join(parent, "SKILL.md");
+    yield* rejectSymlink(marker);
+    yield* rejectSymlink(file);
+    if ((yield* optionalText(marker)) !== ownershipText(slug)) continue;
+    // The skill first: a stop between the two leaves a marker, and the next start removes it.
+    yield* removeIfPresent(file);
+    yield* removeIfPresent(marker);
+    yield* managedIO(() => rmdir(parent)).pipe(Effect.catch(() => Effect.void));
+  }
+});
+
+const removeIfPresent = Effect.fn("ManagedSkill.removeIfPresent")((path: string) =>
+  managedIO(() => unlink(path)).pipe(
+    Effect.catch((error) => (isMissingFileError(error.cause) ? Effect.void : Effect.fail(error))),
+  ),
+);
+
+/** The marker of an owned skill folder. Its `managedBy` value is stored on disk and stays as it was. */
+function ownershipText(slug: string): string {
+  return `${JSON.stringify({ managedBy: "openbot", slug, version: 1 })}\n`;
+}
+
 const syncTarget = Effect.fn("ManagedSkill.syncTarget")(function* (
   workspaceRoot: string,
   target: string,
   content: string,
   slug: string,
 ): Effect.fn.Return<"synced" | "collision", ManagedSkillFailure> {
-  const ownershipContent = `${JSON.stringify({ managedBy: "openbot", slug, version: 1 })}\n`;
+  const ownershipContent = ownershipText(slug);
   const parent = dirname(target);
   yield* verifySafeDirectory(workspaceRoot, parent, { create: true });
   const marker = join(parent, OWNERSHIP_MARKER);
@@ -303,11 +346,7 @@ export const listManagedSkillsForChat = Effect.fn("ManagedSkill.listForChat")(fu
         const file = join(folder, "SKILL.md");
         yield* rejectSymlink(marker);
         yield* rejectSymlink(file);
-        if (
-          (yield* optionalText(marker)) !==
-          `${JSON.stringify({ managedBy: "openbot", slug: entry.name, version: 1 })}\n`
-        )
-          return;
+        if ((yield* optionalText(marker)) !== ownershipText(entry.name)) return;
         const content = yield* managedIO(() => readFile(file, "utf8"));
         const frontmatter = /^---\r?\n([\s\S]*?)\r?\n---(?:\r?\n|$)/u.exec(content)?.[1];
         if (!frontmatter) return;

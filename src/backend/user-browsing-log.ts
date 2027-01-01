@@ -1,10 +1,10 @@
 import { rm } from "node:fs/promises";
-import { createOpenBotLogger } from "@pokebots/logging";
+import { createPokebotsLogger } from "@pokebots/logging";
 import { Effect, Schema, Semaphore } from "effect";
 import { writeJsonFileAtomically } from "./atomic-json-file";
 import { readVersionedJsonFile, type VersionedJsonFormat } from "./versioned-json-store";
 
-const logger = createOpenBotLogger("user-browsing");
+const logger = createPokebotsLogger("user-browsing");
 
 /** A step that no memory review read is deleted after this time. */
 export const USER_BROWSING_RETENTION_MS = 30 * 24 * 60 * 60 * 1000;

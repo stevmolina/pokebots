@@ -6,7 +6,7 @@
 // CLI before 1.5.3 offers no account after the first; that the first spawn copies the refresh token of
 // a 1.4 `acp_token.json` into a new token file at mode 0600 before the CLI starts, writes the sign-in
 // method and a marker, and keeps the old file; that a sign-in on the host opens Google's page through
-// OpenBot's `open` command and writes the token in the account's folder only; that every process gets
+// Pokebots's `open` command and writes the token in the account's folder only; that every process gets
 // the flags of its own folder and `WSL_DISTRO_NAME`, that the first account keeps the saved API key and
 // no account process gets it; that the account lists its own models (#5217) and its usage reading sends
 // only its own token; that a Reconnect signs the account out first; that Remove deletes the folder;
@@ -28,7 +28,7 @@ import { ProviderAccountStore } from "../src/backend/agent/provider-account-stor
 import { ProviderRuntime } from "../src/backend/agent/provider-runtime";
 import { AgentStore } from "../src/backend/agent-store";
 import { runCauseEffect } from "../src/backend/effect-boundary";
-import { OpenBotDatabase } from "../src/backend/openbot-database";
+import { PokebotsDatabase } from "../src/backend/pokebots-database";
 import { BUILT_IN_PROVIDER_DRIVERS, NO_PROVIDER_CREDENTIALS } from "../src/backend/provider-drivers";
 
 const OUT = resolve(import.meta.dirname, "../.openbot-build/antigravity-accounts-e2e");
@@ -42,7 +42,7 @@ const MARKER = "openbot-token-imported";
 // Each process appends its argv, its folder and its environment, and each method it was called with,
 // to `FAKE_AGY_LOG`. The folder comes from the flags only, as the real CLI ignores `GEMINI_HOME`.
 // `authenticate` with `oauth-personal` gives Google's page to the `open` (macOS) or `xdg-open` (Linux)
-// command that it finds first on `PATH`, as the real CLI does. It runs only OpenBot's own command, in
+// command that it finds first on `PATH`, as the real CLI does. It runs only Pokebots's own command, in
 // an `openbot-sign-in-*` folder, so no real browser opens. It writes the token when the file
 // `FAKE_AGY_APPROVE` exists: the test writes it when the page opens. A folder other than
 // `FAKE_AGY_FREE_HOME` is a paid plan, which also serves `gemini-fake-pro`.
@@ -294,7 +294,7 @@ async function legacyFolder(folder: string, refreshToken: string, signIn?: strin
   return legacy;
 }
 
-const database = new OpenBotDatabase(join(root, "profile"));
+const database = new PokebotsDatabase(join(root, "profile"));
 const agents = new AgentStore(join(root, "profile"), join(root, "home"), database);
 
 /** The agents that run a turn now. */

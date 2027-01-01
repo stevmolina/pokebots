@@ -41,7 +41,7 @@ import { Effect } from "effect";
 import type { AgentBrowserHost } from "../src/backend/agent/turn-lifecycle";
 import type { AgentService as AgentServiceType } from "../src/backend/agent-service";
 import type { MailboxStore as MailboxStoreType } from "../src/backend/mailbox-store";
-import type { OpenBotDatabase as OpenBotDatabaseType } from "../src/backend/openbot-database";
+import type { PokebotsDatabase as PokebotsDatabaseType } from "../src/backend/pokebots-database";
 import type { TeamApiBrowser } from "../src/main/team-api/dependencies";
 
 const OUT = resolve(import.meta.dirname, "../.openbot-build/agent-create-retry-e2e");
@@ -137,7 +137,7 @@ const { AgentService } = await import("../src/backend/agent-service");
 const { AgentStore } = await import("../src/backend/agent-store");
 const { runCauseEffect } = await import("../src/backend/effect-boundary");
 const { MailboxStore } = await import("../src/backend/mailbox-store");
-const { OpenBotDatabase } = await import("../src/backend/openbot-database");
+const { PokebotsDatabase } = await import("../src/backend/pokebots-database");
 const { SidebarLayoutStore } = await import("../src/backend/sidebar-layout-store");
 
 // The main process imports Electron for its windows and IPC. No check here opens a window.
@@ -263,7 +263,7 @@ const teamBrowser: TeamApiBrowser = {
 };
 
 interface Host {
-  database: OpenBotDatabaseType;
+  database: PokebotsDatabaseType;
   agents: AgentServiceType;
   mailbox: MailboxStoreType;
   server: InstanceType<typeof TeamApiServer>;
@@ -277,7 +277,7 @@ let host: Host | null = null;
 
 /** Starts the host on the profile, as the app does. The stores keep their files. */
 async function startHost(): Promise<Host> {
-  const database = new OpenBotDatabase(userData);
+  const database = new PokebotsDatabase(userData);
   const agentStore = new AgentStore(userData, home, database);
   const mailbox = new MailboxStore(userData, agentStore.sharedRoot, agentStore.database);
   const sidebar = new SidebarLayoutStore(join(userData, "sidebar-layout.json"));

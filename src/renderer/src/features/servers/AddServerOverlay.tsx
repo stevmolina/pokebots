@@ -383,7 +383,7 @@ function AddServerSession(
       case "starting":
       case "waking":
         return "starting";
-      // The machine runs before OpenBot on it answers. The server is ready when OpenBot on it
+      // The machine runs before Pokebots on it answers. The server is ready when Pokebots on it
       // answered this client, so "Open server" opens a server that works and not a start notice.
       // A server of another version also answered: it shows its own notice when it opens.
       case "running": {

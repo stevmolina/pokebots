@@ -41,7 +41,7 @@ const { AgentStore } = await import("../src/backend/agent-store");
 const { handleChannelAgentTool } = await import("../src/backend/agent/channel-agent-tools");
 const { runCauseEffect } = await import("../src/backend/effect-boundary");
 const { MailboxStore } = await import("../src/backend/mailbox-store");
-const { OpenBotDatabase } = await import("../src/backend/openbot-database");
+const { PokebotsDatabase } = await import("../src/backend/pokebots-database");
 const { API_KEY_FIELD_ID, API_KEY_SCOPE_FIELD_ID, apiKeyFormSpec } = await import("../src/backend/agent/prompts");
 const { AgentApiKeys } = await import("../src/backend/agent-api-keys");
 const { VaultService } = await import("../src/main/vault-service");
@@ -252,7 +252,7 @@ const vault = new VaultService({
   canPersist: () => true,
 });
 await Effect.runPromise(vault.load());
-const database = new OpenBotDatabase(userData);
+const database = new PokebotsDatabase(userData);
 const store = new AgentStore(userData, home, database);
 const mailbox = new MailboxStore(userData, store.sharedRoot, store.database);
 const agents = new AgentService({

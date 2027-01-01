@@ -23,6 +23,8 @@ passes. Automated reviews are background feedback.
    Do not open a draft after the user's go. A review that cannot run does not hold the PR.
    Before you edit a shared file (CI, contracts, a shared service), claim the area in the
    project room.
+   For a small UI change (style, text, icon, layout), one before and after screenshot is the proof:
+   no recording, no device run, no reviewer agent.
 4. Read the PR state, mergeability and head SHA with
    `gh pr view <pr> --json state,isDraft,mergeable,headRefOid`. If GitHub reports
    `CONFLICTING`, rebase on `origin/main`, resolve the conflict and push.

@@ -11,7 +11,7 @@ import {
   skillSuggestionItemType,
   skillSuggestionTarget,
 } from "@pokebots/contracts/ipc";
-import { createOpenBotLogger } from "@pokebots/logging";
+import { createPokebotsLogger } from "@pokebots/logging";
 import { Deferred, Effect, Exit, Fiber, Schema, Scope } from "effect";
 import type { AgentClient } from "../agent-client";
 import { isOwnerThread } from "../agent-threads/owner-thread";
@@ -43,7 +43,7 @@ import {
 } from "./skill-learning";
 import { reviewedChat, skillSuggestionMessages, skillSuggestionSaved } from "./skill-suggestion";
 
-const logger = createOpenBotLogger("memory-review");
+const logger = createPokebotsLogger("memory-review");
 
 /** The completed turns of one conversation between two reviews, by default. */
 const MEMORY_REVIEW_INTERVAL = 20;

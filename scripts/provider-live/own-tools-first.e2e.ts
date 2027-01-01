@@ -2,7 +2,7 @@
 // saw agents answer "connect an account" where a Grok agent wrote a script and did the work. Each
 // task names a service that has no connected app in the test profile, but that the agent can reach
 // with its shell or its browser. The test records each step of the turn and the answer. The mail task
-// loads the session of the team's test Google account into the OpenBot browser, as a user who is signed
+// loads the session of the team's test Google account into the Pokebots browser, as a user who is signed
 // in to Gmail there, and runs only when that session file exists. An agent can also read the developer's
 // own mail, such as Grok with a Gmail MCP server from Cursor settings; the report then holds it, and stays
 // on this computer.
@@ -47,7 +47,7 @@ interface TurnRecord {
 
 async function readSteps(browser: Browser, agentId: string) {
   const read = await browser.evaluate(async (id) => {
-    const conversation = await window.openbot.agent.readConversation(id);
+    const conversation = await window.pokebots.agent.readConversation(id);
     return {
       revision: conversation.revision,
       activeTurnId: conversation.activeTurnId,
@@ -75,7 +75,7 @@ async function runTask(
   const agentId = await browser.evaluate(
     async (create) =>
       (
-        await window.openbot.agent.createAgent({
+        await window.pokebots.agent.createAgent({
           name: `Bench ${create.provider}`,
           description: "Personal assistant.",
           avatarSeed: `bench-${create.provider}`,
@@ -103,7 +103,7 @@ async function runTask(
       if (read.activeTurnId === null && (started || answered)) return { steps: read.steps, stopped: false };
       const quiet = Date.now() - lastChange > QUIET_MS;
       if (read.activeTurnId !== null && (quiet || Date.now() > deadline)) {
-        await browser.evaluate((stop) => window.openbot.agent.interrupt(stop).then(() => null), {
+        await browser.evaluate((stop) => window.pokebots.agent.interrupt(stop).then(() => null), {
           agentId,
           turnId: read.activeTurnId,
         });
@@ -114,7 +114,7 @@ async function runTask(
     }
   } finally {
     await browser
-      .evaluate((id) => window.openbot.agent.deleteAgent(id).then(() => null), agentId)
+      .evaluate((id) => window.pokebots.agent.deleteAgent(id).then(() => null), agentId)
       .catch(() => undefined);
   }
 }
@@ -238,7 +238,7 @@ async function appPages(provider: LiveProvider): Promise<{ url: string; socket: 
 }
 
 /**
- * Signs the OpenBot browser in to the test Google account and returns the subject of the newest
+ * Signs the Pokebots browser in to the test Google account and returns the subject of the newest
  * email in its inbox. The tab closes again: the agent finds Gmail on its own.
  */
 async function signInToGmail(browser: Browser, provider: LiveProvider): Promise<string> {
@@ -252,7 +252,7 @@ async function signInToGmail(browser: Browser, provider: LiveProvider): Promise<
     },
   );
   const tabId = await browser.evaluate(
-    async (url) => (await window.openbot.browser.open({ url, focus: false })).id,
+    async (url) => (await window.pokebots.browser.open({ url, focus: false })).id,
     INBOX,
   );
   try {
@@ -287,7 +287,7 @@ async function signInToGmail(browser: Browser, provider: LiveProvider): Promise<
       return read.subject;
     });
   } finally {
-    await browser.evaluate((id) => window.openbot.browser.close(id).then(() => null), tabId);
+    await browser.evaluate((id) => window.pokebots.browser.close(id).then(() => null), tabId);
   }
 }
 

@@ -1,7 +1,8 @@
-// Checks what every chat stores when a provider account's own sign-in dies. The real `AgentService` and
-// `CodexAppServerClient` run on a temporary profile with a stand-in `codex` executable, which has an
-// account while `$CODEX_HOME/auth.json` exists and fails a turn with the text a prompt names. The
-// "Run on" check uses the real `SessionRunnerHost` and `SessionRunnerClient`.
+// Checks what every chat stores when a provider account's own sign-in dies. The real `AgentService`,
+// `CodexAppServerClient` and `ClaudeAgentClient` run on a temporary profile. A stand-in `codex`
+// executable has an account while `$CODEX_HOME/auth.json` exists and fails a turn with the text a
+// prompt names. The stand-in `claude` executable of the "Run on" checks fails a turn as a prompt names.
+// The "Run on" checks use the real `SessionRunnerHost` and `SessionRunnerClient`.
 // Checks:
 //   1. Codex's revoked refresh token stores `signInExpired` in the agent's own chat and in a side
 //      session, adds the sign-in note, and marks ChatGPT as waiting for a sign-in.
@@ -11,6 +12,12 @@
 //   5. A turn that fails after a newer sign-in does not sign ChatGPT out again.
 //   6. A second account's revoked token shows only that account as signed out, until its next sign-in.
 //   7. On a runner, a failed turn and a refused start name that computer and leave this server signed in.
+//      Each note states that computer as a value.
+//   8. Codex's `unauthorized` code with a sentence that Pokebots does not know gets the note.
+//   9. Claude's `authentication_failed` with a sentence that Pokebots does not know gets the note.
+//  10. That code with an API key or with Cloudflare's block page, and a 401 of a tool, get no note.
+//  11. A Claude turn on a runner gets a note that names that computer.
+//  12. The notes keep their values after a restart of the server.
 // Run: bun scripts/chat-sign-in-expired-e2e.ts
 // Report: .openbot-build/chat-sign-in-expired-e2e/report.json
 
@@ -18,12 +25,15 @@ import assert from "node:assert/strict";
 import { existsSync, writeFileSync } from "node:fs";
 import { mkdir, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import { AGENT_PROVIDERS, defaultProviderModel } from "@pokebots/contracts/ipc";
+import { AGENT_PROVIDERS, defaultProviderModel, providerSignInFailure } from "@pokebots/contracts/ipc";
 import { ProviderAccountStore } from "../src/backend/agent/provider-account-store";
 import {
+  ClaudeStandIn,
   checks,
+  createAgent as createClaudeAgent,
   createHome,
   finish,
+  installStandIn,
   MEMBER,
   pass,
   root,
@@ -37,10 +47,14 @@ const codexHome = join(root, "codex-home");
 const authPath = join(codexHome, "auth.json");
 const release = join(root, "release-codex");
 const executable = join(root, "codex");
-// In a hosted OpenBot these would reserve screens of the live server for the test agents.
+// In a hosted Pokebots these would reserve screens of the live server for the test agents.
 delete process.env.OPENBOT_AGENT_SCREEN_BIN;
 process.env.CODEX_HOME = codexHome;
 process.env.OPENBOT_CODEX_PATH = executable;
+// The Claude cases use a Claude account sign-in on Anthropic's own API, whatever runs this check.
+for (const name of Object.keys(process.env)) if (/^(ANTHROPIC_|CLAUDE_CODE_)/u.test(name)) delete process.env[name];
+process.env.CLAUDE_CONFIG_DIR = join(root, "claude-config");
+await installStandIn();
 const { CodexAppServerClient } = await import("../src/backend/app-server-client");
 
 const REVOKED =
@@ -81,6 +95,11 @@ const run = (threadId, turnId, text) => {
       fail(threadId, turnId, ${JSON.stringify(REVOKED)});
     }, 20);
     return;
+  }
+  if (text.includes("[unauthorized]")) {
+    const error = { message: "The seat key evaporated.", codexErrorInfo: "unauthorized" };
+    write({ method: "error", params: { threadId, turnId, willRetry: false, error } });
+    return end(threadId, turnId, "failed");
   }
   if (text.includes("[revoked]")) return fail(threadId, turnId, ${JSON.stringify(REVOKED)});
   write({ method: "item/completed", params: { threadId, turnId, item: { type: "agentMessage", id: randomUUID(), text: "Done." } } });
@@ -142,7 +161,7 @@ await writeFile(
   join(accounts.home(second), "auth.json"),
   JSON.stringify({ email: "second@example.com", tokens: { refresh_token: "rt-second" } }),
 );
-const h = await createHome({
+let h = await createHome({
   serviceOptions: {
     preferredProvider: "codex",
     offProviders: AGENT_PROVIDERS.filter((provider) => provider !== "codex"),
@@ -152,6 +171,9 @@ const h = await createHome({
 });
 
 const EXPIRED = sourceText("error.provider.signInExpired", { provider: "ChatGPT" });
+const CLAUDE_EXPIRED = sourceText("error.provider.signInExpired", { provider: "Claude" });
+const claude = () => h.service.getStatus().providers?.find((row) => row.id === "claude");
+const HOME_CODEX = { kind: "sign-in-expired", provider: "codex", scope: "home" } as const;
 const codex = () => h.service.getStatus().providers?.find((row) => row.id === "codex");
 const waitForCodex = (state: string) => waitFor(`ChatGPT to be ${state}`, () => codex()?.state === state);
 const notes = async (agentId: string) =>
@@ -207,6 +229,7 @@ try {
   const [note] = await notes(writer);
   assert.equal(note?.itemType, "sign-in-failure:codex");
   assert.equal(note?.text, EXPIRED);
+  assert.deepEqual(note && providerSignInFailure(note), HOME_CODEX);
   pass("the revoked token stores signInExpired in the agent's chat and marks ChatGPT signed out");
 
   await runCauseEffect(h.service.refreshProviders({ automatic: true }));
@@ -229,6 +252,8 @@ try {
   const stored = () => h.service.listTasks(writer).tasks.find((entry) => entry.id === task.id);
   await waitFor("the side session to fail", () => stored()?.error);
   assert.equal(stored()?.error, EXPIRED);
+  const sideNote = h.service.readTask(writer, task.id).messages.find((entry) => providerSignInFailure(entry));
+  assert.deepEqual(sideNote && providerSignInFailure(sideNote), HOME_CODEX);
   await waitForCodex("sign-in-required");
   pass("a side session stores signInExpired as its error");
   signIn();
@@ -299,7 +324,11 @@ try {
   assert.deepEqual(remote, { status: "failed", error: RUNNER_EXPIRED });
   await settle();
   assert.equal(codex()?.state, "available");
-  assert.equal((await notes(writer)).length, homeNotes, "A runner failure got a note that signs in this server.");
+  const runnerNotes = await notes(writer);
+  assert.equal(runnerNotes.length, homeNotes + 1);
+  const runnerFailure = { kind: "sign-in-expired", provider: "codex", scope: "runner", machineId: runner.runnerId };
+  const lastNote = runnerNotes.at(-1);
+  assert.deepEqual(lastNote && providerSignInFailure(lastNote), runnerFailure);
   pass("a failed turn on a runner names that computer and leaves this server signed in");
 
   refuse = true;
@@ -309,13 +338,92 @@ try {
   const refusedTask = () => h.service.listTasks(writer).tasks.find((entry) => entry.id === refused.id);
   await waitFor("the refused start to fail", () => refusedTask()?.error);
   assert.equal(refusedTask()?.error, RUNNER_EXPIRED);
+  const refusedNote = h.service.readTask(writer, refused.id).messages.find((entry) => providerSignInFailure(entry));
+  assert.deepEqual(refusedNote && providerSignInFailure(refusedNote), runnerFailure);
   assert.equal(codex()?.state, "available");
   pass("a refused start on a runner names that computer");
   assert.ok(existsSync(authPath));
+
+  // ---- the codes of the provider, with sentences that Pokebots does not know ----
+  await runCauseEffect(h.service.updateSessionPlacement({ agentId: writer, taskId: null, runOn: null }));
+  const before = (await notes(writer)).length;
+  assert.deepEqual(await h.send(writer, "say [unauthorized]"), { status: "failed", error: EXPIRED });
+  await settle();
+  const coded = await notes(writer);
+  assert.equal(coded.length, before + 1);
+  const codedNote = coded.at(-1);
+  assert.deepEqual(codedNote && providerSignInFailure(codedNote), HOME_CODEX);
+  pass("Codex's unauthorized code with a new sentence gets the sign-in note");
+
+  // A home on Claude only, on the same profile, so no other provider takes a failed message over.
+  await h.close();
+  const claudeHome = () =>
+    createHome({ serviceOptions: { clientFactory: (_provider, cli) => new ClaudeStandIn(cli) } });
+  h = await claudeHome();
+  const reader = (await createClaudeAgent(h, "Reader")).id;
+  const homeClaude = { kind: "sign-in-expired", provider: "claude", scope: "home" } as const;
+  assert.deepEqual(await h.send(reader, "[turn:dead] [auth-failed]"), { status: "failed", error: CLAUDE_EXPIRED });
+  await waitFor("Claude to need a sign-in", () => claude()?.state === "sign-in-required");
+  const [claudeNote] = await notes(reader);
+  assert.equal(claudeNote?.text, CLAUDE_EXPIRED);
+  assert.deepEqual(claudeNote && providerSignInFailure(claudeNote), homeClaude);
+  pass("Claude's authentication_failed with a new sentence gets the sign-in note");
+
+  const reconnect = async () => {
+    await runCauseEffect(h.service.refreshProviders({ automatic: false }));
+    await waitFor("Claude to be connected", () => claude()?.state === "available");
+  };
+  await reconnect();
+  const unchanged = async (label: string, prompt: string) => {
+    assert.equal((await h.send(reader, prompt)).status, "failed");
+    await settle();
+    assert.equal((await notes(reader)).length, 1, `${label} got a sign-in note.`);
+    assert.equal(claude()?.state, "available", `${label} signed Claude out.`);
+  };
+  process.env.ANTHROPIC_API_KEY = "sk-ant-not-a-real-key";
+  try {
+    await unchanged("A refused API key", "[turn:key] [auth-failed]");
+  } finally {
+    delete process.env.ANTHROPIC_API_KEY;
+  }
+  await unchanged("Cloudflare's block page", "[turn:blocked] [auth-blocked]");
+  await unchanged("A 401 of a tool", "[turn:tool] [mcp401]");
+  pass("an API key, the Cloudflare block and a tool's 401 get no sign-in note");
+
+  const claudeRunner = h.addRunner({ runnerId: "runner-sign-in-0002", machineName: machine });
+  await waitFor("the Claude runner to be online", () =>
+    h.host.machines(MEMBER, reader).some((entry) => entry.id === claudeRunner.runnerId && entry.online),
+  );
+  await runCauseEffect(
+    h.service.updateSessionPlacement({ agentId: reader, taskId: null, runOn: claudeRunner.runnerId }),
+  );
+  assert.deepEqual(await h.send(reader, "[turn:far] [auth-failed]"), {
+    status: "failed",
+    error: sourceText("error.agent.runnerSignInExpired", { machine, provider: "Claude" }),
+  });
+  await settle();
+  assert.equal(claude()?.state, "available");
+  const farNote = (await notes(reader)).at(-1);
+  const farFailure = {
+    kind: "sign-in-expired",
+    provider: "claude",
+    scope: "runner",
+    machineId: claudeRunner.runnerId,
+  } as const;
+  assert.deepEqual(farNote && providerSignInFailure(farNote), farFailure);
+  pass("a Claude turn on a runner gets a note that names that computer");
+
+  const failuresOf = async (agentId: string) => (await notes(agentId)).map((entry) => providerSignInFailure(entry));
+  const kept = [await failuresOf(writer), await failuresOf(reader)];
+  await h.close();
+  h = await claudeHome();
+  assert.deepEqual([await failuresOf(writer), await failuresOf(reader)], kept);
+  assert.deepEqual(kept[1], [homeClaude, farFailure]);
+  pass("the notes keep their values after a restart of the server");
 } catch (failure) {
   error = failure instanceof Error ? (failure.stack ?? failure.message) : String(failure);
 } finally {
   await h.close();
   await rm(release, { force: true });
-  await finish("chat-sign-in-expired-e2e", { passed: !error && checks.length === 9, ...(error ? { error } : {}) });
+  await finish("chat-sign-in-expired-e2e", { passed: !error && checks.length === 14, ...(error ? { error } : {}) });
 }

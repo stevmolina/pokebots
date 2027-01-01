@@ -32,7 +32,7 @@ import {
   voiceServerVoiceNames,
 } from "@pokebots/contracts/voice-server";
 import { sourceText } from "@pokebots/i18n/source";
-import { createOpenBotLogger, registerSecretValue } from "@pokebots/logging";
+import { createPokebotsLogger, registerSecretValue } from "@pokebots/logging";
 import { Effect, Schema } from "effect";
 import { readLimitedBody } from "../backend/limited-body";
 import { PreferenceStore } from "./preference-file";
@@ -41,7 +41,7 @@ import type { VoiceApiKeyStore } from "./voice-api-key-store";
 import type { VoiceDictionaryStore } from "./voice-dictionary-store";
 import { VoiceOperationError } from "./voice-model-service";
 
-const logger = createOpenBotLogger("voice-server-service");
+const logger = createPokebotsLogger("voice-server-service");
 
 /** The user waits for the list in the dialog, and a remote server can be slow. */
 const PROBE_TIMEOUT_MS = 8_000;

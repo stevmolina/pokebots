@@ -15,7 +15,7 @@ import {
   MOBILE_CONNECTION_METRICS_V2_CODECS,
   MOBILE_CONNECTION_METRICS_V2_ROUTES,
 } from "@pokebots/contracts/team-protocol/mobile-connection-metrics-v2";
-import { createOpenBotLogger } from "@pokebots/logging";
+import { createPokebotsLogger } from "@pokebots/logging";
 import {
   type ConnectionLogRecord,
   createConnectionLogBuffer,
@@ -258,6 +258,6 @@ writeFileSync(
   path,
   `${JSON.stringify({ summary, relayShares, emitted: records.length, records, dropRecords }, null, 2)}\n`,
 );
-createOpenBotLogger("connection-log-e2e").info(
+createPokebotsLogger("connection-log-e2e").info(
   `connection-log e2e ok: ${records.length} recovery records, wrote ${path}`,
 );

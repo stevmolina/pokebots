@@ -1,5 +1,5 @@
 // Checks the idle release of Codex sessions. One Codex app server holds every thread of its account,
-// with the MCP servers and terminals of each thread, until the whole process is idle. OpenBot now
+// with the MCP servers and terminals of each thread, until the whole process is idle. Pokebots now
 // unsubscribes from each idle thread, so the app server unloads it, and resumes it at the next turn.
 // Runs the real agent service with a fake Codex app-server that forgets a thread at
 // `thread/unsubscribe`: a turn on it without `thread/resume` first fails.
@@ -44,7 +44,7 @@ const { AgentService } = await import("../src/backend/agent-service");
 const { AgentStore } = await import("../src/backend/agent-store");
 const { runCauseEffect } = await import("../src/backend/effect-boundary");
 const { MailboxStore } = await import("../src/backend/mailbox-store");
-const { OpenBotDatabase } = await import("../src/backend/openbot-database");
+const { PokebotsDatabase } = await import("../src/backend/pokebots-database");
 
 // A Codex app-server that saves a rollout when a turn completes, resumes a thread from it, and
 // forgets a thread at `thread/unsubscribe`, as the real one does when it unloads the thread. The
@@ -246,7 +246,7 @@ await writeFile(fakeCodex, FAKE_CODEX, { mode: 0o755 });
 
 /** One run of the app on the profile, with the injected idle release. */
 async function startApp(codexIdleSessions: { releaseAfterMs: number; idleLimit: number }) {
-  const database = new OpenBotDatabase(userData);
+  const database = new PokebotsDatabase(userData);
   const store = new AgentStore(userData, home, database);
   const mailbox = new MailboxStore(userData, store.sharedRoot, store.database);
   const agents = new AgentService({

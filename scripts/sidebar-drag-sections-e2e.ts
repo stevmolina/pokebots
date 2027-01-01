@@ -56,7 +56,7 @@ async function waitFrames(page: Page, count = 3): Promise<void> {
 }
 
 async function getLayout(page: Page): Promise<SidebarLayoutSnapshot> {
-  return page.evaluate(() => window.openbot.agent.getSidebarLayout());
+  return page.evaluate(() => window.pokebots.agent.getSidebarLayout());
 }
 
 async function sidebarClip(page: Page): Promise<{ x: number; y: number; width: number; height: number } | undefined> {
@@ -210,8 +210,8 @@ try {
   const initialLayout = await getLayout(page);
   originalAssignments = { ...initialLayout.agentAssignments };
   const setupData = await page.evaluate(async () => {
-    const agents = await window.openbot.agent.listAgents();
-    const channels = await window.openbot.agent.listChannels();
+    const agents = await window.pokebots.agent.listAgents();
+    const channels = await window.pokebots.agent.listChannels();
     return {
       agents: agents.map((a) => ({ id: a.id, name: a.name })),
       channels: channels.map((c) => ({ id: c.id, name: c.name })),
@@ -228,7 +228,7 @@ try {
 
   await step("create Alpha and Beta folders in default recent order", async () => {
     const alpha = await page.evaluate(() =>
-      window.openbot.agent.mutateSidebarLayout({ type: "create", name: "Drag Alpha" }),
+      window.pokebots.agent.mutateSidebarLayout({ type: "create", name: "Drag Alpha" }),
     );
     const createdAlpha = alpha.sections.find(
       (s) => s.name === "Drag Alpha" && !initialLayout.sections.some((prev) => prev.id === s.id),
@@ -238,7 +238,7 @@ try {
     createdSectionIds.push(alphaId);
 
     const beta = await page.evaluate(() =>
-      window.openbot.agent.mutateSidebarLayout({ type: "create", name: "Drag Beta" }),
+      window.pokebots.agent.mutateSidebarLayout({ type: "create", name: "Drag Beta" }),
     );
     const createdBeta = beta.sections.find(
       (s) => s.name === "Drag Beta" && !alpha.sections.some((prev) => prev.id === s.id),
@@ -249,7 +249,7 @@ try {
 
     await page.evaluate(
       ({ chatId, sectionId }) =>
-        window.openbot.agent.mutateSidebarLayout({ type: "assign", agentId: chatId, sectionId }),
+        window.pokebots.agent.mutateSidebarLayout({ type: "assign", agentId: chatId, sectionId }),
       { chatId: dragChat.id, sectionId: alphaId },
     );
 
@@ -413,7 +413,7 @@ try {
   await step("No folder appears during drag when all bots are in folders and accepts drops", async () => {
     for (const chatId of allChatIds) {
       await page.evaluate(
-        ({ id, sectionId }) => window.openbot.agent.mutateSidebarLayout({ type: "assign", agentId: id, sectionId }),
+        ({ id, sectionId }) => window.pokebots.agent.mutateSidebarLayout({ type: "assign", agentId: id, sectionId }),
         { id: chatId, sectionId: alphaId },
       );
     }
@@ -449,13 +449,13 @@ try {
 
   await step("All machines view supports dragging bots between folders and reordering folders", async () => {
     const activeServerId = await page.evaluate(
-      async () => (await window.openbot.servers.list()).find((server) => server.active)?.id ?? "local",
+      async () => (await window.pokebots.servers.list()).find((server) => server.active)?.id ?? "local",
     );
     const scopedAlpha = `machine:${activeServerId}:${alphaId}`;
     const scopedBeta = `machine:${activeServerId}:${betaId}`;
     await page.evaluate(
       ({ chatId, sectionId }) =>
-        window.openbot.agent.mutateSidebarLayout({ type: "assign", agentId: chatId, sectionId }),
+        window.pokebots.agent.mutateSidebarLayout({ type: "assign", agentId: chatId, sectionId }),
       { chatId: dragChat.id, sectionId: alphaId },
     );
     await page.evaluate(() => window.localStorage.setItem("openbot:sidebar-all-machines", "true"));
@@ -572,13 +572,13 @@ try {
     for (const chatId of allChatIds) {
       const target = originalAssignments[chatId] ?? null;
       await page.evaluate(
-        ({ id, sectionId }) => window.openbot.agent.mutateSidebarLayout({ type: "assign", agentId: id, sectionId }),
+        ({ id, sectionId }) => window.pokebots.agent.mutateSidebarLayout({ type: "assign", agentId: id, sectionId }),
         { id: chatId, sectionId: target },
       );
     }
     for (const sectionId of createdSectionIds.reverse()) {
       await page.evaluate(
-        (id) => window.openbot.agent.mutateSidebarLayout({ type: "delete", sectionId: id }),
+        (id) => window.pokebots.agent.mutateSidebarLayout({ type: "delete", sectionId: id }),
         sectionId,
       );
     }

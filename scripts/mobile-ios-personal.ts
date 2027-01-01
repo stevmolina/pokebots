@@ -44,7 +44,7 @@ const env: NodeJS.ProcessEnv = {
   OPENBOT_IOS_PERSONAL: "1",
   OPENBOT_IOS_PERSONAL_NAME: process.env.OPENBOT_IOS_PERSONAL_NAME ?? "Pokebots",
   // The Pokebots look: the app icon, the splash and the colors (`apps/mobile/app.config.js`). Set it to an
-  // empty value for the OpenBot look. The text says Pokebots in the source.
+  // empty value for the Pokebots look. The text says Pokebots in the source.
   OPENBOT_BRAND_NAME: process.env.OPENBOT_BRAND_NAME ?? "Pokebots",
   EXPO_PUBLIC_APP_ENV: "production",
 };

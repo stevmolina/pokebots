@@ -171,11 +171,11 @@
 }
 
 /* On a light surface the raised surface fill with the ring is clearer than a mixed fill. */
-:root[data-openbot-color-scheme="light"] .scroll-edges-edge .scroll-edges-arrow {
+:root[data-pokebots-color-scheme="light"] .scroll-edges-edge .scroll-edges-arrow {
   background: var(--pokebots-bg-surface-raised);
 }
 
-:root[data-openbot-color-scheme="light"] .scroll-edges-edge .scroll-edges-arrow:hover {
+:root[data-pokebots-color-scheme="light"] .scroll-edges-edge .scroll-edges-arrow:hover {
   background: color-mix(in srgb, var(--pokebots-text-primary) 8%, var(--pokebots-bg-surface-raised));
 }
 

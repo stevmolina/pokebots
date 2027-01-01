@@ -1,5 +1,5 @@
 // Drives MuseAgentClient and the installed SDK over a fake Muse server to check that a session gets
-// the OpenBot instructions once and not with every turn. They must come again after a change, a
+// the Pokebots instructions once and not with every turn. They must come again after a change, a
 // compaction, a failed turn and a restart. A memory edit sends one small update block with the next
 // turn, not the instructions again.
 // `bun run test:muse-instructions-once`. Writes .openbot-build/muse-instructions-once-e2e/report.json.

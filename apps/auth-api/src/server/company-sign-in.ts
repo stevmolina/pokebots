@@ -12,7 +12,7 @@
 // A test sign-in uses the same flow. It saves the connection only when it passes, so a connection
 // with a wrong value never takes the email codes away. SCIM from the provider turns a person off.
 
-import { MOBILE_COMPANY_SIGN_IN_RETURN } from "@pokebots/contracts/company-sign-in";
+import { MOBILE_COMPANY_SIGN_IN_RETURNS } from "@pokebots/contracts/company-sign-in";
 import { isAvatarColor } from "@pokebots/contracts/ipc-agent-identity";
 import { isDynamicRecord, isString } from "@pokebots/contracts/runtime-values";
 import { isValidHostname, normalizeEmailAddress } from "@pokebots/contracts/validation";
@@ -1142,7 +1142,7 @@ export class CompanySignInService {
     mobile = false,
   ) {
     const webReturn = webOrigin !== undefined && returnTo === new URL(WEB_RETURN_PATH, webOrigin).toString();
-    const mobileReturn = mobile && returnTo === MOBILE_COMPANY_SIGN_IN_RETURN;
+    const mobileReturn = mobile && MOBILE_COMPANY_SIGN_IN_RETURNS.includes(returnTo);
     if ((!webReturn && !mobileReturn && !RETURN_PATTERN.test(returnTo)) || !TOKEN_PATTERN.test(clientState)) {
       return yield* invalid("The sign-in request is invalid.");
     }

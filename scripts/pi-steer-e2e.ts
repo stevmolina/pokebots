@@ -4,7 +4,7 @@
 // not the running one, and a steer after the turn ended. A refused steer must fail alone: the running
 // turn goes on, so that the message can wait in the queue. Before the fix, Pi's refusal failed the
 // running turn while Pi went on working.
-// A steer also has OpenBot's steer note in front of it. Pi must get the note, and the turn's saved
+// A steer also has Pokebots's steer note in front of it. Pi must get the note, and the turn's saved
 // user message must not show it. Claude Code and Grok Build get no note: they write their own.
 // `bun run test:pi-steer`. Writes .openbot-build/pi-steer-e2e/report.json.
 import assert from "node:assert/strict";
@@ -129,7 +129,7 @@ async function startWork(client: AgentClient, thread: string, log: string): Prom
 }
 
 /**
- * Steers the turn with this text. `note` is OpenBot's steer note, a text block of its own in front of
+ * Steers the turn with this text. `note` is Pokebots's steer note, a text block of its own in front of
  * the text, as `QueueControls.steer` sends it. Answers the turn id that the client reports.
  */
 function steer(
@@ -181,7 +181,7 @@ try {
   assert.equal(await count(log, "prompt"), 1, "The steer must not send a prompt.");
   report.steered = { turnId: turn.id, reply: finished.reply, status: finished.status, steer: sent };
 
-  // A steer from the queue has OpenBot's note in front of it. Pi gets the note with the message. The
+  // A steer from the queue has Pokebots's note in front of it. Pi gets the note with the message. The
   // saved turn shows the two messages that the user wrote, and no note.
   const note = steerNoteFor("deepseek", { kind: "user" }, "keep the tests");
   assert.ok(note, "A provider with no steer note of its own must get OpenBot's.");
@@ -227,7 +227,7 @@ try {
   };
 
   // Pi does not answer a steer in time, but queues it. The client removes it from Pi's queue, as the
-  // message also waits in OpenBot's queue. An earlier steer that Pi holds stays. The turn goes on.
+  // message also waits in Pokebots's queue. An earlier steer that Pi holds stays. The turn goes on.
   const slow = await startWork(client, thread, log);
   const cleared = await count(log, "clear_queue");
   assert.equal(cleared, 0, "A refused steer queues nothing, so it must not clear Pi's queue.");

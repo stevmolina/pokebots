@@ -4,7 +4,7 @@ import type {
   IntegrationStatusEntry,
   IntegrationStatusState,
 } from "@pokebots/contracts/ipc";
-import { createOpenBotLogger, registerSecretValue } from "@pokebots/logging";
+import { createPokebotsLogger, registerSecretValue } from "@pokebots/logging";
 import { Effect, Redacted, Semaphore } from "effect";
 import type { IntegrationCredential } from "../backend/integration-credential";
 import type { NativeIntegration, NativeIntegrationSource } from "../backend/native-integrations";
@@ -13,7 +13,7 @@ import type { IntegrationAudience } from "./integration-credentials";
 import type { JoinedIntegrationAccess } from "./joined-integration-access";
 import { currentIntegrationCredential } from "./local-integration-credential";
 
-const logger = createOpenBotLogger("native-integrations");
+const logger = createPokebotsLogger("native-integrations");
 
 /** An account token lasts 5 minutes. A cached one is used for 4, so a request never carries a stale one. */
 const CACHED_TOKEN_MS = 4 * 60_000;

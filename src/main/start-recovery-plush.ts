@@ -4,9 +4,9 @@
 import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { dirname, join } from "node:path";
-import { createOpenBotLogger, toLogValue } from "@pokebots/logging";
+import { createPokebotsLogger, toLogValue } from "@pokebots/logging";
 
-const logger = createOpenBotLogger("start-recovery");
+const logger = createPokebotsLogger("start-recovery");
 const CHARACTER = "cloe";
 
 /** The plush as inline SVG with its textures as `data:` URLs, or null when they cannot be read. */

@@ -1,7 +1,7 @@
 /**
  * The GitHub settings of a trigger and of an output card. A GitHub trigger starts a run for each event that
  * matches its repository, its event and its filters; the Events row lists what each event did. A GitHub
- * output makes one change on the issue or the pull request of the event, as OpenBot's bot.
+ * output makes one change on the issue or the pull request of the event, as Pokebots's bot.
  */
 
 import {

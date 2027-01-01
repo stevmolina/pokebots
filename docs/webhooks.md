@@ -11,9 +11,9 @@ editor. The host must be online to receive requests.
 3. Optional: enter an event type. With no event type, all event types start the routine.
 4. Optional: add filters.
 5. Save the routine. The host makes the URL and the signing secret.
-6. Copy the secret into the secret store of the sending service. OpenBot shows it one time only.
+6. Copy the secret into the secret store of the sending service. Pokebots shows it one time only.
 7. Copy the URL. The URL is empty until the account service registers the route. The host must be
-   signed in to its OpenBot account.
+   signed in to its Pokebots account.
 
 Each webhook routine has its own URL and secret. A host can have at most 64 webhook routines.
 
@@ -45,7 +45,7 @@ stops working immediately. A secret has the format `whsec_<44 base64 characters>
 When you change the routine to **Schedule**, or delete the routine, its URL stops working. If you
 change it back to **Webhook**, the routine gets a new URL and a new secret.
 
-The URL also changes when you sign in to a different OpenBot account on the host. The secret stays
+The URL also changes when you sign in to a different Pokebots account on the host. The secret stays
 the same. Copy the new URL into the sending service.
 
 ### Send a test event
@@ -72,7 +72,7 @@ shape:
 | Field | Rule |
 | --- | --- |
 | `type` | Required. A string of 1 to 256 characters. |
-| `occurredAt` | Optional. A date string. If you do not send it, OpenBot uses the receipt time. |
+| `occurredAt` | Optional. A date string. If you do not send it, Pokebots uses the receipt time. |
 | `data` | Optional. Any JSON value. If you do not send it, the value is `null`. |
 
 The body must be UTF-8 and at most 64 KiB.
@@ -108,7 +108,7 @@ import { createHmac, randomUUID } from "node:crypto";
 const body = JSON.stringify({ type: "deployment.completed", data: { environment: "production" } });
 const deliveryId = randomUUID(); // Keep this ID and the body for a retry.
 const timestamp = String(Math.floor(Date.now() / 1000));
-const signature = createHmac("sha256", process.env.OPENBOT_WEBHOOK_SECRET)
+const signature = createHmac("sha256", process.env.POKEBOTS_WEBHOOK_SECRET)
   .update(`${timestamp}.${deliveryId}.${body}`)
   .digest("hex");
 const response = await fetch(process.env.OPENBOT_WEBHOOK_URL, {
@@ -163,7 +163,7 @@ like all routine input. The data cannot give tools to the agent or skip approval
 
 The URL also accepts requests in the [Standard Webhooks](https://www.standardwebhooks.com/) format.
 Composio, Svix, Clerk, and Resend send this format. These senders make their own signing secret, so
-you cannot give them the OpenBot secret:
+you cannot give them the Pokebots secret:
 
 1. Copy the URL of the routine into the sender.
 2. Copy the signing secret that the sender shows.
@@ -177,13 +177,13 @@ you cannot give them the OpenBot secret:
 | `webhook-timestamp` | The current Unix time in seconds. It must be within 5 minutes of the host clock. |
 | `webhook-signature` | One to eight space-separated `v1,<base64 HMAC-SHA256>` values. One value must match. |
 
-Svix also sends these headers with the `svix-` prefix. OpenBot accepts both names. The signed bytes
+Svix also sends these headers with the `svix-` prefix. Pokebots accepts both names. The signed bytes
 are `<webhook-id>.<webhook-timestamp>.<body>`. The HMAC key is the base64 data after `whsec_` in the
 secret, as the specification says, or the complete secret as UTF-8 text, as Composio uses it.
-A secret that an older OpenBot version made is base64url (`-` and `_`, no `=`). Standard Webhooks
+A secret that an older Pokebots version made is base64url (`-` and `_`, no `=`). Standard Webhooks
 senders need base64, so make a new secret in the routine editor and copy it into the sender.
 
-The body must be a JSON object with a `type` string. OpenBot reads the request as follows:
+The body must be a JSON object with a `type` string. Pokebots reads the request as follows:
 
 | Event field | Value |
 | --- | --- |
@@ -191,8 +191,8 @@ The body must be a JSON object with a `type` string. OpenBot reads the request a
 | `occurredAt` | The `timestamp` field of the body when it is a date string, otherwise the receipt time. |
 | `data` | The complete body. A filter reads it from the root, for example `/metadata/trigger_slug` for a Composio trigger. |
 
-The responses and the retry rules are the same as for the OpenBot format. A host that has an older
-OpenBot version cannot check this format, and the relay answers `401`.
+The responses and the retry rules are the same as for the Pokebots format. A host that has an older
+Pokebots version cannot check this format, and the relay answers `401`.
 
 ## History
 

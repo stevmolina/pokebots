@@ -10,7 +10,7 @@ export interface ImageSize {
 
 /**
  * The width and height of a PNG, JPEG or WebP file, read from its header without decoding it, or null.
- * OpenBot ships no image library: WhatsApp needs the size to show an image without a crop, and the
+ * Pokebots ships no image library: WhatsApp needs the size to show an image without a crop, and the
  * chat shows the size of a generated image. The size is as stored: a JPEG rotation in its EXIF data
  * is not applied.
  */

@@ -10,7 +10,7 @@ if ($AgentId -notmatch $idPattern -or $RoutineId -notmatch $idPattern -or -not $
 }
 Add-Type -AssemblyName System.Net.Http
 
-$dir = if ($env:OPENBOT_AUTOMATION_DIR) { $env:OPENBOT_AUTOMATION_DIR } else { $PSScriptRoot }
+$dir = if ($env:POKEBOTS_AUTOMATION_DIR) { $env:POKEBOTS_AUTOMATION_DIR } elseif ($env:OPENBOT_AUTOMATION_DIR) { $env:OPENBOT_AUTOMATION_DIR } else { $PSScriptRoot }
 function Limit([string]$Value, [int]$Default) { if ($Value) { [int]$Value } else { $Default } }
 $sendSeconds = Limit $env:WAKE_SEND_SECONDS 1800
 $startSeconds = Limit $env:WAKE_START_SECONDS 1800

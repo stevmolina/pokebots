@@ -37,13 +37,13 @@ const literal = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 const pinsOf = (taskId: string) =>
   page.evaluate(
     async ({ agentId, taskId }) =>
-      (await window.openbot.agent.listPinnedMessages(agentId)).pins
+      (await window.pokebots.agent.listPinnedMessages(agentId)).pins
         .filter((pin) => pin.taskId === taskId)
         .map((pin) => pin.messageId),
     { agentId: seed.agentId, taskId },
   );
 const setPinned = (taskId: string, messageId: string, pinned: boolean) =>
-  page.evaluate((input) => window.openbot.agent.setMessagePinned(input), {
+  page.evaluate((input) => window.pokebots.agent.setMessagePinned(input), {
     agentId: seed.agentId,
     taskId,
     messageId,
@@ -109,7 +109,7 @@ try {
   await openAgent();
 
   // A small thread with copies of the first 22 seeded messages.
-  const branch = await page.evaluate((input) => window.openbot.agent.branchTask(input), {
+  const branch = await page.evaluate((input) => window.pokebots.agent.branchTask(input), {
     agentId: seed.agentId,
     taskId: seed.taskId,
     messageId: seedId(21),
@@ -117,7 +117,7 @@ try {
   });
   branchId = branch.id;
   const branchMessages = await page.evaluate(
-    async (input) => (await window.openbot.agent.readTask(input)).messages.map((message) => message.id),
+    async (input) => (await window.pokebots.agent.readTask(input)).messages.map((message) => message.id),
     { agentId: seed.agentId, taskId: branch.id },
   );
   assert.ok(branchMessages.length >= 22, `The branch has ${branchMessages.length} messages.`);
@@ -131,7 +131,7 @@ try {
   await setPinned(branch.id, threadPin, true);
   await openPinList();
   await pinEntry(deletedText).waitFor({ timeout: UI_WAIT_MS });
-  await page.evaluate((input) => window.openbot.agent.deleteConversationMessage(input), {
+  await page.evaluate((input) => window.pokebots.agent.deleteConversationMessage(input), {
     agentId: seed.agentId,
     taskId: branch.id,
     messageId: deletedPin,
@@ -174,7 +174,7 @@ try {
   await undo.click();
   const archived = await page.evaluate(
     async ({ agentId, taskId }) =>
-      (await window.openbot.agent.listTasks(agentId)).tasks.find((task) => task.id === taskId)?.state ?? null,
+      (await window.pokebots.agent.listTasks(agentId)).tasks.find((task) => task.id === taskId)?.state ?? null,
     { agentId: seed.agentId, taskId: branch.id },
   );
   await clearToasts();
@@ -186,7 +186,7 @@ try {
   // 3. A deleted thread takes its pins out of the open pin list.
   await openPinList();
   await pinEntry(threadText).waitFor({ timeout: UI_WAIT_MS });
-  await page.evaluate((input) => window.openbot.agent.deleteTask(input), { agentId: seed.agentId, taskId: branch.id });
+  await page.evaluate((input) => window.pokebots.agent.deleteTask(input), { agentId: seed.agentId, taskId: branch.id });
   branchId = null;
   const threadLeft = await pinEntry(threadText)
     .waitFor({ state: "detached", timeout: UI_WAIT_MS })
@@ -228,8 +228,8 @@ try {
   const victimShown = await victimRow.count();
   // The thread reads its newest messages after the jump, to compare the next changes with them. This
   // read goes after it.
-  await page.evaluate((input) => window.openbot.agent.readTask(input), { agentId: seed.agentId, taskId: seed.taskId });
-  await page.evaluate((input) => window.openbot.agent.deleteConversationMessage(input), {
+  await page.evaluate((input) => window.pokebots.agent.readTask(input), { agentId: seed.agentId, taskId: seed.taskId });
+  await page.evaluate((input) => window.pokebots.agent.deleteConversationMessage(input), {
     agentId: seed.agentId,
     taskId: seed.taskId,
     messageId: victim,
@@ -254,7 +254,7 @@ try {
 } finally {
   if (branchId) {
     await page
-      .evaluate((input) => window.openbot.agent.deleteTask(input), { agentId: seed.agentId, taskId: branchId })
+      .evaluate((input) => window.pokebots.agent.deleteTask(input), { agentId: seed.agentId, taskId: branchId })
       .catch(() => undefined);
   }
   await session.close();

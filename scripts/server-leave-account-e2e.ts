@@ -17,13 +17,13 @@ import { request } from "node:http";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import type { CentralAuthState, HostStatus } from "@pokebots/contracts/ipc";
-import { createOpenBotLogger } from "@pokebots/logging";
+import { createPokebotsLogger } from "@pokebots/logging";
 import { Effect } from "effect";
 import { runCauseEffect } from "../src/backend/effect-boundary";
 import { CentralAuthOperationError } from "../src/main/central-auth-effects";
 import { ServerMode, type ServerModeOptions } from "../src/main/server-mode";
 
-const logger = createOpenBotLogger("server-leave-account-e2e");
+const logger = createPokebotsLogger("server-leave-account-e2e");
 const OUT = resolve(import.meta.dirname, "../.openbot-build/server-leave-account-e2e");
 const ACCOUNTS: Record<string, { id: string; email: string }> = {
   "claim-a": { id: "user-a", email: "a@example.com" },

@@ -5,12 +5,12 @@
  */
 import type { AgentModelChoice, AgentModelOption, AgentSummary } from "@pokebots/contracts/ipc";
 import { PICKER_PROVIDERS } from "@pokebots/contracts/ipc";
-import { createOpenBotLogger } from "@pokebots/logging";
+import { createPokebotsLogger } from "@pokebots/logging";
 import { Effect, Result } from "effect";
 import type { AgentProvider } from "../agent-client";
 import { startingModel } from "./model-choice";
 
-const logger = createOpenBotLogger("guest-provider");
+const logger = createPokebotsLogger("guest-provider");
 
 /**
  * The providers whose side turn starts with no tools at all. A guest answer also gets no instruction

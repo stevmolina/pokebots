@@ -21,7 +21,7 @@ import type {
   SessionPlacementResult,
   UpdateSessionPlacementInput,
 } from "@pokebots/contracts/ipc";
-import { createOpenBotLogger } from "@pokebots/logging";
+import { createPokebotsLogger } from "@pokebots/logging";
 import { plugin } from "bun";
 import { createRoot, flush } from "solid-js";
 
@@ -62,7 +62,7 @@ const {
     scopeIsCurrent: () => boolean;
   }) => SessionPlacements;
 } = await import(STATE_URL);
-const logger = createOpenBotLogger("run-on-placement-reads-e2e");
+const logger = createPokebotsLogger("run-on-placement-reads-e2e");
 
 const OUT = resolve(import.meta.dirname, "../.openbot-build/run-on-placement-reads-e2e");
 const AGENT = "agent-chief";

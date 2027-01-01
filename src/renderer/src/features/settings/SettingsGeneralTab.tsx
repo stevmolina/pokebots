@@ -76,7 +76,7 @@ interface SettingsGeneralTabProps {
 export function SettingsGeneralTab(props: SettingsGeneralTabProps) {
   const i18n = useI18n();
   const layout = useLayout();
-  /** macOS always keeps running after the window closes. There the switch moves OpenBot from the Dock to the menu bar. */
+  /** macOS always keeps running after the window closes. There the switch moves Pokebots from the Dock to the menu bar. */
   const backgroundRow = () =>
     props.platform === "darwin"
       ? ({ title: "settings.menuBar.title", description: "settings.menuBar.description" } as const)

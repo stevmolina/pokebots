@@ -61,7 +61,7 @@ try {
   // Each server has one routine named after it, with a run in the next hour. Each request is
   // recorded with the server it asked.
   await page.evaluate(() => {
-    const agent = window.openbot.agent;
+    const agent = window.pokebots.agent;
     window.scheduleCalendarRequests = [];
     agent.routineCalendar = async (_input, server) => {
       const serverId = typeof server === "string" ? server : "local";
@@ -83,7 +83,7 @@ try {
     };
   });
 
-  const servers = await page.evaluate(() => window.openbot.servers.list());
+  const servers = await page.evaluate(() => window.pokebots.servers.list());
   const from = servers.find((server) => server.active);
   const to = servers.find((server) => !server.active && server.state === "online");
   assert.ok(from && to, "The preview needs an active server and another online server.");

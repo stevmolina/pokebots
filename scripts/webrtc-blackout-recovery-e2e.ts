@@ -30,7 +30,7 @@ import {
   REMOTE_TICKET_PROTOCOL_VERSION,
   type RemoteTicketClaims,
 } from "@pokebots/contracts/signal-protocol/ticket";
-import { createOpenBotLogger } from "@pokebots/logging";
+import { createPokebotsLogger } from "@pokebots/logging";
 import { build, serve } from "bun";
 import { Effect, type Layer } from "effect";
 import { type Browser, chromium, type Page } from "playwright-core";
@@ -73,7 +73,7 @@ const { RemoteTokenError }: { RemoteTokenError: new (input: { message: string })
   resolve(ROOT, "remote/api/src/tokens.ts")
 );
 const OUT = resolve(ROOT, ".openbot-build", NAME);
-const logger = createOpenBotLogger(NAME);
+const logger = createPokebotsLogger(NAME);
 const option = (name: string) =>
   process.argv.find((argument) => argument.startsWith(`--${name}=`))?.slice(name.length + 3);
 const ref = option("ref") ?? null;

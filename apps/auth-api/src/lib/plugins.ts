@@ -14,7 +14,7 @@ import { type DynamicRecord, isDynamicRecord, isString } from "@pokebots/contrac
 import { MARKETPLACE_APPS_ROUTE } from "./marketplace-routes";
 import { PLUGIN_CATALOG_DETAILS, PLUGIN_CATALOG_INDEX, type PluginCatalogDetail } from "./plugin-catalog.generated";
 import { PLUGIN_INDEX_ROUTE } from "./plugin-pages";
-import { OPENBOT_SITE_URL } from "./site-metadata";
+import { POKEBOTS_SITE_URL } from "./site-metadata";
 
 export { pluginPath, pluginUrl } from "./plugin-pages";
 
@@ -41,7 +41,7 @@ export interface SitePluginSkill {
 export const PLUGIN_DETAIL_ROUTE = "/plugins/$slug";
 
 export const PLUGINS_DESCRIPTION =
-  "Apps and skills an OpenBot agent can use. Open a plugin in the app, and decide there what it connects to.";
+  "Apps and skills a Pokebots agent can use. Open a plugin in the app, and decide there what it connects to.";
 
 /** Newest listing first is not a thing here: the order is the order the index declares. */
 export const SITE_PLUGINS: readonly SitePlugin[] = PLUGIN_CATALOG_INDEX.plugins.flatMap((entry) => {
@@ -168,7 +168,7 @@ export function pluginIconPath(slug: string, appId?: string): string {
   return appId ? `${path}?app=${encodeURIComponent(appId)}` : path;
 }
 
-export function pluginIndexUrl(siteUrl: string = OPENBOT_SITE_URL): string {
+export function pluginIndexUrl(siteUrl: string = POKEBOTS_SITE_URL): string {
   return new URL(MARKETPLACE_APPS_ROUTE, siteUrl).toString();
 }
 

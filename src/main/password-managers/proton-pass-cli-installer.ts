@@ -1,4 +1,4 @@
-// Installs the Proton Pass CLI (`pass-cli`) into a folder that OpenBot owns. OpenBot runs the binary
+// Installs the Proton Pass CLI (`pass-cli`) into a folder that Pokebots owns. Pokebots runs the binary
 // only; it does not include or change its code.
 
 import { createHash, randomBytes } from "node:crypto";

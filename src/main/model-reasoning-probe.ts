@@ -68,7 +68,7 @@ export type ReasoningProbe = (
 
 /**
  * The ids of `models` that the server reports without the `thinking` capability. Null: the server
- * is not Ollama. `unreachable`: it did not answer, for example because it starts after OpenBot. A
+ * is not Ollama. `unreachable`: it did not answer, for example because it starts after Pokebots. A
  * model that the server does not describe is left out.
  */
 const probeModelsWithoutReasoning: ReasoningProbe = Effect.fn("ModelReasoningProbe.probe")(function* (target, models) {

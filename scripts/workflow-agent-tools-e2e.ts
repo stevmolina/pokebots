@@ -24,7 +24,7 @@ import { Effect } from "effect";
 import { z } from "zod";
 import { deferredCallArgumentsError, discoverTools, resolveDeferredTool } from "../src/backend/agent/tool-catalog";
 import { runCauseEffect } from "../src/backend/effect-boundary";
-import { OpenBotDatabase } from "../src/backend/openbot-database";
+import { PokebotsDatabase } from "../src/backend/pokebots-database";
 import type { DynamicToolCallParams } from "../src/backend/protocol";
 import { WorkflowGitHubStore } from "../src/backend/workflows/workflow-github-store";
 import { WorkflowRunStore } from "../src/backend/workflows/workflow-run-store";
@@ -107,7 +107,7 @@ const params = (tool: string, args: unknown): DynamicToolCallParams => ({
 });
 
 const directory = await mkdtemp(join(tmpdir(), "openbot-workflow-agent-tools-"));
-const database = new OpenBotDatabase(directory);
+const database = new PokebotsDatabase(directory);
 let workflows: WorkflowsHandle | null = null;
 
 /** The text of each agent step that a run sent to its agent. */
@@ -235,7 +235,7 @@ try {
   );
   check(
     "a canvas search keeps the browser and routine schemas that it finds",
-    ["openbot_browser.click", "openbot.connect_routine_agents", "openbot.edit_workflow"].every((name) =>
+    ["pokebots_browser.click", "pokebots.connect_routine_agents", "pokebots.edit_workflow"].every((name) =>
       otherReady.includes(name),
     ),
     otherReady,
@@ -243,7 +243,7 @@ try {
   const mixed = discoverTools(params("tool_search", { queries: ["workflow", "openbot_browser.snapshot"] }), "codex");
   check(
     "a workflow search keeps the schema of a tool that another query names exactly",
-    mixed.tools.some((tool) => tool.name === "openbot_browser.snapshot" && "inputSchema" in tool),
+    mixed.tools.some((tool) => tool.name === "pokebots_browser.snapshot" && "inputSchema" in tool),
     mixed.tools.map((tool) => tool.name),
   );
   // Claude called a found tool directly, and then sent its name as `tool`. Each refusal cost a model step.
@@ -266,7 +266,7 @@ try {
   const bareError = resolveDeferredTool(bareName, "acp") ? null : deferredCallArgumentsError(bareName, "acp");
   check(
     "tool_call names the catalog tool for a name without its namespace",
-    bareError?.includes("openbot.list_workflows") === true,
+    bareError?.includes("pokebots.list_workflows") === true,
     bareError,
   );
 

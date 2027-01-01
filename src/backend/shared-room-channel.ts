@@ -27,7 +27,7 @@ import {
   storedSharedRoom,
 } from "@pokebots/contracts/shared-rooms-stored";
 import { sourceText } from "@pokebots/i18n/source";
-import { createOpenBotLogger } from "@pokebots/logging";
+import { createPokebotsLogger } from "@pokebots/logging";
 import { Effect, Exit, Result, Scope } from "effect";
 import { type ChannelOperationError, channelSync } from "./channel-effects";
 import { oneLine, sharedPersonName, sharedSpeaker } from "./channel-history";
@@ -43,7 +43,7 @@ import {
 } from "./shared-room-proposals";
 import { byThread, inThread, recentSpeech } from "./shared-room-threads";
 
-const logger = createOpenBotLogger("shared-rooms");
+const logger = createPokebotsLogger("shared-rooms");
 
 /** How many messages back the count of agent messages and the prompt of a guest answer read. */
 const HISTORY_WINDOW = 120;

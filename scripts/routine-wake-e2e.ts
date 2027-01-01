@@ -86,7 +86,7 @@ async function runHost(root: string, fault: string | undefined): Promise<void> {
   const { AgentWaitStore } = await import("../src/backend/agent-waits/agent-wait-store");
   const { runCauseEffect } = await import("../src/backend/effect-boundary");
   const { MailboxStore } = await import("../src/backend/mailbox-store");
-  const { OpenBotDatabase } = await import("../src/backend/openbot-database");
+  const { PokebotsDatabase } = await import("../src/backend/pokebots-database");
   const { AutomationServer } = await import("../src/main/automation-server");
   const unused = () => Effect.die(new Error("Not used by this check."));
   const browser: AgentBrowserHost = {
@@ -109,7 +109,7 @@ async function runHost(root: string, fault: string | undefined): Promise<void> {
     agentTab: () => null,
   };
   const userData = join(root, "user-data");
-  const database = new OpenBotDatabase(userData);
+  const database = new PokebotsDatabase(userData);
   const store = new AgentStore(userData, join(root, "home"), database);
   const mailbox = new MailboxStore(userData, store.sharedRoot, database);
   if (fault) {
@@ -577,9 +577,9 @@ async function losingProxy(root: string, automation: string) {
 /** A script run that has no delivery and no stored request, as a crash of an older version left it. */
 async function addRunOfOlderVersion(root: string, ids: z.infer<typeof idsSchema>) {
   const { AgentRoutineStore } = await import("../src/backend/agent-routine-store");
-  const { OpenBotDatabase } = await import("../src/backend/openbot-database");
+  const { PokebotsDatabase } = await import("../src/backend/pokebots-database");
   const { runCauseEffect } = await import("../src/backend/effect-boundary");
-  const database = new OpenBotDatabase(join(root, "user-data"));
+  const database = new PokebotsDatabase(join(root, "user-data"));
   await runCauseEffect(database.initialize());
   new AgentRoutineStore(database).createRun(
     { id: ids.routineId, agentId: ids.agentId, name: "Build ended", instruction: "Read the build. TAG-OLDER" },

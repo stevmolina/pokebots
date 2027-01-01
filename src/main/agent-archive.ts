@@ -1,5 +1,5 @@
 // Reading and writing `.zip` archives that carry agents: the Grok Bot agent import and the
-// OpenBot instance transfer share these checks, so both refuse the same unsafe entries.
+// Pokebots instance transfer share these checks, so both refuse the same unsafe entries.
 
 import { createHash } from "node:crypto";
 import { type FileHandle, mkdir, open, rm, stat, writeFile } from "node:fs/promises";

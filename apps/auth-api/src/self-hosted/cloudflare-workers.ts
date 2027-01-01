@@ -1,7 +1,7 @@
-import { createOpenBotLogger } from "@pokebots/logging";
+import { createPokebotsLogger } from "@pokebots/logging";
 import type { WorkerBindings } from "../server/types";
 
-const logger = createOpenBotLogger("self-hosted-background");
+const logger = createPokebotsLogger("self-hosted-background");
 
 interface SharedState {
   env: WorkerBindings | undefined;
@@ -9,11 +9,11 @@ interface SharedState {
 }
 
 declare global {
-  var openbotSelfHostedWorkerState: SharedState | undefined;
+  var pokebotsSelfHostedWorkerState: SharedState | undefined;
 }
 function getState(): SharedState {
-  globalThis.openbotSelfHostedWorkerState ??= { env: undefined, pendingPromises: new Set() };
-  return globalThis.openbotSelfHostedWorkerState;
+  globalThis.pokebotsSelfHostedWorkerState ??= { env: undefined, pendingPromises: new Set() };
+  return globalThis.pokebotsSelfHostedWorkerState;
 }
 
 // Vite bundles this module separately. Both copies read the same process-owned state.

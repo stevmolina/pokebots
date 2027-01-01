@@ -334,9 +334,9 @@ export const messages = defineMessages("settings", {
   "settings.shortcutRecorder.needsModifier": "Add {keys} to the shortcut.",
   "settings.analytics.title": "Link analytics to my account",
   "settings.analytics.description":
-    "On: usage and reliability metadata goes to Pokebots’s self-hosted analytics with your account ID and email, with the websites that you and your agents visit, tool use and a daily summary of your setup. Off: only basic usage, such as turns and token counts, goes with a random install ID. Chats, files and prompts are never sent.",
+    "On: usage and reliability metadata goes to Pokebots’s analytics with your account ID and email, with the websites that you and your agents visit, tool use and a daily summary of your setup. Off: only basic usage, such as turns and token counts, goes with a random install ID. Chats, files and prompts are never sent.",
   "settings.analytics.webDescription":
-    "On: usage and reliability metadata goes to Pokebots’s self-hosted analytics with your account ID and email. Off: the same metadata goes with a random install ID only. Chats, files and prompts are never sent. This setting applies to this browser.",
+    "On: usage and reliability metadata goes to Pokebots’s analytics with your account ID and email. Off: the same metadata goes with a random install ID only. Chats, files and prompts are never sent. This setting applies to this browser.",
   "settings.localAccess.title": "Let Bot OS on this computer manage my bots",
   "settings.localAccess.description":
     "On: programs on this computer that run as you can read the chats and files of your bots. They can also read and change the bots, their instructions, memories, skills and routines. They need no account. Your bots can be such programs too, also some bots with “Workspace only” access. Off: programs cannot do this.",
@@ -465,7 +465,7 @@ export const messages = defineMessages("settings", {
   "settings.mobileConnect.route.title": "How devices connect",
   "settings.mobileConnect.route.description":
     "For phones, other computers and team members that connect to this computer.",
-  // {route} is "Through OpenBot" or "Private network".
+  // {route} is "Through Pokebots" or "Private network".
   "settings.mobileConnect.route.chipLabel": "How devices connect: {route}",
   "settings.mobileConnect.route.openbot.title": "Through Pokebots",
   "settings.mobileConnect.route.openbot.badge": "Recommended",
@@ -516,7 +516,7 @@ export const messages = defineMessages("settings", {
   "settings.profile.share.copied": "Image copied",
   "settings.profile.share.copyFailed": "Could not copy the image.",
   "settings.profile.share.createFailed": "Could not make the image.",
-  "settings.profile.share.fileName": "openbot-activity.png",
+  "settings.profile.share.fileName": "pokebots-activity.png",
   // The text in the image to share.
   "settings.profile.share.caption": "My last six months with Pokebots",
   "settings.profile.activity.title": "Activity on this computer",
@@ -573,7 +573,7 @@ export const messages = defineMessages("settings", {
   "settings.profile.sessions.disconnectConfirm.title": "Disconnect this session?",
   "settings.profile.sessions.disconnectConfirm.description":
     "This device is signed out of your account. It must sign in again to connect.",
-  // The Updates tab. {target} is "OpenBot v1.2.3" or settings.updates.target.latest.
+  // The Updates tab. {target} is "Pokebots v1.2.3" or settings.updates.target.latest.
   "settings.updates.title": "Pokebots updates",
   "settings.updates.track.title": "Update track",
   "settings.updates.track.description": "Stable receives tested Pokebots releases.",
@@ -614,7 +614,7 @@ export const messages = defineMessages("settings", {
   "settings.updates.keepAgentsRunning.title": "Keep agents running during updates",
   "settings.updates.keepAgentsRunning.description":
     "Codex, Claude and OpenCode answers continue while Pokebots restarts into an update. Other providers, and OpenCode agents with “Workspace only” access, stop and resume as before. A change applies after you restart Pokebots.",
-  // Restart OpenBot, or install a downloaded update, when no agent works.
+  // Restart Pokebots, or install a downloaded update, when no agent works.
   "settings.updates.idleRestart.title": "Restart Pokebots",
   "settings.updates.idleRestart.relaunchDescription":
     "Pokebots restarts when no agent works. New routine runs wait until then.",

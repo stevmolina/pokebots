@@ -3,7 +3,7 @@ import { isDynamicRecord } from "./runtime-values";
 
 /**
  * The color scheme the user picks for the desktop app: follow the system, or always light or dark.
- * The main process holds it, and each OpenBot window applies it. Visited websites and the native
+ * The main process holds it, and each Pokebots window applies it. Visited websites and the native
  * menus follow the computer, as they did before the choice existed, unless the window is transparent.
  *
  * The identifiers cross the IPC boundary and are saved as written. Add one, never rename one: a

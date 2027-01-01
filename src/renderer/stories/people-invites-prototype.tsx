@@ -38,7 +38,7 @@ import { WebWorkspace } from "../src/features/web-client/WebWorkspace";
 import type { WebRuntimeFactory } from "../src/features/web-client/web-client-context";
 import { STORY_AGENT_SUMMARIES, STORY_AGENTS } from "../src/preview/fixtures";
 import { mockAccountCatalogFetch } from "../src/preview/mock-account-catalog";
-import { createMockOpenBot, type MockOpenBotOptions } from "../src/preview/mock-openbot";
+import { createMockPokebots, type MockPokebotsOptions } from "../src/preview/mock-pokebots";
 import { mockWebRuntimeFor } from "../src/preview/mock-web-runtime";
 import { PrototypeApp } from "./prototype-support";
 import "../src/features/web-client/web-client.css";
@@ -182,7 +182,7 @@ function agentById(id: string): AgentProfile | undefined {
 }
 
 /** Builds mock data with the real agents plus one live shared conversation between Steven and Vic. */
-function buildPrototypeOptions(): MockOpenBotOptions {
+function buildPrototypeOptions(): MockPokebotsOptions {
   const now = Date.now();
   const at = (minutesAgo: number) => new Date(now - minutesAgo * 60_000).toISOString();
   const lines: Array<[ChannelMessage["author"], string, number, "user" | "assistant"]> = [
@@ -267,7 +267,7 @@ function buildPrototypeOptions(): MockOpenBotOptions {
 }
 
 const prototypeWebRuntime: WebRuntimeFactory = (_accountId, events) => {
-  const base = mockWebRuntimeFor(createMockOpenBot(buildPrototypeOptions()), events);
+  const base = mockWebRuntimeFor(createMockPokebots(buildPrototypeOptions()), events);
   return {
     ...base,
     connect: async (...args) => [...(await base.connect(...args)), CHANNEL_BRIDGE_CAPABILITY],

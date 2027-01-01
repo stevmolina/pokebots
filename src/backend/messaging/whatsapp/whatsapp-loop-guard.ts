@@ -2,11 +2,11 @@ import { sourceText } from "@pokebots/i18n/source";
 import { CANCEL_TEXT, chatFailureReason } from "../messaging-types";
 
 /**
- * OpenBot 0.70 and older ended each post in the owner's own chat with a line of blank braille
- * characters (U+2800). A person does not type this line, so a message with it is another OpenBot's post.
+ * Pokebots 0.70 and older ended each post in the owner's own chat with a line of blank braille
+ * characters (U+2800). A person does not type this line, so a message with it is another Pokebots's post.
  */
 const OLD_SPACER = /\n⠀{8,}\s*$/u;
-/** The waiting post of OpenBot 0.72 and older, which another OpenBot on the same number still posts. */
+/** The waiting post of Pokebots 0.72 and older, which another Pokebots on the same number still posts. */
 const OLD_QUEUED = "Waiting: OpenBot is working on another request. The answer comes here.";
 /** The limit counts spans of this length that have a request, so a burst of messages counts once. */
 const SELF_CHAT_SPAN_MS = 10_000;
@@ -27,8 +27,8 @@ const SELF_CHAT_PAUSE_MS = 10 * 60_000;
 
 let known: { posts: ReadonlySet<string>; menus: readonly string[] } | null = null;
 
-/** The posts that only OpenBot writes in the owner's own chat, as WhatsApp gives them back. */
-function openBotPosts(): { posts: ReadonlySet<string>; menus: readonly string[] } {
+/** The posts that only Pokebots writes in the owner's own chat, as WhatsApp gives them back. */
+function pokebotsPosts(): { posts: ReadonlySet<string>; menus: readonly string[] } {
   known ??= {
     posts: new Set([
       OLD_QUEUED,
@@ -40,7 +40,7 @@ function openBotPosts(): { posts: ReadonlySet<string>; menus: readonly string[] 
       sourceText("status.messaging.whatsappNoAgent"),
       sourceText("status.messaging.whatsappWelcomeOwn"),
       sourceText("status.messaging.whatsappWelcomeDedicated"),
-      sourceText("status.messaging.whatsappOtherOpenBot"),
+      sourceText("status.messaging.whatsappOtherPokebots"),
       sourceText("status.messaging.whatsappPaused"),
     ]),
     // A status post with a numbered menu, such as "Working on it…" or an approval request, ends with it.
@@ -53,12 +53,12 @@ function openBotPosts(): { posts: ReadonlySet<string>; menus: readonly string[] 
 }
 
 /**
- * True for a message in the owner's own chat that another OpenBot posted: one on another computer or
- * server that is linked to the same number. Its message ids are not this OpenBot's, so only its text
- * shows it. Answered as a request, each OpenBot would answer the other's posts without end.
+ * True for a message in the owner's own chat that another Pokebots posted: one on another computer or
+ * server that is linked to the same number. Its message ids are not this Pokebots's, so only its text
+ * shows it. Answered as a request, each Pokebots would answer the other's posts without end.
  */
-export function isOtherOpenBotPost(text: string): boolean {
-  const { posts, menus } = openBotPosts();
+export function isOtherPokebotsPost(text: string): boolean {
+  const { posts, menus } = pokebotsPosts();
   const trimmed = text.trim();
   return (
     OLD_SPACER.test(text) ||
@@ -70,7 +70,7 @@ export function isOtherOpenBotPost(text: string): boolean {
 }
 
 /**
- * Stops a loop in the owner's own chat. An agent's answers that another OpenBot reads as requests look
+ * Stops a loop in the owner's own chat. An agent's answers that another Pokebots reads as requests look
  * like a person's messages, so only their rate shows the loop. Over the limit, the chat gets no answers
  * for a pause, and the other side, which gets no new posts, stops. A stop request always goes through.
  */

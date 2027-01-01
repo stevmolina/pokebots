@@ -9,9 +9,10 @@ import {
   CHANNEL_RESUME_ITEM_TYPE,
   type ConversationSnapshot,
   type QueueDelivery,
+  signInFailureNote,
 } from "@pokebots/contracts/ipc";
 import { isFixedSourceText, matchingSourceKeys, sourceText } from "@pokebots/i18n/source";
-import { createOpenBotLogger } from "@pokebots/logging";
+import { createPokebotsLogger } from "@pokebots/logging";
 import { classifyUserError } from "@pokebots/user-errors";
 import { Deferred, Effect, Result, Schema } from "effect";
 import {
@@ -38,14 +39,15 @@ import { causeHelpers } from "../effect-boundary";
 import { channelLane, type DeliveryContext, laneChannelId, type MailboxStore, MESSAGING_LANE } from "../mailbox-store";
 import type { MessagingThreads } from "../messaging/messaging-threads";
 import { decodeTurnResponse } from "../protocol";
-import { ProviderSignInError } from "../provider-client-effects";
+import { ProviderSignInError, SignInExpiredError } from "../provider-client-effects";
 import { RunnerFullError } from "../session-runner/remote-session-client";
 import type { AutoPlacement } from "../session-runner/session-runner-port";
 import {
   BRAIN_START_CONTEXT_WAIT_MS,
+  BRAIN_TOPIC_CONTEXT_WAIT_MS,
   type BrainStartContextSource,
+  brainLookupFor,
   brainStartContextBlock,
-  wantsBrainStartContext,
 } from "./brain-start-context";
 import type { ContextCompaction } from "./context-compaction";
 import type { ConversationRuntime } from "./conversation-runtime";
@@ -64,6 +66,7 @@ import type { DuplicationGate } from "./duplication-gate";
 import { handoffHasHistory } from "./handoff-history";
 import type { MailboxSync } from "./mailbox-sync";
 import type { MemoryHold } from "./memory-hold";
+import type { MemoryRecall } from "./memory-recall";
 import type { PlanContinuation } from "./plan-continuation";
 import type { ProfileSave } from "./profile-save";
 import { isPlanLimitDiagnostic } from "./provider-diagnostics";
@@ -89,11 +92,11 @@ import { checkAgentFolders, codexSandboxPolicy, workspaceWritableRoots } from ".
 /** Shown to the user when a message names a model of an endpoint that was taken out. */
 export const REMOVED_ENDPOINT_MESSAGE = sourceText("error.agent.endpointRemoved");
 
-const logger = createOpenBotLogger("drain-scheduler");
+const logger = createPokebotsLogger("drain-scheduler");
 const CHANNEL_START_FAILED = "The provider could not start this assignment. Resume to try again.";
 /**
  * The catalog keys of a start that found its provider not downloaded (`cli.ts`). They hold no detail:
- * the one placeholder, in `nativeMissing`, is OpenBot's own provider name.
+ * the one placeholder, in `nativeMissing`, is Pokebots's own provider name.
  */
 const PROVIDER_MISSING_KEYS: ReadonlySet<string> = new Set([
   "error.provider.codexMissing",
@@ -208,7 +211,8 @@ export interface DrainHooks {
   /** Drops that request: a turn in the agent's own chat starts first, so the agent's notes do not cover it. */
   dropRequestedNewChat(agentId: string): void;
   /**
-   * The Second Brain context for the first message of a chat (`brain-start-context.ts`), or null.
+   * The Second Brain context for the first message of a chat or of a new topic
+   * (`brain-start-context.ts`), or null.
    * Never fails, and waits at most a few seconds. Optional: without it, no turn gets brain context.
    */
   brainStartContext?: BrainStartContextSource;
@@ -285,6 +289,8 @@ export interface DrainSchedulerOptions {
   duplication: DuplicationGate;
   profileSave: ProfileSave;
   compaction: ContextCompaction;
+  /** The saved memories that go in front of a person's message. */
+  memoryRecall: MemoryRecall;
   routines: RoutineScheduler;
   threads: ThreadLifecycle;
   memory: MemoryHold;
@@ -318,6 +324,7 @@ export class DrainScheduler {
   readonly #duplication: DuplicationGate;
   readonly #profileSave: ProfileSave;
   readonly #compaction: ContextCompaction;
+  readonly #memoryRecall: MemoryRecall;
   readonly #routines: RoutineScheduler;
   readonly #threads: ThreadLifecycle;
   readonly #memory: MemoryHold;
@@ -344,7 +351,7 @@ export class DrainScheduler {
   readonly #settingsHolds = new Map<string, number>();
   readonly #unconfirmedStarts = new Set<NodeJS.Timeout>();
   /**
-   * Lanes whose last start found the provider in a turn of its own, by lane key. OpenBot's snapshot
+   * Lanes whose last start found the provider in a turn of its own, by lane key. Pokebots's snapshot
    * can show no turn then, so without this the drain asked again at once, with no end. The next
    * `scheduleDrain` of the agent, which the end of any of its turns calls, lets the lane try again.
    */
@@ -389,6 +396,7 @@ export class DrainScheduler {
     this.#duplication = options.duplication;
     this.#profileSave = options.profileSave;
     this.#compaction = options.compaction;
+    this.#memoryRecall = options.memoryRecall;
     this.#routines = options.routines;
     this.#threads = options.threads;
     this.#memory = options.memory;
@@ -1484,33 +1492,39 @@ export class DrainScheduler {
         return;
       }
 
-      // Brain context for the first message of a chat, or the first after a long pause, in front of the
-      // prompt for every provider. Only for a person's own message in a chat: a teammate, a routine, a
-      // channel and a continuation bring their own context. Read before this turn's messages join the
-      // snapshot below (side-thread messages already published carry this turn's IDs and "starting"
-      // status, so `wantsBrainStartContext` ignores them).
+      // What the host looks up for a person's own message in a chat, in front of the prompt for every
+      // provider: the saved memories (below, for each provider session) and the Second Brain, at the start
+      // of a chat or of a new topic. A teammate, a routine, a channel and a continuation bring their own
+      // context. Read before this turn's messages join the snapshot below (side-thread messages already
+      // published carry this turn's IDs and "starting" status, so `brainLookupFor` ignores them).
       const brainStartContext = this.#hooks.brainStartContext;
       const opening = batch[0]?.delivery;
-      const asksBrain =
-        brainStartContext !== undefined &&
+      const personAsks =
         opening?.sender.kind === "user" &&
         !opening.text.trimStart().startsWith("/") &&
         !this.#mailbox.isWelcomeDelivery(opening.id) &&
         planNote === undefined &&
         !context.resumeAfterUsageLimit &&
         !channelDelivery &&
-        !messagingDelivery &&
-        wantsBrainStartContext(snapshot.messages, new Set(batch.map((item) => item.delivery.id)));
+        !messagingDelivery;
+      const question = batch.map((item) => item.delivery.text).join("\n\n");
+      const lookup =
+        brainStartContext !== undefined && personAsks
+          ? brainLookupFor(snapshot.messages, new Set(batch.map((item) => item.delivery.id)), question)
+          : null;
+      const asksBrain = lookup !== null;
       // Never fails and never waits longer than the source allows: a defect or a slow source starts the
       // turn without context.
-      const brainContext = asksBrain
-        ? yield* Effect.suspend(() =>
-            brainStartContext({ agent, question: batch.map((item) => item.delivery.text).join("\n\n") }),
-          ).pipe(
-            Effect.timeoutOrElse({ duration: BRAIN_START_CONTEXT_WAIT_MS, orElse: () => Effect.succeed(null) }),
-            Effect.catchCause(() => Effect.succeed(null)),
-          )
-        : null;
+      const brainContext =
+        brainStartContext !== undefined && lookup !== null
+          ? yield* Effect.suspend(() => brainStartContext({ agent, question, lookup })).pipe(
+              Effect.timeoutOrElse({
+                duration: lookup === "new-topic" ? BRAIN_TOPIC_CONTEXT_WAIT_MS : BRAIN_START_CONTEXT_WAIT_MS,
+                orElse: () => Effect.succeed(null),
+              }),
+              Effect.catchCause(() => Effect.succeed(null)),
+            )
+          : null;
       // The brain wait can last seconds, and the conversation publishes a new snapshot when it changes:
       // read it again, and hold this delivery back when a turn started meanwhile, as the check above does.
       if (asksBrain) snapshot = this.#conversation.ensureSnapshot(agent.id, threadId);
@@ -1582,6 +1596,8 @@ export class DrainScheduler {
       // The handoff that each start sent: the cleanup after the turn removes only that part.
       const sentHandoffs = new Map<string, string>();
       const codingBlocks = new Map<string, CodingTurnBlock>();
+      // The saved memories that each provider session got with this turn. Kept once it takes the turn.
+      const recalled = new Map<string, readonly string[]>();
       const inputForThread = (providerThreadId: string) => {
         const input = chatInputForThread(providerThreadId);
         codingBlocks.delete(providerThreadId);
@@ -1608,10 +1624,16 @@ export class DrainScheduler {
                 ((handoff && handoffHasHistory(handoff)) || ownSession || channelDelivery || messagingDelivery)
               ? restatedContinuationInput(promptInput(execution?.text), planNote)
               : completeInput;
-        const input = brainBlock
+        // A clear or a compaction on request: the session loses what it was given.
+        if (/^\/(?:clear|compact)\b/.test(delivery.text.trimStart())) this.#memoryRecall.forget(providerThreadId);
+        const memories = personAsks ? this.#memoryRecall.recall(agent.id, providerThreadId, question) : null;
+        if (memories) recalled.set(providerThreadId, memories.keys);
+        else recalled.delete(providerThreadId);
+        const blocks = [brainBlock, memories?.text].filter(Boolean).join("\n\n");
+        const input = blocks
           ? chosen.map((item, index) =>
               index === 0 && item.type === "text"
-                ? { ...item, text: `${brainBlock}${CURRENT_MESSAGE_SEPARATOR}${item.text}` }
+                ? { ...item, text: `${blocks}${CURRENT_MESSAGE_SEPARATOR}${item.text}` }
                 : item,
             )
           : chosen;
@@ -1722,6 +1744,11 @@ export class DrainScheduler {
       if (!this.#hooks.turnEnded(response.turn.id)) snapshot.activeTurnId = response.turn.id;
       confirmedTurnId = response.turn.id;
       codingBlocks.get(threadId)?.sent();
+      const memoryKeys = recalled.get(threadId);
+      if (memoryKeys) {
+        this.#memoryRecall.given(threadId, memoryKeys);
+        logger.info("The turn starts with saved memories.", { agentId: agent.id, count: memoryKeys.length });
+      }
       this.#busyRetries.delete(agent.id);
       this.#turnModels.set(laneKey({ agentId: agent.id, taskId: laneId }), {
         turnId: response.turn.id,
@@ -1970,6 +1997,8 @@ export class DrainScheduler {
           yield* this.#mailbox.markTerminal(delivery.id, "failed", reason).pipe(toDeliveryStartFailed);
           this.#syncEarlyTaskMessages(earlyTaskMessages, [delivery.id]);
           const failedTaskId = laneTaskId({ agentId: delivery.recipientAgentId, taskId: laneId });
+          if (error instanceof SignInExpiredError && !channelDelivery && !messagingDelivery)
+            this.#noteSignInFailure(delivery.recipientAgentId, delivery.id, failedTaskId, laneId, error);
           if (failedTaskId !== null) this.#tasks.startFailed(failedTaskId, reason);
           if (context.agentTaskRequest) this.#hooks.postAgentTaskResult(context, reason);
           // The provider did not read the answers that were to start with it, so they wait for the next turn.
@@ -2123,6 +2152,33 @@ export class DrainScheduler {
   }
 
   /**
+   * Keeps the sign-in of a session that did not start in its chat, as the note of a failed turn does,
+   * so the Connect card stays after a restart.
+   */
+  #noteSignInFailure(
+    agentId: string,
+    deliveryId: string,
+    taskId: string | null,
+    laneId: string | null,
+    error: SignInExpiredError,
+  ): void {
+    const threadId =
+      taskId !== null ? this.#tasks.threadId(taskId) : laneId === null ? this.#store.get(agentId)?.threadId : null;
+    if (!threadId) return;
+    const snapshot = this.#conversation.ensureSnapshot(agentId, threadId);
+    const { provider, machineId, message } = error;
+    const note = signInFailureNote(
+      deliveryId,
+      { kind: "sign-in-expired", provider, ...(machineId ? { scope: "runner", machineId } : { scope: "home" }) },
+      message,
+      new Date().toISOString(),
+    );
+    if (snapshot.messages.some((entry) => entry.id === note.id)) return;
+    snapshot.messages.push(note);
+    this.#conversation.emitConversation(snapshot);
+  }
+
+  /**
    * Whether a routine run whose provider did not start, or whose session did not open in time, can
    * wait for a new start. Channel work and an external conversation fail at once, so that their
    * channel or their sender hears of it. An expired
@@ -2158,7 +2214,7 @@ export class DrainScheduler {
 
   /**
    * The wait of a routine run ended. With no provider running no queue drains, so the provider starts
-   * here, as Refresh starts it, also after OpenBot stopped starting it for failed starts in a row.
+   * here, as Refresh starts it, also after Pokebots stopped starting it for failed starts in a row.
    * While no provider runs, nothing else can start or fail the run, so it keeps waiting.
    */
   readonly #retryRoutineStart = Effect.fn("DrainScheduler.retryRoutineStart")(function* (

@@ -14,14 +14,14 @@ import {
   type TeamMemberSummary,
 } from "@pokebots/contracts/ipc";
 import { isDynamicRecord } from "@pokebots/contracts/runtime-values";
-import { createOpenBotLogger, toLogValue } from "@pokebots/logging";
+import { createPokebotsLogger, toLogValue } from "@pokebots/logging";
 import { Effect, Result, Semaphore } from "effect";
 import { isMissingFileError } from "../backend/file-errors";
 import { type PreferenceFileFailure, readPreferenceFile, writePreferenceFile } from "./preference-file";
 
 export const SERVER_AUDIT_FILE = "openbot-server-audit-v1.json";
 
-const logger = createOpenBotLogger("server-audit");
+const logger = createPokebotsLogger("server-audit");
 
 /** The name that the log keeps for a member: the display name, else the username. */
 export function memberAuditName(member: Pick<TeamMemberSummary, "id" | "name" | "username">): ServerAuditName {

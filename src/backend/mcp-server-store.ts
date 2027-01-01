@@ -11,11 +11,11 @@ import {
 } from "@pokebots/contracts/ipc";
 import { type DynamicRecord, isString } from "@pokebots/contracts/runtime-values";
 import { sourceText } from "@pokebots/i18n/source";
-import { createOpenBotLogger, type Logger } from "@pokebots/logging";
+import { createPokebotsLogger, type Logger } from "@pokebots/logging";
 import { databaseRow, databaseRows, requiredNumberColumn, requiredStringColumn } from "./database/database-rows";
 import { withTransaction } from "./database/sqlite-transaction";
 import { registerMcpSecretValues } from "./mcp-redaction";
-import type { OpenBotDatabase } from "./openbot-database";
+import type { PokebotsDatabase } from "./pokebots-database";
 
 /**
  * The MCP server configurations this machine holds.
@@ -87,8 +87,8 @@ export class McpServerStore {
   private readonly reported = new Set<string>();
 
   constructor(
-    private readonly database: OpenBotDatabase,
-    private readonly logger: Pick<Logger, "warn"> = createOpenBotLogger("mcp-server-store"),
+    private readonly database: PokebotsDatabase,
+    private readonly logger: Pick<Logger, "warn"> = createPokebotsLogger("mcp-server-store"),
   ) {}
 
   list(): McpServerConfig[] {

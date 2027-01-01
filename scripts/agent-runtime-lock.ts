@@ -210,7 +210,7 @@ const agentRuntimeLockSchema = z.object({
     }),
   }),
   /**
-   * The JavaScript runtime OpenBot downloads for the MCP servers, not for a provider CLI.
+   * The JavaScript runtime Pokebots downloads for the MCP servers, not for a provider CLI.
    *
    * `tag` is the source tag the licence is read from; `version` is what `bun --version` prints and
    * what the npm packages carry. Bun states both as the same number, and the schema keeps them
@@ -249,13 +249,13 @@ const agentRuntimeLockSchema = z.object({
   }),
   /**
    * The Antigravity CLI, whose `acp` command is the server that signs in with a Google AI Pro or
-   * Ultra plan. It is proprietary, so OpenBot downloads it on the user's computer and does not ship it
+   * Ultra plan. It is proprietary, so Pokebots downloads it on the user's computer and does not ship it
    * in a release. Each archive holds only the program, `antigravity` or `antigravity.exe`, and no
    * licence file: the terms are at `licenseUrl`.
    */
   antigravity: nativeProviderLockSchema,
   /**
-   * The Cursor CLI, which signs in with a Cursor plan. It is proprietary, so OpenBot downloads it on
+   * The Cursor CLI, which signs in with a Cursor plan. It is proprietary, so Pokebots downloads it on
    * the user's computer and does not ship it in a release. The terms are at `licenseUrl`. A version is
    * a date and a commit, which is also the folder of the download.
    */
@@ -280,13 +280,13 @@ const agentRuntimeLockSchema = z.object({
   pi: nativeProviderLockSchema,
   muse: nativeProviderLockSchema,
   /**
-   * Cognition's Devin CLI, from its own download site. The licence is proprietary, so OpenBot
+   * Cognition's Devin CLI, from its own download site. The licence is proprietary, so Pokebots
    * downloads the CLI on the user's computer and does not ship it in a release.
    */
   devin: nativeProviderLockSchema,
   /**
    * GitHub's Copilot CLI, from the GitHub releases of `github/copilot-cli`. Its licence lets an app
-   * include it only unchanged, so OpenBot downloads the CLI on the user's computer and does not ship
+   * include it only unchanged, so Pokebots downloads the CLI on the user's computer and does not ship
    * it in a release.
    */
   copilot: nativeProviderLockSchema,

@@ -15,7 +15,7 @@ const AGENT_ID_PATTERN = /^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$/;
 // Not an agent id, so `registerSaved` and the move into the Vault never read it.
 const VAULT_FOLDER = ".vault";
 
-// The names of the key files that OpenBot wrote in a Vault key folder, one on each line. It starts with
+// The names of the key files that Pokebots wrote in a Vault key folder, one on each line. It starts with
 // a dot, so it is never a key name and never an agent id.
 const WRITTEN_KEYS_FILE = ".openbot-keys";
 
@@ -25,7 +25,7 @@ export interface SavedApiKey {
   /**
    * Present for a key from the Vault that is not for this agent only: for every agent, or for agents
    * that the user chose. The user changes it, or an agent with `save_api_key` when a person asked in the
-   * OpenBot chat.
+   * Pokebots chat.
    */
   source?: "vault";
 }
@@ -152,7 +152,7 @@ export class AgentApiKeys {
   /**
    * Moves the plain files into the Vault when it can be used, and brings the key files that `list`
    * wrote in line with the Vault: a changed key is written again, and a key that the agent can no
-   * longer use, or a Vault that cannot be read, removes its file. Only files that OpenBot writes are
+   * longer use, or a Vault that cannot be read, removes its file. Only files that Pokebots writes are
    * removed: an agent can put other files here, such as a key that cannot be downloaded again.
    */
   readonly syncVault = Effect.fn("AgentApiKeys.syncVault")(function* (this: AgentApiKeys) {
@@ -314,7 +314,7 @@ export class AgentApiKeys {
 
   /**
    * Brings the links in the agent folder of 0.69 and earlier in line with the Vault: a link to the Vault
-   * copy for each key for this agent only, and no OpenBot link for another key. Plain files and other
+   * copy for each key for this agent only, and no Pokebots link for another key. Plain files and other
    * links stay. Where the system refuses a link, a recorded copy of the key takes its place. A copy goes
    * with its key, and without a Vault. Nothing changes without the folder.
    */
@@ -424,7 +424,7 @@ export class AgentApiKeys {
 }
 
 /**
- * Removes each key file in `folder` that OpenBot wrote and that `keys` does not keep, and the temporary
+ * Removes each key file in `folder` that Pokebots wrote and that `keys` does not keep, and the temporary
  * file of a stopped write: no write runs now. Then records the names of `keys`, which the caller writes
  * next. Every other file stays, also a file with a key name that an agent put there by hand (#10077).
  * A folder from before the record has none, so the first sync removes no key file there: earlier

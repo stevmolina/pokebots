@@ -1,0 +1,61 @@
+# Says if each target of `main` is published: web, server image, Mac build and UI update, iOS and
+# Android. It reruns a failed run once and keeps one issue, "Release incomplete". It waits for nothing:
+# the end of a release workflow starts it, and the schedule finds a run that did not start or hangs.
+# See docs/RELEASING.md#release-watcher.
+name: Release watcher
+
+on:
+  workflow_run:
+    # CI delivers nothing here. Its end is a good moment to read the web revision.
+    workflows:
+      - CI
+      - Server image
+      - Pokebots Mac build
+      - Update manifest
+      - Pokebots Apple release
+      - Pokebots Android APK
+    types: [completed]
+    branches: [main]
+  schedule:
+    - cron: "23 */4 * * *"
+  workflow_dispatch:
+
+permissions: {}
+
+# Each run reads the whole state, so only the newest one that waits is necessary.
+concurrency:
+  group: release-watch
+  cancel-in-progress: false
+
+jobs:
+  watch:
+    name: Release state
+    # A pull request of a fork can have a branch named `main`. The checkout is always `main`.
+    if: >-
+      github.repository == 'stevmolina/pokebots' && github.ref == 'refs/heads/main' &&
+      (github.event_name != 'workflow_run' ||
+      (github.event.workflow_run.head_repository.full_name == github.repository &&
+      (github.event.workflow_run.event == 'push' || github.event.workflow_run.event == 'workflow_dispatch')))
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      # The rerun of failed jobs.
+      actions: write
+      contents: read
+      issues: write
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Node
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version-file: .nvmrc
+          package-manager-cache: false
+
+      - name: Read the state of each target
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/release-watch.ts watch

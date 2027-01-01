@@ -79,6 +79,16 @@ const RunnerTurnsSchema = Schema.Struct({
   itemTurns: Texts,
   traces: byKey(Trace),
   turnErrors: Texts,
+  signInFailures: Schema.optionalKey(
+    byKey(
+      Schema.Struct({
+        kind: Schema.Literal("sign-in-expired"),
+        provider: Schema.Literals(AGENT_PROVIDERS),
+        scope: Schema.Literals(["home", "runner"]),
+        machineId: Schema.optionalKey(Text),
+      }),
+    ),
+  ),
   turnRetries: Counts,
   limitedTurns: byKey(Schema.NullOr(Count)),
   failoverTurns: byKey(Schema.Struct(heldError)),

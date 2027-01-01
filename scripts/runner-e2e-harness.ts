@@ -182,7 +182,7 @@ export async function hostProcess(folder: string, script: string, provider: Host
   const { AgentStore } = await import("../src/backend/agent-store");
   const { runCauseEffect } = await import("../src/backend/effect-boundary");
   const { MailboxStore } = await import("../src/backend/mailbox-store");
-  const { OpenBotDatabase } = await import("../src/backend/openbot-database");
+  const { PokebotsDatabase } = await import("../src/backend/pokebots-database");
   const { RUNNER_PROVIDERS, RunnerConnection } = await import("../src/backend/runner-client/runner-connection");
   const { NO_PROVIDER_CREDENTIALS } = await import("../src/backend/provider-drivers");
   const { openProviderRunner } = await import("../src/backend/runner-client/provider-runner");
@@ -261,7 +261,7 @@ export async function hostProcess(folder: string, script: string, provider: Host
   );
   // With a keeper that does not answer there is no runner, and the providers run in the app.
   assert.ok(runner || keeper, "The runner is on.");
-  const database = new OpenBotDatabase(userData);
+  const database = new PokebotsDatabase(userData);
   const store = new AgentStore(userData, home, database);
   const mailbox = new MailboxStore(userData, store.sharedRoot, store.database);
   const agents = new AgentService({

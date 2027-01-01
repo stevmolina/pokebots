@@ -1,4 +1,4 @@
-# Releasing OpenBot
+# Releasing Pokebots
 
 For iOS builds uploaded to TestFlight through GitHub Actions, see
 [the mobile release guide](../apps/mobile/README.md#github-actions-testflight-release). For Android
@@ -6,20 +6,20 @@ builds uploaded to Google Play, see
 [the Google Play release guide](../apps/mobile/README.md#github-actions-google-play-release).
 The mobile workflows are separate from the desktop tag release described below.
 
-OpenBot updates are published through GitHub Releases and installed with `electron-updater`.
+Pokebots updates are published through GitHub Releases and installed with `electron-updater`.
 macOS requires every auto-updatable build to be signed with a Developer ID Application certificate.
 The release workflow also notarizes and staples the macOS application before publishing it. A Windows
 x64 tag release is signed with Azure Artifact Signing (see [Windows signing](#windows-signing)). Linux
 releases are unsigned, and the Linux AppImage carries no signature.
 All three platforms must pass before one release is published. A release also requires the pinned
 Sunshine and Moonlight Web runtime artifacts. GitHub Actions downloads those artifacts, checks SHA-256, and
-verifies their native executables as part of the final OpenBot package. Release packages are not built
+verifies their native executables as part of the final Pokebots package. Release packages are not built
 on a developer machine.
 
 Codex, Claude, and Grok runtimes are optional downloads. They are not part of the application package.
 Release CI downloads the pinned macOS, Windows, and Linux provider artifacts as control artifacts. It
 checks their SHA-256 values, versions, licenses, and vendor signatures without copying them into
-OpenBot. Linux has no code-signature contract to check, so its provider artifacts are verified by
+Pokebots. Linux has no code-signature contract to check, so its provider artifacts are verified by
 SHA-256 and version only.
 
 Installed apps do not wait for a release to get a new provider CLI: they offer the latest upstream
@@ -110,9 +110,14 @@ A job that GitHub cannot give a Mac to within 15 minutes is cancelled. Run it ag
 
 ## Pokebots Android APK
 
-**Actions → Pokebots Android APK → Run workflow**, on `main`. It builds the app, signs it, and puts
-`Pokebots.apk` on the `android-latest` prerelease. pokebots.xyz links to that file, and the link stays
-the same for each build.
+The build starts by itself. When a push to `main` changes the phone app and Android cannot get it over
+the air, the `Start the Android APK build` job of `Pokebots Apple release` starts this workflow. It
+starts no build when one with the same or a newer commit works or worked. When the release plan fails,
+it starts a build to be safe. You can also start it by hand: **Actions → Pokebots Android APK → Run
+workflow**, on `main`.
+
+The workflow builds the app, signs it, and puts `Pokebots.apk` on the `android-latest` prerelease.
+pokebots.xyz links to that file, and the link stays the same for each build.
 
 - The app ID is `xyz.pokebots.mobile`. The build number is the run number times 100 plus the attempt.
   Android refuses a lower number, so do not rename the workflow file.
@@ -125,6 +130,39 @@ the same for each build.
 - This build has no push notifications: they need a Firebase project for this app ID. It can get
   [over-the-air updates](../apps/mobile/README.md#over-the-air-updates) when it has the Pokebots
   certificate.
+
+## Release watcher
+
+`Release watcher` (`.github/workflows/release-watch.yml`, `scripts/release-watch.ts`) says if each
+target of `main` is published. It runs when a release workflow ends, every 4 hours, and by hand. It
+writes a table to the run summary. To read the same table from your computer:
+
+```sh
+GH_TOKEN="$(gh auth token)" node scripts/release-watch.ts watch --dry-run
+```
+
+"Current" means published. It does not mean installed on a device or a server.
+
+| Target | Delivered by | What "current" proves |
+| --- | --- | --- |
+| Web | Dokploy (no workflow) | `/health/ready` of `api.pokebots.xyz` gives the revision. |
+| Server image | `server-image.yml` | The image is on GHCR. |
+| Mac build | `pokebots-mac-build.yml` | The workflow has the app, or an app with the same native parts. |
+| Mac UI update | `update-manifest.yml` | The workflow passed. |
+| iOS | `pokebots-apple-release.yml` | The update went over the air, or TestFlight took the upload. |
+| Android | `pokebots-apple-release.yml`, `pokebots-android-apk.yml` | The update went over the air, or `android-latest` has an APK with the commit that needs it. |
+
+- A target with no changed file after its last publish is current. A cancelled run with a newer run
+  is not a failure.
+- The watcher reruns the failed jobs of a run once. It does this only for the first attempt of the
+  newest run of a workflow with no other work, so a rerun cannot publish old code. It does not rerun
+  CI: [main-red-revert](../.github/workflows/main-red-revert.yml) does that.
+- A target that is `failed`, `behind` or `stuck` goes in one issue, `Release incomplete` (label
+  `release-incomplete`). The watcher updates it and closes it when each target in it is current.
+- A run is `stuck` after 45 minutes (web), 90 minutes (server image, Mac), 120 minutes (Android) or
+  150 minutes (iOS).
+- The web paths in the script are a copy of the [Dokploy watch paths](pokebots-dokploy.md#deployment).
+  Change the two together.
 
 ## Pokebots versions and tags
 
@@ -226,7 +264,7 @@ After the first push, a package administrator must open the
 If **Public** is disabled by organization administrators, an organization owner must enable
 **Public** under **Package creation** in the
 [organization package settings](https://github.com/organizations/nightly-labs/settings/packages).
-Make OpenBot public, then restore the previous organization policy. Existing public packages stay
+Make Pokebots public, then restore the previous organization policy. Existing public packages stay
 public when this creation permission is disabled again.
 
 If a release pushed its image but users cannot pull it, check these settings first. Changing
@@ -326,7 +364,7 @@ certificate builds download reputation.
 ## Build the remote desktop runtime
 
 `native-runtime.lock.json` pins the upstream source for Sunshine `v2026.516.143833` and Moonlight Web
-`v2.10.0` by full commit and source archive SHA-256. Each entry also records the reviewable OpenBot
+`v2.10.0` by full commit and source archive SHA-256. Each entry also records the reviewable Pokebots
 patch applied to that source. Build on the target platform:
 
 ```bash
@@ -343,7 +381,7 @@ Use this source build only to make or reproduce a runtime version. The
 `.github/workflows/remote-desktop-runtime.yml` workflow builds macOS ARM64, macOS x64, Windows x64 and Linux x64
 when the recipe or a pinned input changes. It publishes an immutable GitHub prerelease named
 `remote-desktop-runtime-<input-digest>`. The prerelease contains the four deterministic archives, SPDX
-SBOMs, build provenance, and `remote-desktop-runtime-manifest.json`. It is not an OpenBot application
+SBOMs, build provenance, and `remote-desktop-runtime-manifest.json`. It is not a Pokebots application
 update and it must never contain `latest.yml`.
 
 PR pushes do not cancel an active runtime build. The next run reuses a successful native build
@@ -391,7 +429,7 @@ assets in an existing runtime prerelease. Increase `recipeVersion` when the buil
 ### Sunshine security backports (runtime recipe 12)
 
 The Sunshine upstream base remains `v2026.516.143833` to keep the tested macOS input backend.
-The OpenBot patch includes these upstream security changes and regression tests:
+The Pokebots patch includes these upstream security changes and regression tests:
 
 - `1583e7c4a7e99538c7700315a1d2a2101c6d2812`: validate input packets before queueing and
   dispatch (GHSA-26q2-58j6-qmvv and GHSA-6w33-pjh7-p77c).
@@ -405,16 +443,16 @@ The OpenBot patch includes these upstream security changes and regression tests:
 Backport adaptations retain the older platform APIs and test fixtures. Native CI builds and runs
 only the relevant packet, pairing, REST authorization, and certificate regression tests. The local
 Moonlight client uses a random pairing name and approves only its matching loopback request ID.
-Moonlight now builds from the same upstream commit with the existing OpenBot patch and a fix
+Moonlight now builds from the same upstream commit with the existing Pokebots patch and a fix
 that sends the configured pairing name instead of the upstream hard-coded name.
 The published runtime uses a new recipe/input digest; no existing release assets are replaced.
 The Linux GUI capability advisory GHSA-fp6g-27w5-489j does not apply: the Linux runtime is built
-with the tray off, and OpenBot gives Sunshine no file capabilities.
+with the tray off, and Pokebots gives Sunshine no file capabilities.
 
 ### Linux runtime (recipe 16)
 
 The `linux-x64` target builds on Ubuntu 24.04 with GCC 14, X11 capture and software encoding only
-(CUDA, DRM, KWin, VAAPI, Vulkan, Wayland, portal and tray are off). The OpenBot patch adds an XTest
+(CUDA, DRM, KWin, VAAPI, Vulkan, Wayland, portal and tray are off). The Pokebots patch adds an XTest
 input backend, because Xvfb does not read uinput devices. It also links libcap when DRM is off and
 adds a `vaMapBuffer2` shim, because the prebuilt FFmpeg needs libva 2.21 and Ubuntu 24.04 has 2.20.
 The runtime uses the system libraries of Ubuntu 24.04 that Ubuntu 26.04 also has; the hosted server
@@ -498,7 +536,7 @@ links in the archive.
 
 ## Pin the OpenCode CLI
 
-`native-runtime.lock.json` also pins the OpenCode CLI that OpenBot downloads for the OpenCode
+`native-runtime.lock.json` also pins the OpenCode CLI that Pokebots downloads for the OpenCode
 provider before its first update check answers, by `@opencode/cli-*` npm platform package (OpenCode 2), asset SHA-256,
 extracted binary SHA-256, byte counts, and the MIT license file. The OpenCode 2 tarballs carry no license, so the lock
 names an `opencode-ai` (OpenCode 1) release in `licensePackage` and the app installs the same MIT file from it. Codex,
@@ -527,7 +565,7 @@ before release.
 ## Pin the Computer Use driver
 
 `native-runtime.lock.json` pins `cua-driver`, the third-party binary that gives every provider
-Computer Use, by release tag, asset SHA-256, and one SHA-256 for each file OpenBot ships. Unlike the
+Computer Use, by release tag, asset SHA-256, and one SHA-256 for each file Pokebots ships. Unlike the
 provider CLIs, the driver is packaged rather than downloaded on demand, so the release carries it and
 the user installs nothing.
 
@@ -550,7 +588,7 @@ check both that the driver is present and that no other platform's is. The macOS
 `dist:linux`.
 
 On macOS the driver arrives signed by Cua AI with the hardened runtime, a secure timestamp, and the
-Automation entitlement. `mac.signIgnore` keeps that signature: re-signing it under OpenBot's
+Automation entitlement. `mac.signIgnore` keeps that signature: re-signing it under Pokebots's
 inherited entitlements would drop the entitlement and break the driver's Automation route.
 Notarization accepts a nested binary signed by another Developer ID team, and
 `verify-macos-package.ts` fails if the Cua AI authority or the hardened runtime flag is ever lost.
@@ -579,8 +617,8 @@ an older machine with an illegal instruction and no message, which would reach t
 server that never starts.
 
 Move this pin at release preparation, with the release-upgrade-safety audit, and not on a schedule:
-a pinned runtime is OpenBot's supply chain, and a Bun security release only reaches users through an
-OpenBot release. One reviewed commit per release.
+a pinned runtime is Pokebots's supply chain, and a Bun security release only reaches users through an
+Pokebots release. One reviewed commit per release.
 
 ## Release notes
 
@@ -687,7 +725,7 @@ public web, Signal, database schemas, or Team API contracts.
 
 ### Discord announcement
 
-Each desktop release posts a message in the OpenBot Discord. Before publishing a desktop release,
+Each desktop release posts a message in the Pokebots Discord. Before publishing a desktop release,
 select the 3 to 5 changes in its `CHANGELOG.md` section that have the largest effect on users, and
 write them with the version in `.github/release-announcement.json`:
 
@@ -708,7 +746,7 @@ It notifies only that role, not `@everyone` or `@here`. Run
 more than 5 highlights, has a highlight that is empty or has a placeholder, a line break or a
 mention, or makes a message longer than 2000 characters. They also stop when the
 `DISCORD_RELEASE_ROLE_ID` repository variable is not set or is not a Discord role ID. After the GitHub Release, the Docker image and the
-boat snapshot are published, the `discord-announce` job posts the message as OpenBot through the
+boat snapshot are published, the `discord-announce` job posts the message as Pokebots through the
 channel webhook in the `DISCORD_RELEASE_WEBHOOK_URL` secret of the `release` environment. The job
 fails, and posts nothing, when `DISCORD_RELEASE_ROLE_ID` is not set. A failed post does not undo the
 release: re-run the job. A re-run after a successful post posts the message again.
@@ -716,7 +754,7 @@ release: re-run the job. A re-run after a successful post posts the message agai
 One-time setup:
 
 1. In Discord, open the settings of the announcement channel, then Integrations > Webhooks. Make a
-   webhook named `OpenBot` with the OpenBot icon. Add its URL as the secret
+   webhook named `OpenBot` with the Pokebots icon. Add its URL as the secret
    `DISCORD_RELEASE_WEBHOOK_URL` of the `release` environment.
 2. In Discord, turn on Developer Mode, open Server Settings > Roles, right-click `Release Pings` and
    select Copy Role ID. Add the ID as the repository variable `DISCORD_RELEASE_ROLE_ID`.
@@ -832,7 +870,7 @@ It logs in to Azure, then signs a throwaway executable once immediately and once
 the delay between login and signing in a release build. It uploads and publishes nothing. Run it once
 after a change to the Azure setup or to `electron-builder.windows-signing.yml`, before the next tag.
 
-Installed OpenBot builds check for updates shortly after launch and every four minutes. A new version
+Installed Pokebots builds check for updates shortly after launch and every four minutes. A new version
 goes to a part of the installs first (see [Staged rollout](#staged-rollout)). New versions
 download automatically while **Automatically download updates** is on, which is the default and is
 persisted per user in `openbot-update-preference-v1.json`; with the setting off, a download starts
@@ -847,7 +885,7 @@ The voice runtime (the sherpa-onnx N-API addon and ONNX Runtime, from the pinned
 npm packages) is part of the macOS, Windows and Linux applications, in `voice/runtime`. Each Linux
 AppImage carries the runtime of its architecture. The Linux arm64 AppImage ships no remote desktop
 runtime. The NVIDIA Parakeet TDT 0.6B v3 int8 model is not part of an application or update
-artifact. OpenBot downloads its four pinned files on first voice use, checks the size and SHA-256 of
+artifact. Pokebots downloads its four pinned files on first voice use, checks the size and SHA-256 of
 each, and keeps the verified files in `runtimes/parakeet-tdt-0.6b-v3-int8` in the user data directory
 for later offline use. The Whisper large-v3 turbo model (an int8 encoder and a full-precision
 decoder), which takes a fixed dictation language, is downloaded the same way when the user selects
@@ -892,7 +930,7 @@ is also in the 50% stage. A manifest with no `stagingPercentage` goes to all ins
 At an automatic check, an install outside the stage does not get the release. The sidebar shows
 nothing, and Settings > Updates says that the new version is rolling out to some computers and that
 **Check for updates** gets it now (`UpdateStatus.stagedVersion`). It shows no error. At 0%, the tab
-shows that OpenBot is up to date. A check that a person asks for skips the stage and gets the
+shows that Pokebots is up to date. A check that a person asks for skips the stage and gets the
 release. These checks are **Check for updates** in Settings > Updates or in the app menu, an update
 that a member of a joined server asks for, and the recovery when an older app opens newer data.
 After such a check, the other checks and download retries of that session also get that release. A
@@ -910,7 +948,8 @@ such as the SHA-512 or the size of a file.
 ### Release to all installs
 
 1. Push the tag. The release goes to 10% of the installs.
-2. Wait about one day. Then examine the release:
+2. Wait about one day. Then examine the release. The two report workflows and the script above read
+   upstream OpenBot data; for Pokebots, use the `openpanel` skill and the dashboard:
    - Run the [release regression report](../.agents/skills/openpanel/SKILL.md#release-regression-report):
      `gh workflow run release-regression.yml`. It posts to the private Discord channel. It compares
      the two newest releases that each have 30 computers in the last 14 days. For some hours, a
@@ -1028,8 +1067,9 @@ How the apps use it:
 
 Before a staged rollout goes to 100%, run the release health check. It compares how the new release
 starts and keeps running with the release before it, over the same hours after each GitHub Release was
-published, from production analytics. Run it with the read-only ClickHouse access of the `openpanel`
-skill (`.agents/skills/openpanel/SKILL.md`):
+published, from production analytics. This check reads upstream OpenBot data and does not work for
+Pokebots ([`openpanel` skill](../.agents/skills/openpanel/SKILL.md#upstream-only)). Upstream runs it as
+follows:
 
 ```sh
 MAIN="$(dirname "$(git rev-parse --path-format=absolute --git-common-dir)")"
@@ -1085,16 +1125,16 @@ Before creating the first tag or any later release:
 11. confirm the canary update does not crash in `CFURLConnectionSynchronous`, preserves data, starts
     the new version, and can run three provider downloads with restricted memory;
 12. on Windows 10 and 11 x64, confirm that normal exit, restart, and sign-out do not start NSIS, while
-    `Restart and install` does start it, shows no installer page, and opens OpenBot again. With
-    OpenBot closed and with it open, confirm that Open OpenBot on a `/join` page opens OpenBot and
+    `Restart and install` does start it, shows no installer page, and opens Pokebots again. With
+    Pokebots closed and with it open, confirm that Open Pokebots on a `/join` page opens Pokebots and
     shows the invitation once, and that uninstall
     removes `HKCU\Software\Classes\openbot`. Update from the previous release, then install to a
     folder on a second disk. Confirm that the installer has no "All users" page, that an update
     installs to the same folder, that `icacls` on that folder lists only the user, `SYSTEM` and
     `Administrators`, and that the uninstaller removes only that folder. Choose
-    `%USERPROFILE%\OpenBot` with an agent workspace in it, and confirm that OpenBot installs to
+    `%USERPROFILE%\OpenBot` with an agent workspace in it, and confirm that Pokebots installs to
     `%USERPROFILE%\OpenBot\OpenBot` and that uninstall keeps the workspace. As a second account,
-    make an empty `D:\OpenBot`. As the first account, choose it, and confirm that OpenBot installs to
+    make an empty `D:\OpenBot`. As the first account, choose it, and confirm that Pokebots installs to
     `D:\OpenBot\OpenBot` and that the second account cannot write there;
 13. on Ubuntu 24.04 x64 with the AppArmor profile from `build/linux/openbot.apparmor` installed,
     confirm the AppImage starts with the sandbox on, that `xdg-open 'openbot://join?...'` focuses the

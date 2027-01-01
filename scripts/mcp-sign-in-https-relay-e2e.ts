@@ -1,16 +1,16 @@
 // End-to-end check of the Meta Ads MCP sign-in through the openbot.run relay.
 //   bun scripts/mcp-sign-in-https-relay-e2e.ts
 // Meta's ads MCP server registers only the clients it approved and refuses every `http` redirect,
-// loopback too. OpenBot uses its own Meta app and the HTTPS relay page `/oauth/mcp-callback`.
+// loopback too. Pokebots uses its own Meta app and the HTTPS relay page `/oauth/mcp-callback`.
 // 1. Starts a sign-in with McpOAuth against the real https://mcp.facebook.com/ads. The browser is not
-//    opened: the authorization page is read. It must name the OpenBot app and the relay address, and
+//    opened: the authorization page is read. It must name the Pokebots app and the relay address, and
 //    the store must keep no registration.
 // 2. Starts the site's development server and the real MCP grant listener of `src/main`. The relay
 //    route must answer 302 to `http://127.0.0.1:28417/mcp-auth` with the query unchanged. That request
-//    goes to the listener (on another port when the OpenBot app holds 28417), which must hand the grant
+//    goes to the listener (on another port when the Pokebots app holds 28417), which must hand the grant
 //    to the sign-in of step 1. A refusal must reach the listener as a refusal.
 // 3. Starts a sign-in with an MCP server on this computer whose metadata names Meta's issuer. It must
-//    not get the OpenBot Meta app: that app's token would go to the server that asked for it.
+//    not get the Pokebots Meta app: that app's token would go to the server that asked for it.
 // Writes .openbot-build/mcp-sign-in-https-relay-e2e/report.json. Needs network access to Meta.
 import assert from "node:assert/strict";
 import { type ChildProcess, spawn } from "node:child_process";
@@ -193,7 +193,7 @@ try {
     const response = await fetch(`${origin}/oauth/mcp-callback?${query}`, { redirect: "manual" });
     const location = response.headers.get("location") ?? "";
     const target = URL.parse(location);
-    // The OpenBot app on this computer can hold the preferred port; the test listener then has another.
+    // The Pokebots app on this computer can hold the preferred port; the test listener then has another.
     if (target) target.port = String(new URL(listener.redirectUrl).port);
     const answer = target ? await fetch(target, { redirect: "manual" }) : null;
     return {

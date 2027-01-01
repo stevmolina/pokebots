@@ -40,7 +40,7 @@ messages use the person's identity; memory edits include `base_version` to preve
 The visible room has one long poll, with a 20 second server wait and a 25 second request deadline.
 Leaving the room stops the loop and discards its pending reply. The bounded request then ends on
 its own. A server switch remounts the view and clears its data. The Rooms page stores no Rooms
-content in the OpenBot database or account service; a bridged channel (below) does.
+content in the Pokebots database or account service; a bridged channel (below) does.
 
 ## Bridged channels
 
@@ -263,7 +263,7 @@ The chat says one time that a request was not taken. Requests of the server owne
 | They do not see the room in `rooms-v1`, or its files in storage and downloads | `route-rooms.ts`, `route-storage.ts`, `team-api-server.ts` |
 | The room cannot be unlinked, and it does not move to another server | `channel-bridge-service.ts`, `instance-transfer-service.ts` |
 | Rooms listening starts no turn for the room | `rooms-listener.ts` |
-| Threads of the room get no essential memory, and `remember` uses only the channel memory | `thread-lifecycle.ts`, `openbot-tool-router.ts` |
+| Threads of the room get no essential memory, and `remember` uses only the channel memory | `thread-lifecycle.ts`, `pokebots-tool-router.ts` |
 
 An agent with the Rooms MCP app can read each room of its Rooms account, a shared room too. The app
 permissions of the server control who can use it.

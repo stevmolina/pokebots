@@ -1,4 +1,4 @@
-/* The agent's offer to send feedback to the OpenBot team, and the thank-you after Send. */
+/* The agent's offer to send feedback to the Pokebots team, and the thank-you after Send. */
 .feedback-offer {
   align-items: center;
   gap: var(--pokebots-space-3);

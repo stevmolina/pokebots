@@ -4,7 +4,7 @@ import type { SkillReviewSuggestion } from "./memory-review-prompt";
 import { chatTranscript, promptJson } from "./side-question";
 import { workSteps } from "./skill-suggestion";
 
-/** The most characters of a skill description that a review writes, as openbot-skill-creator says. */
+/** The most characters of a skill description that a review writes, as pokebots-skill-creator says. */
 const LEARNED_DESCRIPTION_CHARACTERS = 500;
 /** The most characters of the instructions that a review writes. A longer skill costs every chat that loads it. */
 const LEARNED_INSTRUCTIONS_CHARACTERS = 12_000;

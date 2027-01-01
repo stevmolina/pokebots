@@ -117,7 +117,7 @@ export interface ProviderHistoryStoreOptions {
  *
  * A provider page is written as item rows and a cursor update in one transaction. The staging
  * rows are additive: a partial page never replaces or deletes an older conversation row. The
- * class owns only provider replay state and never imports the OpenBot facade.
+ * class owns only provider replay state and never imports the Pokebots facade.
  *
  * After a Codex or Claude turn is imported, each of its items keeps only a hash of its JSON
  * (`compactedItemJson`). The hash still shows whether the provider changed the item. When it did,

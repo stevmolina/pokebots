@@ -14,7 +14,7 @@ import {
   ORDERED_THREAD_MESSAGES,
 } from "./database/conversation-queries";
 import { cachedStatement } from "./database/statement-cache";
-import type { OpenBotDatabase } from "./openbot-database";
+import type { PokebotsDatabase } from "./pokebots-database";
 
 export type { ConversationMarkerExclusions, ConversationPageOptions } from "./database/conversation-queries";
 
@@ -26,7 +26,7 @@ export const UNREAD_FILTER = [
 ].join(" AND ");
 
 export class ConversationReadStore {
-  constructor(readonly database: OpenBotDatabase) {}
+  constructor(readonly database: PokebotsDatabase) {}
 
   listStates(
     memberId: string,

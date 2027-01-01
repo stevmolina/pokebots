@@ -1,4 +1,4 @@
-import type { OpenBotDesktopApi, RoomsListeningSetting } from "@pokebots/contracts/ipc";
+import type { PokebotsDesktopApi, RoomsListeningSetting } from "@pokebots/contracts/ipc";
 import {
   Item,
   ItemActions,
@@ -12,7 +12,7 @@ import {
 import { useText } from "@pokebots/ui/text";
 import { createSignal, For, onCleanup, onSettled, Show } from "solid-js";
 
-export type HostRoomsListeningCalls = Pick<OpenBotDesktopApi["hostAdmin"], "getRoomsListening" | "setRoomsListening">;
+export type HostRoomsListeningCalls = Pick<PokebotsDesktopApi["hostAdmin"], "getRoomsListening" | "setRoomsListening">;
 
 /**
  * Rooms listening of one server (`rooms-listening-v1`): a switch for each agent. Mounted for one

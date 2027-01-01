@@ -23,12 +23,13 @@ import {
   isAgentContextCategories,
   latestTurnAnswer,
   PLAN_CONTINUATION_ITEM_TYPE,
+  type ProviderSignInFailure,
   type QueueDelivery,
-  SIGN_IN_FAILURE_ITEM_TYPE_PREFIX,
+  signInFailureNote,
 } from "@pokebots/contracts/ipc";
 import { type DynamicRecord, isString } from "@pokebots/contracts/runtime-values";
 import { sourceText } from "@pokebots/i18n/source";
-import { createOpenBotLogger, redactText } from "@pokebots/logging";
+import { createPokebotsLogger, redactText } from "@pokebots/logging";
 import { type CauseCode, classifyFailure, isCauseCode } from "@pokebots/telemetry";
 import { userErrorMessage } from "@pokebots/user-errors";
 import { Cause, Deferred, Effect, Exit, Schema, Scope } from "effect";
@@ -112,7 +113,7 @@ import {
   agentProviderAccount,
   isNonActionableCodexWarning,
   isToolItem,
-  openBotTool,
+  pokebotsTool,
   providerForAgent,
   refusedSessionFailure,
   type ToolUsageSignal,
@@ -128,7 +129,7 @@ import { TurnTraces, traceMessage } from "./turn-traces";
 import { collectProviderUsage } from "./usage-collection";
 import { type ThreadAccount, USAGE_LIMIT_METHOD, type UsageLimitGate } from "./usage-limit-gate";
 
-const logger = createOpenBotLogger("turn-lifecycle");
+const logger = createPokebotsLogger("turn-lifecycle");
 /** The retry of one turn after which the user gets a notice. A single retry is a normal network error. */
 const RETRY_NOTICE_ATTEMPTS = 3;
 const CAPACITY_CAUSE: CauseCode = "provider_unavailable";
@@ -152,14 +153,14 @@ function keepNewest(turns: Set<string>, turnId: string): void {
   if (oldest !== undefined) turns.delete(oldest);
 }
 /**
- * Failed turns in a row after which OpenBot closes an Antigravity session. Antigravity keeps the
+ * Failed turns in a row after which Pokebots closes an Antigravity session. Antigravity keeps the
  * history of each session in its CLI, and a session can fail each turn while a new session of the
  * same agent works: a stopped turn left one that failed in 2 s (#8115), and another stalled for
- * minutes (#10284). The next turn opens a new session from the OpenBot transcript.
+ * minutes (#10284). The next turn opens a new session from the Pokebots transcript.
  */
 const SESSION_FAILURE_LIMIT = 2;
 /**
- * How long a quiet turn may send nothing after its no-update call before OpenBot ends it. A model
+ * How long a quiet turn may send nothing after its no-update call before Pokebots ends it. A model
  * that ends its turn does so in seconds; Grok tries a reply with only reasoning again for minutes
  * with no update, until the stall watch fails the finished run (#8629).
  */
@@ -170,7 +171,7 @@ const QUIET_END_MS = 30_000;
  * silence of `QUIET_END_MS` (#9831).
  */
 const QUIET_END_MAX_MS = 2 * 60_000;
-/** How often OpenBot checks again for the end of a quiet turn that called the no-update tool again. */
+/** How often Pokebots checks again for the end of a quiet turn that called the no-update tool again. */
 const QUIET_REPEAT_POLL_MS = 1_000;
 /** How long before a turn's start its usage records can be, as in host analytics. */
 const TURN_USAGE_MARGIN_MS = 60 * 60 * 1_000;
@@ -495,6 +496,8 @@ export class TurnLifecycle {
    * reason once the banner that showed it is gone.
    */
   readonly #turnErrors = new Map<string, string>();
+  /** The running turns that a dead account sign-in ends, for their note in the chat. */
+  readonly #signInFailures = new Map<string, ProviderSignInFailure>();
   /** How many times the provider retried a request of each running turn. */
   readonly #turnRetries = new Map<string, number>();
   /** The running turns that showed the model-at-capacity notice. A turn shows it one time. */
@@ -505,7 +508,7 @@ export class TurnLifecycle {
    * refused turn is run again only without one. A completed answer item with no text does not count.
    * `acted` is narrower: a tool step or answer text, which a turn run again would repeat. Thinking
    * and the echo of the user's message do not count. `sentAt` (when the message that started the
-   * turn was sent) and `firstOutputAt` split a slow reply into OpenBot's wait and the provider's.
+   * turn was sent) and `firstOutputAt` split a slow reply into Pokebots's wait and the provider's.
    */
   readonly #runningTurns = new Map<
     string,
@@ -584,7 +587,7 @@ export class TurnLifecycle {
   /**
    * Running turns whose own compaction lost the connection, with the error in plain words. `stalled`:
    * the compaction deadline stopped the turn, so its `interrupted` end is a failure. The end of the
-   * turn continues it once, or shows the error. `loop`: OpenBot stopped a turn whose provider
+   * turn continues it once, or shows the error. `loop`: Pokebots stopped a turn whose provider
    * compacted again and again with no use (#8985); it does not continue. `exited`: the Claude CLI of
    * the turn's chat exited, as when Claude Code crashed (#12175); it continues as after a provider exit.
    */
@@ -623,7 +626,7 @@ export class TurnLifecycle {
   readonly #quietEmptyAnswers = new Set<string>();
   /** The check that ends each quiet turn that sends nothing after its no-update call (`QUIET_END_MS`). */
   readonly #quietEndTimers = new Map<string, NodeJS.Timeout>();
-  /** Quiet turns that OpenBot stopped after their no-update call. Their `interrupted` end completes them. */
+  /** Quiet turns that Pokebots stopped after their no-update call. Their `interrupted` end completes them. */
   readonly #quietStops = new Set<string>();
   /** Quiet turns that called the no-update tool again after it told them to end (#9375). */
   readonly #quietRepeats = new Set<string>();
@@ -643,11 +646,11 @@ export class TurnLifecycle {
   readonly #lastEventAt = new Map<string, number>();
   /**
    * The running Codex subagents, under their own thread id, with the turn whose list shows them.
-   * Codex sends the items of these threads too, and OpenBot knows no agent for them.
+   * Codex sends the items of these threads too, and Pokebots knows no agent for them.
    */
   readonly #codexChildren = new Map<string, CodexSubagentParent>();
   /**
-   * The running turn of each Codex thread that OpenBot knows no agent for, such as a subagent's own
+   * The running turn of each Codex thread that Pokebots knows no agent for, such as a subagent's own
    * thread, with the client that runs it. A subagent can work on after the turn that started it, and
    * only its own Stop ends it (#11871).
    */
@@ -711,6 +714,10 @@ export class TurnLifecycle {
       itemTurns: new Map([...this.#itemTurns].filter(([, turnId]) => turnIds.has(turnId))),
       traces: this.#traces.snapshot(turnIds),
       turnErrors: ofTurns(this.#turnErrors),
+      // Only when one waits, so an app that does not know the field still reads the other turns.
+      ...([...turnIds].some((turnId) => this.#signInFailures.has(turnId))
+        ? { signInFailures: ofTurns(this.#signInFailures) }
+        : {}),
       turnRetries: ofTurns(this.#turnRetries),
       limitedTurns: ofTurns(this.#limitedTurns),
       failoverTurns: ofTurns(this.#failoverTurns),
@@ -783,6 +790,7 @@ export class TurnLifecycle {
     fill(this.#itemTurns, state.itemTurns);
     this.#traces.restore(state.traces);
     fill(this.#turnErrors, state.turnErrors);
+    fill(this.#signInFailures, state.signInFailures ?? new Map());
     fill(this.#turnRetries, state.turnRetries);
     fill(this.#limitedTurns, state.limitedTurns);
     fill(this.#failoverTurns, state.failoverTurns);
@@ -1041,7 +1049,7 @@ export class TurnLifecycle {
     return earliest;
   }
 
-  /** When the provider last reported anything for this agent since OpenBot started. */
+  /** When the provider last reported anything for this agent since Pokebots started. */
   lastEventAt(agentId: string): number | null {
     return this.#lastEventAt.get(agentId) ?? null;
   }
@@ -1078,6 +1086,7 @@ export class TurnLifecycle {
     this.#failedTurns.clear();
     this.#turnAssociations.clear();
     this.#turnErrors.clear();
+    this.#signInFailures.clear();
     this.#turnRetries.clear();
     this.#capacityNotices.clear();
     this.#limitedTurns.clear();
@@ -1118,7 +1127,7 @@ export class TurnLifecycle {
    * Ends each turn a client ran when the runtime stops it for a reason other than an exit: a
    * sign-out that an account refresh found, or a new client for the same provider. The stopped
    * process sends no `turn/completed` and `#handleExit` skips it, so without this its turns stay
-   * active, and its deliveries running, until OpenBot restarts.
+   * active, and its deliveries running, until Pokebots restarts.
    *
    * `keepRecoverable` is for a client whose process exited. A turn with a message that is not settled
    * then stays for the delivery recovery, which reads the provider's history for its result and ends
@@ -1150,7 +1159,7 @@ export class TurnLifecycle {
       this.#capacityNotices.delete(turnId);
       const compactionFailure = this.#compactionFailures.get(turnId);
       this.#compactionFailures.delete(turnId);
-      // A quiet turn that OpenBot stopped after its no-update call completed, also when its process ended.
+      // A quiet turn that Pokebots stopped after its no-update call completed, also when its process ended.
       const quietStop = this.#quietStops.has(turnId) && !this.#turnErrors.has(turnId);
       this.#clearQuietEnd(turnId);
       // A routine run's own session saves no history, so its turn ends now and closes the session.
@@ -1360,7 +1369,7 @@ export class TurnLifecycle {
           })
         : sourceText("error.agent.compactionConnectionLost"));
     // An error that Codex sends after the deadline stopped the turn keeps the turn stopped by it. A
-    // loop stop is always OpenBot's, so its `interrupted` end is a failure too.
+    // loop stop is always Pokebots's, so its `interrupted` end is a failure too.
     const stopped = stalled || loop || held?.stalled === true;
     this.#compactionFailures.set(turnId, {
       message,
@@ -1974,7 +1983,7 @@ export class TurnLifecycle {
         const noAnswer = reported === "completed" && this.#holdCodexNoAnswer(agentId, threadId, turnId, source);
         // The compaction deadline stopped this turn, not the user: it failed. A quiet routine turn that
         // failed only because it gave no answer after the no-update call completed, as did one that
-        // OpenBot stopped because it sent nothing after that call.
+        // Pokebots stopped because it sent nothing after that call.
         const status =
           ((reported === "failed" && this.#quietEmptyAnswers.has(turnId)) ||
             (reported === "interrupted" && this.#quietStops.has(turnId))) &&
@@ -2137,8 +2146,13 @@ export class TurnLifecycle {
         const errorTurnId = getString(params, "turnId");
         // A dead account sign-in gets one text for every chat, side session and stored delivery.
         const turnStartedAt = errorTurnId ? this.#runningTurns.get(errorTurnId)?.startedAt : undefined;
-        if (notification.method === "error" && turnStartedAt !== undefined)
-          message = this.#providers.turnSignInFailure(source, message, turnStartedAt) ?? message;
+        if (notification.method === "error" && errorTurnId && turnStartedAt !== undefined) {
+          const signedOut = this.#providers.turnSignInFailure(source, params, message, turnStartedAt);
+          if (signedOut) {
+            message = signedOut.message;
+            this.#signInFailures.set(errorTurnId, signedOut.failure);
+          } else this.#signInFailures.delete(errorTurnId);
+        }
         // The no-update tool tells the model to end its turn, and a model that then sends only its
         // reasoning makes Grok fail the prompt with no answer. The run had nothing to report, so it
         // ends quiet and shows no error (#6247). A quiet channel routine turn too (#7166).
@@ -2344,7 +2358,7 @@ export class TurnLifecycle {
    * The user gets a notice at the third retry. A large session also compacts before its next turn.
    *
    * A model at capacity gets its own notice, one time per turn, at the first capacity retry that
-   * OpenBot sees. Codex then waits about 5 minutes between tries and hides its first retry, so the
+   * Pokebots sees. Codex then waits about 5 minutes between tries and hides its first retry, so the
    * agent showed as working with no output for more than 15 minutes before the general notice. A
    * capacity retry does not count toward a compaction: the request size is not its cause.
    */
@@ -2485,7 +2499,7 @@ export class TurnLifecycle {
    * completes it. An open tool step, an open approval or question, or a provider event of the turn,
    * such as thinking, keeps the turn. A Stop of the user and a reported failure keep their own end.
    * A second no-update call shows that the model does not end its turn: Kimi called the tool again
-   * every 2 s for an hour, and each call reset the silence (#9375). OpenBot then ends the turn when no
+   * every 2 s for an hour, and each call reset the silence (#9375). Pokebots then ends the turn when no
    * tool step, approval or question is open, without the silence. Provider events keep the turn for
    * at most `QUIET_END_MAX_MS` after the call (#9831).
    */
@@ -2681,7 +2695,7 @@ export class TurnLifecycle {
       this.sendStages.turnEnded(turnId);
       if (running) {
         this.#keepTurnTiming(turnId, running);
-        // `waitMs` is OpenBot's part of a slow reply: the queue (a usage-limit hold included), the
+        // `waitMs` is Pokebots's part of a slow reply: the queue (a usage-limit hold included), the
         // provider start, the session and its settings. `firstOutputMs` is the provider's: the time
         // to its first text, thinking or tool step.
         logger.info("A turn finished.", {
@@ -2695,6 +2709,8 @@ export class TurnLifecycle {
       }
       const reportedError = this.#turnErrors.get(turnId);
       this.#turnErrors.delete(turnId);
+      const signInFailure = this.#signInFailures.get(turnId);
+      this.#signInFailures.delete(turnId);
       this.#turnRetries.delete(turnId);
       this.#capacityNotices.delete(turnId);
       // The error is kept only while the turn runs, so a refused turn always has its entry.
@@ -3330,26 +3346,17 @@ export class TurnLifecycle {
         });
       }
       // The error banner goes at the next typed letter, and the empty answer does not show, so the chat
-      // showed the message with no reply and no reason (#11815). The note keeps an expired sign-in there.
-      const provider = running?.client.provider;
+      // showed the message with no reply and no reason (#11815). The note keeps an expired sign-in there,
+      // and the clients take the Connect card from it, also after a restart. A side thread gets it too.
       if (
-        ownLane &&
+        signInFailure &&
+        failure !== undefined &&
         outcome === "failed" &&
         // An external conversation is not shown in the app, and it tells its sender itself (#11303).
-        !this.#hooks.inMessagingLane(agentId, publicThreadId) &&
-        provider !== undefined &&
-        failure === sourceText("error.provider.signInExpired", { provider: agentProviderName(provider) })
+        ((ownLane && !this.#hooks.inMessagingLane(agentId, publicThreadId)) || taskTurn)
       )
         // No `turnId`, as for the continuation line: alone, the note shows after this turn.
-        snapshot.messages.push({
-          id: `${turnId}:sign-in-failure`,
-          author: "system",
-          source: "system",
-          status: "completed",
-          createdAt: new Date().toISOString(),
-          itemType: `${SIGN_IN_FAILURE_ITEM_TYPE_PREFIX}${provider}`,
-          text: failure,
-        });
+        snapshot.messages.push(signInFailureNote(turnId, signInFailure, failure, new Date().toISOString()));
       this.#conversation.emitConversation(snapshot, "turn.completed", { turnId, status: outcome });
       if (deliveries.length > 0) {
         try {
@@ -4493,10 +4500,10 @@ function isRepeatedWork(item: { type?: unknown; phase?: unknown; text?: unknown;
   return item.phase !== "commentary" && hasText(item);
 }
 
-/** Whether an item calls the OpenBot tool that reacts to the user's message. The reaction shows on that message. */
+/** Whether an item calls the Pokebots tool that reacts to the user's message. The reaction shows on that message. */
 function isUserReactionCall(item: DynamicRecord): boolean {
   const threadItem = toThreadItem(item);
-  return threadItem !== null && openBotTool(threadItem) === "react_to_user_message";
+  return threadItem !== null && pokebotsTool(threadItem) === "react_to_user_message";
 }
 
 /** An answer item, not thinking, with no text: it shows nothing. */

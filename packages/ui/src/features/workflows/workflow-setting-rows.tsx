@@ -295,17 +295,17 @@ const PLATFORM_MARKS: Record<MessagingPlatform, (props: { class?: string }) => J
   whatsapp: WhatsAppMark,
 };
 
-/** The key of an OpenBot channel in the channel list. A place key has two parts, so the two never match. */
+/** The key of a Pokebots channel in the channel list. A place key has two parts, so the two never match. */
 const channelKey = (channelId: string) => JSON.stringify([channelId]);
 
 /**
- * The channel of an output: the OpenBot channels first, then the places of each messaging connection under
- * its name. An OpenBot channel stores the `chat-channel` target, a place the `channel` target.
+ * The channel of an output: the Pokebots channels first, then the places of each messaging connection under
+ * its name. A Pokebots channel stores the `chat-channel` target, a place the `channel` target.
  */
 export function OutputChannelRow(props: {
   id: string;
-  /** The output posts into an OpenBot channel. */
-  openbot: boolean;
+  /** The output posts into a Pokebots channel. */
+  pokebots: boolean;
   connectionId?: string | undefined;
   placeId?: string | undefined;
   disabled: boolean;
@@ -353,7 +353,7 @@ export function OutputChannelRow(props: {
   return (
     <SettingRow
       name={t("workflow.node.place.channel")}
-      value={props.openbot ? channelKey(channelId()) : placeKey(place.connectionId(), place.placeId())}
+      value={props.pokebots ? channelKey(channelId()) : placeKey(place.connectionId(), place.placeId())}
       choices={groups().flatMap((group) => group.choices)}
       groups={groups()}
       search={t("workflow.output.channel.search")}

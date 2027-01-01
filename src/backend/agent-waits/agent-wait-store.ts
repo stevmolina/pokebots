@@ -16,7 +16,7 @@ import {
   requiredStringColumn,
 } from "../database/database-rows";
 import { withTransaction } from "../database/sqlite-transaction";
-import type { OpenBotDatabase } from "../openbot-database";
+import type { PokebotsDatabase } from "../pokebots-database";
 
 /** A refusal the agent reads: the text is already a sentence for it. */
 export class AgentWaitError extends Error {}
@@ -25,7 +25,7 @@ export class AgentWaitError extends Error {}
 export class AgentWaitLimitError extends AgentWaitError {}
 
 export interface AgentWaitStoreOptions {
-  database: OpenBotDatabase;
+  database: PokebotsDatabase;
   createId?: () => string;
   now?: () => Date;
 }
@@ -74,7 +74,7 @@ export type AgentWaitCheckState = Pick<
 >;
 
 export class AgentWaitStore {
-  readonly #database: OpenBotDatabase;
+  readonly #database: PokebotsDatabase;
   readonly #createId: () => string;
   readonly #now: () => Date;
 

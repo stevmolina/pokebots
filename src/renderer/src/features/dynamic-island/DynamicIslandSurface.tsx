@@ -10,7 +10,7 @@ import {
   IDLE_DYNAMIC_ISLAND_PRESENTATION,
 } from "@pokebots/contracts/ipc";
 import type { DynamicIslandNotchSize, DynamicIslandStateChangeReason, DynamicIslandViewState } from "@pokebots/ui";
-import { OpenBotDynamicIsland } from "@pokebots/ui/features/dynamic-island/OpenBotDynamicIsland";
+import { PokebotsDynamicIsland } from "@pokebots/ui/features/dynamic-island/PokebotsDynamicIsland";
 import { useText } from "@pokebots/ui/text";
 import { errorReference, type UserErrorDetails } from "@pokebots/user-errors";
 import { createEffect, createSignal, onSettled, Show } from "solid-js";
@@ -343,7 +343,7 @@ export function DynamicIslandSurface() {
           onFocusOut={leaveFocusInteraction}
           onPointerDown={(event) => void requestKeyboard(event)}
         >
-          <OpenBotDynamicIsland
+          <PokebotsDynamicIsland
             presentation={presentation()}
             state={viewState()}
             displayMode={displayMode}

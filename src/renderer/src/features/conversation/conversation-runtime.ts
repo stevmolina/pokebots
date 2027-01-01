@@ -4,7 +4,7 @@ import type {
   AskSideQuestionInput,
   AttachmentSummary,
   FilePreview,
-  OpenBotDesktopApi,
+  PokebotsDesktopApi,
   ResetAgentSessionSettingInput,
   SaveSkillSuggestionInput,
   SaveSkillSuggestionResult,
@@ -33,7 +33,7 @@ import type { CodexLivePort } from "./stores/codex-live-conversation-store";
 
 export interface ConversationRuntime {
   agent: Pick<
-    OpenBotDesktopApi["agent"],
+    PokebotsDesktopApi["agent"],
     | "discardDraftAttachment"
     | "importAttachmentData"
     | "downloadAttachments"
@@ -51,15 +51,15 @@ export interface ConversationRuntime {
     | "setMessageReaction"
   > &
     // A joined server's sign-in link that the host relays. Absent, a link opens with `openUrl`.
-    Partial<Pick<OpenBotDesktopApi["agent"], "openMessageLink" | "pasteMessageLink" | "cancelMessageLink">> &
+    Partial<Pick<PokebotsDesktopApi["agent"], "openMessageLink" | "pasteMessageLink" | "cancelMessageLink">> &
     // The progress and stop of an attachment download from a joined server. Absent, a card shows no progress.
-    Partial<Pick<OpenBotDesktopApi["agent"], "stopAttachmentDownload" | "onAttachmentDownload">> &
+    Partial<Pick<PokebotsDesktopApi["agent"], "stopAttachmentDownload" | "onAttachmentDownload">> &
     // Retry and remove of a failed file import. Absent, a failed upload chip has only its remove button.
-    Partial<Pick<OpenBotDesktopApi["agent"], "retryAttachmentImport" | "discardAttachmentImport">> &
+    Partial<Pick<PokebotsDesktopApi["agent"], "retryAttachmentImport" | "discardAttachmentImport">> &
     // The Photos grid of macOS. Absent, the "+" menu has no Photos item.
-    Partial<Pick<OpenBotDesktopApi["agent"], "chooseAttachments">>;
+    Partial<Pick<PokebotsDesktopApi["agent"], "chooseAttachments">>;
   browser: Pick<
-    OpenBotDesktopApi["browser"],
+    PokebotsDesktopApi["browser"],
     | "capturePreview"
     | "closePictureInPicture"
     | "navigate"
@@ -76,7 +76,7 @@ export interface ConversationRuntime {
     | "takeControl"
   >;
   voice: Pick<
-    OpenBotDesktopApi["voice"],
+    PokebotsDesktopApi["voice"],
     | "getSettings"
     | "getServer"
     | "onModelStatus"
@@ -88,7 +88,7 @@ export interface ConversationRuntime {
     | "cancelStream"
     | "onStreamTranscript"
   >;
-  openUrl: OpenBotDesktopApi["openUrl"];
+  openUrl: PokebotsDesktopApi["openUrl"];
   chatPullCalls?: ((input: PullInput) => Promise<PullResult>) | undefined;
   /** The Shiply devices of this member on the connected host. Absent, the host does not serve `shiply-v1`. */
   shiplyCalls?: ShiplyCalls | undefined;
@@ -185,5 +185,5 @@ export interface AgentNotificationLevelCalls {
 }
 
 export function conversationRuntime(props: Pick<ConversationProps, "runtime">): ConversationRuntime {
-  return props.runtime ?? window.openbot;
+  return props.runtime ?? window.pokebots;
 }

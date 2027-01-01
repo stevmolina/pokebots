@@ -3,12 +3,10 @@
 // reads the kept phrases. They moved here from the build-time brand layer, which is gone.
 
 /**
- * Phrases that keep "OpenBot": names of things outside this app that the text points the reader to.
- * "OpenBot Shared" is the `~/OpenBot/Shared` folder, and `@OpenBot` names the Slack and Discord bot users.
+ * The phrase that keeps "OpenBot": "OpenBot Shared" is the `~/OpenBot/Shared` folder. The Slack and
+ * Discord bots are not kept: their owner names them, so the text takes the name as `{botName}`.
  */
-// The quoted name identifies the provider app in the Slack and Discord connection instructions.
-export const PROVIDER_APP_NAME = /“OpenBot”|「OpenBot」/g;
-export const KEPT_PHRASES = /(?!(?<=@)OpenBot(?!\w)|(?<=“)OpenBot”|(?<=「)OpenBot」)OpenBot(?! Shared\b)/g;
+export const KEPT_PHRASES = /OpenBot(?! Shared\b)/g;
 
 /** The product word in a piece of text, outside the kept phrases. The match is case-sensitive. */
 export function brandText(text: string, name: string): string {

@@ -112,7 +112,7 @@ export function ChannelsProvider(props: ParentProps) {
     bridge: {
       supported: () => activeServerSupportsCapability(CHANNEL_BRIDGE_CAPABILITY),
       canManage: () => serverRoleCanAdminister(activeServer()),
-      execute: (request, serverId) => window.openbot.channelBridge.execute(request, serverId ?? activeServerId()),
+      execute: (request, serverId) => window.pokebots.channelBridge.execute(request, serverId ?? activeServerId()),
       server: () => {
         const server = activeServer();
         return server ? { ...server, thisComputer: server.kind === "local" } : null;
@@ -127,7 +127,7 @@ export function ChannelsProvider(props: ParentProps) {
           ? () => setSkillsMarketplaceOpen(true)
           : undefined,
       agentsOf: async (serverId) =>
-        (await window.openbot.agent.listAgents(serverId)).map((agent) => ({ id: agent.id, name: agent.name })),
+        (await window.pokebots.agent.listAgents(serverId)).map((agent) => ({ id: agent.id, name: agent.name })),
       joined: (serverId, channelId) => {
         if (serverId === activeServerId()) void controller.refresh().then(() => controller.open(channelId));
       },
@@ -138,7 +138,7 @@ export function ChannelsProvider(props: ParentProps) {
         if (!server || !activeServerSupportsCapability(SHARED_ROOMS_CAPABILITY)) return false;
         return server.kind === "local" || server.role === "owner";
       },
-      execute: (request, serverId) => window.openbot.sharedRooms.execute(request, serverId ?? activeServerId()),
+      execute: (request, serverId) => window.pokebots.sharedRooms.execute(request, serverId ?? activeServerId()),
       activeServerId,
       targets: () =>
         servers()
@@ -154,7 +154,7 @@ export function ChannelsProvider(props: ParentProps) {
         allMachines.setPendingRoom({ serverId, channelId, failed });
         return true;
       },
-      agentsOf: async (serverId) => (await window.openbot.agent.listAgents(serverId)).map(roomBot),
+      agentsOf: async (serverId) => (await window.pokebots.agent.listAgents(serverId)).map(roomBot),
       machines: () => roomMachines(servers()),
       savedAgentsOf: (serverId) => {
         const auth = centralAuth();

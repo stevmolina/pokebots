@@ -128,7 +128,7 @@ export const messages = {
   "sitePage.marketplace.emptySkillsQuery": "Aucune compétence ne correspond à « {query} ».",
   "sitePage.marketplace.emptyApps": "Aucune app ne correspond.",
   "sitePage.marketplace.breadcrumb": "Fil d’Ariane",
-  "sitePage.marketplace.addToOpenBot": "Ajouter à Pokebots",
+  "sitePage.marketplace.addToPokebots": "Ajouter à Pokebots",
   "sitePage.marketplace.addFromApp":
     "{name} s’ajoute depuis Pokebots. Installez l’app, puis ouvrez de nouveau ce lien.",
   "sitePage.marketplace.downloadFor": "Télécharger pour {platform}",

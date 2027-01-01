@@ -111,7 +111,7 @@ export const messages = {
   "sitePage.marketplace.emptySkillsQuery": "Geen vaardigheden passen bij ‘{query}’.",
   "sitePage.marketplace.emptyApps": "Geen app past.",
   "sitePage.marketplace.breadcrumb": "Kruimelpad",
-  "sitePage.marketplace.addToOpenBot": "Toevoegen aan Pokebots",
+  "sitePage.marketplace.addToPokebots": "Toevoegen aan Pokebots",
   "sitePage.marketplace.addFromApp":
     "Je voegt {name} toe vanuit Pokebots. Download de app en open deze link daarna opnieuw.",
   "sitePage.marketplace.downloadFor": "Downloaden voor {platform}",

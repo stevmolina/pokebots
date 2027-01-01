@@ -1,4 +1,4 @@
-import type { IdleRestartTarget, OpenBotDesktopApi, UpdateStatus } from "@pokebots/contracts/ipc";
+import type { IdleRestartTarget, PokebotsDesktopApi, UpdateStatus } from "@pokebots/contracts/ipc";
 
 /**
  * What the updates context reaches in main: the app update status, its check, download and
@@ -6,7 +6,7 @@ import type { IdleRestartTarget, OpenBotDesktopApi, UpdateStatus } from "@pokebo
  */
 export interface UpdatesPort {
   update: Pick<
-    OpenBotDesktopApi["update"],
+    PokebotsDesktopApi["update"],
     | "check"
     | "download"
     | "getStatus"
@@ -18,9 +18,9 @@ export interface UpdatesPort {
   >;
 }
 
-/** Read on each call: tests and stories replace `window.openbot` per case. */
+/** Read on each call: tests and stories replace `window.pokebots` per case. */
 export function updatesPort(): UpdatesPort {
-  return window.openbot;
+  return window.pokebots;
 }
 
 /** What a restart when idle does: it installs a downloaded update, unless the host manages updates. */

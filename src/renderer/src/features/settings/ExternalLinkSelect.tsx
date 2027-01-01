@@ -42,7 +42,7 @@ interface ExternalLinkSelectProps {
 }
 
 /**
- * One list: the default browser, OpenBot, each browser that macOS knows, and "Other app…" for the
+ * One list: the default browser, Pokebots, each browser that macOS knows, and "Other app…" for the
  * file dialog. Linux and Windows do not list browsers, so "Command…" opens a field under the list.
  */
 export function ExternalLinkSelect(props: ExternalLinkSelectProps) {

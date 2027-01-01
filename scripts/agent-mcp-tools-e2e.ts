@@ -13,7 +13,7 @@ import { createServer, type IncomingMessage, type Server, type ServerResponse } 
 import { homedir, tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { GITHUB_CONNECTOR_MCP_SERVER_ID, type McpServerConfig } from "@pokebots/contracts/ipc";
-import { createOpenBotLogger } from "@pokebots/logging";
+import { createPokebotsLogger } from "@pokebots/logging";
 import { Effect } from "effect";
 import { McpGateway } from "../src/backend/agent/mcp-gateway";
 import {
@@ -28,7 +28,7 @@ import {
 } from "../src/backend/agent/mcp-tools";
 import { runCauseEffect } from "../src/backend/effect-boundary";
 import { CATALOG_PIN_MOVES, McpServerStore } from "../src/backend/mcp-server-store";
-import { OpenBotDatabase } from "../src/backend/openbot-database";
+import { PokebotsDatabase } from "../src/backend/pokebots-database";
 import { NO_PROVIDER_CREDENTIALS } from "../src/backend/provider-drivers";
 import { catalogPluginSlug, loadCatalogPluginServers } from "../src/main/analytics-plugin-catalog";
 
@@ -162,7 +162,7 @@ interface Call {
 }
 
 const root = await mkdtemp(join(tmpdir(), "openbot-agent-mcp-tools-"));
-const database = new OpenBotDatabase(root);
+const database = new PokebotsDatabase(root);
 const servers: Record<Mode, { url: string; close: () => Promise<void> }> = {
   open: await mcpServer("open"),
   "sign-in": await mcpServer("sign-in"),
@@ -193,7 +193,7 @@ try {
     servers: store,
     credentials: NO_PROVIDER_CREDENTIALS,
     computerUseMcpServer: () => null,
-    logger: createOpenBotLogger("agent-service", () => undefined),
+    logger: createPokebotsLogger("agent-service", () => undefined),
     hooks: {
       emitError: () => undefined,
       refreshAllAgentRuntimes: () =>
@@ -450,7 +450,7 @@ try {
   assert.equal(row("calendar"), undefined);
 
   // The GitHub connection is not a row, but the agents get it: the list shows it, and the other
-  // tools say that it is part of OpenBot (#7088).
+  // tools say that it is part of Pokebots (#7088).
   const githubGateway = new McpGateway({
     servers: store,
     credentials: NO_PROVIDER_CREDENTIALS,
@@ -471,7 +471,7 @@ try {
       }),
       mcpAuthorization: () => Effect.succeed(null),
     },
-    logger: createOpenBotLogger("agent-service", () => undefined),
+    logger: createPokebotsLogger("agent-service", () => undefined),
     hooks: { emitError: () => undefined, refreshAllAgentRuntimes: () => Effect.void },
   });
   const githubTools = mcpServersFromGateway(githubGateway);
@@ -550,7 +550,7 @@ try {
   }
 
   // Antigravity 1.5 leaves the tools over its schema budget out of the model's tool list (#7427).
-  // openbot.tool_call names one, and OpenBot runs it on the agent's saved row.
+  // pokebots.tool_call names one, and Pokebots runs it on the agent's saved row.
   const fallback = store.save({ ...calendar, id: "", name: "Product Hunt", url: servers.open.url });
   const agentTools = mcpServersFromGateway(gateway, undefined, () => [fallback]);
   for (const name of ["Product_Hunt.get_leaderboard", "Product Hunt.get_leaderboard"]) {

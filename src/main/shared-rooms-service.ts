@@ -36,7 +36,7 @@ import {
   storedSharedRoom,
 } from "@pokebots/contracts/shared-rooms-stored";
 import { sourceText } from "@pokebots/i18n/source";
-import { createOpenBotLogger } from "@pokebots/logging";
+import { createPokebotsLogger } from "@pokebots/logging";
 import { Deferred, Effect, Exit, Scope, Semaphore } from "effect";
 import type { ChannelBridgeService } from "./channel-bridge-service";
 import type { RoomsCallReply } from "./rooms-service";
@@ -55,7 +55,7 @@ import {
 } from "./shared-rooms-api";
 import { SharedRoomsError, type SharedRoomsHost, SharedRoomsSync } from "./shared-rooms-sync";
 
-const logger = createOpenBotLogger("shared-rooms");
+const logger = createPokebotsLogger("shared-rooms");
 
 const STATE_CACHE_MS = 10_000;
 const INVITATION_POLL_MS = 60_000;

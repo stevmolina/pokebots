@@ -1,13 +1,13 @@
-import type { HostBrowsingMemory, OpenBotDesktopApi } from "@pokebots/contracts/ipc";
+import type { HostBrowsingMemory, PokebotsDesktopApi } from "@pokebots/contracts/ipc";
 import { Item, ItemActions, ItemContent, ItemDescription, ItemTitle, Switch } from "@pokebots/ui";
 import { useText } from "@pokebots/ui/text";
 import { createEffect, createSignal, Show, untrack } from "solid-js";
 
 /** The browsing memory calls of one server's host. The desktop reaches them through main. */
-export type HostBrowsingMemoryCalls = Pick<OpenBotDesktopApi["hostAdmin"], "getBrowsingMemory" | "setBrowsingMemory">;
+export type HostBrowsingMemoryCalls = Pick<PokebotsDesktopApi["hostAdmin"], "getBrowsingMemory" | "setBrowsingMemory">;
 
 export interface ServerBrowsingMemoryOptions {
-  /** The calls of a client with no `window.openbot`, such as the web client. */
+  /** The calls of a client with no `window.pokebots`, such as the web client. */
   calls?: HostBrowsingMemoryCalls;
 }
 
@@ -30,7 +30,7 @@ export function ServerBrowsingMemorySetting(
   },
 ) {
   const { t, errorMessage } = useText();
-  const calls = (): HostBrowsingMemoryCalls => props.calls ?? window.openbot.hostAdmin;
+  const calls = (): HostBrowsingMemoryCalls => props.calls ?? window.pokebots.hostAdmin;
   const [settings, setSettings] = createSignal<HostBrowsingMemory | null>(null);
   const [loadError, setLoadError] = createSignal<string | null>(null);
   /** Bumped for each server and each change, so an earlier answer is dropped. */

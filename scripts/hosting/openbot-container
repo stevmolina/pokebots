@@ -85,10 +85,12 @@ rm -f /tmp/.X0-lock /tmp/.X11-unix/X0
 # value of the agent processes, and OpenBot stops when the kernel kills its display.
 (Xvfb :0 -screen 0 1280x800x24 -nolisten tcp >/dev/null 2>&1 &)
 export DISPLAY=:0
-export OPENBOT_DISPLAY_SIZE="$(display_size "${OPENBOT_DISPLAY_SIZE:-}")"
+export OPENBOT_DISPLAY_SIZE="$(display_size "${POKEBOTS_DISPLAY_SIZE:-${OPENBOT_DISPLAY_SIZE:-}}")"
 export OPENBOT_AGENT_SCREEN_BIN=/opt/OpenBot/app/resources/hosting/openbot-agent-screen
 export OPENBOT_AGENT_SCREEN_STATE="$HOME/.config/openbot-container/agent-screens"
 unset OPENBOT_AGENT_DISPLAY
+# The values above are final. OpenBot takes a POKEBOTS_ setting first, so none may stay.
+unset POKEBOTS_DISPLAY_SIZE POKEBOTS_AGENT_SCREEN_BIN POKEBOTS_AGENT_SCREEN_STATE POKEBOTS_AGENT_DISPLAY POKEBOTS_SERVER
 for _ in $(seq 1 100); do
   xdpyinfo -display :0 >/dev/null 2>&1 && break
   sleep 0.1

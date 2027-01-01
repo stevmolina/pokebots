@@ -21,7 +21,7 @@ import {
   type CrmSource,
   type CrmStatus,
   type CrmTag,
-  type OpenBotDesktopApi,
+  type PokebotsDesktopApi,
 } from "@pokebots/contracts/ipc";
 import { type SourceMessages, sourceText } from "@pokebots/i18n/source";
 
@@ -78,7 +78,7 @@ function fail(key: CrmErrorKey): never {
   throw new MockCrmError(key);
 }
 
-export function mockCrm(seed: MockCrmSeed, emit: () => void): OpenBotDesktopApi["crm"] {
+export function mockCrm(seed: MockCrmSeed, emit: () => void): PokebotsDesktopApi["crm"] {
   const statuses: CrmStatus[] = [
     ...CRM_BUILTIN_STATUS_IDS.map((id) => ({ id, label: null, tone: BUILTIN_TONES[id] })),
     ...structuredClone(seed.statuses ?? []),

@@ -19,14 +19,14 @@ export interface DeviceCalls {
   onViewEvent(listener: (event: DeviceViewEvent) => void): () => void;
 }
 
-/** Read on each call: tests and stories replace `window.openbot` per case. */
+/** Read on each call: tests and stories replace `window.pokebots` per case. */
 export function desktopDeviceCalls(): DeviceCalls {
   return {
-    list: (serverId) => window.openbot.device.list(serverId),
-    startView: (serverId, deviceId) => window.openbot.device.startView({ deviceId }, serverId),
-    stopView: () => window.openbot.device.stopView(),
-    sendInput: (input) => window.openbot.device.sendInput(input),
-    onViewEvent: (listener) => window.openbot.device.onViewEvent(listener),
+    list: (serverId) => window.pokebots.device.list(serverId),
+    startView: (serverId, deviceId) => window.pokebots.device.startView({ deviceId }, serverId),
+    stopView: () => window.pokebots.device.stopView(),
+    sendInput: (input) => window.pokebots.device.sendInput(input),
+    onViewEvent: (listener) => window.pokebots.device.onViewEvent(listener),
   };
 }
 

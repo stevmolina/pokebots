@@ -166,7 +166,7 @@ export function TabShape(props: {
     changes.observe(row, { subtree: true, childList: true, attributes: true, attributeFilter: WATCHED_ATTRIBUTES });
     // The transparent window hides the shape (`window.css`), and no change in the row tells when it ends.
     const appearance = new MutationObserver(schedule);
-    appearance.observe(document.documentElement, { attributes: true, attributeFilter: ["data-openbot-window-glass"] });
+    appearance.observe(document.documentElement, { attributes: true, attributeFilter: ["data-pokebots-window-glass"] });
     sizes.observe(row);
     // A tab that opens, closes or moves animates. Its place is final at the end.
     row.addEventListener("transitionend", schedule);

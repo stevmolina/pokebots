@@ -16,7 +16,7 @@ import { createServer } from "node:http";
 import { join } from "node:path";
 import type { ServerSafeModeReason } from "@pokebots/contracts/team-protocol/server-safe-mode-v1";
 import { sourceText } from "@pokebots/i18n/source";
-import { createOpenBotLogger, toLogValue } from "@pokebots/logging";
+import { createPokebotsLogger, toLogValue } from "@pokebots/logging";
 import { Effect, Exit, Schema, Scope } from "effect";
 import { app, session } from "electron";
 import { createCentralAuthManager } from "./account-service-access";
@@ -30,7 +30,7 @@ import { TEAM_STORE_FILE, TeamStore } from "./team-store";
 import { TeamWebRtcBridge } from "./team-webrtc-bridge";
 import { TeamWebRtcHostGateway } from "./team-webrtc-host-gateway";
 
-const logger = createOpenBotLogger("server-safe-mode");
+const logger = createPokebotsLogger("server-safe-mode");
 
 /** The marker that `openbot-hosted-update` and `openbot` look for. It is empty. */
 const SERVER_SAFE_MODE_MARKER = "server-safe-mode";

@@ -1,16 +1,17 @@
 import {
   createAgentTemplateShareUrl,
-  OPENBOT_AGENT_TEMPLATE_PATH_PREFIX,
+  POKEBOTS_AGENT_TEMPLATE_PATH_PREFIX,
   parseAgentTemplateUrl,
 } from "@pokebots/contracts/agent-template-links";
 import {
-  createOpenBotEntityUrl,
+  createPokebotsEntityUrl,
   ENTITY_LINK_WEB_PATH,
   hasEntityLinkParams,
   type ParsedEntityLink,
   parseEntityLinkUrl,
 } from "@pokebots/contracts/entity-links";
 import { parseInviteUrl, selfHostedApiOrigin } from "@pokebots/contracts/invite-links";
+import { isAppLinkProtocol } from "@pokebots/contracts/link-schemes";
 import { parseMobileConnectUrl } from "@pokebots/contracts/mobile-connect";
 import { createPluginShareUrl, parsePluginUrl } from "@pokebots/contracts/plugin-links";
 
@@ -43,7 +44,7 @@ function parseIncomingLink(value: string): IncomingLink {
   }
   try {
     const target = parseEntityLinkUrl(value);
-    return { kind: "entity", url: createOpenBotEntityUrl(target), target };
+    return { kind: "entity", url: createPokebotsEntityUrl(target), target };
   } catch {
     return { kind: "invalid" };
   }
@@ -63,7 +64,7 @@ function isInviteLink(value: string): boolean {
   }
   try {
     const url = new URL(value);
-    if (url.protocol !== "openbot:" && url.protocol !== "pokebots:") return false;
+    if (!isAppLinkProtocol(url.protocol)) return false;
     parseInviteUrl(value, { selfHostedApiOrigin: selfHostedApiOrigin(url.searchParams.get("api") ?? undefined) });
     return true;
   } catch {
@@ -131,7 +132,7 @@ export function redirectIncomingLink(path: string, initial: boolean): string | n
     if (
       url.pathname !== "/join" &&
       !url.pathname.startsWith("/plugins/") &&
-      !url.pathname.startsWith(OPENBOT_AGENT_TEMPLATE_PATH_PREFIX) &&
+      !url.pathname.startsWith(POKEBOTS_AGENT_TEMPLATE_PATH_PREFIX) &&
       !isEntityAppPath
     )
       return path;

@@ -1,13 +1,13 @@
 import { isAgentModel } from "@pokebots/contracts/ipc";
-import { createOpenBotLogger } from "@pokebots/logging";
+import { createPokebotsLogger } from "@pokebots/logging";
 import { Effect, Schema } from "effect";
 import type { AcpModel } from "./acp-configuration";
 
-const logger = createOpenBotLogger("provider-runtime");
+const logger = createPokebotsLogger("provider-runtime");
 
 /**
  * Cline's own list of the models it recommends, free and ClinePass ones included. It is public: the
- * CLI reads it without the account, and so does OpenBot.
+ * CLI reads it without the account, and so does Pokebots.
  */
 export const CLINE_RECOMMENDED_MODELS_URL = "https://api.cline.bot/api/v1/ai/cline/recommended-models";
 
@@ -56,7 +56,7 @@ const CLINE_PASS_MODEL_FALLBACKS = [
 /**
  * Reads Cline's free and ClinePass models, which `cline --acp` does not list: its ACP agent lists the
  * models of the session's provider, and only the CLI's own picker reads the other tiers from Cline.
- * The agent takes a model it did not list, so OpenBot lists them and the agent runs them. Without
+ * The agent takes a model it did not list, so Pokebots lists them and the agent runs them. Without
  * the ClinePass models, a session signed in with `cline` stays on Cline Credits (#8587).
  *
  * Never fails. A list that cannot be read gives the last one that could, then the bundled one.

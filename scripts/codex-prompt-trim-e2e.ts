@@ -1,5 +1,5 @@
 // Runs the real `codex app-server` against a fake Responses server, to check that a thread with the
-// features that OpenBot sets declares no goal tools. Codex sends each other tool and its permission
+// features that Pokebots sets declares no goal tools. Codex sends each other tool and its permission
 // text as before: at Ask first Codex runs with no sandbox, and that text makes the model ask before a
 // destructive command. A local server stands in for the model and records the tools and the
 // instructions of each request, so no account or key is used.

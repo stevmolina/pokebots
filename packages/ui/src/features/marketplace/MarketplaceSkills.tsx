@@ -426,7 +426,7 @@ function CreateSkill(props: { model: MarketplaceModel }) {
 
 /**
  * The skills under a GitHub link in the search, in place of the catalog: the server reads the link
- * at its newest commit. "Add" installs that commit. OpenBot did not review these skills, so the note
+ * at its newest commit. "Add" installs that commit. Pokebots did not review these skills, so the note
  * says so above the rows.
  */
 function GithubSkills(props: { scope: MarketplaceScope; link: string }) {

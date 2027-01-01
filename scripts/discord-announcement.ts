@@ -78,7 +78,7 @@ export interface AllowedMentions {
 }
 
 /**
- * Posts `content` as OpenBot through the webhook in the environment variable `webhookVariable`.
+ * Posts `content` as Pokebots through the webhook in the environment variable `webhookVariable`.
  * Returns the problem when Discord did not post it. `docs` is where the reader finds the setup.
  */
 export async function postAnnouncement(

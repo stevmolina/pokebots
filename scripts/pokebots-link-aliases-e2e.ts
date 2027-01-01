@@ -1,9 +1,10 @@
 import assert from "node:assert/strict";
 import { mkdir, writeFile } from "node:fs/promises";
-import { createAgentTemplateShareUrl, createOpenBotAgentTemplateUrl } from "@pokebots/contracts/agent-template-links";
-import { createInviteUrl, createOpenBotInviteUrl, parseInviteUrl } from "@pokebots/contracts/invite-links";
-import { createMarketplaceShareUrl, createOpenBotMarketplaceUrl } from "@pokebots/contracts/marketplace-links";
-import { createOpenBotPluginUrl, createPluginShareUrl } from "@pokebots/contracts/plugin-links";
+import { createAgentTemplateShareUrl, createPokebotsAgentTemplateUrl } from "@pokebots/contracts/agent-template-links";
+import { createInviteUrl, parseInviteUrl, toPokebotsInviteUrl } from "@pokebots/contracts/invite-links";
+import { WEB_BUTTON_LINK_SCHEME } from "@pokebots/contracts/link-schemes";
+import { createMarketplaceShareUrl, createPokebotsMarketplaceUrl } from "@pokebots/contracts/marketplace-links";
+import { createPluginShareUrl, createPokebotsPluginUrl } from "@pokebots/contracts/plugin-links";
 import { readIncomingLink, redirectIncomingLink } from "../apps/mobile/src/features/links/model/incoming-links";
 import { findDeepLink, parseDeepLink } from "../src/main/deep-link-router";
 
@@ -18,36 +19,40 @@ const invite = {
 };
 const query = `?api=https%3A%2F%2Fapi.openbot.run&server=${invite.serverId}&fingerprint=${invite.fingerprint}&invite=${invite.token}`;
 const listings = [
-  [createOpenBotPluginUrl("sample-plugin"), createPluginShareUrl("sample-plugin"), "plugins/sample-plugin", "plugin"],
+  [createPokebotsPluginUrl("sample-plugin"), createPluginShareUrl("sample-plugin"), "plugins/sample-plugin", "plugin"],
   [
-    createOpenBotAgentTemplateUrl(templateId),
+    createPokebotsAgentTemplateUrl(templateId),
     createAgentTemplateShareUrl(templateId),
     `agents/${templateId}`,
     "agent-template",
   ],
   [
-    createOpenBotMarketplaceUrl(agent),
+    createPokebotsMarketplaceUrl(agent),
     createMarketplaceShareUrl(agent),
     "marketplace/agents/sample-agent",
     "marketplace",
   ],
   [
-    createOpenBotMarketplaceUrl(skill),
+    createPokebotsMarketplaceUrl(skill),
     createMarketplaceShareUrl(skill),
     "marketplace/skills/sample-skill",
     "marketplace",
   ],
 ] as const;
 
-assert.ok(createOpenBotInviteUrl(invite) === `openbot://join${query}`);
 assert.ok(createInviteUrl(invite) === `https://openbot.run/join${query}`);
+// A shared invitation of a self-hosted account service keeps the released scheme, and so do the site buttons until installed apps read both.
+const selfHostedInvite = { ...invite, apiUrl: "https://accounts.example" };
+const selfHostedOptions = { selfHostedApiOrigin: "https://accounts.example" };
+assert.ok(createInviteUrl(selfHostedInvite, selfHostedOptions).startsWith("openbot://join?"));
+assert.ok(toPokebotsInviteUrl(`https://openbot.run/join${query}`) === `${WEB_BUTTON_LINK_SCHEME}://join${query}`);
 for (const [app, share, path, kind] of listings) {
-  assert.equal(app, `openbot://${path}`);
+  assert.equal(app, `${WEB_BUTTON_LINK_SCHEME}://${path}`);
   assert.equal(share, `https://openbot.run/${path}`);
   const expected = parseDeepLink(app);
   assert.equal(expected?.kind, kind);
   assert.deepEqual(parseDeepLink(share), expected);
-  assert.deepEqual(findDeepLink(["--", `pokebots://${path}`]), expected);
+  assert.deepEqual(findDeepLink(["--", `openbot://${path}`]), expected);
 }
 
 function mobileLink(value: string) {
@@ -60,7 +65,7 @@ function mobileLink(value: string) {
 for (const [app, , path] of listings.slice(0, 2)) {
   const expected = mobileLink(app);
   assert.ok(expected.kind === "plugin" || expected.kind === "template");
-  assert.deepEqual(mobileLink(`pokebots://${path}`), expected);
+  assert.deepEqual(mobileLink(`openbot://${path}`), expected);
 }
 
 const untrustedQuery = query.replace("api.openbot.run", "accounts.example");
@@ -97,14 +102,15 @@ for (const path of [
   "discord-guild?nonce=sample&grant=sample",
 ]) {
   assert.ok(parseDeepLink(`openbot://${path}`));
-  assert.equal(parseDeepLink(`pokebots://${path}`), null);
+  assert.deepEqual(parseDeepLink(`pokebots://${path}`), parseDeepLink(`openbot://${path}`));
+  assert.equal(parseDeepLink(`openbot-beta://${path}`), null);
 }
 
 const report = {
   result: "passed",
   listingKinds: listings.map(([, , path]) => path),
   rejectedPerScheme: rejected.length,
-  checked: ["desktop routing", "mobile incoming links", "invite origin rules", "canonical output", "callback schemes"],
+  checked: ["desktop routing", "mobile incoming links", "invite origin rules", "written schemes", "callback schemes"],
 };
 await mkdir(".openbot-build", { recursive: true });
 await writeFile(".openbot-build/pokebots-link-aliases.json", JSON.stringify(report, null, 2));

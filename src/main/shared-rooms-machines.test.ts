@@ -16,7 +16,7 @@ import { ChannelImages } from "../backend/channel-images";
 import { ChannelService } from "../backend/channel-service";
 import { runCauseEffect } from "../backend/effect-boundary";
 import { MailboxStore } from "../backend/mailbox-store";
-import { OpenBotDatabase } from "../backend/openbot-database";
+import { PokebotsDatabase } from "../backend/pokebots-database";
 import { ChannelBridgeService } from "./channel-bridge-service";
 import { RoomsService } from "./rooms-service";
 import { SharedRoomsService } from "./shared-rooms-service";
@@ -92,7 +92,7 @@ let machines = 0;
 async function openHost(person: string, bots: [string, string][]) {
   const machine = `${person}-machine-${++machines}`;
   const dir = join(root, machine);
-  const database = new OpenBotDatabase(dir);
+  const database = new PokebotsDatabase(dir);
   await Effect.runPromise(database.initialize());
   const summaries = bots.map(([id, name]) => agent(dir, id, name));
   const mailbox = new MailboxStore(dir, join(dir, "shared"), database);

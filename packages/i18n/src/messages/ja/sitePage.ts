@@ -124,7 +124,7 @@ export const messages = {
   "sitePage.marketplace.emptySkillsQuery": "「{query}」に一致するスキルはありません。",
   "sitePage.marketplace.emptyApps": "一致するアプリはありません。",
   "sitePage.marketplace.breadcrumb": "パンくずリスト",
-  "sitePage.marketplace.addToOpenBot": "Pokebots に追加",
+  "sitePage.marketplace.addToPokebots": "Pokebots に追加",
   "sitePage.marketplace.addFromApp":
     "{name} は Pokebots の中から追加します。アプリを入手してから、このリンクをもう一度開いてください。",
   "sitePage.marketplace.downloadFor": "{platform} 版をダウンロード",

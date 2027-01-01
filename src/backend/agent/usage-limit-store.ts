@@ -1,9 +1,9 @@
-import { createOpenBotLogger } from "@pokebots/logging";
+import { createPokebotsLogger } from "@pokebots/logging";
 import { Effect, Schema, Semaphore } from "effect";
 import { writeJsonFileAtomically } from "../atomic-json-file";
 import { readVersionedJsonFile, type VersionedJsonFormat } from "../versioned-json-store";
 
-const logger = createOpenBotLogger("usage-limit");
+const logger = createPokebotsLogger("usage-limit");
 
 /** A plan limit that names its reset: the provider account and model that the plan refused. */
 export interface PersistedLimit {

@@ -62,7 +62,7 @@ const tab = (title: string) =>
     .getByRole("tab", { name: new RegExp(`^${literal(title)}`) });
 
 function listTasks(): Promise<AgentTasksSnapshot> {
-  return page.evaluate((id) => window.openbot.agent.listTasks(id), agentId);
+  return page.evaluate((id) => window.pokebots.agent.listTasks(id), agentId);
 }
 
 async function readTask(): Promise<AgentTask | undefined> {
@@ -71,13 +71,13 @@ async function readTask(): Promise<AgentTask | undefined> {
 
 function search(includeSideThreads: boolean): Promise<ConversationSearchPage> {
   return page.evaluate(
-    (input) => window.openbot.agent.searchConversationMessages(input),
+    (input) => window.pokebots.agent.searchConversationMessages(input),
     includeSideThreads ? { query: word, agentId, includeSideThreads } : { query: word, agentId },
   );
 }
 
 const agent = await page.evaluate(async (id) => {
-  const found = (await window.openbot.agent.listAgents()).find((candidate) => candidate.id === id);
+  const found = (await window.pokebots.agent.listAgents()).find((candidate) => candidate.id === id);
   if (!found) throw new Error(`Unknown agent: ${id}`);
   return { name: found.name };
 }, agentId);
@@ -87,7 +87,7 @@ try {
 
   // 1. A side thread with the word.
   const task = await page.evaluate(
-    (input) => window.openbot.agent.startTask({ ...input, clientMessageId: crypto.randomUUID() }),
+    (input) => window.pokebots.agent.startTask({ ...input, clientMessageId: crypto.randomUUID() }),
     { agentId, text: `Reply with the single word ready. Do not use tools. Reference ${word}.` },
   );
   taskId = task.id;
@@ -148,7 +148,7 @@ try {
   await page.screenshot({ path: resolve(OUT, "3-search-opened-thread.png") });
 
   // 4. An archived thread is not in the results.
-  await page.evaluate((input) => window.openbot.agent.closeTask(input), { agentId, taskId: task.id });
+  await page.evaluate((input) => window.pokebots.agent.closeTask(input), { agentId, taskId: task.id });
   await waitFor(page, "the archive", readTask, (archived) => archived?.state === "closed");
   report.archived = { withSideThreads: (await search(true)).results.length };
   assert.equal(report.archived.withSideThreads, 0, "The search finds an archived thread.");
@@ -157,7 +157,7 @@ try {
   if (taskId) {
     const id = taskId;
     await page
-      .evaluate((input) => window.openbot.agent.deleteTask(input), { agentId, taskId: id })
+      .evaluate((input) => window.pokebots.agent.deleteTask(input), { agentId, taskId: id })
       .catch(() => undefined);
   }
   writeReport("agent-threads-routing-e2e", report);

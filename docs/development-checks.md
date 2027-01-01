@@ -86,7 +86,7 @@ the codegen inputs and of the route file names differs from `.expo/codegen-input
 an output is missing. File times do not decide: a checkout changes them, and Uniwind does not write a
 file whose content is the same.
 
-In CI, `check:desktop:static` checks the UI, runs lint and desktop type checks, builds the app,
+`check:desktop:static` checks the UI, runs lint and desktop type checks, builds the app,
 and checks the preload. One project type check, such as `typecheck:node` or
 `typecheck:renderer`, takes under 10 seconds and less than 1.5 GB of memory. The aggregate
 `bun run typecheck` command starts all projects at once and can use about 8 GB.
@@ -96,7 +96,7 @@ Its main jobs are:
 
 | Job | Runner | Commands |
 | --- | --- | --- |
-| Check | `ubuntu-latest` | `bun run knip:check`, `bun run check:assets`, `bun run check:doc-links`, `bun run check:migrations`, then `bun run check:desktop:static` and the released schema check in parallel |
+| Check | `ubuntu-latest` | `bun run check:assets`, `bun run check:doc-links`, `bun run check:migrations` when the database code changes, then lint, the UI and type checks, the build, `bun run knip:check` and the released schema check in parallel |
 | Catalogs and ratchets | `ubuntu-latest` | `bun run i18n:check`, `bun run types:ratchet`, `bun run check:agent-context`, `bun scripts/whats-new-translations.ts` and `bun run check:app-minimum-version` in parallel, when code changes |
 | Browser smoke (1/2, 2/2) | `ubuntu-latest` | Part 1: `xvfb-run -a bun run test:browser`. Part 2: `test:browser-agent-session` first, then `test:browser-steps`, `test:browser-dialogs`, `test:browser-fingerprint` and `test:browser-ambiguous-targets` |
 | Tests (desktop) | `ubuntu-latest` | `bun run test:desktop` |
@@ -116,10 +116,20 @@ CI itself. For other pull requests they run on `main` after the merge. A draft n
 its last job is `Draft checks pass`, so a draft run cannot satisfy branch protection.
 `gh workflow run ci.yml --ref <branch>` runs every job on a branch.
 
+A pull request with no sensitive path and no change to a tool, its settings or a dependency is
+`scoped`: lint reads only the changed files, and `Tests (desktop)` runs only the tests that import a
+changed file, plus the IPC coverage test. A test that reads another source file as text, or a lint
+error that a change causes in a file it does not touch, shows on `main`, which runs both in full.
+A change of only `packages/ui` skips the released schema check and `Surfaces`: they do not read it.
+
+A push to `main` runs each lane that a commit since the last green run of `main` can affect
+([last-green-main.sh](../.github/scripts/last-green-main.sh)). It runs every lane when it cannot
+read that run.
+
 CI uses native GitHub Actions `parallel` groups. Each group waits for all its steps and fails
 if a step fails. The steps have separate logs. The groups run in this order:
 
-- `Check` runs `check:desktop:static` and the released schema check together, and `Catalogs and
+- `Check` runs the steps of `check:desktop:static`, knip and the released schema check together, and `Catalogs and
   ratchets` runs its five checks together. They retain the `CODE` condition, so Markdown-only changes run only the link check after setup.
   The desktop build still completes before `verify:preload`.
 - Each `Browser smoke` part completes checkout, then runs `Set up Bun` and virtual-display installation
@@ -137,7 +147,7 @@ deployment dependencies keep their existing order. Local commands do not change.
 times on GitHub before claiming a time reduction; parallel steps share the runner's resources.
 
 The `Provider CLI canary` workflow is not a pull request check. It runs every six hours on the newest
-upstream provider CLIs, which reach users without an OpenBot release; see
+upstream provider CLIs, which reach users without a Pokebots release; see
 [Provider CLI updates](architecture/providers.md#provider-cli-updates).
 
 The `Provider live E2E` workflow is not a pull request check either. It runs only when somebody
@@ -198,7 +208,7 @@ of a file that a lane reads into `docs/` still runs the lane.
 
 `verify:preload` reads `out/preload` after the build. TypeScript checks the preload source, but
 the renderer gets the bundle. The script runs each bundle in a `node:vm` context with a fake
-Electron and checks that `window.openbot` has exactly one function for each endpoint that
+Electron and checks that `window.pokebots` has exactly one function for each endpoint that
 `IPC_ENDPOINTS` names, and that each function uses the channel of its endpoint. It also rejects
 `import()` and a `require` of a module that a sandboxed preload cannot load. It takes less than one
 second.
@@ -415,7 +425,7 @@ The UI fixtures have two trees. `renderer` breaks every check beside valid examp
 a valid example without changing the failure count in the first tree.
 
 The shared UI Biome override also runs `tools/ui-foundation/no-desktop-preload.grit`.
-It rejects direct `window.openbot` and `globalThis.openbot` access, including optional and
+It rejects direct `window.pokebots` and `globalThis.pokebots` access, including optional and
 literal indexed forms. Browser APIs, comments, and string documentation remain valid.
 Its positive and negative fixtures run in `scripts/ui-foundation-check.test.ts`.
 
@@ -448,11 +458,11 @@ baseline. Do not name the script `typecheck:*`:
 
 ### Agent context budget
 
-`bun run check:agent-context` holds the text that OpenBot adds to an agent's context to the byte
+`bun run check:agent-context` holds the text that Pokebots adds to an agent's context to the byte
 counts in `tools/agent-context/budget.json`. It uses the same rules as the type debt ratchet
 (`scripts/debt-ratchet.ts`): more bytes fail, and fewer bytes fail until `--write` lowers the
 baseline. A raise is a hand edit that a reviewer sees. The fixture agent has no memories, teammates,
-skills, or connected vault, so the counts measure only OpenBot's own text:
+skills, or connected vault, so the counts measure only Pokebots's own text:
 
 - `instructions.claude` and `instructions.codex`: `developerInstructions()` with the options of each
   provider.

@@ -25,10 +25,6 @@
       "reason": "Documentation describes upstream OpenBot, the fork and the released identities."
     },
     {
-      "path": "AGENTS.md",
-      "reason": "Repository guidance explains the fork and its released identities."
-    },
-    {
       "path": "README.md",
       "reason": "Prose about the fork and upstream."
     },
@@ -103,14 +99,6 @@
       "reason": "The Mac fixture checks released app names. It and the custom build sign with the legacy certificate name."
     },
     {
-      "pattern": "“OpenBot”|「OpenBot」",
-      "reason": "Quoted provider app name in Slack and Discord connection instructions. See apps/slack-app manifests and apps/discord-app/README.md."
-    },
-    {
-      "pattern": "@OpenBot(?!\\w)",
-      "reason": "Slack and Discord mention and invite instructions use the documented provider bot handle."
-    },
-    {
       "pattern": "~/OpenBot\\b|\\$HOME/OpenBot\\b|\\\"OpenBot\\\", \\\"(?:Bots|Shared|Agents|Workspaces|Attachments|backups)\\\"",
       "reason": "The released data folder ~/OpenBot."
     },
@@ -153,6 +141,14 @@
     {
       "pattern": "^\\s*const LEGACY_(?:TEAMMATE_HEADER|HANDOFF_START|SESSION_NAME_PREFIX) = \"[^\"]*OpenBot[^\"]*\";$",
       "reason": "Prompts, handoffs and session names saved before the rename. The app still reads them."
+    },
+    {
+      "pattern": "^\\s*export const PREVIOUS_WORKSPACE_FOLDER_NAME = \"OpenBot\";$",
+      "reason": "The agent folder of released installs, which the official OpenBot app also uses. The folder move reads it."
+    },
+    {
+      "pattern": "^.*\\(\\?:Pokebots\\|OpenBot\\)\\\\/Shared\\\\/.*$",
+      "reason": "Messages and stored paths name the shared folder under its old name too."
     }
   ]
 }

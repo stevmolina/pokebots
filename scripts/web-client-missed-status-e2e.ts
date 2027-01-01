@@ -10,10 +10,10 @@
 import assert from "node:assert/strict";
 import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
-import { createOpenBotLogger } from "@pokebots/logging";
+import { createPokebotsLogger } from "@pokebots/logging";
 import { devices, webkit } from "playwright-core";
 
-const logger = createOpenBotLogger("web-client-missed-status-e2e");
+const logger = createPokebotsLogger("web-client-missed-status-e2e");
 const ROOT = resolve(import.meta.dirname, "..");
 const OUT = resolve(ROOT, ".openbot-build", "web-client-missed-status");
 const STORY = "web-workspace--missed-ready-status";

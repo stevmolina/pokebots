@@ -2,7 +2,7 @@
 //
 // Each run is a single event at a UTC time. The routine calendar already places each run with the
 // schedule code that fires it, daylight saving time included, so the file needs no time zone rules
-// and a calendar app cannot place a run at a time where OpenBot does not fire it.
+// and a calendar app cannot place a run at a time where Pokebots does not fire it.
 
 import type { RoutineCalendar } from "@pokebots/contracts/ipc";
 

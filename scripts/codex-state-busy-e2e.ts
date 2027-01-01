@@ -39,7 +39,7 @@ const { ConversationRuntime } = await import("../src/backend/agent/conversation-
 const { ProviderRuntime } = await import("../src/backend/agent/provider-runtime");
 const { AgentStore } = await import("../src/backend/agent-store");
 const { runCauseEffect } = await import("../src/backend/effect-boundary");
-const { OpenBotDatabase } = await import("../src/backend/openbot-database");
+const { PokebotsDatabase } = await import("../src/backend/pokebots-database");
 const { BUILT_IN_PROVIDER_DRIVERS, NO_PROVIDER_CREDENTIALS } = await import("../src/backend/provider-drivers");
 
 // The mode applies to each process that starts while it is set: `slow` answers `initialize` late,
@@ -134,7 +134,7 @@ async function installFakeCodex(directory: string): Promise<string> {
 }
 
 function runtime(executable: string) {
-  const store = new AgentStore(join(root, "profile"), home, new OpenBotDatabase(join(root, "profile")));
+  const store = new AgentStore(join(root, "profile"), home, new PokebotsDatabase(join(root, "profile")));
   const providers = new ProviderRuntime({
     offProviders: BUILT_IN_PROVIDER_DRIVERS.map((driver) => driver.id).filter(
       (id) => id !== "codex" && id !== "opencode",

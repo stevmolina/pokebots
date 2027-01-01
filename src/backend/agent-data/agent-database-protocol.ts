@@ -28,7 +28,7 @@ export interface AgentDatabaseStatement {
   databasePath: string;
   mode: AgentDatabaseMode;
   /**
-   * OpenBot's own setup statement rather than an agent's. Only `AgentTables` sets it, and it means
+   * Pokebots's own setup statement rather than an agent's. Only `AgentTables` sets it, and it means
    * two things: create the file if it is missing, and allow this one statement to write the
    * reserved metadata table. No agent-authored SQL ever reaches a request with this set.
    */
@@ -83,7 +83,7 @@ export interface AgentDatabaseRows {
 /**
  * Why a statement did not run. Never an `Error`: its stack quotes absolute paths, and every one of
  * these sentences is read by a model and may be read by the user. `newer-schema`: a newer release of
- * OpenBot made the file, and this build does not open it.
+ * Pokebots made the file, and this build does not open it.
  */
 export interface AgentDatabaseFailure {
   kind: "sqlite" | "not-authorized" | "size-limit" | "busy" | "missing" | "newer-schema" | "internal";

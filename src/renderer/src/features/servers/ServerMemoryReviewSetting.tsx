@@ -1,4 +1,4 @@
-import type { HostMemoryReview, OpenBotDesktopApi } from "@pokebots/contracts/ipc";
+import type { HostMemoryReview, PokebotsDesktopApi } from "@pokebots/contracts/ipc";
 import {
   Item,
   ItemActions,
@@ -15,10 +15,10 @@ import { useText } from "@pokebots/ui/text";
 import { createEffect, createSignal, Show, untrack } from "solid-js";
 
 /** The memory review calls of one server's host. The desktop reaches them through main. */
-export type HostMemoryReviewCalls = Pick<OpenBotDesktopApi["hostAdmin"], "getMemoryReview" | "setMemoryReview">;
+export type HostMemoryReviewCalls = Pick<PokebotsDesktopApi["hostAdmin"], "getMemoryReview" | "setMemoryReview">;
 
 export interface ServerMemoryReviewOptions {
-  /** The calls of a client with no `window.openbot`, such as the web client. */
+  /** The calls of a client with no `window.pokebots`, such as the web client. */
   calls?: HostMemoryReviewCalls;
 }
 
@@ -42,7 +42,7 @@ export function ServerMemoryReviewSetting(
   },
 ) {
   const { t, errorMessage } = useText();
-  const calls = (): HostMemoryReviewCalls => props.calls ?? window.openbot.hostAdmin;
+  const calls = (): HostMemoryReviewCalls => props.calls ?? window.pokebots.hostAdmin;
   const [settings, setSettings] = createSignal<HostMemoryReview | null>(null);
   const [loadError, setLoadError] = createSignal<string | null>(null);
   /** Bumped for each server and each change, so an earlier answer is dropped. */

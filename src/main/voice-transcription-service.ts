@@ -34,7 +34,7 @@ import {
   formatWhisperPrompt,
 } from "@pokebots/contracts/voice-dictionary";
 import { sourceText } from "@pokebots/i18n/source";
-import { createOpenBotLogger } from "@pokebots/logging";
+import { createPokebotsLogger } from "@pokebots/logging";
 import { Effect, Exit, Fiber, Scope, Semaphore } from "effect";
 import { cleanupTranscriptWithGemini, voiceAiCleanupAvailable } from "./voice-ai-cleanup";
 import { savedKeyError, type VoiceApiKeyStore } from "./voice-api-key-store";
@@ -61,7 +61,7 @@ import type {
   VoiceTranscriptionResponse,
 } from "./voice-transcription-protocol";
 
-const logger = createOpenBotLogger("voice-transcription-service");
+const logger = createPokebotsLogger("voice-transcription-service");
 
 const TRANSCRIPTION_TIMEOUT_MS = 180_000;
 /** Groq's OpenAI-compatible API. Only the recording, the model and the language go there. */

@@ -112,11 +112,11 @@ probe_provider() {
 # resolvers in src/backend/cli.ts and the readiness checks in
 # src/main/session-runner-metrics.ts. Antigravity is never taken from the IDE
 # command of the same name: the override wins, then the managed names.
-CODEX_BIN=${OPENBOT_CODEX_PATH:-$(first_on_path codex || true)}
-CLAUDE_BIN=${OPENBOT_CLAUDE_PATH:-$(first_on_path claude || true)}
+CODEX_BIN=${POKEBOTS_CODEX_PATH:-${OPENBOT_CODEX_PATH:-$(first_on_path codex || true)}}
+CLAUDE_BIN=${POKEBOTS_CLAUDE_PATH:-${OPENBOT_CLAUDE_PATH:-$(first_on_path claude || true)}}
 MUSE_BIN=$(first_on_path muse || true)
 GROK_BIN=$(first_on_path grok || true)
-ANTIGRAVITY_BIN=${OPENBOT_ANTIGRAVITY_PATH:-$(first_on_path agy || true)}
+ANTIGRAVITY_BIN=${POKEBOTS_ANTIGRAVITY_PATH:-${OPENBOT_ANTIGRAVITY_PATH:-$(first_on_path agy || true)}}
 
 if [ -n "$CODEX_BIN" ]; then
   read -r CODEX_READY CODEX_VERSION <<<"$(probe_provider codex "$CODEX_BIN" "$CODEX_BIN" login status)"

@@ -10,7 +10,7 @@ const STARTUP_FILE = "startup-history.json";
 const WORKSPACE_WAIT_MS = 2 * 60_000;
 
 /**
- * `warm`: OpenBot started earlier since the computer booted. `cold`: the first start since the boot.
+ * `warm`: Pokebots started earlier since the computer booted. `cold`: the first start since the boot.
  * `updated`: the first start of this app version. `unknown`: no earlier start is saved, or the saved
  * start was not read before the summary went.
  *

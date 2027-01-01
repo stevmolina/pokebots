@@ -25,7 +25,7 @@ case "$1" in '' | *[!A-Za-z0-9._:-]*) usage ;; esac
 case "$2" in '' | *[!A-Za-z0-9._:-]*) usage ;; esac
 case "$5" in *[!A-Za-z0-9._:-]*) usage ;; esac
 
-dir=${OPENBOT_AUTOMATION_DIR:-$(dirname "$0")}
+dir=${POKEBOTS_AUTOMATION_DIR:-${OPENBOT_AUTOMATION_DIR:-$(dirname "$0")}}
 request_seconds=${WAKE_REQUEST_SECONDS:-30}
 newline='
 '

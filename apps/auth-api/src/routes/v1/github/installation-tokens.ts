@@ -13,8 +13,8 @@ import { requestSourceIp } from "../../../server/source-ip";
 
 /**
  * Installation tokens of the Pokebots GitHub App, so that GitHub shows an agent's work as
- * `pokebotsapp[bot]`. The bearer is the GitHub user token of the OpenBot computer, not an OpenBot
- * session: the app works without an OpenBot account. GitHub checks the token, and the answer holds
+ * `pokebotsapp[bot]`. The bearer is the GitHub user token of the Pokebots computer, not a Pokebots
+ * session: the app works without a Pokebots account. GitHub checks the token, and the answer holds
  * only the repositories where that user can push.
  */
 export const Route = createFileRoute("/v1/github/installation-tokens")({

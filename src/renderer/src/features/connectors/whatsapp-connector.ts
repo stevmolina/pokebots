@@ -40,8 +40,8 @@ export type WhatsAppPort = Pick<
   | "setWhatsAppStatusReactions"
 >;
 
-/** This computer's WhatsApp, through main. Read on each call: tests and stories replace `window.openbot`. */
-export const whatsappPort = (): WhatsAppPort => window.openbot.messaging;
+/** This computer's WhatsApp, through main. Read on each call: tests and stories replace `window.pokebots`. */
+export const whatsappPort = (): WhatsAppPort => window.pokebots.messaging;
 
 /** The `whatsapp-connector-v1` requests to a joined server: main's, or the browser client's. */
 export type HostWhatsAppApi = Pick<
@@ -70,7 +70,7 @@ export type HostWhatsAppApi = Pick<
  */
 export function hostWhatsAppPort(
   serverId: () => string | undefined,
-  host: () => HostWhatsAppApi = () => window.openbot.messaging,
+  host: () => HostWhatsAppApi = () => window.pokebots.messaging,
 ): WhatsAppPort {
   const call = <T>(method: (api: HostWhatsAppApi, serverId: string) => Promise<T>) => {
     const id = serverId();

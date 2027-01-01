@@ -23,7 +23,7 @@ process.env.PATH = root + ":/usr/bin:/bin";
 const { AgentService } = await import("../src/backend/agent-service");
 const { AgentStore } = await import("../src/backend/agent-store");
 const { MailboxStore } = await import("../src/backend/mailbox-store");
-const { OpenBotDatabase } = await import("../src/backend/openbot-database");
+const { PokebotsDatabase } = await import("../src/backend/pokebots-database");
 
 writeFileSync(
   executable,
@@ -73,7 +73,7 @@ if (process.argv.includes("--version")) {
 );
 
 async function open() {
-  const database = new OpenBotDatabase(userData);
+  const database = new PokebotsDatabase(userData);
   const store = new AgentStore(userData, home, database);
   const mailbox = new MailboxStore(userData, store.sharedRoot, database);
   const service = new AgentService({

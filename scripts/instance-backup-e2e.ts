@@ -1,7 +1,7 @@
 // End-to-end check of `openbot-instance backup`, `verify`, `restore` and `backups`
 // (docs/docker.md#backups). It runs the real script as root in a privileged Docker-in-Docker
 // container, with a loop-mounted ext4 data disk, as on a host of `docker/instances`. The instance is
-// a small stand-in container with the release label of an OpenBot image, not the OpenBot image: the
+// a small stand-in container with the release label of a Pokebots image, not the Pokebots image: the
 // check is of the script, its archive and its failure paths. The data has an `openbot.db` of the
 // latest schema and a shared tables database, which the verification opens with sqlite3.
 // At the end, `auto-update` installs a newer stand-in from a registry in that container, and then one
@@ -19,14 +19,14 @@ import { readFileSync } from "node:fs";
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { DatabaseSync } from "node:sqlite";
-import { migrateOpenBotDatabase } from "../src/backend/openbot-database-schema";
+import { migratePokebotsDatabase } from "../src/backend/pokebots-database-schema";
 
 const reportRoot = resolve(".openbot-build/instance-backup-e2e");
 const dind = `openbot-backup-e2e-${randomBytes(4).toString("hex")}`;
 const script = "/opt/openbot-docker/instances/openbot-instance";
 const data = "/srv/openbot/main/data";
 const agentId = "agent-e2e-1";
-/** A provider CLI that OpenBot downloaded: no backup has it, and a restore keeps the one of the instance. */
+/** A provider CLI that Pokebots downloaded: no backup has it, and a restore keeps the one of the instance. */
 const providerCli = ".config/OpenBot/provider-runtimes/claude/bin/claude";
 /** Caches: no backup has them. */
 const caches = [
@@ -101,7 +101,7 @@ async function writeFixture(root: string): Promise<void> {
   const now = new Date().toISOString();
   const db = new DatabaseSync(join(config, "openbot.db"));
   try {
-    migrateOpenBotDatabase(db);
+    migratePokebotsDatabase(db);
     db.prepare(
       "INSERT INTO projection_agents (agent_id, thread_id, model, updated_at, sort_order, agent_json, last_event_sequence) VALUES (?, ?, 'test', ?, 0, ?, 1)",
     ).run(agentId, "thread-e2e-1", now, JSON.stringify({ id: agentId, name: "E2E" }));
@@ -145,8 +145,8 @@ async function writeFixture(root: string): Promise<void> {
   }
 }
 
-// The stand-in for the OpenBot image: it has the release label, runs as UID 1000, and writes a file
-// when it gets the stop signal, as OpenBot closes its database.
+// The stand-in for the Pokebots image: it has the release label, runs as UID 1000, and writes a file
+// when it gets the stop signal, as Pokebots closes its database.
 const standIn = `FROM alpine:3.22
 ARG VERSION=0.40.0
 ARG SERVER=online

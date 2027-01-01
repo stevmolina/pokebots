@@ -7,7 +7,7 @@
 // CoreFoundation ownership: a "Copy" or "Create" result is released once, a "Get" result never.
 
 import { createRequire } from "node:module";
-import { createOpenBotLogger, toLogValue } from "@pokebots/logging";
+import { createPokebotsLogger, toLogValue } from "@pokebots/logging";
 import { Effect, Schema } from "effect";
 import type { Rectangle } from "electron";
 import type * as Koffi from "koffi";
@@ -24,7 +24,7 @@ import {
   type WindowPixels,
 } from "./native-target-finder";
 
-const logger = createOpenBotLogger("screen-picker");
+const logger = createPokebotsLogger("screen-picker");
 const requireModule = createRequire(import.meta.url);
 
 /** A pointer to a CoreFoundation object. koffi gives a BigInt, and null for a null pointer. */
