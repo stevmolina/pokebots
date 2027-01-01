@@ -995,13 +995,15 @@ the machine. The runner side is in [Computer Use](computer-use.md#bot-sessions-o
   agent's own chat and a session with no thread, such as a channel or a messaging conversation, always run on the
   home. A routine run in its own side thread uses the machine of that thread.
 - **Default for a new side thread.** A new side thread that names no machine waits for Auto (event
-  `agent-thread.default-auto-waiting`): a thread that an agent, a teammate message, a routine or the host
+  `agent-thread.default-auto-waiting`): a thread that an agent, a teammate message or the host
   makes, a branch, a queued message that moves to a task, and a client start with no `runOn`. `runOn` null,
   or `machine: "home"` of `start_task` and `start_agent_task`, is an explicit choice of the home. These tools
   can also name a trusted server. A desktop stays a person's choice. No member sends an agent's message, so
   Auto then uses the runners of the member who manages the agent (`SessionRunnerPort.memberFor`). Such a
-  thread starts on the home when no machine can use Auto. A runner does not have the files of the agent's
-  workspace. The released live voice draft route takes no null `runOn`, so a home pick for a voice thread on
+  thread starts on the home when no machine can use Auto. An owner server can use a shared agent folder. Set POKEBOTS_SHARED_AGENT_ROOT
+  on the runner to the mounted Agents folder. The marker file .pokebots-shared in that folder enables
+  Auto for main chats. The runner checks for the marker and the agent folder at each turn. A manual
+  choice takes priority. Dedicated routine threads keep their existing placement. The released live voice draft route takes no null `runOn`, so a home pick for a voice thread on
   a joined server is not kept.
 - **No silent fallback.** The home never starts the provider for a session that has a runner. When the runner is
   offline, or may no longer run that agent, the turn fails with a clear sentence (`SessionRunnerHost.refusal`). The

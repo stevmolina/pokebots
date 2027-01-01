@@ -18,8 +18,8 @@ import {
   type AgentComputerFailed,
 } from "./agent-computer-api";
 
-const machineId = z.string().trim().min(1).max(200).describe("Id from computer_start or computer_list.");
-const remotePath = z.string().trim().min(1).max(4_096).describe("Absolute path on the machine.");
+const machineId = z.string().trim().min(1).max(200).describe("computer_start or computer_list ID");
+const remotePath = z.string().trim().min(1).max(4_096).describe("Absolute remote path.");
 
 const startSchema = z.strictObject({
   context: z
@@ -27,7 +27,7 @@ const startSchema = z.strictObject({
     .trim()
     .regex(AGENT_COMPUTER_CONTEXT_PATTERN)
     .describe(
-      "Machine label: a-z, 0-9 and -, up to 32. The same label resumes that machine with its files and logins; a new label makes a new machine. Labels are in other_contexts and computer_list.",
+      "Reuse a label from other_contexts or computer_list to resume files and logins. New labels create machines (1-32 lowercase letters, digits or hyphens).",
     ),
   size: z
     .enum(AGENT_COMPUTER_SIZES)

@@ -2382,6 +2382,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
             !agent ||
             !head ||
             !this.#sessionRunners?.hasSharedWorkspace?.(agentId) ||
+            (agent.threadId && this.#attention.hasAttentionForThread(agentId, agent.threadId)) ||
             !chatUsesAuto(this.#store.database, agentId)
           )
             return null;

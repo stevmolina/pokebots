@@ -92,11 +92,7 @@ export const STOP_AGENT_TASK_TOOL = "stop_agent_task";
 const identifier = z.string().trim().min(1).max(INPUT_LIMITS.identifier);
 
 const threadOptions = {
-  machine: identifier
-    .optional()
-    .describe(
-      'Leave out: Pokebots chooses the machine (Auto). Name one only when the work needs its files, programs or sign-ins: "home" (the only machine with your workspace files) or a server\'s name, such as OVH. All are equal choices.',
-    ),
+  machine: identifier.optional(),
   provider: z.enum(AGENT_PROVIDERS).optional(),
   model: z.string().trim().min(1).max(INPUT_LIMITS.modelName).optional(),
   reasoningEffort: z.enum(AGENT_REASONING_EFFORTS).optional(),
