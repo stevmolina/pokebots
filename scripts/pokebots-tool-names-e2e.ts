@@ -9,16 +9,18 @@
 // 3. A host of an earlier release with this runner: it declares `openbot`, and gets `openbot` back.
 // 4. A saved transcript with the old names reads as it did.
 //
+// 5. The old copies of the built-in skills and the saved Codex approvals move to the new names.
+//
 // `bun run test:tool-names`. Writes .openbot-build/pokebots-tool-names-e2e/report.json.
 import assert from "node:assert/strict";
 import { EventEmitter } from "node:events";
-import { mkdirSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { mkdtemp, rm } from "node:fs/promises";
 import { createServer } from "node:http";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { AGENT_PROVIDERS, defaultProviderModel } from "@pokebots/contracts/ipc";
+import { AGENT_PROVIDERS, type AgentSummary, defaultProviderModel } from "@pokebots/contracts/ipc";
 import { type DynamicRecord, isDynamicRecord, isString } from "@pokebots/contracts/runtime-values";
 import { LEGACY_TOOL_NAMESPACE, legacyToolNamespace } from "@pokebots/contracts/tool-names";
 import { Effect } from "effect";
@@ -150,6 +152,8 @@ const { OpenBotDatabase } = await import("../src/backend/openbot-database");
 const { visibleDynamicTools } = await import("../src/backend/agent/tool-catalog");
 const { openBotTool } = await import("../src/backend/agent/thread-items");
 const { isNoUpdateToolCall } = await import("../src/backend/agent/routine-quiet-runs");
+const { readCodexMcpConfig } = await import("../src/backend/agent/codex-mcp-config");
+const { ManagedSkillService, DATA_SKILL_SLUG } = await import("../src/main/managed-skill-service");
 
 interface ClientEvents {
   notification: [notification: AppServerNotification];
@@ -374,6 +378,41 @@ async function runRunnerForEarlierHost(calls: readonly Call[]) {
   return { ...current, calls: received, items };
 }
 
+/** Codex's user configuration file, as its app server reads and writes it. */
+class CodexFiles extends Claude {
+  files: DynamicRecord = {};
+  edits: unknown;
+
+  override request<T>(method: string, params: unknown, decoder: ResponseDecoder<T>) {
+    if (method === "config/batchWrite") {
+      this.edits = isDynamicRecord(params) ? params.edits : null;
+      return providerSync(() => decoder({}));
+    }
+    const layers = [{ name: { type: "user", file: "config.toml" }, version: "1", config: this.files }];
+    return providerSync(() => decoder({ config: this.files, layers }));
+  }
+}
+
+function skillsAgent(workspacePath: string): AgentSummary {
+  return {
+    id: "agent-skills",
+    name: "Skills",
+    title: "",
+    description: "Owns a workspace.",
+    notifications: false,
+    provider: "claude",
+    model: CLAUDE_MODEL,
+    reasoningEffort: "medium",
+    threadId: "thread-skills",
+    workspacePath,
+    preview: "",
+    updatedAt: "2027-01-01T00:00:00.000Z",
+    avatarSeed: "skills",
+    avatarHue: null,
+    avatarUrl: null,
+  };
+}
+
 const report: { passed: boolean; passes: string[]; runs: DynamicRecord[]; error?: string | undefined } = {
   passed: false,
   passes: [],
@@ -470,6 +509,38 @@ try {
   assert.equal(isNoUpdateToolCall({ id: "5", type: "toolCall", name: "mcp__openbot__routine_no_update" }), true);
   assert.equal(openBotTool({ id: "6", type: "mcpToolCall", server: "docs", tool: "list_agents" }), null);
   pass("a saved transcript with the old names is read as before, and another server's tool is not taken for ours");
+
+  // The app removes the old copies that it wrote, and nothing else.
+  const skills = join(root, "skills-workspace");
+  const old = join(skills, ".claude", "skills", "openbot-data");
+  const ownOld = join(skills, ".agents", "skills", "openbot-data");
+  const marker = `${JSON.stringify({ managedBy: "openbot", slug: "openbot-data", version: 1 })}\n`;
+  for (const folder of [old, ownOld]) {
+    mkdirSync(folder, { recursive: true });
+    writeFileSync(join(folder, "SKILL.md"), "---\nname: openbot-data\n---\n");
+  }
+  writeFileSync(join(old, ".openbot-managed.json"), marker);
+  const source = resolve(import.meta.dirname, "../resources/managed-skills/pokebots-data/SKILL.md");
+  const service = new ManagedSkillService(source, undefined, undefined, DATA_SKILL_SLUG);
+  const synced = await runCauseEffect(service.syncAgent(skillsAgent(skills)));
+  assert.equal(synced, true);
+  assert.equal(existsSync(old), false, "the copy that the app wrote stays");
+  assert.equal(existsSync(join(ownOld, "SKILL.md")), true, "the user's own skill is gone");
+  assert.equal(existsSync(join(skills, ".claude", "skills", "pokebots-data", "SKILL.md")), true);
+  pass("the old built-in skill copy is replaced, and a user's skill of the same name stays");
+
+  // Codex keeps tool approvals beside a disabled placeholder of each server.
+  const approvals = { search: { approval_mode: "approve" } };
+  const placeholder = { command: "openbot-mcp", enabled: false, tools: approvals };
+  const codex = new CodexFiles({ executable: claudeExecutable, version: "bundled" }, false);
+  codex.files = { mcp_servers: { openbot_docs: placeholder } };
+  await runCauseEffect(
+    readCodexMcpConfig(codex, () => ({ pokebots_docs: { command: "docs-server", args: [], env: {}, enabled: true } })),
+  );
+  assert.deepEqual(codex.edits, [
+    { keyPath: "mcp_servers.pokebots_docs", value: { ...placeholder, enabled: false }, mergeStrategy: "replace" },
+  ]);
+  pass("saved Codex approvals are copied to the new server key, and the old entry stays");
 
   report.passed = true;
 } catch (error) {
