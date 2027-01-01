@@ -5,6 +5,7 @@ a self-hosted Signal service, and shared packages.
 
 The architecture notes are in one file for each topic:
 
+- [Pokebots services](services.md): each external service, its configuration names and its code
 - [Repository structure](architecture/structure.md)
   - [Workspace map](architecture/structure.md#workspace-map)
   - [Dependency direction](architecture/structure.md#dependency-direction)

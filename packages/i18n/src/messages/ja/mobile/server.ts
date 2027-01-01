@@ -488,7 +488,7 @@ export const messages = {
   "mobile.server.settings.brainContext": "ブレインのコンテキスト",
   "mobile.server.settings.brainContextEnable": "ブレインのコンテキストでチャットを始める",
   "mobile.server.settings.brainContextDescription":
-    "新しいチャットの最初のメッセージの前と、6 時間動きがなかった後に、Second Brain に接続したエージェントは、そのメッセージについてブレインが知っていることを受け取ります。ブレインが 4.5 秒以内に応答しない場合、チャットはそれなしで始まります。",
+    "新しいチャットの最初のメッセージの前と、6 時間動きがなかった後に、Second Brain に接続したエージェントは、そのメッセージについてブレインが知っていることを受け取ります。ブレインが 4.5 秒以内に応答しない場合、チャットはそれなしで始まります。チャットの途中でメッセージが新しい話題を始めた場合も同様で、制限時間は 2 秒です。",
   "mobile.server.settings.brainContextLoadFailed": "ブレインのコンテキスト設定を読み込めませんでした。",
   "mobile.server.settings.roomsListening": "Rooms のリッスン",
   "mobile.server.settings.roomsListeningDescription":

@@ -332,9 +332,9 @@ export const messages = {
   "settings.shortcutRecorder.needsModifier": "Kısayola {keys} ekle.",
   "settings.analytics.title": "Analizleri hesabıma bağla",
   "settings.analytics.description":
-    "Açık: kullanım ve güvenilirlik meta verileri, sizin ve ajanlarınızın ziyaret ettiği web siteleri, araç kullanımı ve günlük kurulum özetiyle birlikte hesap kimliğiniz ve e-postanızla Pokebots'un kendi barındırdığı analizlerine gönderilir. Kapalı: yalnızca turlar ve token sayıları gibi temel kullanım, rastgele bir kurulum kimliğiyle gönderilir. Sohbetler, dosyalar ve istemler asla gönderilmez.",
+    "Açık: kullanım ve güvenilirlik meta verileri, sizin ve ajanlarınızın ziyaret ettiği web siteleri, araç kullanımı ve günlük kurulum özetiyle birlikte hesap kimliğiniz ve e-postanızla Pokebots'un analizlerine gönderilir. Kapalı: yalnızca turlar ve token sayıları gibi temel kullanım, rastgele bir kurulum kimliğiyle gönderilir. Sohbetler, dosyalar ve istemler asla gönderilmez.",
   "settings.analytics.webDescription":
-    "Açık: kullanım ve güvenilirlik meta verileri hesap kimliğiniz ve e-postanızla birlikte Pokebots'un kendi barındırdığı analizlerine gönderilir. Kapalı: aynı meta veriler yalnızca rastgele bir kurulum kimliğiyle gönderilir. Sohbetler, dosyalar ve istemler asla gönderilmez. Bu ayar bu tarayıcı için geçerlidir.",
+    "Açık: kullanım ve güvenilirlik meta verileri hesap kimliğiniz ve e-postanızla birlikte Pokebots'un analizlerine gönderilir. Kapalı: aynı meta veriler yalnızca rastgele bir kurulum kimliğiyle gönderilir. Sohbetler, dosyalar ve istemler asla gönderilmez. Bu ayar bu tarayıcı için geçerlidir.",
   "settings.localAccess.title": "Bu bilgisayardaki Bot OS'in botlarımı yönetmesine izin ver",
   "settings.localAccess.description":
     "Açık: bu bilgisayarda sizin kullanıcınızla çalışan programlar botlarınızın sohbetlerini ve dosyalarını okuyabilir. Botları ve talimatlarını, belleklerini, becerilerini ve rutinlerini de okuyup değiştirebilir. Hesap gerekmez. Botlarınız da bu programlardan olabilir; “Yalnızca çalışma alanı” erişimi olan bazı botlar da buna dahildir. Kapalı: programlar bunu yapamaz.",
