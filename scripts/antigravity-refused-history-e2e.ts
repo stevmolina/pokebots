@@ -1,4 +1,4 @@
-// Checks that OpenBot recovers an Antigravity session whose history Google refuses with the generic
+// Checks that Pokebots recovers an Antigravity session whose history Google refuses with the generic
 // 400 "Request contains an invalid argument" (#9593). The CLI keeps the refused item, such as an
 // image that the agent's own tool opened, and sends it on each turn, so each later turn failed the
 // same way. Runs the real agent service on a temporary profile with a fake Antigravity CLI. A prompt
@@ -46,7 +46,7 @@ const { AgentStore } = await import("../src/backend/agent-store");
 const { providerLabel } = await import("../src/backend/agent/thread-items");
 const { runCauseEffect } = await import("../src/backend/effect-boundary");
 const { MailboxStore } = await import("../src/backend/mailbox-store");
-const { OpenBotDatabase } = await import("../src/backend/openbot-database");
+const { PokebotsDatabase } = await import("../src/backend/pokebots-database");
 
 /**
  * An Antigravity CLI that logs the session of each prompt. A prompt with `POISON` or `OVERSIZE` (and
@@ -171,7 +171,7 @@ function prompts(): Prompt[] {
 
 await mkdir(join(install, "1.5.4", "bin"), { recursive: true });
 await writeFile(fakeAgy, FAKE_AGY, { mode: 0o755 });
-const database = new OpenBotDatabase(userData);
+const database = new PokebotsDatabase(userData);
 const store = new AgentStore(userData, home, database);
 const mailbox = new MailboxStore(userData, store.sharedRoot, store.database);
 const agents = new AgentService({

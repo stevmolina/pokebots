@@ -43,28 +43,28 @@ export interface ShiplyCalls {
   onChanged(listener: () => void): () => void;
 }
 
-/** Read on each call: tests and stories replace `window.openbot` per case. */
+/** Read on each call: tests and stories replace `window.pokebots` per case. */
 export function desktopShiplyCalls(serverId: string): ShiplyCalls {
   return {
-    status: () => window.openbot.shiply.status(serverId),
-    linkStart: () => window.openbot.shiply.linkStart(serverId),
-    linkCancel: () => window.openbot.shiply.linkCancel(serverId),
-    unlink: () => window.openbot.shiply.unlink(serverId),
-    setHostOffer: (enabled) => window.openbot.shiply.setHostOffer({ enabled }, serverId),
-    devices: () => window.openbot.shiply.devices(serverId),
-    route: (input) => window.openbot.shiply.route(input, serverId),
-    start: (input) => window.openbot.shiply.start(input, serverId),
-    approve: (requestId, maxCents) => window.openbot.shiply.approve({ requestId, maxCents }, serverId),
-    request: (requestId) => window.openbot.shiply.request({ requestId }, serverId),
-    sessions: (limit) => window.openbot.shiply.sessions(limit === undefined ? {} : { limit }, serverId),
-    session: (ref) => window.openbot.shiply.session(ref, serverId),
-    frame: (input) => window.openbot.shiply.frame(input, serverId),
-    control: (input) => window.openbot.shiply.control(input, serverId),
-    stop: (ref) => window.openbot.shiply.stop(ref, serverId),
-    replay: (input) => window.openbot.shiply.replay(input, serverId),
+    status: () => window.pokebots.shiply.status(serverId),
+    linkStart: () => window.pokebots.shiply.linkStart(serverId),
+    linkCancel: () => window.pokebots.shiply.linkCancel(serverId),
+    unlink: () => window.pokebots.shiply.unlink(serverId),
+    setHostOffer: (enabled) => window.pokebots.shiply.setHostOffer({ enabled }, serverId),
+    devices: () => window.pokebots.shiply.devices(serverId),
+    route: (input) => window.pokebots.shiply.route(input, serverId),
+    start: (input) => window.pokebots.shiply.start(input, serverId),
+    approve: (requestId, maxCents) => window.pokebots.shiply.approve({ requestId, maxCents }, serverId),
+    request: (requestId) => window.pokebots.shiply.request({ requestId }, serverId),
+    sessions: (limit) => window.pokebots.shiply.sessions(limit === undefined ? {} : { limit }, serverId),
+    session: (ref) => window.pokebots.shiply.session(ref, serverId),
+    frame: (input) => window.pokebots.shiply.frame(input, serverId),
+    control: (input) => window.pokebots.shiply.control(input, serverId),
+    stop: (ref) => window.pokebots.shiply.stop(ref, serverId),
+    replay: (input) => window.pokebots.shiply.replay(input, serverId),
     // Main forwards the events of the server that the window shows.
     onChanged: (listener) =>
-      window.openbot.agent.onEvent((event) => {
+      window.pokebots.agent.onEvent((event) => {
         if (event.type === "shiply-changed") listener();
       }),
   };

@@ -74,8 +74,8 @@ try {
   );
   await preparePinnedCheckout(sunshineSource, lock.remoteDesktop.sunshine, requiredSunshineSubmodules(platform));
   await preparePinnedCheckout(moonlightSource, lock.remoteDesktop.moonlightWeb);
-  await prepareOpenBotSource(sunshineSource, lock.remoteDesktop.sunshine);
-  await prepareOpenBotSource(moonlightSource, lock.remoteDesktop.moonlightWeb);
+  await preparePokebotsSource(sunshineSource, lock.remoteDesktop.sunshine);
+  await preparePokebotsSource(moonlightSource, lock.remoteDesktop.moonlightWeb);
   auditNpmDependencies(sunshineSource);
   auditNpmDependencies(moonlightSource);
 
@@ -124,7 +124,7 @@ try {
   await Promise.all([
     cp(join(sunshineSource, "LICENSE"), join(licenses, "Sunshine-GPL-3.0.txt")),
     cp(join(moonlightSource, "LICENSE"), join(licenses, "moonlight-web-stream-GPL-3.0.txt")),
-    // The copies the runtime now carries are OpenBot's to redistribute, so their notices ship with
+    // The copies the runtime now carries are Pokebots's to redistribute, so their notices ship with
     // them. Taken from the tree that was linked against, so the notice is the one for the binary in
     // the archive rather than whatever the formula says today.
     ...(platform === "linux" ? linuxLibraryLicenses(bundledLibraries) : bundledLibraryLicenses(bundledLibraries)).map(
@@ -342,7 +342,7 @@ function moonlightCargoEnvironment(): NodeJS.ProcessEnv {
   return { ...process.env, [variable]: flags };
 }
 
-async function applyOpenBotPatch(source: string, entry: { path: string; sha256: string }): Promise<void> {
+async function applyPokebotsPatch(source: string, entry: { path: string; sha256: string }): Promise<void> {
   const patch = resolve(entry.path);
   if (sha256(await readFile(patch)) !== entry.sha256) {
     throw new Error(`Runtime patch checksum failed for ${entry.path}.`);
@@ -351,12 +351,12 @@ async function applyOpenBotPatch(source: string, entry: { path: string; sha256: 
   execFileSync("git", ["apply", patch], { cwd: source, stdio: "inherit" });
 }
 
-async function prepareOpenBotSource(
+async function preparePokebotsSource(
   source: string,
   runtime: Awaited<ReturnType<typeof loadNativeRuntimeLock>>["remoteDesktop"]["sunshine"],
 ): Promise<void> {
   if (runtime.sourceMode === "upstream-with-patch") {
-    await applyOpenBotPatch(source, runtime.patch);
+    await applyPokebotsPatch(source, runtime.patch);
     await applyRuntimeOverrides(source, runtime.overrides);
     return;
   }

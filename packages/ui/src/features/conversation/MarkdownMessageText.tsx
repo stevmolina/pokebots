@@ -1323,12 +1323,8 @@ function folderPathParts(path: string): {
 function sharedFileTarget(value: string): string | null {
   const path = value.trim();
   if (!path || /[\0\r\n]/u.test(path)) return null;
-  const normalized = path.replaceAll("\\", "/");
-  return normalized.startsWith("~/OpenBot/Shared/") ||
-    normalized.startsWith("OpenBot/Shared/") ||
-    normalized.includes("/OpenBot/Shared/")
-    ? path
-    : null;
+  // The shared folder under the current and earlier names.
+  return /(?:^|\/)(?:Pokebots|OpenBot)\/Shared\//u.test(path.replaceAll("\\", "/")) ? path : null;
 }
 
 function repairEscapedLocalFileLinkTokens(tokens: Token[]): Token[] {

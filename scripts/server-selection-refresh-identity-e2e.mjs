@@ -46,7 +46,7 @@ const rows = (active) =>
 const requests = [];
 const presence = [];
 globalThis.window = {
-  openbot: {
+  pokebots: {
     host: { onEvent: subscribe, getStatus: async () => ({}) },
     auth: { onEvent: subscribe },
     hostedServers: { list: async () => null },

@@ -41,7 +41,7 @@ import {
 } from "@pokebots/contracts/ipc";
 import { isBoolean, isDynamicRecord, isNumber, isString } from "@pokebots/contracts/runtime-values";
 import { matchingSourceKeys, sourceText } from "@pokebots/i18n/source";
-import { createOpenBotLogger, type LogValue, redactText, toLogValue } from "@pokebots/logging";
+import { createPokebotsLogger, type LogValue, redactText, toLogValue } from "@pokebots/logging";
 import { Deferred, Effect, Exit, Fiber, Result, Scope, Stream } from "effect";
 import lockValue from "../../native-runtime.lock.json";
 import { type AgentRuntimeLock, parseAgentRuntimeLock } from "../../scripts/agent-runtime-lock";
@@ -86,7 +86,7 @@ import {
 } from "./provider-runtime-releases";
 
 const execFileAsync = promisify(execFile);
-const logger = createOpenBotLogger("provider-runtimes");
+const logger = createPokebotsLogger("provider-runtimes");
 const PROVIDERS = MANAGED_RUNTIME_PROVIDERS;
 /**
  * Everything the store holds. Downloading, staging, verifying, sweeping and freeing disk are the
@@ -222,7 +222,7 @@ export interface ProviderRuntimeManagerOptions {
   isProviderOn?: (provider: AgentProviderId) => boolean;
   /**
    * The "Update providers automatically" switch. While it is on, each check updates every provider
-   * CLI that OpenBot downloaded and that has a newer version, as the first check after an app upgrade
+   * CLI that Pokebots downloaded and that has a newer version, as the first check after an app upgrade
    * does. The preference file has it on by default (`update-preference-store.ts`).
    */
   autoUpdateProviders?: () => boolean;
@@ -572,7 +572,7 @@ export class ProviderRuntimeManager extends EventEmitter<ProviderRuntimeManagerE
 
   /**
    * What `removeDownload` frees now. Nothing for a provider that is on, or whose CLI the user pointed
-   * OpenBot at.
+   * Pokebots at.
    */
   measureDownload(provider: ManagedProviderId): Effect.Effect<ProviderRuntimeDownload> {
     return Effect.gen({ self: this }, function* () {
@@ -851,8 +851,8 @@ export class ProviderRuntimeManager extends EventEmitter<ProviderRuntimeManagerE
   }
 
   /**
-   * Whether the update check after an app upgrade, or a check with automatic updates on, updates this provider CLI: OpenBot installed it
-   * and a newer version exists. A CLI the user installed or pointed OpenBot at, and a provider that
+   * Whether the update check after an app upgrade, or a check with automatic updates on, updates this provider CLI: Pokebots installed it
+   * and a newer version exists. A CLI the user installed or pointed Pokebots at, and a provider that
    * is off, are left alone.
    */
   #updatesInstalled(provider: ManagedProviderId, target: RuntimeTarget): boolean {
@@ -1132,7 +1132,7 @@ export class ProviderRuntimeManager extends EventEmitter<ProviderRuntimeManagerE
   /**
    * Installs the Pi CLI that a key-only provider such as DeepSeek runs on, and waits for it. Only the
    * Pi row has a Download button, so without this a saved key finds no CLI (#3273). A Pi that the
-   * provider can already start, from OpenBot or from the user, is kept.
+   * provider can already start, from Pokebots or from the user, is kept.
    */
   ensureKeyProviderCli(provider: AgentProviderRef): Effect.Effect<void, ProviderRuntimeFailure> {
     if (!isKeyOnlyProvider(provider)) return Effect.void;
@@ -1165,7 +1165,7 @@ export class ProviderRuntimeManager extends EventEmitter<ProviderRuntimeManagerE
     return this.#startMissingCli(harness).pipe(Effect.ignore, Effect.forkIn(this.#scope), Effect.asVoid);
   }
   /**
-   * Starts the download of a CLI that cannot start, and keeps one that can, from OpenBot or from the
+   * Starts the download of a CLI that cannot start, and keeps one that can, from Pokebots or from the
    * user. True while that download runs.
    */
   #startMissingCli(provider: CustomProviderHarness): Effect.Effect<boolean, ProviderRuntimeFailure> {

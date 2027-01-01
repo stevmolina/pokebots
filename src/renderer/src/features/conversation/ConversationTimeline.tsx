@@ -733,7 +733,7 @@ export function ConversationTimeline() {
       return {
         agentId,
         serverId: server.id,
-        listRuns: (input) => window.openbot.agent.listRoutineRuns(input, server.id),
+        listRuns: (input) => window.pokebots.agent.listRoutineRuns(input, server.id),
       };
     },
     // A new adapter for the same agent and host is the same history: no new read.
@@ -945,7 +945,7 @@ export function ConversationTimeline() {
   const sampleRoutinePrompt = () =>
     props.routines?.find((routine) => routine.active && routine.instruction.trim())?.instruction ??
     props.routines?.find((routine) => routine.instruction.trim())?.instruction;
-  // A skill of the agent's own: every agent has the managed OpenBot skills.
+  // A skill of the agent's own: every agent has the managed Pokebots skills.
   const sampleSkillName = () =>
     installedSkills().find(
       (skill) => skill.enabled !== false && skill.origin !== "managed" && skill.problem === undefined,

@@ -6,22 +6,22 @@ import {
   workspaceAccessEnforced,
 } from "@pokebots/contracts/ipc";
 import { sourceText } from "@pokebots/i18n/source";
-import { createOpenBotLogger } from "@pokebots/logging";
+import { createPokebotsLogger } from "@pokebots/logging";
 import { Effect } from "effect";
 import type { DynamicToolCallParams } from "../protocol";
 import { agentReasoningEffort, requestedRuntime, requestedToolModel, requireRunnableChange } from "./model-tools";
-import type { OpenBotToolRouterHooks } from "./openbot-tool-router";
+import type { PokebotsToolRouterHooks } from "./pokebots-tool-router";
 import {
   profileToolErrorMessage,
   restrictionInput,
   updateAgentsToolSchema,
   widensAgentSettings,
 } from "./profile-tools";
-import { type OpenBotToolResponse, openBotToolResult } from "./routine-tools";
+import { type PokebotsToolResponse, pokebotsToolResult } from "./routine-tools";
 import { ToolOperationFailed, toolStep } from "./tool-operation";
 import { unknownAgentMessage } from "./unknown-agent";
 
-const logger = createOpenBotLogger("update-agents-tool");
+const logger = createPokebotsLogger("update-agents-tool");
 
 /** The settings of one changed agent. Instructions are left out, so a result for many agents stays small. */
 function agentSettings(agent: AgentSummary, models: AgentModelOption[]) {
@@ -52,7 +52,7 @@ export const handleUpdateAgentsTool = Effect.fn("UpdateAgentsTool.handle")(
     params: DynamicToolCallParams,
     senderAgentId: string,
     hooks: Pick<
-      OpenBotToolRouterHooks,
+      PokebotsToolRouterHooks,
       | "listAgents"
       | "listModels"
       | "agentModels"
@@ -61,7 +61,7 @@ export const handleUpdateAgentsTool = Effect.fn("UpdateAgentsTool.handle")(
       | "updateAgent"
       | "redactMcp"
     >,
-  ): Effect.fn.Return<OpenBotToolResponse, ToolOperationFailed> {
+  ): Effect.fn.Return<PokebotsToolResponse, ToolOperationFailed> {
     const { agentIds, provider, model, reasoningEffort, access, computerUse, notifications } =
       updateAgentsToolSchema.parse(params.arguments, { reportInput: true });
     const runtimeRequest = { provider, model, reasoningEffort };
@@ -126,7 +126,7 @@ export const handleUpdateAgentsTool = Effect.fn("UpdateAgentsTool.handle")(
       ),
     );
     const updatedCount = results.filter((result) => result.ok).length;
-    return openBotToolResult({ updated: updatedCount, failed: results.length - updatedCount, results });
+    return pokebotsToolResult({ updated: updatedCount, failed: results.length - updatedCount, results });
   },
   Effect.catchDefect((cause) => Effect.fail(new ToolOperationFailed({ cause }))),
 );

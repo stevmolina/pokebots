@@ -5,7 +5,7 @@
 import assert from "node:assert/strict";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
-import { createOpenBotLogger } from "@pokebots/logging";
+import { createPokebotsLogger } from "@pokebots/logging";
 import { assertMutationAllowed, connectToDevApp } from "./dev-automation/cdp-client";
 import { readDevInstanceRecords } from "./dev-automation/instance-registry";
 
@@ -26,7 +26,7 @@ assertMutationAllowed({
   instanceNamed: true,
   target: instance.instanceId,
 });
-const logger = createOpenBotLogger("marketplace-skills-e2e");
+const logger = createPokebotsLogger("marketplace-skills-e2e");
 const session = await connectToDevApp(instance.remoteDebuggingPort, logger, {
   expectedRendererPort: instance.rendererPort,
   ownerPid: instance.pid,
@@ -49,10 +49,10 @@ try {
   const holders = async (enabledOnly = false) =>
     page.evaluate(
       async ({ name, enabledOnly }) => {
-        const agents = await window.openbot.agent.listAgents();
+        const agents = await window.pokebots.agent.listAgents();
         const ids: string[] = [];
         for (const agent of agents) {
-          const skills = await window.openbot.skills.listInstalled(agent.id);
+          const skills = await window.pokebots.skills.listInstalled(agent.id);
           if (skills.some((skill) => skill.name === name && (!enabledOnly || skill.enabled !== false)))
             ids.push(agent.name);
         }
@@ -173,10 +173,10 @@ try {
   await page.keyboard.press("Escape");
   await marketplace.getByRole("tablist", { name: "Source" }).waitFor();
   await page.evaluate(async (names) => {
-    for (const agent of await window.openbot.agent.listAgents())
-      for (const skill of await window.openbot.skills.listInstalled(agent.id))
+    for (const agent of await window.pokebots.agent.listAgents())
+      for (const skill of await window.pokebots.skills.listInstalled(agent.id))
         if (names.includes(skill.name))
-          await window.openbot.skills.uninstall({ agentId: agent.id, skillId: skill.skillId });
+          await window.pokebots.skills.uninstall({ agentId: agent.id, skillId: skill.skillId });
   }, extra);
   await marketplace.getByRole("button", { name: "See all: Your skills", exact: true }).waitFor({ state: "detached" });
 

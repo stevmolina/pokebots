@@ -112,7 +112,7 @@ export const messages = {
   "status.agent.computerTimeUp": "Bugünkü bulut bilgisayar süresi doldu. {time} UTC saatinde yenilenir.",
   "status.agent.computerTimeRoutineName": "Bulut bilgisayar işine devam et ({context})",
   "status.agent.computerTimeRoutineInstruction":
-    'Bulut bilgisayar süresi yenilendi. openbot.computer_start aracını "{context}" bağlamıyla çağır ve bu sohbette duran işi bitir. İş tamamlandıysa veya artık gerekli değilse bunu tek satırda söyle.',
+    'Bulut bilgisayar süresi yenilendi. pokebots.computer_start aracını "{context}" bağlamıyla çağır ve bu sohbette duran işi bitir. İş tamamlandıysa veya artık gerekli değilse bunu tek satırda söyle.',
   "status.agent.deviceApproval": "Ajan ücretli bir cihaz istiyor. Bir kişinin Cihazlar bölümünden onaylaması gerekir.",
   "status.agent.deviceSession": "Ajan bir cihaz başlattı. Cihazlar bölümünden açın.",
   "status.agent.uiBlockClosedByMessage": "Yeni bir mesajla kapatıldı",

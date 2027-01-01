@@ -153,7 +153,7 @@ try {
     timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
     schedule: { kind: "hourly", minute: (new Date().getMinutes() + 30) % 60 },
   };
-  const routine = await page.evaluate((input) => window.openbot.agent.createChannelRoutine(input), routineInput);
+  const routine = await page.evaluate((input) => window.pokebots.agent.createChannelRoutine(input), routineInput);
   routineId = routine.id;
   await page.getByRole("button", { name: english("app.rail.schedule"), exact: true }).click();
   await page
@@ -243,7 +243,7 @@ try {
 } finally {
   if (routineId && report.channelId)
     await page
-      .evaluate((input) => window.openbot.agent.deleteChannelRoutine(input), {
+      .evaluate((input) => window.pokebots.agent.deleteChannelRoutine(input), {
         channelId: report.channelId,
         routineId,
       })

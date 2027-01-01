@@ -1,13 +1,14 @@
 import { createAgentTemplateShareUrl } from "@pokebots/contracts/agent-template-links";
 import {
   createEntityShareUrl,
-  createOpenBotEntityUrl,
+  createPokebotsEntityUrl,
   createWebAppEntityPath,
   entityLinkFromWebAppSearch,
   isEntityLinkUrl,
   parseEntityLinkUrl,
 } from "@pokebots/contracts/entity-links";
 import { createInviteUrl } from "@pokebots/contracts/invite-links";
+import { WEB_BUTTON_LINK_SCHEME } from "@pokebots/contracts/link-schemes";
 import { createMarketplaceShareUrl } from "@pokebots/contracts/marketplace-links";
 import { createPluginShareUrl } from "@pokebots/contracts/plugin-links";
 import { describe, expect, it } from "vitest";
@@ -33,8 +34,8 @@ describe("entity-links contract", () => {
       expect(shareUrl.startsWith("https://app.pokebots.xyz/app?")).toBe(true);
       expect(parseEntityLinkUrl(shareUrl)).toEqual(target);
 
-      const nativeUrl = createOpenBotEntityUrl(target);
-      expect(nativeUrl.startsWith("openbot://open?")).toBe(true);
+      const nativeUrl = createPokebotsEntityUrl(target);
+      expect(nativeUrl.startsWith(`${WEB_BUTTON_LINK_SCHEME}://open?`)).toBe(true);
       expect(parseEntityLinkUrl(nativeUrl)).toEqual(target);
 
       const path = createWebAppEntityPath(target);
@@ -93,7 +94,7 @@ describe("entity-links contract", () => {
 describe("desktop deep-link-router entity links", () => {
   it("routes web and custom-scheme entity links without shadowing existing link types", () => {
     const webEntity = createEntityShareUrl({ serverId: SERVER_UUID, agentId: "bot-1", sessionId: "sess-9" });
-    const nativeEntity = createOpenBotEntityUrl({ serverId: SERVER_UUID, agentId: "bot-1", sessionId: "sess-9" });
+    const nativeEntity = createPokebotsEntityUrl({ serverId: SERVER_UUID, agentId: "bot-1", sessionId: "sess-9" });
 
     expect(parseDeepLink(webEntity)).toEqual({
       kind: "entity",

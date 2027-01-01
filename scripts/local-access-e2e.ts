@@ -109,7 +109,7 @@ const { AgentService } = await import("../src/backend/agent-service");
 const { AgentStore } = await import("../src/backend/agent-store");
 const { runCauseEffect } = await import("../src/backend/effect-boundary");
 const { MailboxStore } = await import("../src/backend/mailbox-store");
-const { OpenBotDatabase } = await import("../src/backend/openbot-database");
+const { PokebotsDatabase } = await import("../src/backend/pokebots-database");
 const { SidebarLayoutStore } = await import("../src/backend/sidebar-layout-store");
 const { createAgentInstructionsFiles } = await import("../src/main/agent-instructions-files");
 const { AgentImportService } = await import("../src/main/agent-import-service");
@@ -261,7 +261,7 @@ const text = (value: unknown, key: string) =>
 const items = (value: unknown): unknown[] => (Array.isArray(value) ? value : []);
 const summary = ({ status, text: body }: Answer) => ({ status, body: body.slice(0, 300) });
 
-const database = new OpenBotDatabase(userData);
+const database = new PokebotsDatabase(userData);
 const agentStore = new AgentStore(userData, home, database);
 const mailbox = new MailboxStore(userData, agentStore.sharedRoot, agentStore.database);
 const sidebar = new SidebarLayoutStore(join(userData, "sidebar-layout.json"));

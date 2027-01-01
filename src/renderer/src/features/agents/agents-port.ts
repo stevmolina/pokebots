@@ -1,4 +1,4 @@
-import type { OpenBotDesktopApi } from "@pokebots/contracts/ipc";
+import type { PokebotsDesktopApi } from "@pokebots/contracts/ipc";
 
 /**
  * What the agents domain reaches in main: agent records, their models and read state, and the agent
@@ -6,7 +6,7 @@ import type { OpenBotDesktopApi } from "@pokebots/contracts/ipc";
  */
 export interface AgentsPort {
   agent: Pick<
-    OpenBotDesktopApi["agent"],
+    PokebotsDesktopApi["agent"],
     | "createAgent"
     | "deleteAgent"
     | "duplicateAgent"
@@ -33,10 +33,10 @@ export interface AgentsPort {
     | "updateAgentAdminSettings"
   >;
   /** The accounts of a joined server's providers, which its released agent routes do not carry. */
-  providerAdmin: Pick<OpenBotDesktopApi["providerAdmin"], "accounts" | "accountUsage">;
+  providerAdmin: Pick<PokebotsDesktopApi["providerAdmin"], "accounts" | "accountUsage">;
 }
 
-/** Read on each call: tests and stories replace `window.openbot` per case. */
+/** Read on each call: tests and stories replace `window.pokebots` per case. */
 export function agentsPort(): AgentsPort {
-  return window.openbot;
+  return window.pokebots;
 }

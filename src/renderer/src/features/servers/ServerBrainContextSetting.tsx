@@ -1,4 +1,4 @@
-import type { BrainContextSetting, OpenBotDesktopApi } from "@pokebots/contracts/ipc";
+import type { BrainContextSetting, PokebotsDesktopApi } from "@pokebots/contracts/ipc";
 import {
   Item,
   ItemActions,
@@ -12,7 +12,7 @@ import {
 import { useText } from "@pokebots/ui/text";
 import { createSignal, onCleanup, onSettled, Show } from "solid-js";
 
-export type HostBrainContextCalls = Pick<OpenBotDesktopApi["hostAdmin"], "getBrainContext" | "setBrainContext">;
+export type HostBrainContextCalls = Pick<PokebotsDesktopApi["hostAdmin"], "getBrainContext" | "setBrainContext">;
 
 /**
  * "Start chats with brain context" of one server (`brain-context-v1`). Mounted for one server at a

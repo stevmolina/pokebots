@@ -72,8 +72,8 @@ export class GrokAgentClient extends AcpAgentClient {
             ]
           : profileGeneration
             ? ["--tools=", "--deny", "*", "--no-subagents", "--disable-web-search"]
-            : // Grok asks OpenBot before a tool that needs approval, and the agent's access decides.
-              // Before, a `dontAsk` mode in the user's Grok or Claude settings refused OpenBot's tools
+            : // Grok asks Pokebots before a tool that needs approval, and the agent's access decides.
+              // Before, a `dontAsk` mode in the user's Grok or Claude settings refused Pokebots's tools
               // without a request (#9435), and an always-approve mode skipped Ask first.
               ["--permission-mode", "default"]),
         "agent",
@@ -131,15 +131,15 @@ const GROK_NON_MEDIA_TOOLS = [
 ] as const;
 
 /**
- * Grok features that OpenBot agents do not use, each with its `config.toml` key and the environment
+ * Grok features that Pokebots agents do not use, each with its `config.toml` key and the environment
  * value that turns it off. Grok `agent stdio` ignores `--tools` and `--disallowed-tools`, so only
  * these switches remove a tool. Measured with `bun run bench:grok-prompt-settings` on Grok CLI 1.0.70
  * and Grok Build Fast, in prompt tokens:
  * - `send_feedback` and `workflow`: 1,707 in each request. Feedback goes to xAI, and a workflow runs
- *   a background agent fleet that OpenBot does not show. Without workflows Grok declares `update_goal`.
- * - The turn summary: one more request of about 1,600 after each turn, for a line that OpenBot does
+ *   a background agent fleet that Pokebots does not show. Without workflows Grok declares `update_goal`.
+ * - The turn summary: one more request of about 1,600 after each turn, for a line that Pokebots does
  *   not show.
- * - The skills of `~/.claude/skills`: 2,811 in each request with one developer's skills. OpenBot runs
+ * - The skills of `~/.claude/skills`: 2,811 in each request with one developer's skills. Pokebots runs
  *   Claude agents without the user's Claude Code setup by default, too.
  * The image, video, search, subagent and question tools stay (2026-11-07 user decision): together
  * they cost 6,104, but an agent can use each of them.
@@ -153,8 +153,8 @@ const GROK_FEATURE_SWITCHES: ReadonlyArray<{ key: string; env: string }> = [
 
 /**
  * The environment values that turn off `GROK_FEATURE_SWITCHES`. An environment value wins over all
- * Grok config layers, so OpenBot sets one only for a feature that neither the user's environment nor
- * a config layer sets. When a layer does not read or parse, OpenBot sets none, so that it never hides
+ * Grok config layers, so Pokebots sets one only for a feature that neither the user's environment nor
+ * a config layer sets. When a layer does not read or parse, Pokebots sets none, so that it never hides
  * a value of the user. A project `.grok/config.toml` sets only MCP servers, plugins and permissions.
  */
 function grokFeatureEnvironment(env: NodeJS.ProcessEnv, home = homedir()): Record<string, string> {
@@ -168,10 +168,10 @@ function grokFeatureEnvironment(env: NodeJS.ProcessEnv, home = homedir()): Recor
 }
 
 /**
- * Grok CLI 1.0.77 gives each MCP server 30 s to start, and OpenBot's connection test gives a stdio
+ * Grok CLI 1.0.77 gives each MCP server 30 s to start, and Pokebots's connection test gives a stdio
  * server 60 s. A server that started in between passed the test as ready, and Grok left it out of
  * each session with no error (#8083). These variables set Grok's default for all servers; a server's
- * own `startup_timeout_sec` in the user's Grok settings still wins. OpenBot sets one only when the
+ * own `startup_timeout_sec` in the user's Grok settings still wins. Pokebots sets one only when the
  * user's environment sets neither. Grok starts the servers in the background, so a turn does not wait.
  */
 function grokMcpStartupEnvironment(env: NodeJS.ProcessEnv): Record<string, string> {

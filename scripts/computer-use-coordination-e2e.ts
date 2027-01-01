@@ -17,7 +17,7 @@ import { connect, createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { type DynamicRecord, isDynamicRecord } from "@pokebots/contracts/runtime-values";
-import { createOpenBotLogger } from "@pokebots/logging";
+import { createPokebotsLogger } from "@pokebots/logging";
 import { Effect } from "effect";
 import {
   type ComputerUseActorDirectory,
@@ -43,7 +43,7 @@ const MAIL = 404;
 const MIRRORING_PID = 86922;
 const MIRRORING_WINDOW = 254959;
 
-const logger = createOpenBotLogger("computer-use-coordination-e2e");
+const logger = createPokebotsLogger("computer-use-coordination-e2e");
 const checks: Array<{ name: string; detail?: unknown }> = [];
 function pass(name: string, detail?: unknown): void {
   checks.push(detail === undefined ? { name } : { name, detail });

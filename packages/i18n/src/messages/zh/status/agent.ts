@@ -113,7 +113,7 @@ export const messages = {
   "status.agent.computerTimeUp": "今天的云电脑时间已用完，将在 {time}（UTC）重置。",
   "status.agent.computerTimeRoutineName": "继续云电脑上的工作（{context}）",
   "status.agent.computerTimeRoutineInstruction":
-    '云电脑时间已重置。请用上下文 "{context}" 调用 openbot.computer_start，完成本对话中中断的工作。如果已经完成或不再需要，请用一行说明。',
+    '云电脑时间已重置。请用上下文 "{context}" 调用 pokebots.computer_start，完成本对话中中断的工作。如果已经完成或不再需要，请用一行说明。',
   "status.agent.deviceApproval": "代理请求使用付费设备。需要有人在“设备”中批准。",
   "status.agent.deviceSession": "代理启动了一台设备。请在“设备”中打开。",
   "status.agent.uiBlockClosedByMessage": "因新消息而关闭",

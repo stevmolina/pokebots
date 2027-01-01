@@ -248,7 +248,7 @@ export const pictureExtension = (mimeType: string) => MEDIA_TYPES[mimeType] ?? m
 
 /**
  * Downloads a result, with the size limit of a stored attachment. Each hop must be on the service's
- * file hosts (`allowed`) before OpenBot asks for it, so a redirect is followed here.
+ * file hosts (`allowed`) before Pokebots asks for it, so a redirect is followed here.
  */
 export const downloadMedia = Effect.fnUntraced(function* (
   url: string,

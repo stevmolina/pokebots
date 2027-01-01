@@ -7,7 +7,7 @@ import {
 /**
  * Encrypts a Web Push message for one subscription, as RFC 8291 says, with the `aes128gcm` content
  * coding of RFC 8188 in one record. Only the browser that holds the private key of `p256dh` and the
- * `auth` secret can read it, so neither the OpenBot account service nor the push service can.
+ * `auth` secret can read it, so neither the Pokebots account service nor the push service can.
  *
  * The body is the header (salt, record size, the sender's public key) and one encrypted record. The
  * sender key is new for each message, as the RFC asks.

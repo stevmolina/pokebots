@@ -17,7 +17,7 @@ import {
   GROK_BOT_EXPORT_URL,
 } from "@pokebots/contracts/ipc";
 import type { AppTranslate } from "@pokebots/i18n";
-import { createOpenBotLogger } from "@pokebots/logging";
+import { createPokebotsLogger } from "@pokebots/logging";
 import { formatVisibleTiming } from "@pokebots/team-client/visible-timing";
 import { analyticsOnByDefault } from "@pokebots/telemetry";
 import { app, type BrowserWindow, dialog, type OpenDialogOptions, type WebContents } from "electron";
@@ -42,7 +42,7 @@ import { aboveAppsScreenSupport } from "../linux-wayland-output";
 import type { LogoColorService } from "../logo-color-service";
 import { MAC_PERMISSION_URLS } from "../mac-permission-urls";
 import { photoPickerExecutable } from "../macos-photo-picker";
-import { exportDiagnostics, exportOpenBotData } from "../maintenance-service";
+import { exportDiagnostics, exportPokebotsData } from "../maintenance-service";
 import { isTailscaleConnected } from "../private-network-detection";
 import type { RemoteNetworkRoutePreferenceStore } from "../remote-network-route-preference-store";
 import type { RemoteSessionCache } from "../remote-session-cache";
@@ -69,8 +69,8 @@ import {
 import { stringPayload } from "./validation";
 
 /** `main.log` keeps the lines of this logger (`startMainLog`). */
-const visibleTimingLogger = createOpenBotLogger("slow-call");
-const OPENBOT_SITE = "https://openbot.run";
+const visibleTimingLogger = createPokebotsLogger("slow-call");
+const POKEBOTS_SITE = "https://openbot.run";
 
 /** The first post that the social toast offers, encoded for a query string. */
 function draftPost(translate: AppTranslate): string {
@@ -113,10 +113,10 @@ const EXTERNAL_DESTINATIONS: Record<ExternalDestination, string | ((translate: A
   // take only a link; Instagram and TikTok take nothing, so the renderer copies the post first.
   "x-post": (translate) => `https://x.com/intent/post?text=${draftPost(translate)}`,
   "threads-post": (translate) => `https://www.threads.com/intent/post?text=${draftPost(translate)}`,
-  "linkedin-post": `https://www.linkedin.com/sharing/share-offsite/?url=${encodeURIComponent(OPENBOT_SITE)}`,
+  "linkedin-post": `https://www.linkedin.com/sharing/share-offsite/?url=${encodeURIComponent(POKEBOTS_SITE)}`,
   "reddit-post": (translate) =>
     `https://www.reddit.com/r/OpenBot_/submit?type=TEXT&title=${encodeURIComponent(translate("app.socialFollow.redditTitle"))}&text=${draftPost(translate)}`,
-  "facebook-post": `https://www.facebook.com/sharer/sharer.php?u=${encodeURIComponent(OPENBOT_SITE)}`,
+  "facebook-post": `https://www.facebook.com/sharer/sharer.php?u=${encodeURIComponent(POKEBOTS_SITE)}`,
   "instagram-post": "https://www.instagram.com/",
   "tiktok-post": "https://www.tiktok.com/upload",
   "grok-bot-export": GROK_BOT_EXPORT_URL,
@@ -365,7 +365,7 @@ export function appIpcHandlers({
     maintenance: {
       exportData: handler(() =>
         runCauseEffect(
-          exportOpenBotData({ service, mailbox, parentWindow: getMainWindow(), translate: language.translate }),
+          exportPokebotsData({ service, mailbox, parentWindow: getMainWindow(), translate: language.translate }),
         ),
       ),
       exportDiagnostics: handler(() =>

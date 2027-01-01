@@ -147,7 +147,7 @@ deployment dependencies keep their existing order. Local commands do not change.
 times on GitHub before claiming a time reduction; parallel steps share the runner's resources.
 
 The `Provider CLI canary` workflow is not a pull request check. It runs every six hours on the newest
-upstream provider CLIs, which reach users without an OpenBot release; see
+upstream provider CLIs, which reach users without a Pokebots release; see
 [Provider CLI updates](architecture/providers.md#provider-cli-updates).
 
 The `Provider live E2E` workflow is not a pull request check either. It runs only when somebody
@@ -208,7 +208,7 @@ of a file that a lane reads into `docs/` still runs the lane.
 
 `verify:preload` reads `out/preload` after the build. TypeScript checks the preload source, but
 the renderer gets the bundle. The script runs each bundle in a `node:vm` context with a fake
-Electron and checks that `window.openbot` has exactly one function for each endpoint that
+Electron and checks that `window.pokebots` has exactly one function for each endpoint that
 `IPC_ENDPOINTS` names, and that each function uses the channel of its endpoint. It also rejects
 `import()` and a `require` of a module that a sandboxed preload cannot load. It takes less than one
 second.
@@ -425,7 +425,7 @@ The UI fixtures have two trees. `renderer` breaks every check beside valid examp
 a valid example without changing the failure count in the first tree.
 
 The shared UI Biome override also runs `tools/ui-foundation/no-desktop-preload.grit`.
-It rejects direct `window.openbot` and `globalThis.openbot` access, including optional and
+It rejects direct `window.pokebots` and `globalThis.pokebots` access, including optional and
 literal indexed forms. Browser APIs, comments, and string documentation remain valid.
 Its positive and negative fixtures run in `scripts/ui-foundation-check.test.ts`.
 
@@ -458,11 +458,11 @@ baseline. Do not name the script `typecheck:*`:
 
 ### Agent context budget
 
-`bun run check:agent-context` holds the text that OpenBot adds to an agent's context to the byte
+`bun run check:agent-context` holds the text that Pokebots adds to an agent's context to the byte
 counts in `tools/agent-context/budget.json`. It uses the same rules as the type debt ratchet
 (`scripts/debt-ratchet.ts`): more bytes fail, and fewer bytes fail until `--write` lowers the
 baseline. A raise is a hand edit that a reviewer sees. The fixture agent has no memories, teammates,
-skills, or connected vault, so the counts measure only OpenBot's own text:
+skills, or connected vault, so the counts measure only Pokebots's own text:
 
 - `instructions.claude` and `instructions.codex`: `developerInstructions()` with the options of each
   provider.

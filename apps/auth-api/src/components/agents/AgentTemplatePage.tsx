@@ -1,4 +1,7 @@
-import { createOpenBotAgentTemplateUrl, createWebAppAgentTemplatePath } from "@pokebots/contracts/agent-template-links";
+import {
+  createPokebotsAgentTemplateUrl,
+  createWebAppAgentTemplatePath,
+} from "@pokebots/contracts/agent-template-links";
 import type { AgentTemplateDetail } from "@pokebots/contracts/ipc";
 import { markdownPlainText, markdownPreviewText } from "@pokebots/contracts/markdown-preview-text";
 import { Link } from "@tanstack/solid-router";
@@ -57,7 +60,7 @@ export function AgentTemplatePage(props: AgentTemplatePageProps) {
   // "Read more" is there also when the text fits but has headings, lists or other formatting.
   const preview = createMemo(() => markdownPreviewText(props.template.description));
   const hasMore = () => clamped() || preview() !== props.template.description.replace(/\s+/gu, " ").trim();
-  const openUrl = () => createOpenBotAgentTemplateUrl(props.template.id);
+  const openUrl = () => createPokebotsAgentTemplateUrl(props.template.id);
   const counts = () =>
     [countLabel(props.template.skills.length, "skill"), countLabel(props.template.routines.length, "routine")].filter(
       (label): label is string => label !== null,
@@ -132,19 +135,19 @@ export function AgentTemplatePage(props: AgentTemplatePageProps) {
             </Show>
 
             <hr class="agent-share-divider" />
-            <p class="agent-share-notice">Made by another OpenBot user. It can act on your behalf once added.</p>
+            <p class="agent-share-notice">Made by another Pokebots user. It can act on your behalf once added.</p>
             <div class="agent-share-action">
               <PluginOpenButtons
                 href={openUrl()}
-                label="Add to OpenBot"
-                downloadCopy={`${props.template.name} is added from inside OpenBot. Get the app, then open this link again.`}
+                label="Add to Pokebots"
+                downloadCopy={`${props.template.name} is added from inside Pokebots. Get the app, then open this link again.`}
               />
             </div>
           </div>
         </article>
 
         <p class="agent-share-fallback">
-          OpenBot didn't open? <Link to="/download">Download it</Link>, <a href={openUrl()}>open the app</a>, or{" "}
+          Pokebots didn't open? <Link to="/download">Download it</Link>, <a href={openUrl()}>open the app</a>, or{" "}
           <a href={createWebAppAgentTemplatePath(props.template.id)}>open in browser</a>.
         </p>
       </main>

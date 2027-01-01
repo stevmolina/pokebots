@@ -41,7 +41,7 @@ const { AgentStore } = await import("../src/backend/agent-store");
 const { ClaudeAgentClient } = await import("../src/backend/claude-client");
 const { runCauseEffect } = await import("../src/backend/effect-boundary");
 const { MailboxStore } = await import("../src/backend/mailbox-store");
-const { OpenBotDatabase } = await import("../src/backend/openbot-database");
+const { PokebotsDatabase } = await import("../src/backend/pokebots-database");
 
 // The stand-in for the Claude CLI. A message with `[[name]]` sends the frames of `turns/name.json` as
 // its turn. A file in `push/` sends its frames when no message asked for them, in file name order.
@@ -322,7 +322,7 @@ const browser: AgentBrowserHost = {
 };
 
 function service() {
-  const database = new OpenBotDatabase(userData);
+  const database = new PokebotsDatabase(userData);
   const store = new AgentStore(userData, home, database);
   const mailbox = new MailboxStore(userData, store.sharedRoot, store.database);
   const clients: ClaudeStandIn[] = [];

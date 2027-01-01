@@ -10,7 +10,7 @@ import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 import { parseMobileConnectUrl } from "@pokebots/contracts/mobile-connect";
 import { isDynamicRecord, isNumber, isString } from "@pokebots/contracts/runtime-values";
-import { createOpenBotLogger } from "@pokebots/logging";
+import { createPokebotsLogger } from "@pokebots/logging";
 import { connectToDevApp } from "./dev-automation/cdp-client";
 import { type DevInstanceRecord, readDevInstanceRecords, selectDevInstance } from "./dev-automation/instance-registry";
 import { isSameWorktree } from "./dev-automation/stack-registry";
@@ -27,9 +27,9 @@ const PAIRING_CONFIRM_MS = 20_000;
 const POLL_INTERVAL_MS = 1_000;
 
 const writeLine = (line: string) => process.stderr.write(`${line}\n`);
-const logger = createOpenBotLogger("dev-mobile", writeLine, "info");
+const logger = createPokebotsLogger("dev-mobile", writeLine, "info");
 // The CDP client reports every connection, and pairing polls the desktop each second.
-const cdpLogger = createOpenBotLogger("dev-mobile", writeLine, "warn");
+const cdpLogger = createPokebotsLogger("dev-mobile", writeLine, "warn");
 const runCommand = promisify(execFile);
 
 export interface DevMobileOptions {
@@ -188,7 +188,7 @@ async function createPairingLink(desktop: DevInstanceRecord): Promise<string> {
   // The desktop publishes its host on the first request, which can fail while
   // the dev account signs in or the Signal service starts.
   return waitFor("a Mobile Connect ticket from the desktop", TICKET_TIMEOUT_MS, async () => {
-    return evaluateInDesktop(desktop, "window.openbot.auth.createMobileConnect()", readPairingLink);
+    return evaluateInDesktop(desktop, "window.pokebots.auth.createMobileConnect()", readPairingLink);
   });
 }
 
@@ -201,7 +201,7 @@ async function selectSimulator(requested: string | null): Promise<string> {
       await runCommand("xcrun", ["simctl", "get_app_container", udid, MOBILE_BUNDLE_ID]);
       withApp.push(udid);
     } catch {
-      // OpenBot is not installed on this simulator.
+      // Pokebots is not installed on this simulator.
     }
   }
   const [udid, ...extra] = withApp;
@@ -226,7 +226,7 @@ async function pairSimulator(desktop: DevInstanceRecord, simulator: string): Pro
     }
     try {
       await waitFor("the simulator to redeem the ticket", PAIRING_CONFIRM_MS, async () =>
-        (await evaluateInDesktop(desktop, "window.openbot.auth.listMobileConnectedDevices()", (devices) =>
+        (await evaluateInDesktop(desktop, "window.pokebots.auth.listMobileConnectedDevices()", (devices) =>
           hasNewIosDevice(devices, sentAt),
         ))
           ? true

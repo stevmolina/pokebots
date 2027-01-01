@@ -55,7 +55,7 @@ const HOSTED_UPDATE_PATHS: HostedUpdatePaths = {
 };
 
 /**
- * The folders that docker/instances/compose.yaml mounts in a container. OpenBot writes requests, and
+ * The folders that docker/instances/compose.yaml mounts in a container. Pokebots writes requests, and
  * `openbot-instance update-request` on the host pulls the image and makes the container again.
  */
 export const CONTAINER_UPDATE_PATHS: HostedUpdatePaths = {
@@ -124,7 +124,7 @@ export function parseStagedBuild(text: string): ServerImageBuild | null {
 }
 
 /**
- * True when `candidate` is a newer build than `running`. An older OpenBot cannot open a database that
+ * True when `candidate` is a newer build than `running`. An older Pokebots cannot open a database that
  * a newer one migrated, so a build is offered only when it is surely not older:
  *
  * - a newer release version is newer;
@@ -191,16 +191,16 @@ class RequestCancellation implements UpdateCancellationToken {
 }
 
 /**
- * The updater of a hosted or self-installed Linux server. OpenBot runs as the service user from a
+ * The updater of a hosted or self-installed Linux server. Pokebots runs as the service user from a
  * release that root owns, so it cannot replace itself. It asks root instead: an empty file in its
  * runtime directory starts `openbot-hosted-update request` through a path unit. That stages the
- * newest release, or stops OpenBot, moves the staged release into place and starts OpenBot again.
+ * newest release, or stops Pokebots, moves the staged release into place and starts Pokebots again.
  *
  * UpdateService drives this as it drives electron-updater, so its deadlines apply. While root works,
  * the time of the state file changes, and each change is a progress event. When root stops without
  * a staged release, or never takes the request, the download fails. An install request has no
  * answer: root stops this process itself, and when root did not take the request, shutdown
- * preparation exits OpenBot after its deadline and systemd or Docker starts the same release again.
+ * preparation exits Pokebots after its deadline and systemd or Docker starts the same release again.
  * Each start of openbot.service starts the path unit, so this happens only when an administrator
  * stopped it. A container server waits `CONTAINER_INSTALL_TIMEOUT_MS`, because its host copies the
  * data before it stops the container, and an earlier exit restarted the old build in the middle.
@@ -248,7 +248,7 @@ export class HostedUpdateAdapter implements UpdateAdapter {
   /**
    * Root answers also when the timer staged the release already: it answers after boat restored the
    * disk, which can take minutes after a wake. An install during the restore would wait for it with
-   * OpenBot stopped.
+   * Pokebots stopped.
    */
   async downloadUpdate(cancellationToken?: UpdateCancellationToken): Promise<void> {
     const request = join(this.#paths.requests, "update-stage");

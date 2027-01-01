@@ -1,6 +1,6 @@
 // A live check of the WhatsApp client against WhatsApp's real servers. It needs the network.
 //
-// Stage 1 (always): a new device opens a socket with OpenBot's Signal code and the vendored Baileys,
+// Stage 1 (always): a new device opens a socket with Pokebots's Signal code and the vendored Baileys,
 // and WhatsApp sends a QR code. That proves the Noise handshake, X25519 and the check of WhatsApp's
 // server certificate (XEdDSA) against the real servers. No phone is needed and nothing is linked.
 //
@@ -16,15 +16,15 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { createOpenBotLogger } from "@pokebots/logging";
+import { createPokebotsLogger } from "@pokebots/logging";
 import { newStoreKey } from "@pokebots/whatsapp/auth-store";
 import { makeWASocket, type WAMessage } from "@pokebots/whatsapp/baileys";
-import { makeOpenBotSignalRepository } from "@pokebots/whatsapp/signal-repository";
+import { makePokebotsSignalRepository } from "@pokebots/whatsapp/signal-repository";
 import { Effect } from "effect";
 import QRCode from "qrcode";
 import { WhatsAppRuntime } from "../src/backend/messaging/whatsapp/whatsapp-runtime";
 
-const logger = createOpenBotLogger("whatsapp-live-smoke");
+const logger = createPokebotsLogger("whatsapp-live-smoke");
 const OUT = resolve(import.meta.dirname, "../.openbot-build/whatsapp-live-smoke");
 const linkIndex = process.argv.indexOf("--link");
 const peer = linkIndex > 0 ? (process.argv[linkIndex + 1] ?? "").replace(/[^0-9]/gu, "") : null;
@@ -44,7 +44,7 @@ const report: LiveReport = { stages: {}, passed: false };
 const runtime = new WhatsAppRuntime({
   root,
   createSocket: (config) => makeWASocket(config),
-  makeSignalRepository: makeOpenBotSignalRepository,
+  makeSignalRepository: makePokebotsSignalRepository,
 });
 
 function waitFor<T>(subscribe: (done: (value: T) => void) => () => void, label: string, timeoutMs: number) {

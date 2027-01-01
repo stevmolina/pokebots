@@ -66,7 +66,7 @@ export function githubOrigin(skillId: string): { repository: string; commit: str
   };
 }
 
-/** OpenBot does not review a skill from GitHub. The note shows where the user adds one. */
+/** Pokebots does not review a skill from GitHub. The note shows where the user adds one. */
 export function GithubTrustNote() {
   const { t } = useText();
   return (

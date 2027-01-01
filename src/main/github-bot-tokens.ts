@@ -1,13 +1,13 @@
-// The installation tokens of the OpenBot GitHub App that the OpenBot API gives this computer, so
+// The installation tokens of the Pokebots GitHub App that the Pokebots API gives this computer, so
 // that GitHub shows an agent's work as the app and not as the signed-in user.
 
-import { createOpenBotLogger, registerSecretValue, toLogValue } from "@pokebots/logging";
+import { createPokebotsLogger, registerSecretValue, toLogValue } from "@pokebots/logging";
 import { Effect } from "effect";
 import { z } from "zod";
 import type { GitHubFetch } from "./github-device-flow";
 import { GitHubOperationError, githubCall, githubDecode } from "./github-effects";
 
-const logger = createOpenBotLogger("github-bot-tokens");
+const logger = createPokebotsLogger("github-bot-tokens");
 
 /** An installation token lasts one hour. It is replaced when less than this is left. */
 const RENEW_MARGIN_MS = 10 * 60_000;
@@ -33,7 +33,7 @@ export interface GitHubBotToken {
 }
 
 export interface GitHubBotTokensOptions {
-  /** The origin of the OpenBot API, such as `https://api.openbot.run`. */
+  /** The origin of the Pokebots API, such as `https://api.openbot.run`. */
   apiUrl: string;
   fetch: GitHubFetch;
   now: () => number;

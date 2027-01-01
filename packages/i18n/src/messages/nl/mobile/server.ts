@@ -493,7 +493,7 @@ export const messages = {
   "mobile.server.settings.brainContext": "Breincontext",
   "mobile.server.settings.brainContextEnable": "Chats starten met breincontext",
   "mobile.server.settings.brainContextDescription":
-    "Voor het eerste bericht van een nieuwe chat, en na 6 uur stilte, krijgen agents met een Second Brain-verbinding wat het brein over dat bericht weet. Antwoordt het brein niet binnen 4,5 seconden, dan start de chat zonder.",
+    "Voor het eerste bericht van een nieuwe chat, en na 6 uur stilte, krijgen agents met een Second Brain-verbinding wat het brein over dat bericht weet. Antwoordt het brein niet binnen 4,5 seconden, dan start de chat zonder. Hetzelfde gebeurt midden in een chat als een bericht een nieuw onderwerp begint, met een limiet van 2 seconden.",
   "mobile.server.settings.brainContextLoadFailed": "Kan de instelling voor breincontext niet laden.",
   "mobile.server.settings.roomsListening": "Rooms luisteren",
   "mobile.server.settings.roomsListeningDescription":
@@ -755,21 +755,21 @@ export const messages = {
     "{host} verwijdert zijn toegangssleutel. De kluis en de logins erin blijven in je {name}-account.",
   "mobile.server.connectors.slack.title": "Slack",
   "mobile.server.connectors.slack.description":
-    "Mensen noemen @OpenBot in Slack of sturen een direct bericht. De Slack Orchestrator vraagt het de juiste agent en antwoordt.",
+    "Mensen noemen @{botName} in Slack of sturen een direct bericht. De Slack Orchestrator vraagt het de juiste agent en antwoordt.",
   "mobile.server.connectors.slack.attention": {
     one: "{count} werkruimte heeft aandacht nodig",
     other: "{count} werkruimten hebben aandacht nodig",
   },
   "mobile.server.connectors.slack.connect": "Slack verbinden",
   "mobile.server.connectors.slack.connectFooter":
-    "Slack opent in een browser. Kies rechtsboven de werkruimte en daarna Toestaan. Pokebots installeert één app, “OpenBot” genaamd, en die wordt lid van elk openbaar kanaal.",
+    "Slack opent in een browser. Kies rechtsboven de werkruimte en daarna Toestaan. Pokebots installeert één app, “{botName}” genaamd, en die wordt lid van elk openbaar kanaal.",
   "mobile.server.connectors.slack.add": "Werkruimte toevoegen",
   "mobile.server.connectors.slack.limit": {
     one: "Je kunt maximaal {count} werkruimte verbinden.",
     other: "Je kunt maximaal {count} werkruimten verbinden.",
   },
   "mobile.server.connectors.slack.workspaceTitle": "Werkruimte",
-  "mobile.server.connectors.slack.workspaceDescription": "Mensen noemen @OpenBot of sturen een direct bericht.",
+  "mobile.server.connectors.slack.workspaceDescription": "Mensen noemen @{botName} of sturen een direct bericht.",
   "mobile.server.connectors.slack.missingScopes":
     "Pokebots heeft deze machtigingen niet in Slack: {scopes}. Ontkoppel de werkruimte en verbind hem opnieuw.",
   "mobile.server.connectors.slack.retryAt": "Slack vroeg Pokebots te wachten. Het probeert het opnieuw om {time}.",
@@ -788,7 +788,7 @@ export const messages = {
     "Voeg de Slack Orchestrator toe, anders krijgt Slack geen antwoord.",
   "mobile.server.connectors.slack.addAgent": "Slack Orchestrator toevoegen",
   "mobile.server.connectors.slack.note":
-    "Pokebots wordt zelf lid van elk openbaar kanaal, en van elk nieuw kanaal. Nodig hem uit voor een privékanaal: /invite @OpenBot.",
+    "Pokebots wordt zelf lid van elk openbaar kanaal, en van elk nieuw kanaal. Nodig hem uit voor een privékanaal: /invite @{botName}.",
   "mobile.server.connectors.slack.disconnectTitle": "{workspace} ontkoppelen?",
   "mobile.server.connectors.slack.disconnectBody":
     "Pokebots stopt met antwoorden in {workspace} en verwijdert zijn Slack-token van {host}.",
@@ -797,18 +797,18 @@ export const messages = {
     "De Slack Orchestrator en zijn gesprekken worden uit Pokebots verwijderd.",
   "mobile.server.connectors.slack.agentPromptTitle": "De Slack Orchestrator toevoegen?",
   "mobile.server.connectors.slack.agentPromptBody":
-    "Deze nieuwe agent beantwoordt alles wat mensen in {workspace} naar @OpenBot sturen.",
+    "Deze nieuwe agent beantwoordt alles wat mensen in {workspace} naar @{botName} sturen.",
   "mobile.server.connectors.slack.installFailed": "Slack heeft de installatie niet voltooid. Probeer het opnieuw.",
   "mobile.server.connectors.discord.title": "Discord",
   "mobile.server.connectors.discord.description":
-    "Mensen noemen @OpenBot in een kanaal van een Discord-server. De Discord Orchestrator vraagt het de juiste agent en antwoordt.",
+    "Mensen noemen @{botName} in een kanaal van een Discord-server. De Discord Orchestrator vraagt het de juiste agent en antwoordt.",
   "mobile.server.connectors.discord.attention": {
     one: "{count} Discord-server heeft aandacht nodig",
     other: "{count} Discord-servers hebben aandacht nodig",
   },
   "mobile.server.connectors.discord.connect": "Discord verbinden",
   "mobile.server.connectors.discord.connectFooter":
-    "Discord opent in een browser. Kies de Discord-server en daarna Autoriseren. Pokebots voegt één bot toe, “OpenBot” genaamd.",
+    "Discord opent in een browser. Kies de Discord-server en daarna Autoriseren. Pokebots voegt één bot toe, “{botName}” genaamd.",
   "mobile.server.connectors.discord.add": "Discord-server toevoegen",
   "mobile.server.connectors.discord.limit": {
     one: "Je kunt maximaal {count} Discord-server verbinden.",
@@ -816,7 +816,7 @@ export const messages = {
   },
   "mobile.server.connectors.discord.workspaceTitle": "Discord-server",
   "mobile.server.connectors.discord.workspaceDescription":
-    "Noem @OpenBot in een kanaal. Antwoord op “OpenBot” om verder te gaan.",
+    "Noem @{botName} in een kanaal. Antwoord op “{botName}” om verder te gaan.",
   "mobile.server.connectors.discord.missingScopes":
     "Pokebots heeft deze machtigingen niet in Discord: {scopes}. Ontkoppel de Discord-server en verbind hem opnieuw.",
   "mobile.server.connectors.discord.retryAt": "Discord vroeg Pokebots te wachten. Het probeert het opnieuw om {time}.",
@@ -843,7 +843,7 @@ export const messages = {
     "De Discord Orchestrator en zijn gesprekken worden uit Pokebots verwijderd.",
   "mobile.server.connectors.discord.agentPromptTitle": "De Discord Orchestrator toevoegen?",
   "mobile.server.connectors.discord.agentPromptBody":
-    "Deze nieuwe agent beantwoordt alles wat mensen in {workspace} naar @OpenBot sturen.",
+    "Deze nieuwe agent beantwoordt alles wat mensen in {workspace} naar @{botName} sturen.",
   "mobile.server.connectors.discord.installFailed": "Discord heeft de autorisatie niet voltooid. Probeer het opnieuw.",
   "mobile.server.connectors.telegram.title": "Telegram",
   "mobile.server.connectors.telegram.description":

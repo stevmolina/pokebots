@@ -1,6 +1,6 @@
 // Runs the real account server hosted-server service on a migrated SQLite database, with a boat API
 // that answers as during a stop that boat cannot finish. boat runs the pre-stop hook, which stops
-// OpenBot, and then cannot save the disk. It reports `stop.status: "failing"` and tries the stop again
+// Pokebots, and then cannot save the disk. It reports `stop.status: "failing"` and tries the stop again
 // until a save works, while the sandbox keeps a usable state (`idle`). On 2026-11-05 a server stayed so
 // for 18 hours: the Worker read the sandbox as running, and the fault stayed hidden.
 //
@@ -179,7 +179,7 @@ async function runWith(options: {
   };
 }
 
-/** The command of a failed stop: it starts OpenBot only for a flag older than 5 minutes. */
+/** The command of a failed stop: it starts Pokebots only for a flag older than 5 minutes. */
 function failedStopStart(commands: { body: unknown }[]) {
   const body = commands[0]?.body;
   const text = isDynamicRecord(body) && isString(body.command) ? body.command : "";

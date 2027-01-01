@@ -107,7 +107,7 @@ try {
   process.env.PI_CODING_AGENT_DIR = agentDirectory;
   // As in the issue: Pi ran with Full access before, so `auth.json` exists and is empty.
   await runPi({ authJson: "{}", errors: [] });
-  // A user who never ran Pi with Full access has no `auth.json`. OpenBot makes it before the start.
+  // A user who never ran Pi with Full access has no `auth.json`. Pokebots makes it before the start.
   await runPi({ authJson: null, errors: [] });
 
   // A folder with a key to the app: no confined process reads it, or moves it out of its rule. This one is

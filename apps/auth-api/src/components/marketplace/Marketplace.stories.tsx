@@ -189,7 +189,7 @@ export const Apps: Story = { args: { address: "apps", tab: "apps" } };
 export const AgentVerified: Story = { args: { page: "agent", id: VERIFIED_AGENT } };
 export const AgentVerifiedPhone: Story = { args: { page: "agent", id: VERIFIED_AGENT }, globals: PHONE };
 
-/** An agent by another user: the line before Add says that OpenBot reviewed it before it went live. */
+/** An agent by another user: the line before Add says that Pokebots reviewed it before it went live. */
 export const AgentPublic: Story = { args: { page: "agent", id: PUBLIC_AGENT } };
 export const AgentPublicPhone: Story = { args: { page: "agent", id: PUBLIC_AGENT }, globals: PHONE };
 

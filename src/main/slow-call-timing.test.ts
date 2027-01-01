@@ -1,7 +1,7 @@
 import { createServer } from "node:http";
 import { deflateRawSync } from "node:zlib";
 import { compressedRpcResult } from "@pokebots/contracts/team-protocol/compact-rpc-v1";
-import { createOpenBotLogger } from "@pokebots/logging";
+import { createPokebotsLogger } from "@pokebots/logging";
 import {
   buildTimingResponseHeaders,
   DEFAULT_LARGE_PAYLOAD_BYTES,
@@ -174,7 +174,7 @@ describe("route and log secret sanitization", () => {
 
   it("never leaks tokens or bodies through @pokebots/logging", () => {
     const lines: string[] = [];
-    const logger = createOpenBotLogger("slow-call", (line) => {
+    const logger = createPokebotsLogger("slow-call", (line) => {
       lines.push(line);
     });
 
@@ -250,7 +250,7 @@ describe("timing header propagation and HTTP integration", () => {
 
   it("propagates Server-Timing over HTTP and emits redacted server slow-call logs", async () => {
     const lines: string[] = [];
-    const logger = createOpenBotLogger("slow-call", (line) => {
+    const logger = createPokebotsLogger("slow-call", (line) => {
       lines.push(line);
     });
 

@@ -7,7 +7,7 @@ import { WebWorkspace } from "../src/renderer/src/features/web-client/WebWorkspa
 import type { WebRuntimeFactory } from "../src/renderer/src/features/web-client/web-client-context";
 import { requireFixture, STORY_AGENT_SUMMARIES } from "../src/renderer/src/preview/fixtures";
 import { mockAccountCatalogFetch } from "../src/renderer/src/preview/mock-account-catalog";
-import { createMockOpenBot } from "../src/renderer/src/preview/mock-openbot";
+import { createMockPokebots } from "../src/renderer/src/preview/mock-pokebots";
 import { mockWebRuntimeFor } from "../src/renderer/src/preview/mock-web-runtime";
 import "../src/renderer/src/styles.css";
 import "../src/renderer/src/features/web-client/web-client.css";
@@ -68,7 +68,7 @@ const snapshot = (): AgentRuntimeSnapshot => ({
   pendingBrowserTakeovers: [],
 });
 const unread = (name: Name) => ({ unreadCount: 1, firstUnreadMessageId: `${name}-2`, throughMessageId: `${name}-1` });
-const mock = createMockOpenBot({
+const mock = createMockPokebots({
   agents,
   snapshots: Object.fromEntries(
     NAMES.map((name) => [

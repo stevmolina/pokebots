@@ -2,7 +2,7 @@
 // one side thread, after a pause with 3 or more new turns, when the chat is cleared and when a side
 // thread closes, one generation without tools proposes memory changes that the memory tools' checks
 // apply. Runs the real agent service on a temporary profile with a fake Codex app-server. An agent
-// turn calls the OpenBot tools that its input names in `<<CALLS[...]CALLS>>` and answers "Done.". A
+// turn calls the Pokebots tools that its input names in `<<CALLS[...]CALLS>>` and answers "Done.". A
 // review generation is logged and answers the text in `control.json`, after its delay.
 // Checks:
 //   1. Nineteen turns start no review. The twentieth starts one, which adds a memory and shows one
@@ -105,7 +105,7 @@ const { AgentStore } = await import("../src/backend/agent-store");
 const { runCauseEffect } = await import("../src/backend/effect-boundary");
 const { MailboxStore } = await import("../src/backend/mailbox-store");
 const { USER_BROWSING_RETENTION_MS, UserBrowsingLog } = await import("../src/backend/user-browsing-log");
-const { OpenBotDatabase } = await import("../src/backend/openbot-database");
+const { PokebotsDatabase } = await import("../src/backend/pokebots-database");
 
 /** A tool call that the fake makes in an agent turn. */
 interface FakeCall {
@@ -369,7 +369,7 @@ let browsingNow = Date.now();
 const userBrowsing = new UserBrowsingLog(browsingFile, () => browsingNow);
 
 function open() {
-  const database = new OpenBotDatabase(userData);
+  const database = new PokebotsDatabase(userData);
   const store = new AgentStore(userData, home, database);
   const mailbox = new MailboxStore(userData, store.sharedRoot, store.database);
   const service = new AgentService({

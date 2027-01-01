@@ -1,9 +1,9 @@
 import { createRequire } from "node:module";
-import { createOpenBotLogger, toLogValue } from "@pokebots/logging";
+import { createPokebotsLogger, toLogValue } from "@pokebots/logging";
 import type { BaseWindow, BrowserWindow } from "electron";
 import type * as Koffi from "koffi";
 
-const logger = createOpenBotLogger("mac-panel-activation");
+const logger = createPokebotsLogger("mac-panel-activation");
 const requireModule = createRequire(import.meta.url);
 
 interface ObjcRuntime {
@@ -39,7 +39,7 @@ function objcRuntime(): ObjcRuntime {
 }
 
 /**
- * Stops a macOS panel from making OpenBot the active application.
+ * Stops a macOS panel from making Pokebots the active application.
  *
  * Electron's `type: "panel"` window reports the non-activating style only from its own `styleMask`
  * getter, so the window server never learns that the panel must not take activation. When the user
@@ -70,7 +70,7 @@ export function preventPanelActivation(window: BrowserWindow): void {
  *
  * An Electron panel reports the `AXStandardWindow` subrole, and a focused panel also reports itself as
  * the main window. A frameless window reports `AXDialog`. A window switcher lists both as windows of
- * OpenBot. `AXFloatingWindow` is the subrole of a floating palette, which window switchers do not list.
+ * Pokebots. `AXFloatingWindow` is the subrole of a floating palette, which window switchers do not list.
  */
 export function hidePanelFromWindowSwitchers(window: BaseWindow): void {
   if (process.platform !== "darwin") return;
@@ -94,7 +94,7 @@ export function hidePanelFromWindowSwitchers(window: BaseWindow): void {
 }
 
 /**
- * Keeps a macOS panel on screen when the user hides OpenBot (Hide OpenBot, ⌘H). AppKit hides every
+ * Keeps a macOS panel on screen when the user hides Pokebots (Hide Pokebots, ⌘H). AppKit hides every
  * window of a hidden application unless the window sets `canHide` to NO. Electron has no option for it.
  */
 export function keepPanelThroughAppHide(window: BrowserWindow): void {

@@ -1,6 +1,6 @@
 // Runs the real `grok` provider driver and the real Grok binary against a fake xAI Responses server,
 // to check which tools each request declares. Grok must not declare `send_feedback`, which sends
-// feedback to xAI, or `workflow`, a background agent fleet that OpenBot does not show. The image and
+// feedback to xAI, or `workflow`, a background agent fleet that Pokebots does not show. The image and
 // video tools stay: an agent can attach the files they make. Grok runs with a temporary `GROK_HOME`
 // and a fake key, so no account, quota or user setting is used.
 // `bun scripts/grok-tool-trim-e2e.ts`. Writes .openbot-build/grok-tool-trim-e2e/report.json.

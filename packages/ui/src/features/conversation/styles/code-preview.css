@@ -237,7 +237,7 @@
   height: 100%;
 }
 
-:root[data-openbot-color-scheme="light"] .message-preview-frame {
+:root[data-pokebots-color-scheme="light"] .message-preview-frame {
   color-scheme: light;
 }
 

@@ -10,7 +10,7 @@ import { type ArchiveOperationError, archiveCall, archiveFailure, archiveSync } 
 // Each agent is created through the same services the user reaches by hand. When one step fails,
 // that agent is deleted and reported, and the other agents continue. A workspace file that cannot
 // be written is a warning, not a failed step, so the agent still imports. Group chats become channels
-// after the agents, with the members that imported; a channel needs at least one, as in OpenBot.
+// after the agents, with the members that imported; a channel needs at least one, as in Pokebots.
 
 import { createHash, randomUUID } from "node:crypto";
 import { mkdir, open, rm, writeFile } from "node:fs/promises";
@@ -62,7 +62,7 @@ import { inspectArchive, SKILL_FRONTMATTER } from "./skill-package";
 
 /** Skill folders are copied here, published to the local library, and removed again. */
 const SKILL_STAGING = ".openbot/import-skills";
-/** Workspace files of an imported agent go under this folder, so they never replace OpenBot's own. */
+/** Workspace files of an imported agent go under this folder, so they never replace Pokebots's own. */
 const IMPORTED_FILES = "imported";
 /** Archive limits and the errors that name them. */
 const IMPORT_ARCHIVE: ArchiveLimits = {

@@ -122,7 +122,7 @@ export const messages = {
   "sitePage.marketplace.emptySkillsQuery": "“{query}”와 일치하는 스킬이 없어요.",
   "sitePage.marketplace.emptyApps": "일치하는 앱이 없어요.",
   "sitePage.marketplace.breadcrumb": "이동 경로",
-  "sitePage.marketplace.addToOpenBot": "Pokebots에 추가",
+  "sitePage.marketplace.addToPokebots": "Pokebots에 추가",
   "sitePage.marketplace.addFromApp": "{name}은(는) Pokebots 안에서 추가해요. 앱을 받은 다음 이 링크를 다시 여세요.",
   "sitePage.marketplace.downloadFor": "{platform}용 다운로드",
   "sitePage.marketplace.copyLink": "링크 복사",

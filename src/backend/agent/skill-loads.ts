@@ -18,8 +18,8 @@ export interface SkillLoad {
 const SKILL_NAME = /^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/u;
 /** A skill of another Claude plugin, `<plugin>:<skill>`. Its folder is not known, so it has no size. */
 const PLUGIN_SKILL_NAME = /^(?=.{1,128}$)[A-Za-z0-9][A-Za-z0-9._-]*:[A-Za-z0-9][A-Za-z0-9._-]*$/u;
-/** The plugins through which OpenBot gives Claude the workspace skills and the user's own skills. */
-const OPENBOT_SKILL_PLUGINS = /^(?:openbot|agents):/u;
+/** The plugins through which Pokebots gives Claude the workspace skills and the user's own skills. */
+const POKEBOTS_SKILL_PLUGINS = /^(?:openbot|agents):/u;
 /** A whole path to a `SKILL.md` in a `skills` folder. The first group is the skill's folder name. */
 const SKILL_PATH = /^(?:.*[\\/])?skills[\\/]([^\\/]+)[\\/]SKILL\.md$/u;
 /** A path to a `SKILL.md` in a shell command. It starts after a separator, so `myskills/` is not a match. */
@@ -46,7 +46,7 @@ export function skillLoads(item: unknown, filePaths: readonly unknown[]): SkillL
   if (status === "failed" || status === "declined") return [];
   const name = item.type === "toolCall" ? getString(item, "name") : null;
   if (name === "Skill") {
-    const skill = (getString(item, "skill") ?? "").replace(OPENBOT_SKILL_PLUGINS, "");
+    const skill = (getString(item, "skill") ?? "").replace(POKEBOTS_SKILL_PLUGINS, "");
     return SKILL_NAME.test(skill) || PLUGIN_SKILL_NAME.test(skill) ? [{ skill, path: null }] : [];
   }
   const loads = new Map<string, SkillLoad>();
@@ -113,7 +113,7 @@ function skillFileCandidates(load: SkillLoad, place: SkillLoadPlace): string[] {
     const base = place.cwd ?? place.workspace;
     return base ? [join(base, path)] : [];
   }
-  // A skill of another plugin is in that plugin's folder, which OpenBot does not know.
+  // A skill of another plugin is in that plugin's folder, which Pokebots does not know.
   if (load.skill.includes(":")) return [];
   const folders = isAgentProvider(place.provider) ? agentProviderDescriptor(place.provider).skillFolders : [];
   return [

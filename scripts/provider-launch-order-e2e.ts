@@ -13,7 +13,7 @@ import { ProviderRuntime } from "../src/backend/agent/provider-runtime";
 import { AgentStore } from "../src/backend/agent-store";
 import { CodexAppServerClient } from "../src/backend/app-server-client";
 import { runCauseEffect } from "../src/backend/effect-boundary";
-import { OpenBotDatabase } from "../src/backend/openbot-database";
+import { PokebotsDatabase } from "../src/backend/pokebots-database";
 import { decodeAccountReadResult, decodeRecordResponse } from "../src/backend/protocol";
 import {
   BUILT_IN_PROVIDER_DRIVERS,
@@ -99,7 +99,7 @@ process.env.FAKE_LAUNCH_LOG = log;
 
 const started = async () => (await readFile(log, "utf8").catch(() => "")).split("\n").filter(Boolean);
 
-const store = new AgentStore(join(root, "profile"), join(root, "home"), new OpenBotDatabase(join(root, "profile")));
+const store = new AgentStore(join(root, "profile"), join(root, "home"), new PokebotsDatabase(join(root, "profile")));
 /** Set at the first status event that says chat is ready. */
 const chatReady: Promise<{ started: string[]; codex: string | null }>[] = [];
 const codexAtReadyHook: (string | null)[] = [];

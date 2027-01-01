@@ -5,12 +5,12 @@ import { INPUT_LIMITS } from "@pokebots/contracts/input-limits";
 import type { AttachmentDataInput } from "@pokebots/contracts/ipc";
 import { screenPickFileName, serializeScreenContext } from "@pokebots/contracts/screen-context";
 import { sourceText } from "@pokebots/i18n/source";
-import { createOpenBotLogger, type Logger, toLogValue } from "@pokebots/logging";
+import { createPokebotsLogger, type Logger, toLogValue } from "@pokebots/logging";
 import { Effect, Exit } from "effect";
 import { QuickChatFailed, type QuickChatSendAction, toQuickChatFailed } from "./quick-chat-window";
 import type { ScreenPick } from "./screen-picker/screen-picker-controller";
 
-const logger = createOpenBotLogger("quick-chat-sender");
+const logger = createPokebotsLogger("quick-chat-sender");
 
 /** A host reads at most two uploads at a time. */
 const UPLOADS_AT_ONCE = 2;

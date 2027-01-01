@@ -1,4 +1,4 @@
-// Checks the OpenBot Contributor License Agreement (CLA.md) on one pull request.
+// Checks the Pokebots Contributor License Agreement (CLA.md) on one pull request.
 //
 //   bun scripts/cla.ts pr <number>                checks one open pull request
 //   bun scripts/cla.ts record <login> <number>    records the signed PDF of <login>, then checks <number>

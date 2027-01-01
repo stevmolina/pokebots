@@ -1,4 +1,4 @@
-# OpenBot Mobile
+# Pokebots Mobile
 
 React Native app built with Expo SDK 58, Expo Router, TypeScript 7, Biome, and Bun. The app uses Expo Continuous Native Generation, so native `ios/` and `android/` directories are intentionally not committed.
 
@@ -263,7 +263,7 @@ the user unlocks. Expo Go does not have the module: it measures with the phone c
 
 ## iOS shortcuts
 
-The Shortcuts app of iOS 26 and later has three OpenBot shortcuts: List Agents, Send Message and
+The Shortcuts app of iOS 26 and later has three Pokebots shortcuts: List Agents, Send Message and
 Open Agent. An older iOS has none: their cards need `SnippetIntent`.
 
 The shortcuts run in native code, with no JavaScript of the app. iOS runs a shortcut in the
@@ -442,7 +442,7 @@ One-time setup:
 1. In GitHub repository settings, create the `release-ios` environment. Under deployment branches
    and tags, select only the `main` branch.
 2. Add environment secrets `EXPO_TOKEN`, `ASC_KEY_ID`, `ASC_ISSUER_ID`, and `ASC_PRIVATE_KEY`.
-   The Expo token needs access to the OpenBot project. The Apple secrets are the Key ID, Issuer ID,
+   The Expo token needs access to the Pokebots project. The Apple secrets are the Key ID, Issuer ID,
    and full `.p8` contents of an App Store Connect team API key with the App Manager role.
 3. Keep the iOS distribution certificate and provisioning profiles configured in EAS. CI downloads
    these existing credentials. If they expire or need repair, update them interactively through
@@ -661,7 +661,7 @@ See [Fastlane universal APK download](https://docs.fastlane.tools/actions/downlo
 
 ### Discord announcement
 
-Each store gets its own post in the OpenBot Discord when users of that store can see the version.
+Each store gets its own post in the Pokebots Discord when users of that store can see the version.
 The source is `apps/mobile/CHANGELOG.md`; the gate is production. The `Announce mobile release on
 Discord` workflow (`mobile-release-announcement.yml`) runs after each CI run on `main`, at minutes
 17 and 47 of each hour, and on a manual dispatch. It posts a version for a store only when the
@@ -711,7 +711,7 @@ One-time setup:
 1. In GitHub repository settings, create the `release-mobile` environment. Under deployment branches
    and tags, select only the `main` branch.
 2. In Discord, open the settings of the announcement channel, then Integrations > Webhooks. Make a
-   webhook named `OpenBot` with the OpenBot icon. Add its URL as the environment secret
+   webhook named `OpenBot` with the Pokebots icon. Add its URL as the environment secret
    `DISCORD_MOBILE_RELEASE_WEBHOOK_URL`. It can be the same channel as the desktop post.
 3. In Discord, turn on Developer Mode, open Server Settings > Roles, right-click `Mobile Release Pings`
    and select Copy Role ID. Add the ID as the environment variable `DISCORD_MOBILE_RELEASE_ROLE_ID`.
@@ -742,8 +742,8 @@ newest recorded build:
 | Result | iPhone and iPad | Android |
 | --- | --- | --- |
 | Same runtime version | Over-the-air update (`mobile-ota.yml`) | Over-the-air update |
-| Other runtime version, or no recorded build | New TestFlight build | Notice only. Run `Pokebots Android APK` by hand. |
-| A secret is not set, or the certificate is the upstream one | New TestFlight build, and a notice | Notice only |
+| Other runtime version, or no recorded build | New TestFlight build | New APK: the run starts `Pokebots Android APK` |
+| A secret is not set, or the certificate is the upstream one | New TestFlight build, and a notice | New APK, and a notice |
 
 A build is recorded after TestFlight or the `android-latest` release has it, and only when the binary
 can get updates. The record is the tag `mobile-build/<platform>/<version>/<build>/<runtime version>`.
@@ -849,7 +849,7 @@ that its store build accepts.
 The app asks the server at a cold start, and again when it comes back to the foreground, at most
 one time in 15 minutes (`src/features/app-update/model/app-update.ts`). The cold start counts as a
 check, so to see a new update or a rollback at once, close the app fully and open it. It downloads a new bundle in
-the background. The home header then shows **A new OpenBot is ready**, and **Update** restarts the
+the background. The home header then shows **A new Pokebots is ready**, and **Update** restarts the
 app with the new bundle. Without the tap, the next cold start uses it. The bundle is about 25 MB;
 the server sends it compressed, and the phone downloads only the assets that it does not have.
 
@@ -914,8 +914,7 @@ Do the steps in this order. Before the last step, each push still makes a native
    ```
 
    Back up `$keys/keys/private-key.pem`, then delete `$keys`.
-5. Commit `certs/certificate.pem` and merge. The merge makes a TestFlight build. Run
-   `Pokebots Android APK` for Android.
+5. Commit `certs/certificate.pem` and merge. The merge makes a TestFlight build and an APK.
 
 No Expo token is necessary. The account ID is in the workflow and in `wrangler.jsonc`. A tag rule
 must not stop GitHub Actions from making the `mobile-build/` tags.
@@ -941,13 +940,13 @@ of the first version that uses this server, and after a change to `updates` in `
 
 The app uses the official [`@openpanel/react-native` SDK](https://openpanel.dev/docs/sdks/react-native)
 and `expo-application`, following the [React Native guide](https://openpanel.dev/guides/react-native-analytics).
-The endpoint is fixed to `https://analytics.openbot.run/api`. No analytics credentials are committed.
+The endpoint is fixed to `https://api.openpanel.dev` (OpenPanel Cloud). No analytics credentials are committed.
 
 ### Production configuration
 
-1. In the self-hosted OpenPanel dashboard, open the existing **Openbot** project used by desktop and the website.
-   Do not create or select a separate **Openbot Mobile** project.
-   Create a separate client for OpenBot Mobile with **write** access only. Copy its Client ID and
+1. In the [OpenPanel Cloud dashboard](https://dashboard.openpanel.dev), open the existing **Pokebots** project used by
+   desktop and the website. Do not create or select a separate mobile project.
+   Create a separate client for the mobile app with **write** access only. Copy its Client ID and
    Client Secret. Do not use an organization/root client or a client with read access.
 2. In the Expo dashboard, open the **openbot** project → **Environment variables**, select the
    **production** environment, and add:
@@ -973,7 +972,7 @@ The endpoint is fixed to `https://analytics.openbot.run/api`. No analytics crede
 React Native requires a Client Secret according to OpenPanel's native SDK guide. In this direct
 native integration it is an **embedded write credential**, not a confidential server secret.
 Expo's `EXPO_PUBLIC_` values are visible in the shipped bundle. Use only a dedicated write client;
-never embed a key for Export, Insights, Manage, or an OpenBot account/session. EAS visibility can hide
+never embed a key for Export, Insights, Manage, or a Pokebots account/session. EAS visibility can hide
 values in its UI but does not hide them in the app. See [OpenPanel client access levels](https://openpanel.dev/docs/api/authentication)
 and [Expo environment variables](https://docs.expo.dev/guides/environment-variables/).
 
@@ -1023,7 +1022,7 @@ where available, `duration_ms`. Failure codes are fixed categories, never raw er
 | `analytics_preference_changed` | `enabled=false`, sent once before collection stops when the user turns analytics off; the app waits at most 2 seconds for it |
 
 Use a mobile activation funnel from open → successful QR redemption → successful connection →
-conversation load or message send. Measure signed-in D1/D7 retention by OpenBot account ID. Eligible
+conversation load or message send. Measure signed-in D1/D7 retention by Pokebots account ID. Eligible
 pre-session events join that account after sign-in. Unclaimed and expired attempts are not sent, so
 this funnel does not measure all abandoned pairing attempts.
 A message receipt means the host accepted the message, not that the agent finished its work.

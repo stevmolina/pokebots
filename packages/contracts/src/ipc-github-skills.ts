@@ -112,7 +112,7 @@ export function githubSkillUrl(address: GithubSkillAddress): string {
 
 /**
  * A skill from GitHub in the shape of a Marketplace skill, so that the skill page and the add flow
- * show it. OpenBot did not review it: it is never `verified` or `featured`.
+ * show it. Pokebots did not review it: it is never `verified` or `featured`.
  */
 export function githubSkillDetail(source: GithubSkillSource, skill: GithubSkill): MarketplaceSkillDetail {
   return {

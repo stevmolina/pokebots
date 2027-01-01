@@ -131,7 +131,7 @@ import {
   TEAM_PROTOCOL_V10_ABSENT_LIMIT,
 } from "@pokebots/contracts/team-protocol/v10";
 import { sourceText } from "@pokebots/i18n/source";
-import { createOpenBotLogger, type Logger } from "@pokebots/logging";
+import { createPokebotsLogger, type Logger } from "@pokebots/logging";
 import type { DirectLeaseTable } from "@pokebots/team-client/direct-phone-resume";
 import {
   buildTimingResponseHeaders,
@@ -176,7 +176,7 @@ const MAXIMUM_BUFFERED_EVENT_CHARACTERS = 32 * 1024 * 1024;
 /** A Moonlight session and a few browser views, which is more than a member watches at once. */
 const MAXIMUM_DESKTOP_STREAMS = 6;
 
-const slowCallLogger = createOpenBotLogger("slow-call");
+const slowCallLogger = createPokebotsLogger("slow-call");
 
 export interface TeamWebRtcHostPeerOptions {
   bridge: TeamWebRtcBridge;

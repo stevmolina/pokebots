@@ -147,8 +147,8 @@ export const ROUTINE_LIMIT_POLICIES = ["wait", "skip"] as const;
 export type RoutineLimitPolicy = (typeof ROUTINE_LIMIT_POLICIES)[number];
 
 /**
- * What a routine does with the occurrences that came due while OpenBot was closed: `skip` records
- * them and drops them, `run-once` runs the newest one when OpenBot opens and records the others.
+ * What a routine does with the occurrences that came due while Pokebots was closed: `skip` records
+ * them and drops them, `run-once` runs the newest one when Pokebots opens and records the others.
  */
 export const ROUTINE_MISSED_POLICIES = ["skip", "run-once"] as const;
 export type RoutineMissedPolicy = (typeof ROUTINE_MISSED_POLICIES)[number];
@@ -238,7 +238,7 @@ export type RoutineRunStatus =
 export const ROUTINE_MISSED_COUNT_LIMIT = 999;
 
 /**
- * The occurrences that one `cancelled` run stands for: they came due while OpenBot was closed, and
+ * The occurrences that one `cancelled` run stands for: they came due while Pokebots was closed, and
  * none of them ran. `until` is the last of them, or null for one occurrence at `scheduledFor`.
  * When the scheduler skipped them for another reason, the run's `error` holds that reason.
  */

@@ -6,7 +6,7 @@ import { ButtonLink } from "../ui/button";
 import { isMarketplaceMissingData } from "./marketplace-missing-data";
 
 /**
- * A listing that is not in the Marketplace: the creator removed it, OpenBot rejected it, or the
+ * A listing that is not in the Marketplace: the creator removed it, Pokebots rejected it, or the
  * link is wrong. The page does not say which, so a rejected listing looks like a wrong link.
  */
 export function MarketplaceMissingPage(props: { data?: unknown }) {

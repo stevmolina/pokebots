@@ -1,8 +1,8 @@
 import { cp, mkdir, rename, rm } from "node:fs/promises";
 import { dirname, join } from "node:path";
-import { createOpenBotLogger } from "@pokebots/logging";
+import { createPokebotsLogger } from "@pokebots/logging";
 
-const logger = createOpenBotLogger("runtime-install");
+const logger = createPokebotsLogger("runtime-install");
 
 export async function isCurrentInstallation(verify: () => Promise<void>): Promise<boolean> {
   try {

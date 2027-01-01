@@ -169,7 +169,7 @@ async function shot(label: string): Promise<void> {
 /** Asks the agent in its own chat, and waits for the new backdrop message and the end of the turn. */
 async function askOwnChat(agentId: string, text: string, label: string): Promise<string> {
   const before = new Set(
-    (await desktop.evaluate((id) => window.openbot.agent.readConversation(id), agentId)).messages.map(
+    (await desktop.evaluate((id) => window.pokebots.agent.readConversation(id), agentId)).messages.map(
       (message) => message.id,
     ),
   );
@@ -177,7 +177,7 @@ async function askOwnChat(agentId: string, text: string, label: string): Promise
   const conversation = await waitFor(
     desktop,
     label,
-    () => desktop.evaluate((id) => window.openbot.agent.readConversation(id), agentId),
+    () => desktop.evaluate((id) => window.pokebots.agent.readConversation(id), agentId),
     (snapshot) =>
       snapshot.messages.some((message) => !before.has(message.id) && message.itemType === CHAT_BACKDROP_ITEM_TYPE),
   );

@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { releasedDatabaseCases } from "./migration-harness";
 import { migration as progressMigration } from "./migrations/0065-thread-event-compaction";
 import type * as Registry from "./migrations/registry";
-import { LATEST_SCHEMA_VERSION, migrateOpenBotDatabase, NewerDatabaseError } from "./openbot-database-schema";
+import { LATEST_SCHEMA_VERSION, migratePokebotsDatabase, NewerDatabaseError } from "./pokebots-database-schema";
 
 // Failure modes: the progress table changes or loses a row of another table; a failed upgrade leaves the
 // table or the marker; a newer or incomplete history is accepted; a deleted thread keeps its progress row;
@@ -34,14 +34,14 @@ function databaseAt(version: number): DatabaseSync {
 function migrateUpTo(db: DatabaseSync, version: number): void {
   db.exec(`CREATE TEMP TRIGGER stop_at_version BEFORE INSERT ON schema_migrations WHEN new.version > ${version}
     BEGIN SELECT RAISE(ABORT, 'fixture stop'); END;`);
-  expect(() => migrateOpenBotDatabase(db)).toThrow(`migration to version ${version + 1} failed`);
+  expect(() => migratePokebotsDatabase(db)).toThrow(`migration to version ${version + 1} failed`);
   db.exec("DROP TRIGGER stop_at_version");
 }
 
 /** Later migrations can add tables, so the fixtures stop at version 65 unless they test the latest. */
 function migrateToProgressTable(db: DatabaseSync): void {
   if (LATEST_SCHEMA_VERSION > 65) migrateUpTo(db, 65);
-  else migrateOpenBotDatabase(db);
+  else migratePokebotsDatabase(db);
 }
 
 /** A memory, and from schema 29 on a thread with one event that has a message in full. */
@@ -121,7 +121,7 @@ describe("thread event compaction progress migration", () => {
     const before = contents(db);
     db.exec(`CREATE TEMP TRIGGER fail_marker BEFORE INSERT ON schema_migrations WHEN new.version=65
       BEGIN SELECT RAISE(ABORT, 'late failure'); END;`);
-    expect(() => migrateOpenBotDatabase(db)).toThrow("migration to version 65 failed");
+    expect(() => migratePokebotsDatabase(db)).toThrow("migration to version 65 failed");
     expect(contents(db)).toEqual(before);
     expect(progressObjects(db)).toEqual([]);
     expect(db.prepare("SELECT version FROM schema_migrations WHERE version=65").all()).toEqual([]);
@@ -137,10 +137,10 @@ describe("thread event compaction progress migration", () => {
     seed(db, 64);
     const before = contents(db);
     db.prepare("INSERT INTO schema_migrations VALUES(?, 'now')").run(LATEST_SCHEMA_VERSION + 1);
-    expect(() => migrateOpenBotDatabase(db)).toThrow(NewerDatabaseError);
+    expect(() => migratePokebotsDatabase(db)).toThrow(NewerDatabaseError);
     db.prepare("DELETE FROM schema_migrations WHERE version = ?").run(LATEST_SCHEMA_VERSION + 1);
     db.exec("DELETE FROM schema_migrations WHERE version=20");
-    expect(() => migrateOpenBotDatabase(db)).toThrow("missing version 20");
+    expect(() => migratePokebotsDatabase(db)).toThrow("missing version 20");
     expect(contents(db)).toEqual(before);
     expect(progressObjects(db)).toEqual([]);
   });
@@ -174,7 +174,7 @@ describe("thread event compaction progress migration", () => {
 
     const db = databaseAt(64);
     seed(db, 64);
-    migrateOpenBotDatabase(db);
+    migratePokebotsDatabase(db);
     db.prepare("INSERT INTO thread_event_compaction VALUES ('thread-1', 1, ?)").run(NOW);
     const after = contents(db);
 
@@ -183,16 +183,16 @@ describe("thread event compaction progress migration", () => {
       const registry = await importOriginal<typeof Registry>();
       return { ...registry, MIGRATIONS: registry.MIGRATIONS.filter((entry) => entry.version <= olderNewest) };
     });
-    const older = await import("./openbot-database-schema");
+    const older = await import("./pokebots-database-schema");
     expect(older.LATEST_SCHEMA_VERSION).toBe(olderNewest);
-    expect(() => older.migrateOpenBotDatabase(db)).toThrow(older.NewerDatabaseError);
+    expect(() => older.migratePokebotsDatabase(db)).toThrow(older.NewerDatabaseError);
     expect(contents(db)).toEqual(after);
   });
 
   it("adds the empty table to a new database", () => {
     const db = new DatabaseSync(":memory:");
     databases.push(db);
-    migrateOpenBotDatabase(db);
+    migratePokebotsDatabase(db);
     expect(progressObjects(db)).toEqual([
       { type: "index", name: "sqlite_autoindex_thread_event_compaction_1" },
       { type: "table", name: "thread_event_compaction" },

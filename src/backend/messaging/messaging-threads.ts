@@ -14,13 +14,13 @@ import {
 } from "@pokebots/contracts/ipc";
 import type { DiscordEmbed } from "@pokebots/contracts/signal-protocol/discord-api";
 import { sourceText } from "@pokebots/i18n/source";
-import { createOpenBotLogger } from "@pokebots/logging";
+import { createPokebotsLogger } from "@pokebots/logging";
 import { Deferred, Effect, Result, Schema, type Scope } from "effect";
-import { type OpenBotToolResponse, openBotToolFailure, openBotToolResult } from "../agent/routine-tools";
+import { type PokebotsToolResponse, pokebotsToolFailure, pokebotsToolResult } from "../agent/routine-tools";
 import type { AttachmentOperationError } from "../attachment-effects";
 import { causeHelpers } from "../effect-boundary";
 import type { DeliveryContext, MailboxStore, MessagingOrigin } from "../mailbox-store";
-import type { OpenBotDatabase } from "../openbot-database";
+import type { PokebotsDatabase } from "../pokebots-database";
 import { MessagingHistoryStore } from "./messaging-history-store";
 import { MessagingMemoryStore } from "./messaging-memory-store";
 import { type MessagingContextMessage, messagingPromptText, REPLY_CHARACTERS } from "./messaging-prompt";
@@ -175,7 +175,7 @@ export type MessagingTelegramSend =
   | { action: "post"; text: string }
   | { action: "react"; messageId: string; emoji: string };
 
-/** A message in a Telegram group that starts a conversation with OpenBot, for the Telegram triggers of workflows. */
+/** A message in a Telegram group that starts a conversation with Pokebots, for the Telegram triggers of workflows. */
 export interface MessagingTelegramMention {
   connectionId: string;
   chatName: string;
@@ -185,7 +185,7 @@ export interface MessagingTelegramMention {
   messageId: string;
   authorId: string;
   authorName: string;
-  /** The text without OpenBot's own mention. */
+  /** The text without Pokebots's own mention. */
   text: string;
   /** ISO time. */
   receivedAt: string;
@@ -200,7 +200,7 @@ export type MessagingSlackSend =
   | { action: "post"; channelId: string; text: string }
   | { action: "react"; channelId: string; messageId: string; emoji: string };
 
-/** A message in a Slack channel that mentions OpenBot, for the Slack triggers of workflows. */
+/** A message in a Slack channel that mentions Pokebots, for the Slack triggers of workflows. */
 export interface MessagingSlackMention {
   connectionId: string;
   workspaceName: string;
@@ -226,7 +226,7 @@ export type MessagingDiscordSend =
   | { action: "post"; channelId: string; text: string }
   | { action: "react"; channelId: string; messageId: string; emoji: string };
 
-/** A message in a Discord server that mentions OpenBot, for the Discord triggers of workflows. */
+/** A message in a Discord server that mentions Pokebots, for the Discord triggers of workflows. */
 export interface MessagingDiscordMention {
   connectionId: string;
   serverName: string;
@@ -280,7 +280,7 @@ export interface MessagingThreadsHooks {
  * Enough work from one conversation platform to hold an agent for a long time. The Slack
  * orchestrator receives every new conversation, and it mostly asks teammates, so its turns are short.
  */
-const logger = createOpenBotLogger("messaging-threads");
+const logger = createPokebotsLogger("messaging-threads");
 const AGENT_QUEUE_LIMIT = 20;
 const AUTHOR_QUEUE_LIMIT = 2;
 const CONTEXT_TIMEOUT_MS = 5_000;
@@ -288,8 +288,8 @@ const HISTORY_TIMEOUT_MS = 15_000;
 const HISTORY_NO_ANSWER = "The platform did not answer, or it limits reads now. Try again in a minute.";
 
 /** The result of `messaging_history`: the conversation read and the read of a named place give the same shape. */
-function historyResult(history: MessagingHistory, scope: "channel" | "conversation"): OpenBotToolResponse {
-  return openBotToolResult({
+function historyResult(history: MessagingHistory, scope: "channel" | "conversation"): PokebotsToolResponse {
+  return pokebotsToolResult({
     place: history.place,
     scope,
     messages: boundedHistory(history.messages),
@@ -319,7 +319,7 @@ export class MessagingThreads {
   readonly memories: MessagingMemoryStore;
   /** The messages that a WhatsApp number saw, which WhatsApp does not send to this computer again. */
   readonly history: MessagingHistoryStore;
-  readonly #database: OpenBotDatabase;
+  readonly #database: PokebotsDatabase;
   readonly #mailbox: MailboxStore;
   readonly #hooks: MessagingThreadsHooks;
   readonly #listeners = new Set<(activity: MessagingActivity) => void>();
@@ -383,7 +383,7 @@ export class MessagingThreads {
   #telegramMentionHandler: ((mention: MessagingTelegramMention) => Effect.Effect<MessagingMentionResult>) | null = null;
   #slackMentionHandler: ((mention: MessagingSlackMention) => Effect.Effect<MessagingMentionResult>) | null = null;
 
-  constructor(database: OpenBotDatabase, mailbox: MailboxStore, hooks: MessagingThreadsHooks) {
+  constructor(database: PokebotsDatabase, mailbox: MailboxStore, hooks: MessagingThreadsHooks) {
     this.store = new MessagingStore(database);
     this.memories = new MessagingMemoryStore(database);
     this.history = new MessagingHistoryStore(database);
@@ -527,21 +527,21 @@ export class MessagingThreads {
     tool: string,
     args: unknown,
     openFiles: (paths: string[]) => Effect.Effect<MessagingAnswerFile[], AttachmentOperationError>,
-  ): Effect.fn.Return<OpenBotToolResponse, AttachmentOperationError> {
+  ): Effect.fn.Return<PokebotsToolResponse, AttachmentOperationError> {
     const call = parseMessagingOutboundTool(tool, args);
-    if ("error" in call) return openBotToolFailure(call.error);
-    // A person in an external chat is not the OpenBot user. A turn that answers that chat, or a
+    if ("error" in call) return pokebotsToolFailure(call.error);
+    // A person in an external chat is not the Pokebots user. A turn that answers that chat, or a
     // teammate's turn on a request from it, must not read a different place and put the text in its answer.
     if (
       call.tool === "messaging_history" &&
       (this.store.linkForThread(turn.threadId) || this.#mailbox.turnServesExternalChat(agentId, turn.turnId))
     )
-      return openBotToolFailure(
+      return pokebotsToolFailure(
         "A turn that works for an external chat cannot read a place by name. In the turn that answers the chat, call messaging_history without connection and place.",
       );
     const enabled = this.store.connections().filter((record) => record.enabled);
     if (call.tool === "messaging_list_places" && !call.connection)
-      return openBotToolResult({
+      return pokebotsToolResult({
         connections: enabled.map((record) => ({
           connection: record.connectionId,
           platform: PLATFORM_NAMES[record.platform],
@@ -550,15 +550,15 @@ export class MessagingThreads {
       });
     const record = enabled.find((candidate) => candidate.connectionId === call.connection);
     if (!record)
-      return openBotToolFailure("No enabled connection has that id. Call openbot.messaging_list_places for the ids.");
+      return pokebotsToolFailure("No enabled connection has that id. Call pokebots.messaging_list_places for the ids.");
     const outbound = this.#outbound;
-    if (!outbound) return openBotToolFailure(MESSAGING_NOT_RUNNING);
+    if (!outbound) return pokebotsToolFailure(MESSAGING_NOT_RUNNING);
     if (call.tool === "messaging_history") {
       const read = yield* outbound.history(record.connectionId, call.place, call.limit, call.filter).pipe(
         Effect.timeout(HISTORY_TIMEOUT_MS),
         Effect.catch(() => Effect.succeed({ error: HISTORY_NO_ANSWER })),
       );
-      if ("error" in read) return openBotToolFailure(read.error);
+      if ("error" in read) return pokebotsToolFailure(read.error);
       return historyResult(read.history, "channel");
     }
     // No deadline on a post: one that ended late could be sent again by the agent.
@@ -575,8 +575,8 @@ export class MessagingThreads {
             call.files.length ? yield* openFiles(call.files) : [],
             call.embeds,
           );
-    if ("error" in answer) return openBotToolFailure(answer.error);
-    if (!("posted" in answer) || !answer.ping) return openBotToolResult(answer);
+    if ("error" in answer) return pokebotsToolFailure(answer.error);
+    if (!("posted" in answer) || !answer.ping) return pokebotsToolResult(answer);
     const { ping, ...result } = answer;
     if (ping && call.tool === "messaging_post")
       yield* this.recordPings({
@@ -587,7 +587,7 @@ export class MessagingThreads {
         agentId,
         text: ping.text,
       });
-    return openBotToolResult(result);
+    return pokebotsToolResult(result);
   });
 
   /**
@@ -620,7 +620,7 @@ export class MessagingThreads {
   });
 
   /**
-   * A post that OpenBot sends on its own, such as a routine's answer, to the top level of one place.
+   * A post that Pokebots sends on its own, such as a routine's answer, to the top level of one place.
    * Only an enabled connection of this host can take it.
    */
   readonly deliver = Effect.fn("MessagingThreads.deliver")(function* (
@@ -682,13 +682,13 @@ export class MessagingThreads {
     callId: string,
     tool: string,
     args: unknown,
-  ): Effect.fn.Return<OpenBotToolResponse> {
+  ): Effect.fn.Return<PokebotsToolResponse> {
     const call = parseMessagingTool(tool, args);
-    if ("error" in call) return openBotToolFailure(call.error);
+    if ("error" in call) return pokebotsToolFailure(call.error);
     switch (call.tool) {
       case "messaging_remember": {
         if (link.isDirect)
-          return openBotToolFailure(
+          return pokebotsToolFailure(
             "A direct message is private. Facts from it are not saved for the whole workspace.",
           );
         const saved = Result.try(() =>
@@ -700,8 +700,8 @@ export class MessagingThreads {
           }),
         );
         if (Result.isFailure(saved))
-          return openBotToolFailure(saved.failure instanceof Error ? saved.failure.message : String(saved.failure));
-        return openBotToolResult({
+          return pokebotsToolFailure(saved.failure instanceof Error ? saved.failure.message : String(saved.failure));
+        return pokebotsToolResult({
           accepted: true,
           memoryId: saved.success.id,
           count: this.memories.count(link.connectionId),
@@ -710,8 +710,8 @@ export class MessagingThreads {
       }
       case "messaging_forget_memory":
         return this.memories.delete(link.connectionId, call.memoryId)
-          ? openBotToolResult({ accepted: true })
-          : openBotToolResult({ accepted: false, reason: "No saved fact of this workspace has that memoryId." });
+          ? pokebotsToolResult({ accepted: true })
+          : pokebotsToolResult({ accepted: false, reason: "No saved fact of this workspace has that memoryId." });
       case "messaging_history": {
         const source = this.#historySource;
         const history = source
@@ -721,8 +721,8 @@ export class MessagingThreads {
               Effect.catch(() => Effect.succeed(null)),
             )
           : null;
-        if (!history) return openBotToolFailure(HISTORY_NO_ANSWER);
-        if (!history.value) return openBotToolFailure(MESSAGING_NOT_RUNNING);
+        if (!history) return pokebotsToolFailure(HISTORY_NO_ANSWER);
+        if (!history.value) return pokebotsToolFailure(MESSAGING_NOT_RUNNING);
         return historyResult(history.value, call.scope);
       }
     }
@@ -835,7 +835,7 @@ export class MessagingThreads {
       workspaceName: prompt.workspaceName ?? connection?.workspaceName ?? null,
       isDirect: link.isDirect,
       // Only the "Message yourself" chat has the linked number as the author of a direct message:
-      // the owner's messages in other chats never reach OpenBot (`whatsapp-senders.ts`).
+      // the owner's messages in other chats never reach Pokebots (`whatsapp-senders.ts`).
       fromOwner: connection?.platform === "whatsapp" && link.isDirect && origin.authorId === connection.workspaceId,
       postsAsOwner: this.#ownerPosts?.(link) === true,
       place: prompt.place,

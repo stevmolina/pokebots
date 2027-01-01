@@ -38,7 +38,7 @@ import {
   PUSH_NOTIFICATION_THREADS_CAPABILITY,
   PUSH_NOTIFICATION_THREADS_ROUTES,
 } from "@pokebots/contracts/team-protocol/push-notification-threads-v1";
-import { createOpenBotLogger } from "@pokebots/logging";
+import { createPokebotsLogger } from "@pokebots/logging";
 import { type AgentLiveActivityProps, readLiveActivityLink } from "@pokebots/team-client/live-activity-props";
 import {
   encodeLiveActivityBytes,
@@ -86,7 +86,7 @@ const MAIN_WORK_TURN = "fixture-main-work-turn";
 const NEW_PHONE = "new-phone-session";
 const OLD_PHONE = "old-phone-session";
 const IPHONE = "iphone-session";
-const logger = createOpenBotLogger("thread-notifications-e2e");
+const logger = createPokebotsLogger("thread-notifications-e2e");
 const readOptions = {
   excludeRoutineEvents: true,
   excludeRoutineRunEvents: true,

@@ -21,8 +21,8 @@ import assert from "node:assert/strict";
 import { mkdirSync, readdirSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join, resolve } from "node:path";
-import type { OpenBotDesktopApi, StoredFileRow } from "@pokebots/contracts/ipc";
-import { createOpenBotLogger } from "@pokebots/logging";
+import type { PokebotsDesktopApi, StoredFileRow } from "@pokebots/contracts/ipc";
+import { createPokebotsLogger } from "@pokebots/logging";
 import { ANALYTICS_GENERATIONS } from "@pokebots/telemetry";
 import type { Page } from "playwright-core";
 import { z } from "zod";
@@ -31,7 +31,7 @@ import { type DevInstanceRecord, readDevInstanceRecords } from "./dev-automation
 
 declare global {
   interface Window {
-    openbot: OpenBotDesktopApi;
+    pokebots: PokebotsDesktopApi;
     voiceConversationE2E?: { arm: (streams?: number) => void; calls: () => number; liveTracks: () => number };
   }
 }
@@ -65,7 +65,7 @@ for (const record of [hostRecord, clientRecord])
     target: record.instanceId,
   });
 
-const logger = createOpenBotLogger("voice-conversation-e2e");
+const logger = createPokebotsLogger("voice-conversation-e2e");
 const connect = (record: DevInstanceRecord) =>
   connectToDevApp(record.remoteDebuggingPort, logger, {
     expectedRendererPort: record.rendererPort,
@@ -110,7 +110,7 @@ const check = (name: string, passed: boolean, detail: unknown = null) => {
 /** A fake microphone. `arm(n)` makes each of the next `n` streams say the question once; others are silent. */
 async function installMicrophone(page: Page): Promise<void> {
   await page.evaluate(async (text) => {
-    const speech = await window.openbot.voice.speak({ text, language: "en" });
+    const speech = await window.pokebots.voice.speak({ text, language: "en" });
     const context = new AudioContext();
     const samples = new Int16Array(speech.pcm.buffer, speech.pcm.byteOffset, speech.pcm.byteLength / 2);
     const buffer = context.createBuffer(1, samples.length, speech.sampleRate);
@@ -146,7 +146,7 @@ async function installMicrophone(page: Page): Promise<void> {
 
 /** Answers the window's OpenPanel requests in the page and keeps each event. */
 async function captureAnalytics(page: Page, window: AnalyticsEvent["window"]): Promise<void> {
-  const info = await page.evaluate(() => globalThis.window.openbot.getAppInfo());
+  const info = await page.evaluate(() => globalThis.window.pokebots.getAppInfo());
   assert.equal(
     info.analyticsCaptureUrl,
     ANALYTICS_URL,
@@ -278,7 +278,7 @@ async function speakOneTurn(page: Page, name: string) {
 }
 
 async function hostFiles(): Promise<StoredFileRow[]> {
-  const usage = await host.evaluate(() => window.openbot.storage.getUsage({ scope: "host", force: true }, "local"));
+  const usage = await host.evaluate(() => window.pokebots.storage.getUsage({ scope: "host", force: true }, "local"));
   return usage?.files ?? [];
 }
 
@@ -354,11 +354,11 @@ try {
   );
 
   // 2. Remote.
-  const remote = (await client.evaluate(() => window.openbot.servers.list())).find(
+  const remote = (await client.evaluate(() => window.pokebots.servers.list())).find(
     (server) => server.kind === "remote" && server.state === "online",
   );
   assert.ok(remote, "The test client has no online remote server.");
-  await client.evaluate((id) => window.openbot.servers.select(id), remote.id);
+  await client.evaluate((id) => window.pokebots.servers.select(id), remote.id);
   await openAgent(client);
   const draftsBefore = draftEntries(clientRecord);
   await openVoicePill(client);
@@ -384,12 +384,12 @@ try {
     // A Storage row has a message id only for a thread placement, so find the message by its recording.
     const page = await host.evaluate(
       (id) =>
-        window.openbot.agent.readConversationPage({ agentId: id, anchor: { type: "latest" }, limit: 20 }, "local"),
+        window.pokebots.agent.readConversationPage({ agentId: id, anchor: { type: "latest" }, limit: 20 }, "local"),
       AGENT_ID,
     );
     const message = page.messages.find((candidate) => candidate.voiceRecording?.id === recording.id);
     check("storage: the recording belongs to the spoken message", message !== undefined, recording.id);
-    await host.evaluate((fileId) => window.openbot.storage.deleteFile({ fileId }, "local"), recording.id);
+    await host.evaluate((fileId) => window.pokebots.storage.deleteFile({ fileId }, "local"), recording.id);
     const listed = (await hostFiles()).some((file) => file.id === recording.id);
     check("storage: the deleted recording is no longer listed", !listed);
     const url = recording.previewUrl;
@@ -454,7 +454,7 @@ try {
   // through a local API port that a restarted host does not open again, so the client stays
   // disconnected after this case, and the return to online is not checked here.
   await client.getByText("Listening", { exact: true }).first().waitFor();
-  await host.evaluate(() => window.openbot.host.stop());
+  await host.evaluate(() => window.pokebots.host.stop());
   hostStopped = true;
   const offlineText = "The server is not connected. The conversation continues when it connects again.";
   await client.locator(".voice-pill-error", { hasText: offlineText }).waitFor({ timeout: 60_000 });
@@ -471,7 +471,7 @@ try {
     offline.phase === "Not connected" && offline.liveTracks === 0,
     offline,
   );
-  await host.evaluate(() => window.openbot.host.start());
+  await host.evaluate(() => window.pokebots.host.start());
   hostStopped = false;
   const later = await client.evaluate(() => ({
     calls: window.voiceConversationE2E?.calls() ?? -1,
@@ -504,7 +504,7 @@ try {
     versions,
   );
 } finally {
-  if (hostStopped) await host.evaluate(() => window.openbot.host.start()).catch(() => undefined);
+  if (hostStopped) await host.evaluate(() => window.pokebots.host.start()).catch(() => undefined);
   writeFileSync(join(OUT, "report.json"), `${JSON.stringify(report, null, 2)}\n`);
   await hostSession.close();
   await clientSession.close();

@@ -53,7 +53,7 @@ export interface WebHostSignIn {
   hostTab: () => boolean;
 }
 
-/** No server id: the account is a member, or the host runs an OpenBot without agent-install-v1. */
+/** No server id: the account is a member, or the host runs a Pokebots without agent-install-v1. */
 const noAgentInstall = () => currentText().t("webClient.error.agentInstallNotAllowed");
 
 /**

@@ -10,13 +10,13 @@ import { join } from "node:path";
 import { type DynamicRecord, isDynamicRecord } from "@pokebots/contracts/runtime-values";
 import type { DeviceViewInput, DeviceViewKey } from "@pokebots/contracts/team-protocol/device-view-v1";
 import { decodeShiplyInputAction, type ShiplyInputAction } from "@pokebots/contracts/team-protocol/shiply-v1";
-import { createOpenBotLogger } from "@pokebots/logging";
+import { createPokebotsLogger } from "@pokebots/logging";
 import { Effect } from "effect";
 import type { DeviceSource, DeviceWatch } from "./device-service";
 import { type ShiplyAccounts, type ShiplyWait, shiplyLabel, waitFor } from "./shiply-accounts";
 import { parseJson } from "./shiply-api";
 
-const logger = createOpenBotLogger("shiply-host-bridge");
+const logger = createPokebotsLogger("shiply-host-bridge");
 const POLL_TIMEOUT_MS = 40_000;
 const MAX_REPLAY_UPLOAD_BYTES = 32 * 1024 * 1024;
 const FIRST_FRAME_MS = 10_000;

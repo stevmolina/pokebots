@@ -22,7 +22,7 @@ import {
 //
 // Commands run as the user, in a login shell, so they see the same PATH and tools as a Terminal
 // window. The process gets a small environment of its own, never the environment of this app, which
-// can hold OpenBot's own keys. Each command runs in its own process group, so a timeout, a Stop or a
+// can hold Pokebots's own keys. Each command runs in its own process group, so a timeout, a Stop or a
 // switch that turns off ends it and everything it started.
 
 /** The two tool names that this module answers. */
@@ -72,7 +72,7 @@ export function terminalTools(): Tool[] {
       name: REMOTE_TERMINAL_READ_TOOL,
       description:
         "Read one chunk of a file on this computer, as base64. To copy a whole file to the server, use " +
-        "`openbot_fetch_file`, which reads every chunk for you.",
+        "the `fetch_file` tool of this computer, which reads every chunk for you.",
       inputSchema: {
         type: "object",
         properties: {

@@ -15,7 +15,7 @@ import {
   type SetAgentDockInteractiveInput,
 } from "@pokebots/contracts/ipc";
 import { sourceText } from "@pokebots/i18n/source";
-import { createOpenBotLogger, type Logger, toLogValue } from "@pokebots/logging";
+import { createPokebotsLogger, type Logger, toLogValue } from "@pokebots/logging";
 import { Effect, Schema } from "effect";
 import type { BrowserWindow, Display, Rectangle, Screen } from "electron";
 import { causeHelpers } from "../backend/effect-boundary";
@@ -25,7 +25,7 @@ import { sendToRenderer } from "./renderer-ipc";
 import type { ScreenPickerPort } from "./screen-picker/screen-picker-port";
 import { SendOnce } from "./send-once";
 
-const logger = createOpenBotLogger("quick-chat-window");
+const logger = createPokebotsLogger("quick-chat-window");
 
 /** The chat card at its largest, 680 × 560, and 40px at each side for its shadow. */
 const QUICK_CHAT_WINDOW_SIZE = { width: 760, height: 640 } as const;

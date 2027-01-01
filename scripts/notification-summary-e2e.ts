@@ -24,7 +24,7 @@ import type {
 } from "@pokebots/contracts/ipc";
 import type { LiveActivityRelayPush } from "@pokebots/contracts/live-activity-relay";
 import { isDynamicRecord } from "@pokebots/contracts/runtime-values";
-import { createOpenBotLogger } from "@pokebots/logging";
+import { createPokebotsLogger } from "@pokebots/logging";
 import {
   encodeLiveActivityBytes,
   LIVE_ACTIVITY_SECRET_BYTES,
@@ -47,7 +47,7 @@ const ROUTINE_THREAD = "fixture-routine-thread";
 const ROUTINE_ANSWER = "The nightly report is ready. Two builds failed on Linux.";
 const SECRET_COMMAND =
   "curl -H 'Authorization: Bearer sk-live-4f9a8b7c6d5e4f3a2b1c0d9e8f7a6b5c' https://api.example.com";
-const logger = createOpenBotLogger("notification-summary-e2e");
+const logger = createPokebotsLogger("notification-summary-e2e");
 
 const REPLIES = [
   {
@@ -314,7 +314,7 @@ async function step(name: string, run: () => Promise<unknown>): Promise<void> {
 /** A text that a person reads: no redaction marks, tool names, headers or code fences. */
 function assertReadable(text: string): void {
   assert.ok(!text.includes("[redacted"), "A redaction mark shows.");
-  assert.ok(!/openbot\.\w+_\w+/u.test(text), "A tool name shows.");
+  assert.ok(!/(openbot|pokebots)\.\w+_\w+/u.test(text), "A tool name shows.");
   assert.ok(!/In-Reply-To|References:/u.test(text), "A mail header shows.");
   assert.ok(!text.includes("```") && !text.includes("##"), "Markdown blocks show.");
 }

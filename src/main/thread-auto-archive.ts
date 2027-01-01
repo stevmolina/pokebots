@@ -4,7 +4,7 @@ import {
   type ThreadAutoArchiveSetting,
 } from "@pokebots/contracts/ipc";
 import { isDynamicRecord } from "@pokebots/contracts/runtime-values";
-import { createOpenBotLogger } from "@pokebots/logging";
+import { createPokebotsLogger } from "@pokebots/logging";
 import { Effect, Fiber } from "effect";
 import {
   type PullRequestRef,
@@ -15,7 +15,7 @@ import {
 import { GitHubApi, type GitHubApiOptions } from "./github-api";
 import { PreferenceStore } from "./preference-file";
 
-const logger = createOpenBotLogger("thread-auto-archive");
+const logger = createPokebotsLogger("thread-auto-archive");
 
 /** How often the host looks for side threads to archive. */
 const THREAD_AUTO_ARCHIVE_INTERVAL_MS = 5 * 60_000;

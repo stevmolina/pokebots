@@ -1,6 +1,6 @@
 // Runs the real `openrouter` provider driver over the real Pi CLI, in a new Pi folder, to check that
 // the model list shows OpenRouter's current catalog and not the one that Pi bundled at its release
-// (#4926). Pi refreshes the catalog in the background of an RPC process, which OpenBot stopped before
+// (#4926). Pi refreshes the catalog in the background of an RPC process, which Pokebots stopped before
 // the refresh ended, so models that OpenRouter added after the Pi release, such as the stealth model
 // `stealth/crouton-alpha`, did not show. The driver now runs `pi update --models` first. The check
 // runs with Full access, and on macOS also with Workspace only, where Pi must read the saved catalog

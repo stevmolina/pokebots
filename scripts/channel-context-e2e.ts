@@ -12,7 +12,7 @@
 //      The summary runs on the provider's smaller model, and the Lead's turns on its own model.
 //   5. A reply that continues a task marks its earlier turn superseded and keeps the channel summary,
 //      so the next turn does not summarize the channel again from the first message (#3761).
-//   6. Two compactions that leave a session at 76% of its window give one notice, and OpenBot asks
+//   6. Two compactions that leave a session at 76% of its window give one notice, and Pokebots asks
 //      for no more compactions of that session when it grows over 80% (#3905, #5150). A session
 //      that becomes smaller than 70% in another way compacts again when it grows over 80%.
 //   7. A provider that retries a request three times gives one notice, and a session at 60% of its
@@ -22,7 +22,7 @@
 //      messageId and offset gives the rest of it. It cuts a long task instruction. A long request is
 //      in the packet once, and a long handoff of an agent is cut with a pointer to the rest.
 //   9. A session at 60% of its window compacts before a turn whose input fills it over 80% (#4374).
-//  10. In an isolated channel, openbot.remember saves a channel memory and the agent keeps none of
+//  10. In an isolated channel, pokebots.remember saves a channel memory and the agent keeps none of
 //      it. The packet says when isolation is on and when it is off (#4332).
 //  11. A reply that quotes a member's message and only mentions another member gives the quote in
 //      the assignment. The quote continues its task, and the packet does not show it superseded (#4841).
@@ -66,7 +66,7 @@ const { AgentService } = await import("../src/backend/agent-service");
 const { AgentStore } = await import("../src/backend/agent-store");
 const { runCauseEffect } = await import("../src/backend/effect-boundary");
 const { MailboxStore } = await import("../src/backend/mailbox-store");
-const { OpenBotDatabase } = await import("../src/backend/openbot-database");
+const { PokebotsDatabase } = await import("../src/backend/pokebots-database");
 
 const PERSON = { id: "local", name: "Alex" };
 const PACKET_STARTS = [
@@ -388,7 +388,7 @@ function record(agent: string, packet: string): void {
 }
 
 await writeFile(fakeCodex, FAKE_CODEX, { mode: 0o755 });
-const database = new OpenBotDatabase(userData);
+const database = new PokebotsDatabase(userData);
 const store = new AgentStore(userData, home, database);
 const mailbox = new MailboxStore(userData, store.sharedRoot, store.database);
 const agents = new AgentService({
@@ -925,7 +925,7 @@ try {
       `${beforeLarge} -> ${compactions(usageThread)}, ${large.length} characters`,
     );
 
-    // 10. #4332: in an isolated channel, openbot.remember saves a channel memory, and the agent keeps
+    // 10. #4332: in an isolated channel, pokebots.remember saves a channel memory, and the agent keeps
     // none of it. A save without the field, as from a client before it, keeps the channel isolated.
     await save("Ship the release.", true, true);
     await save("Ship the release.");

@@ -1,6 +1,6 @@
-// Measures what the OpenCode features that OpenBot agents do not use cost in each request. Runs the
+// Measures what the OpenCode features that Pokebots agents do not use cost in each request. Runs the
 // real `opencode` provider driver and the real OpenCode binary against a fake model on loopback
-// (`opencode-agent-harness.ts`), with the OpenBot tools of a real agent. Each variant runs in a new
+// (`opencode-agent-harness.ts`), with the Pokebots tools of a real agent. Each variant runs in a new
 // OpenCode process and runs these turns, each in a new session:
 //   1. a one-word reply: one request, which is the fixed prefix of every request (system prompt,
 //      tools, skills, Code Mode catalog) plus a short message,
@@ -57,7 +57,7 @@ const VARIANTS: Variant[] = [
   },
   // The user's own rule wins: `question` comes back, the other rules stay.
   { name: "user-question-allow", global: { permission: { question: "allow" } } },
-  // Features that OpenBot agents keep, measured as references on top of `before`.
+  // Features that Pokebots agents keep, measured as references on top of `before`.
   { name: "models-deny", config: { permission: { opencode_models: "deny" } } },
   { name: "explore-off", config: { agent: { explore: { disable: true } } } },
   { name: "subagent-deny", config: { permission: { subagent: "deny" } } },

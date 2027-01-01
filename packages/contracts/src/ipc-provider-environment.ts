@@ -32,7 +32,7 @@ export const PROVIDER_ENVIRONMENT_LIMITS = { variables: 32, name: 128, value: 8_
 export const PROVIDER_ENVIRONMENT_NAME_PATTERN = /^[A-Za-z_][A-Za-z0-9_]*$/;
 
 /**
- * The names that OpenBot sets for each process of the provider: the home folder of an account, the
+ * The names that Pokebots sets for each process of the provider: the home folder of an account, the
  * marker that finds leftover processes, and the CPU limit of a server. A variable cannot replace them.
  */
 const COMMON_RESERVED = ["PATH", "HOME", "NODE_OPTIONS", "OPENBOT_AGENT_PROCESS"] as const;

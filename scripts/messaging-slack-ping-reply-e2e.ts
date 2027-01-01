@@ -8,8 +8,8 @@
 //    and the agent that posted it as the message that the reply answers. The thread gets its link.
 // 4. After that, a reply without a mention still counts only from the pinged person. Another person
 //    reaches the Orchestrator only with a mention.
-// 5. A pinged person's first reply that mentions OpenBot also gets the post as context.
-// 6. A thread reply that mentions OpenBot is left to its `app_mention` event.
+// 5. A pinged person's first reply that mentions Pokebots also gets the post as context.
+// 6. A thread reply that mentions Pokebots is left to its `app_mention` event.
 // 7. A thread reply without a mention that starts with another person's mention reaches no agent (#10669).
 // Writes .openbot-build/messaging-slack-ping-reply-e2e/report.json and exits non-zero on a failure.
 import assert from "node:assert/strict";
@@ -32,7 +32,7 @@ import type {
   TransportSink,
 } from "../src/backend/messaging/messaging-types";
 import { slackInboundMessage } from "../src/backend/messaging/slack/slack-events";
-import { OpenBotDatabase } from "../src/backend/openbot-database";
+import { PokebotsDatabase } from "../src/backend/pokebots-database";
 import { SidebarLayoutStore } from "../src/backend/sidebar-layout-store";
 
 const OUT = resolve(import.meta.dirname, "../.openbot-build/messaging-slack-ping-reply-e2e");
@@ -118,7 +118,7 @@ const ingress: MessagingIngress = {
   onLinkedRoutes: () => () => {},
 };
 
-/** Each call that OpenBot made to the fake Slack. */
+/** Each call that Pokebots made to the fake Slack. */
 const calls: { method: string; text?: string }[] = [];
 let nextTs = 1_700_000_000;
 function ts(): string {
@@ -209,7 +209,7 @@ function deliver(message: ReturnType<typeof event>): string {
 }
 
 const credentials = memoryCredentials();
-const database = new OpenBotDatabase(userData);
+const database = new PokebotsDatabase(userData);
 const store = new AgentStore(userData, home, database);
 const mailbox = new MailboxStore(userData, store.sharedRoot, store.database);
 const sidebar = new SidebarLayoutStore(join(userData, "sidebar-layout.json"));
@@ -350,7 +350,7 @@ try {
     return { replyTo: origin?.replyTo?.authorName };
   });
 
-  await step("a thread reply that mentions OpenBot is left to its app_mention event", async () => {
+  await step("a thread reply that mentions Pokebots is left to its app_mention event", async () => {
     assert.equal(event("message", PINGED, thread, `<@${BOT}> also make it bigger`), null);
     assert.ok(event("app_mention", PINGED, thread, `<@${BOT}> also make it bigger`));
     return { messageEvent: null, appMention: "kept" };

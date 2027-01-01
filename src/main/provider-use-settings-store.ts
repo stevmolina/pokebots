@@ -13,7 +13,7 @@ const ProviderUseFile = Schema.Struct({
   version: Schema.Literal(1),
   off: Schema.Array(Schema.Literals(AGENT_PROVIDERS.filter((provider) => provider !== "acp"))),
   /**
-   * The managed CLIs that run in the user's own install, also when OpenBot's copy is newer (#6327).
+   * The managed CLIs that run in the user's own install, also when Pokebots's copy is newer (#6327).
    * Strings, so that a provider of a later release does not make the file unreadable after a downgrade.
    */
   installed: Schema.optional(Schema.Array(Schema.String)),

@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import type { AgentSummary, ConversationMessage } from "@pokebots/contracts/ipc";
 import { sourceText } from "@pokebots/i18n/source";
-import type { OpenBotDatabase } from "../openbot-database";
+import type { PokebotsDatabase } from "../pokebots-database";
 import type { AgentThreadRecord } from "./agent-thread-store";
 import { sessionRunOn } from "./session-placement";
 
@@ -9,7 +9,7 @@ function command(agentId: string, taskId: string | null) {
   return "independent:" + JSON.stringify([agentId, taskId]);
 }
 
-export function requireNativeWriter(database: OpenBotDatabase, agentId: string, taskId: string | null) {
+export function requireNativeWriter(database: PokebotsDatabase, agentId: string, taskId: string | null) {
   if (database.commandResult(command(agentId, taskId)) !== undefined)
     throw new Error(sourceText("error.agent.independentReadOnly"));
 }
@@ -58,7 +58,7 @@ export type StageConversation = (
 // Keep the fence in the original database even when pairing is disabled or its
 // listener fails. A receipt is durable and independent of roster and chat compaction.
 export function migrateNativeConversation(
-  database: OpenBotDatabase,
+  database: PokebotsDatabase,
   agent: AgentSummary,
   task: AgentThreadRecord | null,
   busy: boolean,

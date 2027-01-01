@@ -1,8 +1,8 @@
 import { createRequire } from "node:module";
-import { createOpenBotLogger, toLogValue } from "@pokebots/logging";
+import { createPokebotsLogger, toLogValue } from "@pokebots/logging";
 import type * as Koffi from "koffi";
 
-const logger = createOpenBotLogger("windows-session-state");
+const logger = createPokebotsLogger("windows-session-state");
 const requireModule = createRequire(import.meta.url);
 
 // wtsapi32.h: WTS_CURRENT_SESSION, WTS_INFO_CLASS.WTSConnectState and WTS_CONNECTSTATE_CLASS.WTSDisconnected.

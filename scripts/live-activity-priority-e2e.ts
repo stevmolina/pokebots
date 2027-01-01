@@ -15,7 +15,7 @@ import { join, resolve } from "node:path";
 import type { AgentEvent, AgentRuntimeSnapshot } from "@pokebots/contracts/ipc";
 import type { LiveActivityRelayPush } from "@pokebots/contracts/live-activity-relay";
 import { isDynamicRecord } from "@pokebots/contracts/runtime-values";
-import { createOpenBotLogger } from "@pokebots/logging";
+import { createPokebotsLogger } from "@pokebots/logging";
 import {
   encodeLiveActivityBytes,
   LIVE_ACTIVITY_SECRET_BYTES,
@@ -33,7 +33,7 @@ const FIRST = "fixture-agent-a";
 const SECOND = "fixture-agent-b";
 const AGENTS = [FIRST, SECOND] as const;
 const TIME = "2026-11-13T00:00:00.000Z";
-const logger = createOpenBotLogger("live-activity-priority-e2e");
+const logger = createPokebotsLogger("live-activity-priority-e2e");
 
 const events = new EventEmitter<{ event: [AgentEvent] }>();
 const secret = randomBytes(LIVE_ACTIVITY_SECRET_BYTES);

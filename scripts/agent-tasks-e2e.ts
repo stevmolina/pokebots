@@ -21,16 +21,16 @@ import {
   type ClientAgentSummary,
   isAgentModelOption,
   isAgentSummary,
-  type OpenBotDesktopApi,
+  type PokebotsDesktopApi,
 } from "@pokebots/contracts/ipc";
-import { createOpenBotLogger } from "@pokebots/logging";
+import { createPokebotsLogger } from "@pokebots/logging";
 import { assertMutationAllowed, connectToDevApp } from "./dev-automation/cdp-client";
 import { readDevInstanceRecords } from "./dev-automation/instance-registry";
 
 // The page functions below run in the app window, where the preload bridge sets this.
 declare global {
   interface Window {
-    openbot: OpenBotDesktopApi;
+    pokebots: PokebotsDesktopApi;
   }
 }
 
@@ -83,19 +83,19 @@ assertMutationAllowed({
   instanceNamed: true,
   target: instance.instanceId,
 });
-const session = await connectToDevApp(instance.remoteDebuggingPort, createOpenBotLogger("agent-tasks-e2e"), {
+const session = await connectToDevApp(instance.remoteDebuggingPort, createPokebotsLogger("agent-tasks-e2e"), {
   expectedRendererPort: instance.rendererPort,
   ownerPid: instance.pid,
 });
 const page = session.page;
 
 function listTasks(): Promise<AgentTasksSnapshot> {
-  return page.evaluate((id) => window.openbot.agent.listTasks(id), agentId);
+  return page.evaluate((id) => window.pokebots.agent.listTasks(id), agentId);
 }
 
 async function readAgent(): Promise<AgentSummary> {
   const agent = await page.evaluate(async (id) => {
-    const agent = (await window.openbot.agent.listAgents()).find((candidate) => candidate.id === id);
+    const agent = (await window.pokebots.agent.listAgents()).find((candidate) => candidate.id === id);
     if (!agent) throw new Error(`Unknown agent: ${id}`);
     return agent;
   }, agentId);
@@ -104,7 +104,7 @@ async function readAgent(): Promise<AgentSummary> {
 }
 
 function setTaskLimit(taskLimit: number | null): Promise<ClientAgentSummary> {
-  return page.evaluate(({ id, limit }) => window.openbot.agent.updateAgent({ agentId: id, taskLimit: limit }), {
+  return page.evaluate(({ id, limit }) => window.pokebots.agent.updateAgent({ agentId: id, taskLimit: limit }), {
     id: agentId,
     limit: taskLimit,
   });
@@ -113,7 +113,7 @@ function setTaskLimit(taskLimit: number | null): Promise<ClientAgentSummary> {
 async function startTask(text: string): Promise<AgentTask> {
   const task = await page.evaluate(
     ({ id, prompt }) =>
-      window.openbot.agent.startTask({ agentId: id, text: prompt, clientMessageId: crypto.randomUUID() }),
+      window.pokebots.agent.startTask({ agentId: id, text: prompt, clientMessageId: crypto.randomUUID() }),
     { id: agentId, prompt: text },
   );
   started.push(task.id);
@@ -177,13 +177,13 @@ try {
   assert.equal(raised.limit, 2);
 
   // 3. A provider switch while a task runs is queued for the next turn.
-  const models = await page.evaluate(() => window.openbot.agent.listModels());
+  const models = await page.evaluate(() => window.pokebots.agent.listModels());
   const target = models.filter(isAgentModelOption).find((model) => model.provider !== before.provider) ?? null;
   const running = await listTasks();
   if (target && taskIn(running, first.id).state === "running") {
     const outcome = await page.evaluate(
       async ({ id, provider, model }) => {
-        const agent = await window.openbot.agent.updateAgent({ agentId: id, provider, model });
+        const agent = await window.pokebots.agent.updateAgent({ agentId: id, provider, model });
         return {
           refused: false,
           provider: agent.provider,
@@ -199,7 +199,7 @@ try {
     assert.equal(outcome.pendingProvider, target.provider);
     assert.equal(outcome.pendingModel, target.id);
     await page.evaluate(
-      ({ id, provider, model }) => window.openbot.agent.updateAgent({ agentId: id, provider, model }),
+      ({ id, provider, model }) => window.pokebots.agent.updateAgent({ agentId: id, provider, model }),
       { id: agentId, provider: before.provider, model: before.model },
     );
   } else {
@@ -208,7 +208,7 @@ try {
 
   // 4. Stop ends each task's turn as interrupted.
   for (const taskId of [first.id, second.id]) {
-    await page.evaluate(({ id, task }) => window.openbot.agent.stopTask({ agentId: id, taskId: task }), {
+    await page.evaluate(({ id, task }) => window.pokebots.agent.stopTask({ agentId: id, taskId: task }), {
       id: agentId,
       task: taskId,
     });
@@ -248,7 +248,7 @@ try {
 } finally {
   for (const taskId of started) {
     await page
-      .evaluate(({ id, task }) => window.openbot.agent.stopTask({ agentId: id, taskId: task }), {
+      .evaluate(({ id, task }) => window.pokebots.agent.stopTask({ agentId: id, taskId: task }), {
         id: agentId,
         task: taskId,
       })
@@ -261,7 +261,7 @@ try {
   }
   for (const taskId of started) {
     await page
-      .evaluate(({ id, task }) => window.openbot.agent.closeTask({ agentId: id, taskId: task }), {
+      .evaluate(({ id, task }) => window.pokebots.agent.closeTask({ agentId: id, taskId: task }), {
         id: agentId,
         task: taskId,
       })

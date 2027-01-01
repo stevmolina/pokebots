@@ -727,7 +727,7 @@ class RemotePeerIO extends Context.Service<
     connectionUpdate(update: RemoteTeamConnectionUpdate): Effect.Effect<void, RemotePeerError>;
     teamEvent(hostId: string, event: RemoteTeamEvent): Effect.Effect<void, RemotePeerError>;
   }
->()("@openbot/team-client/RemotePeerIO") {
+>()("@pokebots/team-client/RemotePeerIO") {
   static layer(actions: ActionsRef) {
     return Layer.succeed(
       RemotePeerIO,

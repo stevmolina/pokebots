@@ -283,7 +283,7 @@ function LanguageWheelPicker(props: {
 }
 
 /**
- * The first screen OpenBot shows, before sign-in, with the same brand lockup as the sign-in screen
+ * The first screen Pokebots shows, before sign-in, with the same brand lockup as the sign-in screen
  * after it. The screen text follows the language in the centre, so a reader sees each choice at once.
  */
 export function LanguageWheel(props: LanguageWheelProps) {

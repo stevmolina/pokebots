@@ -29,7 +29,7 @@ interface MaintenanceContext {
   parentWindow: BrowserWindow | null;
   translate: AppTranslate;
 }
-export const exportOpenBotData = Effect.fn("Archive.exportOpenBotData")(function* (
+export const exportPokebotsData = Effect.fn("Archive.exportOpenBotData")(function* (
   context: Pick<MaintenanceContext, "service" | "mailbox" | "parentWindow" | "translate">,
 ): Effect.fn.Return<ExportResult, ArchiveOperationError> {
   const destination = yield* chooseExportDestinationEffect(
@@ -44,7 +44,7 @@ export const exportOpenBotData = Effect.fn("Archive.exportOpenBotData")(function
     archiveCall(() => mkdtemp(join(tmpdir(), "openbot-export-"))),
     (temporaryRoot) =>
       Effect.gen(function* () {
-        const exportRoot = join(temporaryRoot, "OpenBot Backup");
+        const exportRoot = join(temporaryRoot, "Pokebots Backup");
         yield* archiveCall(() => mkdir(exportRoot, { recursive: true, mode: 0o700 })).pipe(Effect.uninterruptible);
         const agents = context.service.listAgents();
         const [conversations, queues, attachments] = yield* Effect.all(
@@ -70,7 +70,7 @@ export const exportOpenBotData = Effect.fn("Archive.exportOpenBotData")(function
           // hands a reader the wrong shape under a version that promised the old one.
           schemaVersion: 4,
           exportedAt: new Date().toISOString(),
-          application: { name: "OpenBot", version: app.getVersion() },
+          application: { name: "Pokebots", version: app.getVersion() },
           scope: {
             includes: ["agent profiles", "agent memories", "conversation snapshots", "queues", "attachments"],
             excludes: [

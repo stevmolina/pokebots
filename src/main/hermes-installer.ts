@@ -7,20 +7,20 @@ import { join } from "node:path";
 import type { AgentProviderStatus, ProviderRuntimeStatus } from "@pokebots/contracts/ipc";
 import { isBoolean, isDynamicRecord, isString } from "@pokebots/contracts/runtime-values";
 import { sourceText } from "@pokebots/i18n/source";
-import { createOpenBotLogger, redactText, toLogValue } from "@pokebots/logging";
+import { createPokebotsLogger, redactText, toLogValue } from "@pokebots/logging";
 import { Deferred, Effect, Exit, Fiber, Scope } from "effect";
 import { configuredCliPath, resolveHermesCli } from "../backend/cli";
 import { ProviderRuntimeFailure, runtimeIO, runtimeSync } from "./provider-runtime-effects";
 import { readLimitedBody } from "./provider-runtime-releases";
 
-const logger = createOpenBotLogger("hermes-installer");
+const logger = createPokebotsLogger("hermes-installer");
 
 /**
  * The official Hermes installer, pinned to the script of one release. Hermes publishes no release
- * archive, and its virtual environment cannot move, so OpenBot runs the installer that Nous Research
+ * archive, and its virtual environment cannot move, so Pokebots runs the installer that Nous Research
  * ships instead of a download of its own. The script checks out this same commit, and `uv.lock`
  * verifies the hash of each Python package. Hermes goes where a terminal install puts it
- * (`~/.hermes`, `~/.local/bin/hermes`), so `hermes update` keeps working and OpenBot finds it as
+ * (`~/.hermes`, `~/.local/bin/hermes`), so `hermes update` keeps working and Pokebots finds it as
  * the user's own CLI.
  */
 const HERMES_INSTALLER = {
@@ -81,7 +81,7 @@ function failedStatus(message: string): ProviderRuntimeStatus {
  * Installs Hermes Agent for the provider row's Download. A missing Hermes gets the Download only where
  * this computer can run the installer: a Windows computer and an explicit `OPENBOT_HERMES_PATH` keep
  * the install guide. An installed Hermes reads as ready, as a downloaded CLI does, so a server's row
- * offers its Connect. OpenBot does not own what the installer writes: it does not verify, update or
+ * offers its Connect. Pokebots does not own what the installer writes: it does not verify, update or
  * remove it.
  */
 export class HermesInstaller extends EventEmitter<{ status: [] }> {
@@ -182,7 +182,7 @@ export class HermesInstaller extends EventEmitter<{ status: [] }> {
           ),
         ),
       ),
-      // No Hermes command found: the installer ended without the command that OpenBot runs. The
+      // No Hermes command found: the installer ended without the command that Pokebots runs. The
       // refresh above can do nothing (an off provider, a check that fails), so this looks again.
       Effect.andThen(Effect.exit(resolveHermesCli())),
       Effect.andThen((found) =>

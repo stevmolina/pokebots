@@ -14,7 +14,7 @@ import { join, resolve } from "node:path";
 import type { AgentEvent, AgentRuntimeSnapshot } from "@pokebots/contracts/ipc";
 import type { LiveActivityRelayPush } from "@pokebots/contracts/live-activity-relay";
 import { isDynamicRecord } from "@pokebots/contracts/runtime-values";
-import { createOpenBotLogger } from "@pokebots/logging";
+import { createPokebotsLogger } from "@pokebots/logging";
 import {
   encodeLiveActivityBytes,
   LIVE_ACTIVITY_SECRET_BYTES,
@@ -29,7 +29,7 @@ const STEP_DEADLINE_MS = 10_000;
 const SESSION = "fixture-session";
 const AGENT = "fixture-agent";
 const REPLY = { agentId: AGENT, kind: "reply" } as const;
-const logger = createOpenBotLogger("live-activity-ice-away-e2e");
+const logger = createPokebotsLogger("live-activity-ice-away-e2e");
 
 const events = new EventEmitter<{ event: [AgentEvent] }>();
 const secret = randomBytes(LIVE_ACTIVITY_SECRET_BYTES);

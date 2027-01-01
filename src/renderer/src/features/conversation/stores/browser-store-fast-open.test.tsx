@@ -4,7 +4,7 @@ import BrowserPreviewSidebar from "@pokebots/ui/features/conversation/BrowserPre
 import { cleanup, render, screen } from "@solidjs/testing-library";
 import { createRoot, createSignal, flush } from "solid-js";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { createMockOpenBot } from "../../../../stories/mock-openbot";
+import { createMockPokebots } from "../../../../stories/mock-pokebots";
 import { createBrowserTabProfiles } from "../../browser/stores/browser-tab-profiles";
 import type { ConversationRuntime } from "../conversation-runtime";
 import type { RightPanelMode } from "../conversation-types";
@@ -186,7 +186,7 @@ describe("fast built-in browser open UI, optimistic pending cards, and lazy prof
       closePictureInPicture: vi.fn(),
       onPictureInPictureEvent: () => () => undefined,
     };
-    const mockApi = createMockOpenBot().api;
+    const mockApi = createMockPokebots().api;
     const stubRuntime: ConversationRuntime = {
       agent: mockApi.agent,
       browser: browserRuntime,

@@ -1,9 +1,9 @@
 import type { AgentEvent, ConversationSnapshot } from "@pokebots/contracts/ipc";
-import { createOpenBotLogger, toLogValue } from "@pokebots/logging";
-import type { OpenBotDatabase, StreamingMessageWrite } from "../openbot-database";
+import { createPokebotsLogger, toLogValue } from "@pokebots/logging";
+import type { PokebotsDatabase, StreamingMessageWrite } from "../pokebots-database";
 import type { ConversationRuntime } from "./conversation-runtime";
 
-const logger = createOpenBotLogger("delta-buffer");
+const logger = createPokebotsLogger("delta-buffer");
 
 // SQLite primary result codes after which a later write can work: SQLITE_BUSY, SQLITE_LOCKED,
 // SQLITE_IOERR and SQLITE_FULL. `node:sqlite` reports extended codes, whose low byte is the primary one.
@@ -40,7 +40,7 @@ export interface DeltaBufferHooks {
 
 export interface DeltaBufferOptions {
   conversation: ConversationRuntime;
-  database: OpenBotDatabase;
+  database: PokebotsDatabase;
   hooks: DeltaBufferHooks;
 }
 
@@ -57,7 +57,7 @@ export interface DeltaBufferOptions {
  */
 export class DeltaBuffer {
   readonly #conversation: ConversationRuntime;
-  readonly #database: OpenBotDatabase;
+  readonly #database: PokebotsDatabase;
   readonly #hooks: DeltaBufferHooks;
   readonly #pending = new Map<string, BufferedDelta>();
   /** One timer for all waiting messages: with many agents, one timer for each message made one commit for each. */
@@ -131,7 +131,7 @@ export class DeltaBuffer {
       snapshot: this.#conversation.ensureSnapshot(pending.agentId, pending.publicThreadId),
     }));
     this.#pending.clear();
-    let results: ReturnType<OpenBotDatabase["persistStreamingMessages"]>;
+    let results: ReturnType<PokebotsDatabase["persistStreamingMessages"]>;
     try {
       results = this.#database.persistStreamingMessages(
         waiting.map(({ snapshot, pending }) => streamingWrite(snapshot, pending)),

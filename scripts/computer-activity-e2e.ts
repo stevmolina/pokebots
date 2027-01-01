@@ -31,7 +31,7 @@ import {
   COMPUTER_ACTIVITY_CODECS,
   COMPUTER_ACTIVITY_ROUTES,
 } from "@pokebots/contracts/team-protocol/computer-activity-v1";
-import { createOpenBotLogger } from "@pokebots/logging";
+import { createPokebotsLogger } from "@pokebots/logging";
 import { encodeLiveActivityBytes, LIVE_ACTIVITY_SECRET_BYTES } from "@pokebots/team-client/live-activity-seal";
 import { plugin } from "bun";
 import { Effect } from "effect";
@@ -40,7 +40,7 @@ import { AgentService } from "../src/backend/agent-service";
 import { AgentStore } from "../src/backend/agent-store";
 import { runCauseEffect } from "../src/backend/effect-boundary";
 import { MailboxStore } from "../src/backend/mailbox-store";
-import { OpenBotDatabase } from "../src/backend/openbot-database";
+import { PokebotsDatabase } from "../src/backend/pokebots-database";
 import { SidebarLayoutStore } from "../src/backend/sidebar-layout-store";
 import type { NotificationRelayRequest } from "../src/main/push-notifications";
 import type { TeamApiBrowser } from "../src/main/team-api/dependencies";
@@ -53,7 +53,7 @@ const OWNER = { username: "owner-user", password: "owner-password-123" };
 const OWNER_PHONE = "owner-phone-session";
 const WITNESS = "witness-member";
 const WITNESS_PHONE = "witness-phone-session";
-const logger = createOpenBotLogger("computer-activity-e2e");
+const logger = createPokebotsLogger("computer-activity-e2e");
 
 // The main process imports Electron. No check here opens a window.
 plugin({
@@ -186,7 +186,7 @@ const teamBrowser: TeamApiBrowser = {
   importSignIn: unused,
 };
 
-const database = new OpenBotDatabase(userData);
+const database = new PokebotsDatabase(userData);
 const agentStore = new AgentStore(userData, join(root, "home"), database);
 const mailbox = new MailboxStore(userData, agentStore.sharedRoot, agentStore.database);
 const sidebar = new SidebarLayoutStore(join(userData, "sidebar-layout.json"));

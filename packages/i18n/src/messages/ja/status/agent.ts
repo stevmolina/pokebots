@@ -112,7 +112,7 @@ export const messages = {
     "今日のクラウドコンピューターの時間を使い切りました。{time}（UTC）にリセットされます。",
   "status.agent.computerTimeRoutineName": "クラウドコンピューターの作業を続ける（{context}）",
   "status.agent.computerTimeRoutineInstruction":
-    'クラウドコンピューターの時間がリセットされました。コンテキスト "{context}" で openbot.computer_start を呼び出し、このチャットで中断した作業を完了してください。完了済みまたは不要な場合は、1行でそう伝えてください。',
+    'クラウドコンピューターの時間がリセットされました。コンテキスト "{context}" で pokebots.computer_start を呼び出し、このチャットで中断した作業を完了してください。完了済みまたは不要な場合は、1行でそう伝えてください。',
   "status.agent.deviceApproval": "エージェントが有料デバイスを求めています。「デバイス」で人が承認する必要があります。",
   "status.agent.deviceSession": "エージェントがデバイスを開始しました。「デバイス」で開いてください。",
   "status.agent.uiBlockClosedByMessage": "新しいメッセージで閉じられました",

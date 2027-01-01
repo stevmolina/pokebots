@@ -82,30 +82,30 @@ const started: Array<{ agentId: string; taskId: string }> = [];
 const bridge = {
   agent: (id: string) =>
     page.evaluate(async (agentId) => {
-      const found = (await window.openbot.agent.listAgents()).find((candidate) => candidate.id === agentId);
+      const found = (await window.pokebots.agent.listAgents()).find((candidate) => candidate.id === agentId);
       if (!found) throw new Error(`Unknown agent: ${agentId}`);
       return { name: found.name, provider: found.provider };
     }, id),
   tasks: (id: string): Promise<AgentTask[]> =>
-    page.evaluate((agentId) => window.openbot.agent.listTasks(agentId).then((snapshot) => snapshot.tasks), id),
+    page.evaluate((agentId) => window.pokebots.agent.listTasks(agentId).then((snapshot) => snapshot.tasks), id),
   main: (id: string): Promise<ConversationSnapshot> =>
-    page.evaluate((agentId) => window.openbot.agent.readConversation(agentId), id),
+    page.evaluate((agentId) => window.pokebots.agent.readConversation(agentId), id),
   side: (agentId: string, taskId: string): Promise<ConversationSnapshot> =>
-    page.evaluate((input) => window.openbot.agent.readTask(input), { agentId, taskId }),
+    page.evaluate((input) => window.pokebots.agent.readTask(input), { agentId, taskId }),
   send: (agentId: string, text: string) =>
-    page.evaluate((input) => window.openbot.agent.sendMessage({ ...input, clientMessageId: crypto.randomUUID() }), {
+    page.evaluate((input) => window.pokebots.agent.sendMessage({ ...input, clientMessageId: crypto.randomUUID() }), {
       agentId,
       text,
     }),
   stop: (agentId: string, taskId: string) =>
-    page.evaluate((input) => window.openbot.agent.stopTask(input), { agentId, taskId }),
+    page.evaluate((input) => window.pokebots.agent.stopTask(input), { agentId, taskId }),
   close: (agentId: string, taskId: string) =>
-    page.evaluate((input) => window.openbot.agent.closeTask(input), { agentId, taskId }),
+    page.evaluate((input) => window.pokebots.agent.closeTask(input), { agentId, taskId }),
   reopen: (agentId: string, taskId: string) =>
-    page.evaluate((input) => window.openbot.agent.reopenTask(input), { agentId, taskId }),
+    page.evaluate((input) => window.pokebots.agent.reopenTask(input), { agentId, taskId }),
   startTask: async (agentId: string, text: string): Promise<AgentTask> => {
     const task = await page.evaluate(
-      (input) => window.openbot.agent.startTask({ ...input, clientMessageId: crypto.randomUUID() }),
+      (input) => window.pokebots.agent.startTask({ ...input, clientMessageId: crypto.randomUUID() }),
       { agentId, text },
     );
     started.push({ agentId, taskId: task.id });
@@ -339,7 +339,7 @@ try {
     const brief = (m: ConversationMessage) => m.text.startsWith(`Reply with the single word ${pong}`);
     details.mainHasThreadAnswer = has(main, answerWith(pong));
     details.mainHasBrief = has(main, brief);
-    await page.evaluate((input) => window.openbot.agent.deleteTask(input), { agentId: from, taskId: created.id });
+    await page.evaluate((input) => window.pokebots.agent.deleteTask(input), { agentId: from, taskId: created.id });
     started.splice(
       started.findIndex((entry) => entry.taskId === created.id),
       1,
@@ -493,7 +493,7 @@ try {
     const sent = (s: ConversationSnapshot) =>
       s.messages.slice(s.messages.findIndex(fromAgent(from, word)) + 1).some((m) => m.text.includes("16"));
     details.recipientAnsweredBefore = has(recipientBefore, fromAgent(from, word)) && sent(recipientBefore);
-    await page.evaluate((input) => window.openbot.agent.deleteTask(input), { agentId: from, taskId: side.id });
+    await page.evaluate((input) => window.pokebots.agent.deleteTask(input), { agentId: from, taskId: side.id });
     started.splice(
       started.findIndex((entry) => entry.taskId === side.id),
       1,
@@ -678,14 +678,14 @@ try {
     const start = `S13${run}`;
     const personNotice = `P13${run}`;
     const personSlept = `PSLEPT13${run}`;
-    const settings = await page.evaluate((agentId) => window.openbot.agent.getAgentHostSettings(agentId), to);
+    const settings = await page.evaluate((agentId) => window.pokebots.agent.getAgentHostSettings(agentId), to);
     const mode = (busyMessageMode: "steer" | "queue" | null) =>
-      page.evaluate((input) => window.openbot.agent.updateAgentHostSettings(input), {
+      page.evaluate((input) => window.pokebots.agent.updateAgentHostSettings(input), {
         agentId: to,
         busyMessageMode,
       });
     const fromA = async (text: string) => {
-      const queue = await page.evaluate((agentId) => window.openbot.agent.listQueue(agentId), to);
+      const queue = await page.evaluate((agentId) => window.pokebots.agent.listQueue(agentId), to);
       return queue.deliveries.find((entry) => entry.sender.kind === "agent" && entry.text.includes(text)) ?? null;
     };
     const sendFromA = (text: string) =>
@@ -699,7 +699,7 @@ try {
       );
     // A new chat, so a wait that B refused earlier in its own chat does not make it refuse this one.
     await waitFor(page, "B's own chat is idle", () => bridge.main(to), idle, TURN_MS);
-    await page.evaluate((agentId) => window.openbot.agent.clearContext(agentId), to);
+    await page.evaluate((agentId) => window.pokebots.agent.clearContext(agentId), to);
     await mode("steer");
     try {
       // A turn that the person started keeps only the person's messages.
@@ -737,7 +737,7 @@ try {
       // A turn that a message from A started takes A's next messages. A new chat, because a model can
       // refuse a second wait in the same chat. The wait is a request with a reason: a model can refuse
       // a bare command from a teammate.
-      await page.evaluate((agentId) => window.openbot.agent.clearContext(agentId), to);
+      await page.evaluate((agentId) => window.pokebots.agent.clearContext(agentId), to);
       await bridge.send(
         from,
         [
@@ -816,7 +816,7 @@ try {
       m.senderAgentId === to && !question(m) && m.text.replaceAll(run, "").includes("11");
     const questionsBefore = count(await bridge.main(from), question);
     const answersBefore = count(await bridge.main(from), answer);
-    // A's numbers reply to B's question, so OpenBot sends no automatic result: B must send the sum.
+    // A's numbers reply to B's question, so Pokebots sends no automatic result: B must send the sum.
     const side = await bridge.startTask(
       from,
       [
@@ -925,7 +925,7 @@ try {
   report.passed = report.steps.every((entry) => entry.passed);
 } finally {
   for (const { agentId, taskId } of started.reverse()) {
-    await page.evaluate((input) => window.openbot.agent.stopTask(input), { agentId, taskId }).catch(() => undefined);
+    await page.evaluate((input) => window.pokebots.agent.stopTask(input), { agentId, taskId }).catch(() => undefined);
     await waitFor(
       page,
       "the cleanup stop",
@@ -933,7 +933,7 @@ try {
       (entry) => entry?.state !== "running",
       30_000,
     ).catch(() => undefined);
-    await page.evaluate((input) => window.openbot.agent.deleteTask(input), { agentId, taskId }).catch(() => undefined);
+    await page.evaluate((input) => window.pokebots.agent.deleteTask(input), { agentId, taskId }).catch(() => undefined);
   }
   writeReport("agent-threads-messaging-e2e", report);
   await session.close();

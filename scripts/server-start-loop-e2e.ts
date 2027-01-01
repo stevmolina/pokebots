@@ -7,7 +7,7 @@
 //
 // First, bash runs the real `check` of scripts/hosting/openbot-hosted-update with a stub `systemctl`
 // and `stage`: `openbot-update.timer` runs it each hour, it starts a stopped start loop again at each
-// run, and it stages only about each 6 hours while OpenBot runs.
+// run, and it stages only about each 6 hours while Pokebots runs.
 //
 // Then the app. The runs use their own dev profile (`OpenBot Dev wt-<hash of "server-start-loop-e2e"
 // and this path>`), so the worktree's normal dev data does not change. A "migration" run removes the
@@ -47,7 +47,7 @@ import {
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { DatabaseSync } from "node:sqlite";
-import { createOpenBotLogger } from "@pokebots/logging";
+import { createPokebotsLogger } from "@pokebots/logging";
 import { Option, Schema } from "effect";
 import { developmentUserDataName } from "../src/main/development-profile";
 import { START_HALT_FILE, START_LOOP_EXIT_CODE } from "../src/main/server-start-halt";
@@ -60,12 +60,12 @@ const OUT = join(ROOT, ".openbot-build", NAME);
 const POLL_MS = 250;
 // The first start of a stack can build the main bundle and seed the new profile.
 const RUN_TIMEOUT_MS = 5 * 60_000;
-// Far above each migration version that OpenBot can have.
+// Far above each migration version that Pokebots can have.
 const NEWER_DATABASE_VERSION = 999_999;
 const MIGRATION_TRIGGER = "server_start_loop_e2e_refuse_marker";
 const HOSTING = join(ROOT, "scripts", "hosting");
 const HOUR_MS = 60 * 60_000;
-const logger = createOpenBotLogger(NAME);
+const logger = createPokebotsLogger(NAME);
 
 const instanceId = `wt-${createHash("sha256").update(`openbot:${NAME}:${ROOT}`).digest("hex")}`;
 const profile = join(resolveDevelopmentAppDataRoot(), developmentUserDataName("app", instanceId));

@@ -1,7 +1,7 @@
 import { Link } from "@tanstack/solid-router";
-import { OPENBOT_LINKS } from "../../lib/landing-links";
+import { POKEBOTS_LINKS } from "../../lib/landing-links";
 
-export function InstallOpenBotVPS() {
+export function InstallPokebotsVPS() {
   return (
     <>
       <p>
@@ -123,7 +123,7 @@ export function InstallOpenBotVPS() {
 
       <p>
         This option needs Docker Engine and the Docker Compose plugin on the VPS. If they are not installed, follow the{" "}
-        <a href={OPENBOT_LINKS.dockerInstallUbuntu} rel="noopener noreferrer" target="_blank">
+        <a href={POKEBOTS_LINKS.dockerInstallUbuntu} rel="noopener noreferrer" target="_blank">
           Docker installation instructions for Ubuntu
         </a>{" "}
         first.
@@ -211,7 +211,7 @@ export function InstallOpenBotVPS() {
 
       <p>
         Open the file in the agent's workspace and check the result. The{" "}
-        <Link to="/guides/$slug" params={{ slug: "openbot-101" }}>
+        <Link to="/guides/$slug" params={{ slug: "pokebots-101" }}>
           first-agent guide
         </Link>{" "}
         walks through the agent setup in more detail.
@@ -374,7 +374,7 @@ export function InstallOpenBotVPS() {
       <p>
         If the container reports a user-namespace or sandbox problem, check that it uses the official security profile.
         Some VPS hosts restrict user namespaces or apply extra AppArmor rules. Keep the sandbox enabled and follow the{" "}
-        <a href={OPENBOT_LINKS.dockerDocumentation} rel="noopener noreferrer" target="_blank">
+        <a href={POKEBOTS_LINKS.dockerDocumentation} rel="noopener noreferrer" target="_blank">
           container documentation
         </a>{" "}
         for those host limits.

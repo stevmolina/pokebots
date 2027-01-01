@@ -2,7 +2,8 @@
 # it sends the phone app over the air (`mobile-ota.yml`) if the newest TestFlight build has the same
 # runtime version, and else uploads a new build to TestFlight. It also builds for TestFlight on
 # request. The Apple keys are secrets of the `apple-release` environment, which only the `main` branch
-# can use. It publishes no GitHub release.
+# can use. It publishes no GitHub release. When Android needs a new APK for a push, it starts
+# `pokebots-android-apk.yml`.
 name: Pokebots Apple release
 
 on:
@@ -123,6 +124,7 @@ jobs:
     outputs:
       ios: ${{ steps.plan.outputs.ios }}
       ota: ${{ steps.plan.outputs.ota }}
+      android: ${{ steps.plan.outputs.android }}
       message: ${{ steps.message.outputs.message }}
     steps:
       - name: Check out
@@ -157,6 +159,39 @@ jobs:
       platform: ${{ needs.plan.outputs.ota }}
       message: ${{ needs.plan.outputs.message }}
     secrets: inherit
+
+  # Android phones get a commit over the air, or they need a new APK. This job starts that build and
+  # waits for nothing. A job of its own: the only one here that can start a workflow.
+  android:
+    name: Start the Android APK build
+    needs: plan
+    # As for iOS, a plan that failed still gives a build.
+    if: >-
+      !cancelled() && github.repository == 'stevmolina/pokebots' && github.ref == 'refs/heads/main' &&
+      github.event_name == 'push' && needs.plan.outputs.android != 'ota'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      actions: write
+      contents: read
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # No install: the script has no dependencies.
+      - name: Set up Node
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version-file: .nvmrc
+          package-manager-cache: false
+
+      - name: Start the APK build
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PLAN_RESULT: ${{ needs.plan.result }}
+        run: node scripts/release-watch.ts android
 
   ios:
     name: iPhone and iPad app

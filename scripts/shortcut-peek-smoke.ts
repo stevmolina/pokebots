@@ -10,7 +10,7 @@
 
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
-import { createOpenBotLogger } from "@pokebots/logging";
+import { createPokebotsLogger } from "@pokebots/logging";
 import type { Page } from "playwright-core";
 import { connectToDevApp } from "./dev-automation/cdp-client";
 import { readDevInstanceRecords, selectDevInstance } from "./dev-automation/instance-registry";
@@ -19,7 +19,7 @@ const OUT_DIR = resolve(".openbot-build/shortcut-peek");
 const OPEN = ".shortcut-peek-backdrop[data-open]";
 /** The hold time in `modifier-hold.ts`, plus room for the fade. */
 const HOLD_MS = 900;
-const logger = createOpenBotLogger("shortcut-peek-smoke", (line) => process.stderr.write(`${line}\n`), "info");
+const logger = createPokebotsLogger("shortcut-peek-smoke", (line) => process.stderr.write(`${line}\n`), "info");
 
 interface CheckResult {
   name: string;
@@ -146,8 +146,8 @@ async function main(): Promise<void> {
     });
 
     await check("List in the light theme", async () => {
-      const appearance = await page.evaluate(() => window.openbot.getAppAppearancePreference());
-      await page.evaluate(() => window.openbot.setAppAppearancePreference({ appearance: "light" }));
+      const appearance = await page.evaluate(() => window.pokebots.getAppAppearancePreference());
+      await page.evaluate(() => window.pokebots.setAppAppearancePreference({ appearance: "light" }));
       try {
         await page.waitForTimeout(600);
         await page.keyboard.down(mod);
@@ -160,7 +160,7 @@ async function main(): Promise<void> {
       } finally {
         await page.keyboard.up(mod);
         await page.evaluate(
-          (value) => window.openbot.setAppAppearancePreference({ appearance: value }),
+          (value) => window.pokebots.setAppAppearancePreference({ appearance: value }),
           appearance.appearance,
         );
       }

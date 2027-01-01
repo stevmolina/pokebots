@@ -34,7 +34,7 @@ fail() {
 
 # The runner state: the pairing files and the provider sign-ins. The folder is
 # private, because a pairing token is a credential.
-runner_state=${OPENBOT_RUNNER_HOME:-"$HOME/.openbot-runner"}
+runner_state=${POKEBOTS_RUNNER_HOME:-${OPENBOT_RUNNER_HOME:-"$HOME/.openbot-runner"}}
 mkdir -p "$runner_state"
 chmod 0700 "$runner_state"
 

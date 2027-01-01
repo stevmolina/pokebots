@@ -187,7 +187,7 @@ export function createProviderRow(option: () => ProviderPickerOption, host: Prov
    * action checks for one.
    */
   // A provider that is off gets no update offer from main, so a check there could only say "up to date".
-  // An installer provider updates itself: OpenBot runs its installer once and checks no versions.
+  // An installer provider updates itself: Pokebots runs its installer once and checks no versions.
   const updateOffered = () =>
     Boolean(host.onUpdateProvider) &&
     !off() &&

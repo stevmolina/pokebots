@@ -59,9 +59,9 @@ export interface BrowserProfileCalls {
   onChanged?(listener: () => void): () => void;
 }
 
-/** The desktop calls for one server. Reads `window.openbot` on each call: stories replace it per case. */
+/** The desktop calls for one server. Reads `window.pokebots` on each call: stories replace it per case. */
 export function desktopBrowserProfileCalls(serverId?: string): BrowserProfileCalls {
-  const agent = () => window.openbot.agent;
+  const agent = () => window.pokebots.agent;
   const eventServerId = serverId ?? LOCAL_SERVER_ID;
   return {
     list: () => agent().listBrowserProfiles(serverId),

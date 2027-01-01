@@ -45,7 +45,7 @@ export const CRM_TONES = [
 ] as const;
 export type CrmTone = (typeof CRM_TONES)[number];
 
-/** How a customer pays. OpenBot keeps no card numbers: Stripe holds the card. */
+/** How a customer pays. Pokebots keeps no card numbers: Stripe holds the card. */
 export const CRM_METHODS = ["stripe", "transfer", "crypto", "paypal", "cash"] as const;
 export type CrmMethod = (typeof CRM_METHODS)[number];
 

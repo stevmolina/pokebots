@@ -1,4 +1,4 @@
-// Checks that OpenBot opens a new Antigravity session after the same session fails two turns in a row
+// Checks that Pokebots opens a new Antigravity session after the same session fails two turns in a row
 // (#10284), and keeps the session after one failure. Runs the real agent service on a temporary
 // profile with a fake Antigravity CLI 1.5.4. A prompt with `FAIL` gets the CLI's stream timeout as a
 // JSON-RPC error; other prompts answer. A new session's first prompt holds the conversation so far,
@@ -37,7 +37,7 @@ const { AgentService } = await import("../src/backend/agent-service");
 const { AgentStore } = await import("../src/backend/agent-store");
 const { runCauseEffect } = await import("../src/backend/effect-boundary");
 const { MailboxStore } = await import("../src/backend/mailbox-store");
-const { OpenBotDatabase } = await import("../src/backend/openbot-database");
+const { PokebotsDatabase } = await import("../src/backend/pokebots-database");
 
 /** An Antigravity CLI that logs the session of each prompt and fails a prompt with `FAIL` only. */
 const FAKE_AGY = `#!/usr/bin/env node
@@ -145,7 +145,7 @@ function prompts(): Prompt[] {
 
 await mkdir(join(install, "1.5.4", "bin"), { recursive: true });
 await writeFile(fakeAgy, FAKE_AGY, { mode: 0o755 });
-const database = new OpenBotDatabase(userData);
+const database = new PokebotsDatabase(userData);
 const store = new AgentStore(userData, home, database);
 const mailbox = new MailboxStore(userData, store.sharedRoot, store.database);
 const agents = new AgentService({

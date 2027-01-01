@@ -6,7 +6,7 @@ import { copyBranchMessages } from "./agent-threads/agent-thread-store";
 import { isOwnerThread } from "./agent-threads/owner-thread";
 import { databaseRows, decodeConversationMessageJson, requiredStringColumn } from "./database/database-rows";
 import type { MailboxStore } from "./mailbox-store";
-import type { OpenBotDatabase } from "./openbot-database";
+import type { PokebotsDatabase } from "./pokebots-database";
 
 /**
  * The event of each batch of imported messages. The batch is incremental, as a normal conversation
@@ -57,7 +57,7 @@ export class AgentHistoryTransferFailed extends Schema.TaggedError<AgentHistoryT
 ) {}
 
 export interface AgentHistoryTransferOptions {
-  database: OpenBotDatabase;
+  database: PokebotsDatabase;
   threads: AgentThreadStore;
   mailbox: Pick<
     MailboxStore,

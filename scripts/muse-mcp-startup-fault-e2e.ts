@@ -3,7 +3,7 @@
 // 1. A new session with an MCP server that writes no JSON-RPC: Muse stores an MCP startup fault.
 // 2. The same session resumed with no MCP server: the stored fault still refuses the turn.
 // 3. A new session with no MCP server: the turn completes.
-// The report records whether each refusal is one that OpenBot closes the session for.
+// The report records whether each refusal is one that Pokebots closes the session for.
 import assert from "node:assert/strict";
 import { mkdir, mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -23,7 +23,7 @@ interface Step {
   name: string;
   sessionId: string | null;
   status: string | null;
-  /** The `error` notification text: the only failure that OpenBot checks for a refused session. */
+  /** The `error` notification text: the only failure that Pokebots checks for a refused session. */
   error: string | null;
   requestError: string | null;
   refusedFailure: string | null;
@@ -66,7 +66,7 @@ function brokenServer(): McpServerConfig {
     args: ["-c", "printf 'not json-rpc\\r\\n\\r\\n'; sleep 120"],
     env: [],
     envPassthrough: [],
-    // OpenBot does not send a stdio server with a working directory to Muse.
+    // Pokebots does not send a stdio server with a working directory to Muse.
     workingDirectory: "",
     url: "",
     headers: [],

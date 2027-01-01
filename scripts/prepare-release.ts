@@ -1,6 +1,6 @@
 import { readFile, rm, writeFile } from "node:fs/promises";
 import { isDynamicRecord, isOneOf, isString } from "@pokebots/contracts/runtime-values";
-import { createOpenBotLogger } from "@pokebots/logging";
+import { createPokebotsLogger } from "@pokebots/logging";
 import {
   assembleSection,
   FRAGMENT_DIR,
@@ -16,7 +16,7 @@ import {
 //   bun scripts/prepare-release.ts <major|minor|patch>           the desktop app and the web client
 //   bun scripts/prepare-release.ts <major|minor|patch> --mobile  the iPhone app
 
-const logger = createOpenBotLogger("prepare-release");
+const logger = createPokebotsLogger("prepare-release");
 
 type Increment = "major" | "minor" | "patch";
 

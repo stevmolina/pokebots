@@ -1,7 +1,7 @@
 import type {
   AgentEvent,
   ConversationPage,
-  OpenBotDesktopApi,
+  PokebotsDesktopApi,
   StopRoutineFlowRunInput,
   TeamRealtimeEvent,
   TestRoutineInput,
@@ -17,7 +17,7 @@ import { desktopEventRoutinesApi, type EventRoutinesApi } from "../conversation/
  */
 export interface RoutineFlowsHost {
   /** Called without a server: the host already names one. */
-  flows: Omit<OpenBotDesktopApi["routineFlows"], "stopRun">;
+  flows: Omit<PokebotsDesktopApi["routineFlows"], "stopRun">;
   /** Stops a run that has not ended. Absent for a joined server that cannot; the canvas then shows no Stop. */
   readonly stopRun: ((input: StopRoutineFlowRunInput) => Promise<void>) | undefined;
   routines: {
@@ -41,7 +41,7 @@ export interface RoutineFlowsHost {
 }
 
 /**
- * The desktop adapter for one server. `window.openbot` is read on each call: tests and stories
+ * The desktop adapter for one server. `window.pokebots` is read on each call: tests and stories
  * replace it per case. `webhooks` and `stops` are read when the canvas asks, so a role or a host
  * change reaches them.
  */
@@ -50,8 +50,8 @@ export function desktopRoutineFlowsHost(
   webhooks: () => boolean,
   stops: () => boolean,
 ): RoutineFlowsHost {
-  const flows = () => window.openbot.routineFlows;
-  const agent = () => window.openbot.agent;
+  const flows = () => window.pokebots.routineFlows;
+  const agent = () => window.pokebots.agent;
   return {
     flows: {
       canvas: (agentId) => flows().canvas(agentId, serverId),
@@ -86,6 +86,6 @@ export function desktopRoutineFlowsHost(
       agent().onScopedEvent((scoped) => {
         if (scoped.serverId === serverId) listener(scoped.event);
       }),
-    openUrl: (url) => window.openbot.openUrl(url),
+    openUrl: (url) => window.pokebots.openUrl(url),
   };
 }

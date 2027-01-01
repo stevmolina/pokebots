@@ -1,5 +1,5 @@
 import type { CentralAuthState, CentralAuthUser } from "@pokebots/contracts/ipc";
-import { createOpenBotLogger, toLogValue } from "@pokebots/logging";
+import { createPokebotsLogger, toLogValue } from "@pokebots/logging";
 import { Effect, Semaphore } from "effect";
 import {
   readAnalyticsPreference,
@@ -9,7 +9,7 @@ import {
   writeAnalyticsPreference,
 } from "./analytics-preference-store";
 
-const logger = createOpenBotLogger("analytics-preference");
+const logger = createPokebotsLogger("analytics-preference");
 
 /** The account side: the signed-in user, and the request that saves an answer on the account. */
 export interface AnalyticsAccount {

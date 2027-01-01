@@ -1,3 +1,8 @@
+import { adoptEnvironmentNames } from "./environment-names";
+
+// `index.ts` imports this file first, so each later import reads the settings under one name.
+adoptEnvironmentNames(process.env);
+
 /** Read an explicit setting before the build defaults fill in missing values. */
 function readEndpoint(legacyName: string, aliasName: string): string | undefined {
   const legacy = process.env[legacyName];

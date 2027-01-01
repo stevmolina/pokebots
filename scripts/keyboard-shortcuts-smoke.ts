@@ -10,13 +10,13 @@
 
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
-import { createOpenBotLogger } from "@pokebots/logging";
+import { createPokebotsLogger } from "@pokebots/logging";
 import type { Page } from "playwright-core";
 import { connectToDevApp } from "./dev-automation/cdp-client";
 import { readDevInstanceRecords, selectDevInstance } from "./dev-automation/instance-registry";
 
 const OUT_DIR = resolve(".openbot-build/keyboard-shortcuts");
-const logger = createOpenBotLogger("keyboard-shortcuts-smoke", (line) => process.stderr.write(`${line}\n`), "info");
+const logger = createPokebotsLogger("keyboard-shortcuts-smoke", (line) => process.stderr.write(`${line}\n`), "info");
 
 interface CheckResult {
   name: string;
@@ -344,8 +344,8 @@ async function main(): Promise<void> {
     });
 
     await check("Sheet in the light theme", `${mod}+/`, async () => {
-      const appearance = await page.evaluate(() => window.openbot.getAppAppearancePreference());
-      await page.evaluate(() => window.openbot.setAppAppearancePreference({ appearance: "light" }));
+      const appearance = await page.evaluate(() => window.pokebots.getAppAppearancePreference());
+      await page.evaluate(() => window.pokebots.setAppAppearancePreference({ appearance: "light" }));
       let screenshot: string;
       try {
         await page.waitForTimeout(600);
@@ -357,7 +357,7 @@ async function main(): Promise<void> {
         await page.keyboard.press("Escape");
       } finally {
         await page.evaluate(
-          (value) => window.openbot.setAppAppearancePreference({ appearance: value }),
+          (value) => window.pokebots.setAppAppearancePreference({ appearance: value }),
           appearance.appearance,
         );
       }

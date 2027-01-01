@@ -45,7 +45,7 @@ export interface GitHubEventFacts {
    * event, the item's author. A check suite names no author, so it is false there.
    */
   authorIsBot: boolean;
-  /** Whether the actor is the OpenBot GitHub App's own bot. */
+  /** Whether the actor is the Pokebots GitHub App's own bot. */
   causedByBot: boolean;
   /** GitHub's `author_association` of the comment, review or item. */
   association: string | null;

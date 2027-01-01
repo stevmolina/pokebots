@@ -1,4 +1,4 @@
-// A newer OpenBot migrated the database, and then an older copy started, for example from an old
+// A newer Pokebots migrated the database, and then an older copy started, for example from an old
 // shortcut or a second install (#4969). The older copy cannot read the data, and it must not change
 // it. It installs the latest release instead, which opens the data. When it cannot, the user gets a
 // download link in place of a dead-end error. When the latest release is the one that did not start
@@ -9,7 +9,7 @@ import { join } from "node:path";
 import type { UpdateStatus } from "@pokebots/contracts/ipc";
 import { isNewerRelease, isValidSemver } from "@pokebots/contracts/release-version";
 import type { AppTranslate } from "@pokebots/i18n";
-import { createOpenBotLogger, toLogValue } from "@pokebots/logging";
+import { createPokebotsLogger, toLogValue } from "@pokebots/logging";
 import { Effect } from "effect";
 import { app, type BrowserWindow, dialog, shell } from "electron";
 import { runCauseEffect } from "../backend/effect-boundary";
@@ -24,9 +24,9 @@ import {
   UPDATE_INSTALL_TIMEOUT_MS,
   UpdateService,
 } from "./update-service";
-import { listSiblingOpenBotInstances } from "./update-sibling-instances";
+import { listSiblingPokebotsInstances } from "./update-sibling-instances";
 
-const logger = createOpenBotLogger("update");
+const logger = createPokebotsLogger("update");
 // The time that the user has to read the download dialog after a stalled install, before the app exits.
 const STALLED_INSTALL_DIALOG_MS = 10 * 60_000;
 const GUIDE_URL =
@@ -101,7 +101,7 @@ async function createRecoveryUpdater(
     // The forced exit waits longer, so the download dialog can show after a stalled install.
     beforeInstall: () => beforeInstall(UPDATE_INSTALL_TIMEOUT_MS + STALLED_INSTALL_DIALOG_MS),
     checkSiblingInstances: () =>
-      listSiblingOpenBotInstances({
+      listSiblingPokebotsInstances({
         executablePath: app.getPath("exe"),
         currentPid: process.pid,
         platform: process.platform,

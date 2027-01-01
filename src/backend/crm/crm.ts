@@ -1,14 +1,14 @@
 import { DEFAULT_CRM_SETTINGS } from "@pokebots/contracts/ipc";
 import { sourceText } from "@pokebots/i18n/source";
 import { Context, Effect, Exit, Layer, ManagedRuntime } from "effect";
-import type { OpenBotDatabase } from "../openbot-database";
+import type { PokebotsDatabase } from "../pokebots-database";
 import { type CrmAgentOperations, CrmAgentView } from "./crm-agent-view";
 import { CrmError, type CrmPeopleOperations, type CrmSettingsStore } from "./crm-handle";
 import { type CrmSourceDependencies, makeCrmSources } from "./crm-source";
 import { CrmStore } from "./crm-store";
 
 export interface CrmDependencies {
-  database: OpenBotDatabase;
+  database: PokebotsDatabase;
   /** Called once after each write, so main can send `crm-changed`. */
   changed: () => void;
   now?: () => Date;

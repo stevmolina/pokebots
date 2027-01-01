@@ -1,4 +1,4 @@
-// The OpenCode config OpenBot hands to a spawned `opencode acp` process.
+// The OpenCode config Pokebots hands to a spawned `opencode acp` process.
 //
 // OpenCode reads its own global and project config files first and then applies
 // `OPENCODE_CONFIG_CONTENT` as one more layer, so this is an overlay: it adds a provider without
@@ -46,8 +46,8 @@ export function customProvidersOn(source: CustomProviderSource, harness: CustomP
  * How long a custom endpoint may send nothing before its turn fails. A local model can read a long
  * prompt for more than OpenCode's 5 minutes before its first token, and more so while the computer
  * does other work (#3823, #7330). Two limits get this value: OpenCode's wait for the response
- * headers (`headerTimeout`, 300,000 ms by default in OpenCode 2.2.7) and OpenBot's own stall limit.
- * OpenBot waits a little longer than OpenCode, so OpenCode's retry after its wait can start (#9941).
+ * headers (`headerTimeout`, 300,000 ms by default in OpenCode 2.2.7) and Pokebots's own stall limit.
+ * Pokebots waits a little longer than OpenCode, so OpenCode's retry after its wait can start (#9941).
  */
 export const CUSTOM_ENDPOINT_SILENCE_MS = 30 * 60_000;
 
@@ -115,7 +115,7 @@ interface OpenCodeNativeProviderEntry {
  * The stored OpenCode Go key, under the built-in `opencode-go` provider.
  *
  * OpenCode applies the key from its own `auth.json` (`opencode auth login`) after the environment
- * key, so an old key saved there replaced the key pasted into OpenBot, and a new key could not fix
+ * key, so an old key saved there replaced the key pasted into Pokebots, and a new key could not fix
  * an expired one (#2544). Config `options.apiKey` comes after both. Checked in OpenCode 1.18.30 to
  * 1.18.35: with both keys present, the request carried the config key.
  */
@@ -123,10 +123,10 @@ interface OpenCodeKeyEntry {
   readonly options: { readonly apiKey: string };
 }
 
-/** One rule per tool pattern, which is all OpenBot sends under `permission`. */
+/** One rule per tool pattern, which is all Pokebots sends under `permission`. */
 type OpenCodePermissionLayer = Readonly<Record<string, "allow" | "ask" | "deny">>;
 
-/** The config layer OpenBot owns on `OPENCODE_CONFIG_CONTENT`. The user's own file is untouched. */
+/** The config layer Pokebots owns on `OPENCODE_CONFIG_CONTENT`. The user's own file is untouched. */
 interface OpenCodeConfig {
   readonly agent?: { readonly title: { readonly disable: true } };
   readonly permission?: OpenCodePermissionLayer;

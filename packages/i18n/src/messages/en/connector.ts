@@ -79,11 +79,11 @@ export const messages = defineMessages("connector", {
   "connector.statusUnknown": "Unknown",
   "connector.readFailed": "Pokebots could not read the state of this connection.",
 
-  // Marketplace > Apps > Slack: a workspace installs the one OpenBot app, and the Slack
+  // Marketplace > Apps > Slack: a workspace installs the one Pokebots app, and the Slack
   // Orchestrator agent receives each request, asks the team and answers.
   "connector.slack.title": "Slack",
   "connector.slack.description":
-    "People mention @OpenBot in Slack or send it a direct message. The Slack Orchestrator asks the right agent and answers.",
+    "People mention @{botName} in Slack or send it a direct message. The Slack Orchestrator asks the right agent and answers.",
   "connector.slack.statusConnected": "Connected",
   "connector.slack.statusAttention": "Needs attention",
   // {workspace} is the Slack workspace name.
@@ -98,11 +98,11 @@ export const messages = defineMessages("connector", {
   "connector.slack.addAgent": "Add agent",
   "connector.slack.actionFailed": "Slack did not accept the change",
   "connector.slack.workspaceTitle": "Workspaces",
-  "connector.slack.workspaceDescription": "People mention @OpenBot or send it a direct message.",
+  "connector.slack.workspaceDescription": "People mention @{botName} or send it a direct message.",
   "connector.slack.disconnectWorkspace": "Disconnect",
   "connector.slack.disconnectAllTitle": "Disconnect Slack",
   "connector.slack.disconnectAllSummary":
-    "Every workspace disconnects. People can no longer reach your agents through @OpenBot.",
+    "Every workspace disconnects. People can no longer reach your agents through @{botName}.",
   "connector.slack.disconnectAllSummaryOrchestrator":
     "Every workspace disconnects. The Slack Orchestrator and its conversations are deleted from Pokebots.",
   "connector.slack.missingScopes":
@@ -119,13 +119,13 @@ export const messages = defineMessages("connector", {
   "connector.slack.orchestratorNone": "No agent answers yet",
   "connector.slack.orchestratorNoneDescription": "Add the Slack Orchestrator, or Slack gets no answer.",
   "connector.slack.inviteNote":
-    "Pokebots joins every public channel by itself, and each new one. For a private channel, invite it: /invite @OpenBot.",
+    "Pokebots joins every public channel by itself, and each new one. For a private channel, invite it: /invite @{botName}.",
   // The connect dialog. The steps show as numbers; screen readers read the names.
   "connector.slack.stepWorkspace": "Workspace",
   "connector.slack.stepAgent": "Agent",
   "connector.slack.connectTitle": "Connect a Slack workspace",
   "connector.slack.connectDescription":
-    "Pokebots installs one app in the workspace, named “OpenBot”, and it joins every public channel.",
+    "Pokebots installs one app in the workspace, named “{botName}”, and it joins every public channel.",
   "connector.slack.connectStepBrowser": "Slack opens in your browser",
   "connector.slack.connectStepAllow": "Select the workspace in the top-right corner, then Allow",
   "connector.slack.connectStepReturn": "This dialog continues when Slack is done",
@@ -134,7 +134,7 @@ export const messages = defineMessages("connector", {
   "connector.slack.agentStepTitle": "Add the Slack Orchestrator",
   // {workspace} is the Slack workspace name.
   "connector.slack.agentStepDescription":
-    "This new agent answers everything that people send to @OpenBot in {workspace}.",
+    "This new agent answers everything that people send to @{botName} in {workspace}.",
   "connector.slack.orchestratorName": "Slack Orchestrator",
   "connector.slack.orchestratorRole": "Answers in Slack and asks the team",
   "connector.slack.orchestratorDoesReceive": "Receives every Slack request first",
@@ -142,14 +142,14 @@ export const messages = defineMessages("connector", {
   "connector.slack.orchestratorDoesAnswer": "Posts the answer in the Slack thread",
   "connector.slack.orchestratorModel": "Model",
   "connector.slack.doneTitle": "Pokebots is in {workspace}",
-  "connector.slack.doneDescription": "Mention @OpenBot in any public channel, or send it a direct message.",
+  "connector.slack.doneDescription": "Mention @{botName} in any public channel, or send it a direct message.",
   "connector.slack.done": "Done",
   "connector.slack.disconnectTitle": "Disconnect {workspace}?",
   "connector.slack.disconnectDescription":
     "Pokebots stops answering in {workspace} and removes its Slack token from this computer.",
   "connector.slack.disconnectDescriptionHost":
     "Pokebots stops answering in {workspace} and removes its Slack token from {host}.",
-  "connector.slack.disconnectEffect": "People in {workspace} can no longer reach your agents through @OpenBot.",
+  "connector.slack.disconnectEffect": "People in {workspace} can no longer reach your agents through @{botName}.",
   "connector.slack.removeEffectKept": "The conversations and the Slack Orchestrator stay in Pokebots.",
   "connector.slack.removeEffectDeleted": "The Slack Orchestrator and its conversations are deleted from Pokebots.",
   "connector.slack.keep": "Keep connected",
@@ -166,12 +166,12 @@ export const messages = defineMessages("connector", {
     other: "{count} workspaces · Slack Orchestrator answers",
   },
 
-  // Marketplace > Apps > Discord: a Discord server (a guild) adds the one OpenBot bot, and
+  // Marketplace > Apps > Discord: a Discord server (a guild) adds the one Pokebots bot, and
   // the Discord Orchestrator agent receives each request, asks the team and answers. Always write
-  // "Discord server": "server" alone is an OpenBot server.
+  // "Discord server": "server" alone is a Pokebots server.
   "connector.discord.title": "Discord",
   "connector.discord.description":
-    "People mention @OpenBot in a channel of a Discord server. The Discord Orchestrator asks the right agent and answers.",
+    "People mention @{botName} in a channel of a Discord server. The Discord Orchestrator asks the right agent and answers.",
   "connector.discord.statusConnected": "Connected",
   "connector.discord.statusAttention": "Needs attention",
   // {workspace} is the Discord server name.
@@ -186,11 +186,11 @@ export const messages = defineMessages("connector", {
   "connector.discord.addAgent": "Add agent",
   "connector.discord.actionFailed": "Discord did not accept the change",
   "connector.discord.workspaceTitle": "Discord servers",
-  "connector.discord.workspaceDescription": "Mention @OpenBot in a channel. Reply to “OpenBot” to continue.",
+  "connector.discord.workspaceDescription": "Mention @{botName} in a channel. Reply to “{botName}” to continue.",
   "connector.discord.disconnectWorkspace": "Disconnect",
   "connector.discord.disconnectAllTitle": "Disconnect Discord",
   "connector.discord.disconnectAllSummary":
-    "Every server disconnects. People can no longer reach your agents through @OpenBot.",
+    "Every server disconnects. People can no longer reach your agents through @{botName}.",
   "connector.discord.disconnectAllSummaryOrchestrator":
     "Every server disconnects. The Discord Orchestrator and its conversations are deleted from Pokebots.",
   "connector.discord.missingScopes":
@@ -211,7 +211,7 @@ export const messages = defineMessages("connector", {
   "connector.discord.stepWorkspace": "Discord server",
   "connector.discord.stepAgent": "Agent",
   "connector.discord.connectTitle": "Connect a Discord server",
-  "connector.discord.connectDescription": "Pokebots adds one bot, named “OpenBot”, to the Discord server.",
+  "connector.discord.connectDescription": "Pokebots adds one bot, named “{botName}”, to the Discord server.",
   "connector.discord.connectStepBrowser": "Discord opens in your browser",
   "connector.discord.connectStepAllow": "Select the server, then Authorize",
   "connector.discord.connectStepReturn": "This dialog continues when Discord is done",
@@ -220,7 +220,7 @@ export const messages = defineMessages("connector", {
   "connector.discord.agentStepTitle": "Add the Discord Orchestrator",
   // {workspace} is the Discord server name.
   "connector.discord.agentStepDescription":
-    "This new agent answers everything that people send to @OpenBot in {workspace}.",
+    "This new agent answers everything that people send to @{botName} in {workspace}.",
   "connector.discord.orchestratorName": "Discord Orchestrator",
   "connector.discord.orchestratorRole": "Answers in Discord and asks the team",
   "connector.discord.orchestratorDoesReceive": "Receives every Discord request first",
@@ -228,14 +228,14 @@ export const messages = defineMessages("connector", {
   "connector.discord.orchestratorDoesAnswer": "Replies with the answer in the Discord channel",
   "connector.discord.orchestratorModel": "Model",
   "connector.discord.doneTitle": "Pokebots is in {workspace}",
-  "connector.discord.doneDescription": "Mention @OpenBot in a channel. Reply to “OpenBot” to continue.",
+  "connector.discord.doneDescription": "Mention @{botName} in a channel. Reply to “{botName}” to continue.",
   "connector.discord.done": "Done",
   "connector.discord.disconnectTitle": "Disconnect {workspace}?",
   "connector.discord.disconnectDescription":
     "Pokebots stops answering in {workspace} and removes the Discord connection from this computer.",
   "connector.discord.disconnectDescriptionHost":
     "Pokebots stops answering in {workspace} and removes the Discord connection from {host}.",
-  "connector.discord.disconnectEffect": "People in {workspace} can no longer reach your agents through @OpenBot.",
+  "connector.discord.disconnectEffect": "People in {workspace} can no longer reach your agents through @{botName}.",
   "connector.discord.removeEffectKept": "The conversations and the Discord Orchestrator stay in Pokebots.",
   "connector.discord.removeEffectDeleted": "The Discord Orchestrator and its conversations are deleted from Pokebots.",
   "connector.discord.keep": "Keep connected",
@@ -250,7 +250,7 @@ export const messages = defineMessages("connector", {
     one: "{count} Discord server · Discord Orchestrator answers",
     other: "{count} Discord servers · Discord Orchestrator answers",
   },
-  // Who can use OpenBot in one Discord server: the members with one of the chosen Discord roles.
+  // Who can use Pokebots in one Discord server: the members with one of the chosen Discord roles.
   "connector.discord.accessTitle": "Who can use Pokebots",
   "connector.discord.accessDescription": "Pokebots answers only these people. It ignores mentions from others.",
   "connector.discord.accessEveryone": "Everyone in the server",
@@ -270,7 +270,7 @@ export const messages = defineMessages("connector", {
   // {host} is the joined server's name.
   "connector.discord.accessHostUpdate": "Update Pokebots on {host} to choose roles.",
 
-  // Marketplace > Apps > Telegram: each chat adds the one OpenBot bot, and the Telegram
+  // Marketplace > Apps > Telegram: each chat adds the one Pokebots bot, and the Telegram
   // Orchestrator agent receives the messages of all chats, asks the team and answers.
   "connector.telegram.title": "Telegram",
   "connector.telegram.description":
@@ -505,7 +505,7 @@ export const messages = defineMessages("connector", {
   "connector.whatsapp.groupsEmpty": "This number is in no group.",
   "connector.whatsapp.groupsNoMatch": "No group has this name.",
   "connector.whatsapp.groupAdded": "Added",
-  // People who wrote to a number only for OpenBot and got a code to give the owner.
+  // People who wrote to a number only for Pokebots and got a code to give the owner.
   "connector.whatsapp.requestsTitle": "Requests for {number}",
   "connector.whatsapp.requestsDescription":
     "These people wrote to the number and got a code. Approve a person only when they gave you the same code.",
@@ -641,7 +641,7 @@ export const messages = defineMessages("connector", {
   "connector.bitwarden.folderTitle": "Shared folder",
   "connector.bitwarden.folderDescription":
     "Move a login into this folder in Bitwarden to let agents sign in with it. Remove it to stop.",
-  // The exact folder name that OpenBot looks for in the vault. Keep it in English.
+  // The exact folder name that Pokebots looks for in the vault. Keep it in English.
   "connector.bitwarden.folderName": "Pokebots",
   "connector.bitwarden.folderKind": "Folder in Bitwarden",
   "connector.bitwarden.clientId": "API key client_id",

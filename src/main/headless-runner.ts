@@ -11,14 +11,14 @@ import {
   SESSION_RUNNER_STATE_INTERVAL_MS,
 } from "@pokebots/contracts/team-protocol/session-runner-v1";
 import { SESSION_RUNNER_V2_ROUTES } from "@pokebots/contracts/team-protocol/session-runner-v2";
-import { createOpenBotLogger, redactText, registerSecretValue, toLogValue } from "@pokebots/logging";
+import { createPokebotsLogger, redactText, registerSecretValue, toLogValue } from "@pokebots/logging";
 import { Effect } from "effect";
 import { ConversationRuntime } from "../backend/agent/conversation-runtime";
 import { ProviderRuntime } from "../backend/agent/provider-runtime";
 import type { AgentClient, AgentProvider } from "../backend/agent-client";
 import { AgentStore } from "../backend/agent-store";
 import { runCauseEffect } from "../backend/effect-boundary";
-import { OpenBotDatabase } from "../backend/openbot-database";
+import { PokebotsDatabase } from "../backend/pokebots-database";
 import { BUILT_IN_PROVIDER_DRIVERS, NO_PROVIDER_CREDENTIALS } from "../backend/provider-drivers";
 import { ensureRunnerDir, homeServerId, readRunnerId } from "./headless-runner-store";
 import {
@@ -38,7 +38,7 @@ import { SessionRunnerClient, type SessionRunnerClientOptions } from "./session-
 
 import type { SessionRunnerMetricsDeps } from "./session-runner-metrics";
 
-const logger = createOpenBotLogger("headless-runner");
+const logger = createPokebotsLogger("headless-runner");
 
 /** The providers a headless runner offers: only this machine's own sign-ins. */
 const HEADLESS_RUNNER_PROVIDERS: readonly AgentProvider[] = ["claude", "codex", "antigravity", "muse", "grok"];
@@ -105,13 +105,13 @@ function machineName(): string {
 
 interface RunnerProviderSet {
   providers: ProviderRuntime;
-  database: OpenBotDatabase;
+  database: PokebotsDatabase;
   stopProviders(): Promise<void>;
 }
 
 /** The providers of this machine, on a private profile in the runner dir. */
 function createRunnerProviders(dir: string, stopping: { current: boolean }): RunnerProviderSet {
-  const database = new OpenBotDatabase(join(dir, "profile"));
+  const database = new PokebotsDatabase(join(dir, "profile"));
   const store = new AgentStore(join(dir, "profile"), join(dir, "home"), database);
   const conversation = new ConversationRuntime(
     store,

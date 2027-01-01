@@ -5,7 +5,7 @@
 // when it takes notifications: the push service endpoint and the `p256dh` and `auth` keys of the
 // subscription, which only the browser and the host know, and the events the member wants to hear
 // about. While the web client says it is away, the host sends a notification for each such event of
-// an agent this member can see, through the OpenBot relay and the push service of the browser, as
+// an agent this member can see, through the Pokebots relay and the push service of the browser, as
 // `push-notifications-android-v1` does for an Android phone. The host encrypts the title, the text and
 // the path to open with the keys of the subscription (RFC 8291, `aes128gcm`), so the relay and the push
 // service cannot read them. The relay checks that the session of the web client is still open on the

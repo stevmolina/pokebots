@@ -9,7 +9,7 @@ import {
   type IpcEndpoint,
   type IpcGroupName,
 } from "@pokebots/contracts/ipc";
-import { createOpenBotLogger } from "@pokebots/logging";
+import { createPokebotsLogger } from "@pokebots/logging";
 
 // Runs the built preload bundles in a VM with a fake Electron, after `bun run build`. The types
 // describe the source; this reads what the renderer really gets. It fails when the bundle:
@@ -44,7 +44,7 @@ const nodeRequire = createRequire(import.meta.url);
 
 const PRELOAD_DIRECTORY = resolve(import.meta.dirname, "../out/preload");
 
-// Every method of `window.openbot` takes a payload or a listener first.
+// Every method of `window.pokebots` takes a payload or a listener first.
 type BridgeMethod = (payloadOrListener: unknown) => unknown;
 
 interface IpcCall {
@@ -63,7 +63,7 @@ interface PreloadRun {
   readonly mainWorldScripts: unknown[];
 }
 
-const logger = createOpenBotLogger("verify-preload-bundle");
+const logger = createPokebotsLogger("verify-preload-bundle");
 const failures: string[] = [];
 
 const main = runPreload("index.cjs");
@@ -73,17 +73,17 @@ for (const [path, endpoint] of HAND_WRITTEN_METHODS) {
 }
 const exposed = new Map<string, BridgeMethod>();
 for (const world of main.worlds.keys()) {
-  if (world !== "openbot") failures.push(`index.cjs exposes window.${world}; only window.openbot is allowed.`);
+  if (world !== "pokebots") failures.push(`index.cjs exposes window.${world}; only window.pokebots is allowed.`);
 }
-if (main.worlds.has("openbot")) collectMethods(main.worlds.get("openbot"), "", exposed);
-else failures.push("index.cjs does not expose window.openbot.");
+if (main.worlds.has("pokebots")) collectMethods(main.worlds.get("pokebots"), "", exposed);
+else failures.push("index.cjs does not expose window.pokebots.");
 for (const path of exposed.keys()) {
   if (!expected.has(path) && !HAND_WRITTEN_METHODS.has(path)) {
-    failures.push(`window.openbot.${path} is exposed, but no endpoint names it.`);
+    failures.push(`window.pokebots.${path} is exposed, but no endpoint names it.`);
   }
 }
 for (const path of [...expected.keys(), ...HAND_WRITTEN_METHODS.keys()]) {
-  if (!exposed.has(path)) failures.push(`window.openbot.${path} is not exposed.`);
+  if (!exposed.has(path)) failures.push(`window.pokebots.${path} is not exposed.`);
 }
 for (const [path, endpoint] of expected) {
   const method = exposed.get(path);
@@ -196,7 +196,7 @@ function collectMethods(value: unknown, path: string, into: Map<string, BridgeMe
     return;
   }
   if (!isPlainObject(value)) {
-    failures.push(`window.openbot${path ? `.${path}` : ""} is not a function or a method group.`);
+    failures.push(`window.pokebots${path ? `.${path}` : ""} is not a function or a method group.`);
     return;
   }
   for (const [key, child] of Object.entries(value)) collectMethods(child, path ? `${path}.${key}` : key, into);
@@ -208,7 +208,7 @@ function checkCall(run: PreloadRun, path: string, method: BridgeMethod, expected
     // A request method takes the listener as its payload, and an event method subscribes it.
     method(() => undefined);
   } catch (error) {
-    failures.push(`window.openbot.${path} threw: ${error instanceof Error ? error.message : String(error)}.`);
+    failures.push(`window.pokebots.${path} threw: ${error instanceof Error ? error.message : String(error)}.`);
     return;
   }
   const sent = run.calls.slice(start);
@@ -217,7 +217,7 @@ function checkCall(run: PreloadRun, path: string, method: BridgeMethod, expected
   const operationMatches = expected.kind === "request" ? call?.method === "invoke" : call?.method !== "invoke";
   if (call?.channel !== expected.channel || !operationMatches) {
     const used = sent.map((c) => `${c.method} ${c.channel}`).join(", ") || "no channel";
-    failures.push(`window.openbot.${path} must call ${operation} on ${expected.channel}; it used: ${used}.`);
+    failures.push(`window.pokebots.${path} must call ${operation} on ${expected.channel}; it used: ${used}.`);
   }
 }
 

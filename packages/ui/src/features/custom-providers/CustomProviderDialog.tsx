@@ -79,7 +79,7 @@ const INPUT_KIND_LABEL = {
 export interface CustomProviderHarnessChoice {
   id: CustomProviderHarness;
   ready: boolean;
-  /** The download of a provider that is not ready, when OpenBot downloads it. */
+  /** The download of a provider that is not ready, when Pokebots downloads it. */
   runtime?: ProviderRuntimeStatus | undefined;
 }
 
@@ -165,7 +165,7 @@ export function CustomProviderDialog(props: CustomProviderDialogProps) {
   const [draft, setDraft] = createStore<CustomProviderDraft>(
     untrack(() => (props.draft ? cloneDraft(props.draft) : emptyCustomProviderDraft())),
   );
-  // Nothing is red until the user has asked OpenBot to accept the form, so a blank form does not
+  // Nothing is red until the user has asked Pokebots to accept the form, so a blank form does not
   // open covered in messages about fields nobody has reached yet.
   const [submitted, setSubmitted] = createSignal(untrack(() => Boolean(props.showErrors)));
 

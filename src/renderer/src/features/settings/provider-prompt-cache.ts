@@ -1,13 +1,13 @@
-import type { OpenBotDesktopApi, PromptCacheTtl } from "@pokebots/contracts/ipc";
+import type { PokebotsDesktopApi, PromptCacheTtl } from "@pokebots/contracts/ipc";
 import type { ProviderPromptCache } from "@pokebots/ui/features/settings/ProviderSettingsPage";
 import { useText } from "@pokebots/ui/text";
 import { createHostSetting } from "./host-setting-state";
 
 /** The prompt cache calls of one server's host. The desktop reaches them through main. */
-export type HostPromptCacheTtlCalls = Pick<OpenBotDesktopApi["hostAdmin"], "getPromptCacheTtl" | "setPromptCacheTtl">;
+export type HostPromptCacheTtlCalls = Pick<PokebotsDesktopApi["hostAdmin"], "getPromptCacheTtl" | "setPromptCacheTtl">;
 
 export interface HostPromptCacheTtlOptions {
-  /** The calls of a client with no `window.openbot`, such as the web client. */
+  /** The calls of a client with no `window.pokebots`, such as the web client. */
   calls?: HostPromptCacheTtlCalls;
 }
 
@@ -27,7 +27,7 @@ export function createProviderPromptCache(
   status: () => unknown,
 ): () => ProviderPromptCache | undefined {
   const { t } = useText();
-  const calls = (): HostPromptCacheTtlCalls => source()?.calls ?? window.openbot.hostAdmin;
+  const calls = (): HostPromptCacheTtlCalls => source()?.calls ?? window.pokebots.hostAdmin;
   const setting = createHostSetting<PromptCacheTtl, PromptCacheTtl>({
     serverId: () => source()?.serverId,
     status,

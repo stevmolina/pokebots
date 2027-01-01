@@ -1,4 +1,4 @@
-import type { OpenBotDesktopApi, ServerSummary } from "@pokebots/contracts/ipc";
+import type { PokebotsDesktopApi, ServerSummary } from "@pokebots/contracts/ipc";
 
 /**
  * What the servers domain reaches in main: the server list and selection, the account changes, the local host, the
@@ -7,7 +7,7 @@ import type { OpenBotDesktopApi, ServerSummary } from "@pokebots/contracts/ipc";
  */
 export interface ServersPort {
   agent: Pick<
-    OpenBotDesktopApi["agent"],
+    PokebotsDesktopApi["agent"],
     | "getStatus"
     | "getRuntimeSnapshot"
     | "getSidebarLayout"
@@ -40,12 +40,12 @@ export interface ServersPort {
     | "saveMcpSignInApp"
     | "removeMcpSignInApp"
   >;
-  sharedRooms: OpenBotDesktopApi["sharedRooms"];
-  events: OpenBotDesktopApi["events"];
-  auth: Pick<OpenBotDesktopApi["auth"], "onEvent">;
-  browser: Pick<OpenBotDesktopApi["browser"], "setVisible">;
+  sharedRooms: PokebotsDesktopApi["sharedRooms"];
+  events: PokebotsDesktopApi["events"];
+  auth: Pick<PokebotsDesktopApi["auth"], "onEvent">;
+  browser: Pick<PokebotsDesktopApi["browser"], "setVisible">;
   hostAdmin: Pick<
-    OpenBotDesktopApi["hostAdmin"],
+    PokebotsDesktopApi["hostAdmin"],
     | "cancelUpdate"
     | "checkForUpdate"
     | "getBrainContext"
@@ -63,10 +63,10 @@ export interface ServersPort {
     | "updateIdentity"
     | "updateRunner"
   >;
-  hostedServers: Pick<OpenBotDesktopApi["hostedServers"], "list" | "restart" | "wake">;
-  localServers: OpenBotDesktopApi["localServers"];
+  hostedServers: Pick<PokebotsDesktopApi["hostedServers"], "list" | "restart" | "wake">;
+  localServers: PokebotsDesktopApi["localServers"];
   host: Pick<
-    OpenBotDesktopApi["host"],
+    PokebotsDesktopApi["host"],
     | "configure"
     | "getRemoteControlPolicy"
     | "getStatus"
@@ -79,13 +79,13 @@ export interface ServersPort {
     | "stopRemoteControl"
     | "updateIdentity"
   >;
-  notifications: Pick<OpenBotDesktopApi["notifications"], "onOpened" | "onWorkflowOpened">;
+  notifications: Pick<PokebotsDesktopApi["notifications"], "onOpened" | "onWorkflowOpened">;
   remoteDesktop: Pick<
-    OpenBotDesktopApi["remoteDesktop"],
+    PokebotsDesktopApi["remoteDesktop"],
     "checkSetup" | "connect" | "disconnect" | "list" | "openSetup" | "test"
   >;
   servers: Pick<
-    OpenBotDesktopApi["servers"],
+    PokebotsDesktopApi["servers"],
     | "getPresenceFor"
     | "join"
     | "list"
@@ -101,9 +101,9 @@ export interface ServersPort {
   >;
 }
 
-/** Read on each call: tests and stories replace `window.openbot` per case. */
+/** Read on each call: tests and stories replace `window.pokebots` per case. */
 export function serversPort(): ServersPort {
-  return window.openbot;
+  return window.pokebots;
 }
 
 /**
@@ -111,20 +111,20 @@ export function serversPort(): ServersPort {
  * through `host`; a remote server answers them through `servers`, addressed by its id.
  */
 export type ServerAdminPort = Pick<
-  OpenBotDesktopApi["host"],
+  PokebotsDesktopApi["host"],
   "getPresence" | "listMembers" | "listInvites" | "createInvite" | "updateMember" | "removeMember" | "revokeInvite"
 >;
 
 export function serverAdminPort(server: Pick<ServerSummary, "id" | "kind">): ServerAdminPort {
-  if (server.kind === "local") return window.openbot.host;
+  if (server.kind === "local") return window.pokebots.host;
   const serverId = server.id;
   return {
-    getPresence: () => window.openbot.servers.getPresenceFor(serverId),
-    listMembers: () => window.openbot.servers.listMembers(serverId),
-    listInvites: () => window.openbot.servers.listInvites(serverId),
-    createInvite: (input) => window.openbot.servers.createInvite(input, serverId),
-    updateMember: (input) => window.openbot.servers.updateMember(input, serverId),
-    removeMember: (memberId) => window.openbot.servers.removeMember(memberId, serverId),
-    revokeInvite: (inviteId) => window.openbot.servers.revokeInvite(inviteId, serverId),
+    getPresence: () => window.pokebots.servers.getPresenceFor(serverId),
+    listMembers: () => window.pokebots.servers.listMembers(serverId),
+    listInvites: () => window.pokebots.servers.listInvites(serverId),
+    createInvite: (input) => window.pokebots.servers.createInvite(input, serverId),
+    updateMember: (input) => window.pokebots.servers.updateMember(input, serverId),
+    removeMember: (memberId) => window.pokebots.servers.removeMember(memberId, serverId),
+    revokeInvite: (inviteId) => window.pokebots.servers.revokeInvite(inviteId, serverId),
   };
 }

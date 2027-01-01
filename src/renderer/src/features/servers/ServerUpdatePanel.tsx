@@ -3,7 +3,7 @@ import type {
   HostReleaseStatus,
   HostUpdateSettingsChange,
   HostUpdateStatus,
-  OpenBotDesktopApi,
+  PokebotsDesktopApi,
 } from "@pokebots/contracts/ipc";
 import { releaseBuild } from "@pokebots/contracts/release-version";
 import { classifyFailure } from "@pokebots/telemetry";
@@ -36,12 +36,12 @@ import { openServerUpdate, serverUpdateStatus } from "./server-update-flow";
 
 /** The update calls of one server's host. The desktop reaches them through main. */
 export type HostUpdateCalls = Pick<
-  OpenBotDesktopApi["hostAdmin"],
+  PokebotsDesktopApi["hostAdmin"],
   "getUpdateStatus" | "checkForUpdate" | "startUpdate" | "cancelUpdate" | "setUpdateSettings"
 > &
   Partial<
     Pick<
-      OpenBotDesktopApi["hostAdmin"],
+      PokebotsDesktopApi["hostAdmin"],
       "getReleaseStatus" | "checkRelease" | "getProviderUpdates" | "setProviderUpdates"
     >
   >;
@@ -49,7 +49,7 @@ export type HostUpdateCalls = Pick<
 export interface ServerUpdateOptions {
   /** Only administrators can change preferences, cancel, or force a restart. */
   canManage?: boolean;
-  /** The calls of a client with no `window.openbot`, such as the web client. */
+  /** The calls of a client with no `window.pokebots`, such as the web client. */
   calls?: HostUpdateCalls;
 }
 
@@ -59,7 +59,7 @@ const POLL_MS = 1000;
 const RETRY_MS = 5000;
 
 /**
- * Server Settings > Updates: the OpenBot update of a joined server's host (`host-update-v1`). The
+ * Server Settings > Updates: the Pokebots update of a joined server's host (`host-update-v1`). The
  * host sends no progress event, so the panel reads the status again while something runs there.
  * The host checks permissions again on every call.
  */
@@ -67,7 +67,7 @@ export function ServerUpdatePanel(
   props: ServerUpdateOptions & { serverId: string; hostName: string; actionsAvailable: boolean },
 ) {
   const { t, format, errorMessage } = useText();
-  const calls = (): HostUpdateCalls => props.calls ?? window.openbot.hostAdmin;
+  const calls = (): HostUpdateCalls => props.calls ?? window.pokebots.hostAdmin;
   const [release, setRelease] = createSignal<HostReleaseStatus | null>(null);
   const [status, setStatus] = createSignal<HostUpdateStatus | null>(null);
   /** Null while unread, and for a host without `host-provider-update-v1`: the switch stays hidden. */

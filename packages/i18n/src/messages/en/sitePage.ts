@@ -25,7 +25,7 @@ export const messages = defineMessages("sitePage", {
   "sitePage.join.noAppMobile": "No app? {browser}.",
   "sitePage.join.browserLink": "Join in this browser",
   "sitePage.join.downloadLink": "download Pokebots",
-  // {open} is the label of the button that did not open OpenBot.
+  // {open} is the label of the button that did not open Pokebots.
   "sitePage.join.notOpened":
     "If Pokebots is on this computer, start it, then press {open} again. If it is not, download it first.",
   // {open} is the label of the button above this note.
@@ -241,8 +241,8 @@ export const messages = defineMessages("sitePage", {
   "sitePage.marketplace.emptySkillsQuery": "No skills match “{query}”.",
   "sitePage.marketplace.emptyApps": "No app matches.",
   "sitePage.marketplace.breadcrumb": "Breadcrumb",
-  "sitePage.marketplace.addToOpenBot": "Add to Pokebots",
-  // Shows after "Add to OpenBot" did not open the app.
+  "sitePage.marketplace.addToPokebots": "Add to Pokebots",
+  // Shows after "Add to Pokebots" did not open the app.
   "sitePage.marketplace.addFromApp": "{name} is added from inside Pokebots. Get the app, then open this link again.",
   // {platform} is macOS, Windows or Linux.
   "sitePage.marketplace.downloadFor": "Download for {platform}",
@@ -278,7 +278,7 @@ export const messages = defineMessages("sitePage", {
   "sitePage.landing.hero.new": "NEW",
   // Platform logos and names follow: macOS, Windows, Linux, iOS, Android.
   "sitePage.landing.hero.availableOn": "Available on",
-  // The page heading. {name} is the OpenBot logo and the name OpenBot.
+  // The page heading. {name} is the Pokebots logo and the name Pokebots.
   "sitePage.landing.hero.title": "Meet {name}",
   // {codex}, {claude}, {gemini} and {grok} are provider names with their logos.
   "sitePage.landing.hero.description":
@@ -509,7 +509,7 @@ export const messages = defineMessages("sitePage", {
   "sitePage.site.cta.title": "Meet your first teammate",
   "sitePage.site.cta.description":
     "Run Codex, Claude, Gemini, Grok or your own model with the plans you already pay for, each with its own workspace and context. Your work stays on your computer.",
-  "sitePage.site.downloadOpenBot": "Download Pokebots",
+  "sitePage.site.downloadPokebots": "Download Pokebots",
   "sitePage.site.contact": "Contact",
   "sitePage.site.footer.description":
     "Persistent AI teammates on your own computer. Run Codex, Claude, Gemini, Grok, Muse Code, Pi or your own model with the plans you already pay for.",

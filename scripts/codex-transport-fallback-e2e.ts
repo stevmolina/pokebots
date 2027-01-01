@@ -41,7 +41,7 @@ const { AgentService } = await import("../src/backend/agent-service");
 const { AgentStore } = await import("../src/backend/agent-store");
 const { runCauseEffect } = await import("../src/backend/effect-boundary");
 const { MailboxStore } = await import("../src/backend/mailbox-store");
-const { OpenBotDatabase } = await import("../src/backend/openbot-database");
+const { PokebotsDatabase } = await import("../src/backend/pokebots-database");
 
 /**
  * A Codex app-server with the methods that the service calls. Each thread start sends the
@@ -166,7 +166,7 @@ const browser: AgentBrowserHost = {
   agentTab: () => null,
 };
 
-/** The `turn/start` requests that OpenBot sent on a thread. */
+/** The `turn/start` requests that Pokebots sent on a thread. */
 function turnStarts(threadId: string): number {
   return readFileSync(logPath, "utf8")
     .split("\n")
@@ -193,7 +193,7 @@ async function waitFor<T>(label: string, read: () => T | null | undefined | fals
 }
 
 await writeFile(fakeCodex, FAKE_CODEX, { mode: 0o755 });
-const database = new OpenBotDatabase(userData);
+const database = new PokebotsDatabase(userData);
 const store = new AgentStore(userData, home, database);
 const mailbox = new MailboxStore(userData, store.sharedRoot, store.database);
 const agents = new AgentService({
@@ -262,7 +262,7 @@ try {
       result.errorEvents.every((event) => !event.message.includes(FALLBACK)),
       `${entry.name}: the transport warning reached the banner`,
     );
-    // The warning comes before OpenBot knows the thread's agent, so it was a toast with no agent.
+    // The warning comes before Pokebots knows the thread's agent, so it was a toast with no agent.
     assert.ok(
       errorEvents.slice(firstErrorEvent).every((event) => !event.message.includes("Under-development features")),
       `${entry.name}: the under-development features warning reached a banner or a toast`,

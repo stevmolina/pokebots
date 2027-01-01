@@ -24,7 +24,7 @@ process.env.HOME = home;
 
 const { AgentStore } = await import("../src/backend/agent-store");
 const { MailboxStore } = await import("../src/backend/mailbox-store");
-const { OpenBotDatabase } = await import("../src/backend/openbot-database");
+const { PokebotsDatabase } = await import("../src/backend/pokebots-database");
 const { answerFilePaths } = await import("../src/backend/agent/answer-file-paths");
 const { AttachmentGateway } = await import("../src/backend/agent/attachment-gateway");
 const { ConversationRuntime } = await import("../src/backend/agent/conversation-runtime");
@@ -66,9 +66,9 @@ function check(name: string, condition: boolean, detail?: string) {
   assert.ok(condition, detail ? `${name}: ${detail}` : name);
 }
 
-let database: InstanceType<typeof OpenBotDatabase> | undefined;
+let database: InstanceType<typeof PokebotsDatabase> | undefined;
 try {
-  database = new OpenBotDatabase(userData);
+  database = new PokebotsDatabase(userData);
   const store = new AgentStore(userData, home, database);
   await Effect.runPromise(store.initialize());
   const mailbox = new MailboxStore(userData, store.sharedRoot, store.database);

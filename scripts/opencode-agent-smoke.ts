@@ -1,11 +1,11 @@
 // Checks that an OpenCode agent still does its work with the rules of `opencode-agent-defaults.ts`.
 // Runs the real `opencode` provider driver and the real OpenCode binary against a fake model on
-// loopback (`opencode-agent-harness.ts`), with the OpenBot tools of a real agent. In one turn the model
+// loopback (`opencode-agent-harness.ts`), with the Pokebots tools of a real agent. In one turn the model
 // calls `write`, `read`, `edit`, `shell`, `glob`, `grep`, a `general` subagent, and `execute` with the
-// OpenBot `ask_user` tool, which the Code Mode catalog does not show. Then a second process starts
+// Pokebots `ask_user` tool, which the Code Mode catalog does not show. Then a second process starts
 // with the user's own rules: a global config with the catch-all `"*": "allow"`, a pattern that allows
 // `opencode_read_mcp_resource` and a pattern that allows the `report` skill, and a project rule that
-// allows `question`. The user's rules must win, and OpenBot's other rules must stay.
+// allows `question`. The user's rules must win, and Pokebots's other rules must stay.
 // `OPENCODE_CLI=<opencode> bun run smoke:opencode-agent`. Writes .openbot-build/opencode-agent-smoke/report.json.
 import assert from "node:assert/strict";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
@@ -42,14 +42,14 @@ interface Report {
   firstRequest?: { tools: string[]; skills: string[]; catalog: ReturnType<typeof codeModeCatalog> };
   steps: StepReport[];
   hostRequests: string[];
-  openbotToolCalls: string[];
+  pokebotsToolCalls: string[];
   subagentRequests: number;
   file?: string;
   userRules?: { tools: string[]; skills: string[]; catalog: ReturnType<typeof codeModeCatalog>; defaults: Json };
   error?: string;
 }
 
-const report: Report = { passed: false, steps: [], hostRequests: [], openbotToolCalls: [], subagentRequests: 0 };
+const report: Report = { passed: false, steps: [], hostRequests: [], pokebotsToolCalls: [], subagentRequests: 0 };
 const harness = await startOpenCodeHarness("opencode-agent-smoke");
 const { workspace } = harness;
 const file = join(workspace, "a.txt");
@@ -87,11 +87,11 @@ function answerHost(client: AgentClient): void {
     report.hostRequests.push(request.method);
     if (request.method === "item/tool/call") {
       const tool = getString(request.params, "tool") ?? "";
-      report.openbotToolCalls.push(`${getString(request.params, "namespace") ?? ""}.${tool}`);
+      report.pokebotsToolCalls.push(`${getString(request.params, "namespace") ?? ""}.${tool}`);
       client.respond(request.id, { success: true, contentItems: [{ type: "inputText", text: ANSWER }] });
       return;
     }
-    // A permission request: OpenBot's own approval flow is not under test here.
+    // A permission request: Pokebots's own approval flow is not under test here.
     client.respond(request.id, { decision: "accept" });
   });
 }
@@ -119,7 +119,7 @@ try {
   delete process.env.OPENCODE_CONFIG;
   await harness.writeGlobalConfig({});
 
-  // Part 1: OpenBot's rules, and every core tool in one turn.
+  // Part 1: Pokebots's rules, and every core tool in one turn.
   harness.script = (request) => {
     if (request.lastUser.includes(SUBAGENT_MARKER)) {
       report.subagentRequests += 1;
@@ -168,7 +168,7 @@ try {
   assert.match(result("grep"), /a\.txt/u);
   assert.ok(report.subagentRequests > 0, "The subagent sent no request.");
   assert.match(result("subagent"), /done/u);
-  assert.deepEqual(report.openbotToolCalls, ["openbot.ask_user"]);
+  assert.deepEqual(report.pokebotsToolCalls, ["openbot.ask_user"]);
   assert.ok(result("execute").includes(ANSWER), `execute did not return the answer: ${result("execute")}`);
   await runCauseEffect(client.stop());
 

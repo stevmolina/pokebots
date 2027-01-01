@@ -10,7 +10,7 @@ import type { DynamicToolCallParams } from "../protocol";
 import type { ConversationRuntime } from "./conversation-runtime";
 import type { DrainScheduler } from "./drain-scheduler";
 import type { MailboxSync } from "./mailbox-sync";
-import { openBotToolFailure, openBotToolResult } from "./routine-tools";
+import { pokebotsToolFailure, pokebotsToolResult } from "./routine-tools";
 import { toolCallIdempotencyKey } from "./tool-call-idempotency";
 import { ToolOperationFailed, toolStep, toToolOperationFailed } from "./tool-operation";
 import { unknownAgentMessage } from "./unknown-agent";
@@ -40,7 +40,7 @@ export interface AgentInterruptToolOptions {
 }
 
 /**
- * `openbot.interrupt_agent`: one agent stops work that it delegated to another agent.
+ * `pokebots.interrupt_agent`: one agent stops work that it delegated to another agent.
  *
  * Agents have no ownership of each other, so the only proof that the caller may stop a turn is that
  * every delivery the turn runs came from the caller. A turn that the user, a routine, a channel or
@@ -73,7 +73,7 @@ export class AgentInterruptTool {
     callerAgentId: string,
   ) {
     const { agentId, reason } = yield* toolStep(() => interruptAgentToolSchema.parse(params.arguments));
-    if (agentId === callerAgentId) return openBotToolFailure(sourceText("error.backend.interruptSelf"));
+    if (agentId === callerAgentId) return pokebotsToolFailure(sourceText("error.backend.interruptSelf"));
     const agents = this.#hooks.listAgents();
     if (!agents.some((agent) => agent.id === agentId)) {
       // A hidden agent can still run a turn to stop, so only the caller is left out.
@@ -88,7 +88,7 @@ export class AgentInterruptTool {
       if (task) yield* task.pipe(toToolOperationFailed);
     }
     if (this.#mailbox.startingDeliveryForAgent(agentId, null)) {
-      return openBotToolFailure(sourceText("error.backend.interruptStarting"));
+      return pokebotsToolFailure(sourceText("error.backend.interruptStarting"));
     }
 
     // Before the checks: a refused stop leaves the turn, but the caller's queued requests are still the
@@ -96,7 +96,7 @@ export class AgentInterruptTool {
     // the next drain as it completes, and that drain would start the next of these messages.
     const cancelledMessages = yield* toolStep(() => this.#cancelQueuedFrom(agentId, callerAgentId));
     const refuse = (message: string) =>
-      openBotToolFailure(message, cancelledMessages > 0 ? { cancelledMessages } : undefined);
+      pokebotsToolFailure(message, cancelledMessages > 0 ? { cancelledMessages } : undefined);
 
     const turnId = this.#activeTurnId(agentId);
     let deliveries: DeliveryContext[] = [];
@@ -128,7 +128,7 @@ export class AgentInterruptTool {
       // Say so, or the caller reads "nothing ran" while `list_agents` shows the agent as working.
       const runningTasks = this.#conversation.workingTaskSnapshots(agentId).length;
       if (this.#conversation.workingChannelSnapshots(agentId).length > 0) {
-        return openBotToolResult({
+        return pokebotsToolResult({
           interruptedTurnId: null,
           cancelledMessages,
           ...(runningTasks > 0 ? { runningTasks } : {}),
@@ -136,8 +136,8 @@ export class AgentInterruptTool {
           note: "This agent still works on a channel task. This tool cannot stop it. Use the task controls in the channel.",
         });
       }
-      if (runningTasks === 0) return openBotToolResult({ interruptedTurnId: null, cancelledMessages });
-      return openBotToolResult({
+      if (runningTasks === 0) return pokebotsToolResult({ interruptedTurnId: null, cancelledMessages });
+      return pokebotsToolResult({
         interruptedTurnId: null,
         cancelledMessages,
         runningTasks,
@@ -149,10 +149,10 @@ export class AgentInterruptTool {
     // check then runs again on the deliveries the turn has at that moment. No stop, no notice.
     const mayStop = () => ownedBy(this.#mailbox.findDeliveriesByTurn(agentId, turnId), callerAgentId);
     if (!(yield* this.#hooks.interrupt(agentId, turnId, mayStop).pipe(toToolOperationFailed))) {
-      return openBotToolResult({ interruptedTurnId: null, cancelledMessages });
+      return pokebotsToolResult({ interruptedTurnId: null, cancelledMessages });
     }
     yield* this.#notifyEffect(params, callerAgentId, agentId, deliveries[0]?.delivery.messageId ?? null, reason);
-    return openBotToolResult({ interruptedTurnId: turnId, cancelledMessages });
+    return pokebotsToolResult({ interruptedTurnId: turnId, cancelledMessages });
   }, Effect.uninterruptible);
 
   #activeTurnId(agentId: string): string | null {

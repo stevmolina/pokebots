@@ -7,7 +7,7 @@
 //   message. A prompt can ask for a behavior: `[turn:ID]` names the answer ("Done: ID"), `[write:NAME]`
 //   writes the file NAME in the working folder, `[spawn]` starts a background subagent "Survey ID" that
 //   never ends, and `[wait]` holds the answer until the file `release` exists in the temporary folder.
-//   `[auth-failed]` fails with the SDK code `authentication_failed` and a sentence that OpenBot does
+//   `[auth-failed]` fails with the SDK code `authentication_failed` and a sentence that Pokebots does
 //   not know, `[auth-blocked]` sends that code with Cloudflare's block page, and `[mcp401]` fails with
 //   the 401 of a tool and no code.
 // - `createHome()`: the real `AgentService` on a temporary profile, with `SessionRunnerHost` linked to
@@ -65,7 +65,7 @@ const { AgentStore } = await import("../src/backend/agent-store");
 const { ClaudeAgentClient } = await import("../src/backend/claude-client");
 export const { runCauseEffect } = await import("../src/backend/effect-boundary");
 const { MailboxStore } = await import("../src/backend/mailbox-store");
-const { OpenBotDatabase } = await import("../src/backend/openbot-database");
+const { PokebotsDatabase } = await import("../src/backend/pokebots-database");
 export const { SessionRunnerHost: HostClass } = await import("../src/main/session-runner-host");
 export const { SessionRunnerClient: ClientClass, serverRunnerId } = await import("../src/main/session-runner-client");
 export const { sessionWorkFolder } = await import("../src/main/session-runner-work");
@@ -402,7 +402,7 @@ export interface Home {
   readonly service: InstanceType<typeof AgentService>;
   readonly mailbox: InstanceType<typeof MailboxStore>;
   readonly store: InstanceType<typeof AgentStore>;
-  readonly database: InstanceType<typeof OpenBotDatabase>;
+  readonly database: InstanceType<typeof PokebotsDatabase>;
   readonly host: SessionRunnerHost;
   /** The agent id of the one agent that `MEMBER` may run on a runner. */
   agentIds: Set<string>;
@@ -479,7 +479,7 @@ export async function createHome(
     serviceOptions?: Partial<ConstructorParameters<typeof AgentService>[0]>;
   } = {},
 ): Promise<Home> {
-  const database = new OpenBotDatabase(userData);
+  const database = new PokebotsDatabase(userData);
   const store = new AgentStore(userData, home, database);
   const mailbox = new MailboxStore(userData, store.sharedRoot, store.database);
   const service = new AgentService({

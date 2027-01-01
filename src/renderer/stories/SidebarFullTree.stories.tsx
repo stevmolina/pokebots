@@ -2,7 +2,7 @@ import type { AgentTask } from "@pokebots/contracts/ipc";
 import { onSettled } from "solid-js";
 import type { Meta, StoryObj } from "storybook-solidjs-vite";
 import { requireFixture, STORY_AGENT_SUMMARIES } from "../src/preview/fixtures";
-import type { MockOpenBotOptions } from "../src/preview/mock-openbot";
+import type { MockPokebotsOptions } from "../src/preview/mock-pokebots";
 import { PrototypeApp } from "./prototype-support";
 
 /**
@@ -55,7 +55,7 @@ function task(agentId: string, id: string, title: string, hours: number, fields:
 
 const running: Partial<AgentTask> = { state: "running", outcome: null, activeTurnId: "turn-live" };
 
-const OPTIONS: MockOpenBotOptions = {
+const OPTIONS: MockPokebotsOptions = {
   agents: BOTS,
   tasks: {
     chief: [
@@ -81,10 +81,10 @@ const OPTIONS: MockOpenBotOptions = {
 };
 
 function FullTreeApp() {
-  document.documentElement.dataset.openbotColorScheme = "light";
+  document.documentElement.dataset.pokebotsColorScheme = "light";
   onSettled(() => {
-    document.documentElement.dataset.openbotColorScheme = "light";
-    void window.openbot?.setAppAppearancePreference({ appearance: "light" });
+    document.documentElement.dataset.pokebotsColorScheme = "light";
+    void window.pokebots?.setAppAppearancePreference({ appearance: "light" });
   });
   return (
     <div style={{ height: "100vh" }}>

@@ -1,6 +1,6 @@
 import type { MessagingConnectionState } from "@pokebots/contracts/ipc";
 import { sourceText } from "@pokebots/i18n/source";
-import { createOpenBotLogger } from "@pokebots/logging";
+import { createPokebotsLogger } from "@pokebots/logging";
 import { jidNormalizedUser, proto, type WAMessage } from "@pokebots/whatsapp/baileys";
 import { Effect } from "effect";
 import type { InboundMessage, MessagingTransport, TransportSink } from "../messaging-types";
@@ -17,7 +17,7 @@ import { WhatsAppSelfChatLimit } from "./whatsapp-loop-guard";
 import type { WhatsAppConnectionHandle, WhatsAppRuntime } from "./whatsapp-runtime";
 import type { WhatsAppSessionState } from "./whatsapp-session";
 
-const logger = createOpenBotLogger("whatsapp");
+const logger = createPokebotsLogger("whatsapp");
 
 /** A socket can deliver one message twice, such as after a reconnect. */
 const RECENT_MESSAGES = 2_000;
@@ -77,8 +77,8 @@ export class WhatsAppTransport implements MessagingTransport {
   #unsubscribe: Array<() => void> = [];
   #prune: ReturnType<typeof setInterval> | null = null;
   readonly #selfChatLimit = new WhatsAppSelfChatLimit();
-  /** The owner was told once that another OpenBot posts in their own chat. */
-  #toldOtherOpenBot = false;
+  /** The owner was told once that another Pokebots posts in their own chat. */
+  #toldOtherPokebots = false;
 
   constructor(options: WhatsAppTransportOptions) {
     this.#runtime = options.runtime;
@@ -180,8 +180,8 @@ export class WhatsAppTransport implements MessagingTransport {
     if (!event || !this.#sink) return;
     if (event.type === "pairing") return this.#pair(event);
     if (event.type === "otherOpenBot") {
-      if (this.#toldOtherOpenBot) return;
-      this.#toldOtherOpenBot = await this.#tell(event.chatJid, "status.messaging.whatsappOtherOpenBot");
+      if (this.#toldOtherPokebots) return;
+      this.#toldOtherPokebots = await this.#tell(event.chatJid, "status.messaging.whatsappOtherPokebots");
       return;
     }
     if (event.type === "action") {
@@ -266,7 +266,7 @@ export class WhatsAppTransport implements MessagingTransport {
     this.#handed.set(dedupKey, timer);
   }
 
-  /** A dedicated number answers an unknown person once, with the code the owner sees in OpenBot. */
+  /** A dedicated number answers an unknown person once, with the code the owner sees in Pokebots. */
   async #pair(event: Extract<WhatsAppEvent, { type: "pairing" }>): Promise<void> {
     const request = this.#runtime.policy.pairing(this.#workspaceId, event.senderId, event.name);
     if (!request?.created) return;
@@ -279,9 +279,9 @@ export class WhatsAppTransport implements MessagingTransport {
 
   /**
    * Posts a notice in the owner's own chat, and tells whether it was sent. It is an own post, so this
-   * OpenBot does not read it as a request.
+   * Pokebots does not read it as a request.
    */
-  #tell(chatJid: string, key: "status.messaging.whatsappOtherOpenBot" | "status.messaging.whatsappPaused") {
+  #tell(chatJid: string, key: "status.messaging.whatsappOtherPokebots" | "status.messaging.whatsappPaused") {
     return Effect.runPromise(
       this.#handle.session.send(chatJid, { text: sourceText(key) }).pipe(
         Effect.as(true),

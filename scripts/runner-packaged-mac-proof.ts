@@ -15,11 +15,11 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "nod
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { extractFile } from "@electron/asar";
-import { createOpenBotLogger } from "@pokebots/logging";
+import { createPokebotsLogger } from "@pokebots/logging";
 import lock from "../native-runtime.lock.json";
 import { startRunner } from "../src/backend/runner-client/runner-process";
 
-const logger = createOpenBotLogger("runner-packaged-mac-proof");
+const logger = createPokebotsLogger("runner-packaged-mac-proof");
 const repo = resolve(import.meta.dirname, "..");
 const archive = "/Applications/Pokebots.app/Contents/Resources/app.asar";
 const out = join(repo, ".openbot-build", "runner-packaged-mac-proof");

@@ -15,7 +15,7 @@ export interface ProviderHistoryFragment {
    * messages under it, so they join the messages that the live turn stored.
    */
   liveTurnId?: string;
-  /** The provider has no stable OpenBot turn identity; retain this record for reads and recovery only. */
+  /** The provider has no stable Pokebots turn identity; retain this record for reads and recovery only. */
   recordsOnly?: boolean;
   /** The last fragment of this turn in this scan. */
   complete: boolean;

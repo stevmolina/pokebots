@@ -86,7 +86,7 @@
 }
 
 /* On-light text on the light-theme success fill is 3:1. The darker success-text fill keeps AA. */
-:root[data-openbot-color-scheme="light"]
+:root[data-pokebots-color-scheme="light"]
   .marketplace-suggestion
   .marketplace-suggestion-button.ui-button[data-state="connected"] {
   background: var(--pokebots-success-text);

@@ -106,7 +106,7 @@ const Updates = createSimpleContext({
 
     createScheduledUpdateToast({ status, cancel: cancelScheduledRestart });
 
-    /** Restarts OpenBot when no work runs. A downloaded update is installed by the same restart. */
+    /** Restarts Pokebots when no work runs. A downloaded update is installed by the same restart. */
     async function restartWhenIdle(): Promise<void> {
       if (status().phase === "ready") await updateAllServersBeforeRestart();
       setStatus(await updatesPort().update.restartWhenIdle(idleRestartTarget(status())));

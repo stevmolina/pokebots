@@ -8,16 +8,16 @@ import {
 import type { CentralAuthState } from "@pokebots/contracts/ipc";
 import { decodeRecord, requiredNumber, requiredString } from "@pokebots/contracts/ipc-decoding";
 import { isDynamicRecord, isString } from "@pokebots/contracts/runtime-values";
-import { createOpenBotLogger, toLogValue } from "@pokebots/logging";
+import { createPokebotsLogger, toLogValue } from "@pokebots/logging";
 import { Effect } from "effect";
 import { app } from "electron";
 import { version as developmentVersion } from "../../package.json";
-import type { AgentFeedback, FeedbackSendResult, FeedbackWithdrawResult } from "../backend/agent/openbot-tool-router";
+import type { AgentFeedback, FeedbackSendResult, FeedbackWithdrawResult } from "../backend/agent/pokebots-tool-router";
 import { type ToolOperationFailed, toToolOperationFailed } from "../backend/agent/tool-operation";
 import type { CentralAuthOperationError } from "./central-auth-effects";
 import { authApiErrorCode, authApiRateLimit } from "./central-auth-manager";
 
-const logger = createOpenBotLogger("feedback");
+const logger = createPokebotsLogger("feedback");
 
 /** This build's version and system, for feedback, so the user does not look them up. */
 export function feedbackFacts(host?: FeedbackHost): FeedbackFacts {

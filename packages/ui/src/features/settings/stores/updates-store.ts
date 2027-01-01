@@ -11,7 +11,7 @@ interface UpdatesStoreProps {
   onUpdateAction: () => Promise<void>;
   /** Removes a restart that a server admin asked for. */
   onCancelScheduledRestart?: () => Promise<void>;
-  /** Restarts OpenBot, or installs the downloaded update, when no work runs. Absent: no such action. */
+  /** Restarts Pokebots, or installs the downloaded update, when no work runs. Absent: no such action. */
   onRestartWhenIdle?: () => Promise<void>;
   onCancelIdleRestart?: () => Promise<void>;
 }

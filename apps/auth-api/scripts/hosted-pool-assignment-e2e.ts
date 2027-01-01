@@ -2,7 +2,7 @@
 // that records each sandbox it makes. A purchase (`onSubscriptionSynced`) with a free prepared machine of
 // the plan's product in the pool starts on that machine with no boat sandbox, and a purchase with no such
 // machine starts in a boat sandbox. The machine gets its server and claim with its token (`poolAssignment`),
-// the sign-in of OpenBot (`redeemClaim`) sets the server to `running`, and a machine that does not sign in
+// the sign-in of Pokebots (`redeemClaim`) sets the server to `running`, and a machine that does not sign in
 // loses the server to boat. It also checks the `machine` property of the analytics events, and the operator
 // alerts of the pool (a start on boat, and a pool group with at most one free machine).
 //
@@ -444,7 +444,7 @@ async function purchaseStartsOnThePoolOrOnBoat() {
     { state: otherClaim.state },
   );
 
-  // 7. OpenBot on the machine signs in with the claim.
+  // 7. Pokebots on the machine signs in with the claim.
   clock.now = t0 + 35 * SECOND;
   const session = first.state === "assigned" ? await Effect.runPromise(service.redeemClaim(first.claim)) : null;
   const signedIn = row("usd-1");
@@ -488,7 +488,7 @@ async function purchaseStartsOnThePoolOrOnBoat() {
     alerts,
   );
 
-  // 8. OpenBot on the machines of `eur-1`, `usd-2`, `usd-pro` and one Starter server never signs in. The
+  // 8. Pokebots on the machines of `eur-1`, `usd-2`, `usd-pro` and one Starter server never signs in. The
   // cron moves each server to boat.
   const unsigned = ["eur-1", "usd-2", "usd-pro", serversOn(starter)[0]?.server_id].map(String);
   const boatBefore = events("provisioned", "boat").length;
@@ -571,7 +571,7 @@ async function purchaseStartsOnThePoolOrOnBoat() {
     row("eur-3"),
   );
 
-  // 10. The owner deletes the server before OpenBot signs in.
+  // 10. The owner deletes the server before Pokebots signs in.
   database.prepare("UPDATE billing_subscriptions SET status = 'canceled' WHERE server_id = 'eur-3'").run();
   await Effect.runPromise(service.delete(OWNER, "eur-3", "Server eur-3"));
   await Promise.all(work.splice(0));
@@ -591,7 +591,7 @@ async function purchaseStartsOnThePoolOrOnBoat() {
     { deleted, afterDelete, next: row("eur-4"), later: row("eur-3") },
   );
 
-  // 11. The plan ends before OpenBot signs in: the machine is released, and no boat sandbox is made.
+  // 11. The plan ends before Pokebots signs in: the machine is released, and no boat sandbox is made.
   const lapsing = await machine(1011, "VPS02", "AMS-01");
   await purchase("lapsed", "standard", "eur");
   const lapsedAt = clock.now;

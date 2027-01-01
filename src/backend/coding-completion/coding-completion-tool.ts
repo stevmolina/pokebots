@@ -1,6 +1,6 @@
 import { Effect } from "effect";
 import { z } from "zod";
-import { type OpenBotToolResponse, openBotToolFailure, openBotToolResult } from "../agent/routine-tools";
+import { type PokebotsToolResponse, pokebotsToolFailure, pokebotsToolResult } from "../agent/routine-tools";
 import type { DynamicToolCallParams } from "../protocol";
 import type { CodingChats } from "./coding-chats";
 import type { CodingToolResult } from "./coding-completion";
@@ -50,23 +50,23 @@ export const handleCodingWorkTool = Effect.fn("CodingWorkTool.handle")(function*
   params: DynamicToolCallParams,
   caller: { agentId: string; taskId: string | null; inExecutionThread: boolean },
   chats: Pick<CodingChats, "port" | "workFor" | "personWrote">,
-): Effect.fn.Return<OpenBotToolResponse | null> {
+): Effect.fn.Return<PokebotsToolResponse | null> {
   if (params.tool !== CODING_WORK_TOOL) return null;
   const parsed = codingWorkToolSchema.safeParse(params.arguments);
   if (!parsed.success)
-    return openBotToolFailure(`The coding_work call is not valid: ${parsed.error.issues[0]?.message ?? "unknown"}.`);
+    return pokebotsToolFailure(`The coding_work call is not valid: ${parsed.error.issues[0]?.message ?? "unknown"}.`);
   const input = parsed.data;
   const { port } = chats;
   const found = port && !caller.inExecutionThread ? chats.workFor(caller.agentId, caller.taskId) : null;
   if (!port || !found)
     return input.action === "status"
-      ? openBotToolResult({ work: null, note: "The host holds no coding request open for this chat." })
-      : openBotToolFailure("The host holds no coding request open for this chat.");
+      ? pokebotsToolResult({ work: null, note: "The host holds no coding request open for this chat." })
+      : pokebotsToolFailure("The host holds no coding request open for this chat.");
   const { work, worker } = found;
   if (worker && !WORKER_ACTIONS.has(input.action))
-    return openBotToolFailure("Only the chat that owns this request can do that. Report to it instead.");
+    return pokebotsToolFailure("Only the chat that owns this request can do that. Report to it instead.");
   const { agentId, taskId } = work;
-  const missing = (field: keyof CodingWorkInput) => openBotToolFailure(`${input.action} needs ${field}.`);
+  const missing = (field: keyof CodingWorkInput) => pokebotsToolFailure(`${input.action} needs ${field}.`);
   let result: CodingToolResult;
   switch (input.action) {
     case "status":
@@ -95,7 +95,7 @@ export const handleCodingWorkTool = Effect.fn("CodingWorkTool.handle")(function*
     case "rescope": {
       if (!input.quote) return missing("quote");
       if (!chats.personWrote(work, input.quote))
-        return openBotToolFailure(
+        return pokebotsToolFailure(
           "No person wrote this quote in this chat after the request. Quote at least 8 characters of their message without a change. Text of an agent, a routine or the host does not count.",
         );
       result = port.rescope(
@@ -111,7 +111,7 @@ export const handleCodingWorkTool = Effect.fn("CodingWorkTool.handle")(function*
       break;
     }
   }
-  return result.ok ? openBotToolResult({ work: summary(result.work) }) : openBotToolFailure(result.error);
+  return result.ok ? pokebotsToolResult({ work: summary(result.work) }) : pokebotsToolFailure(result.error);
 });
 
 function summary(work: CodingWork) {

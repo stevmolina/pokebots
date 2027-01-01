@@ -4,13 +4,13 @@
 
 import { randomUUID } from "node:crypto";
 import { readFile } from "node:fs/promises";
-import { createOpenBotLogger, registerSecretValues } from "@pokebots/logging";
+import { createPokebotsLogger, registerSecretValues } from "@pokebots/logging";
 import { Effect, Schema, Semaphore } from "effect";
 import { writeJsonFileAtomically } from "../backend/atomic-json-file";
 import { isMissingFileError } from "../backend/file-errors";
 import type { SecretCipher } from "./provider-credential-store";
 
-const logger = createOpenBotLogger("shiply-link-store");
+const logger = createPokebotsLogger("shiply-link-store");
 
 const recordSchema = Schema.Struct({
   /** Empty when Shiply refused the link: the person must link again. */

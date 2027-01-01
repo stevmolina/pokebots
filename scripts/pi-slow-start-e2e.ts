@@ -21,7 +21,7 @@ import { ProviderRuntime } from "../src/backend/agent/provider-runtime";
 import type { AgentClient, AgentProvider } from "../src/backend/agent-client";
 import { AgentStore } from "../src/backend/agent-store";
 import { runCauseEffect } from "../src/backend/effect-boundary";
-import { OpenBotDatabase } from "../src/backend/openbot-database";
+import { PokebotsDatabase } from "../src/backend/pokebots-database";
 import { getRecord, getString } from "../src/backend/protocol";
 import {
   BUILT_IN_PROVIDER_DRIVERS,
@@ -110,7 +110,7 @@ async function readOverlappingPasses(requestTimeoutMs: number): Promise<NonNulla
   const saved = names.map((name) => [name, process.env[name]] as const);
   const listeners = new Set<() => void>();
   const shownErrors: string[] = [];
-  let database: OpenBotDatabase | null = null;
+  let database: PokebotsDatabase | null = null;
   let providers: ProviderRuntime | null = null;
   try {
     await installFakeAgent(pi, "pi-slow-start", { FAKE_GATE_FILE: gate, FAKE_MODEL_FILE: model });
@@ -121,7 +121,7 @@ async function readOverlappingPasses(requestTimeoutMs: number): Promise<NonNulla
     process.env.OPENBOT_PI_PATH = pi;
     process.env.PI_CODING_AGENT_DIR = piDirectory;
     const profile = join(root, "runtime", "profile");
-    database = new OpenBotDatabase(profile);
+    database = new PokebotsDatabase(profile);
     const store = new AgentStore(profile, join(root, "runtime", "home"), database);
     const runtime = new ProviderRuntime({
       offProviders: BUILT_IN_PROVIDER_DRIVERS.map((driver) => driver.id).filter((id) => id !== "pi"),

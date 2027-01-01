@@ -13,9 +13,9 @@ import { cp, readdir, rename, rm, stat } from "node:fs/promises";
 import { basename, dirname, join } from "node:path";
 import { isDynamicRecord, isString } from "@pokebots/contracts/runtime-values";
 import type { RunnerProgramFailure } from "@pokebots/contracts/team-protocol/session-runner-v2";
-import { createOpenBotLogger, toLogValue } from "@pokebots/logging";
+import { createPokebotsLogger, toLogValue } from "@pokebots/logging";
 
-const logger = createOpenBotLogger("runner-supervisor");
+const logger = createPokebotsLogger("runner-supervisor");
 
 /** Set in the child only: the real program file, and `<id>:<reason>` of an update that did not take. */
 const PROGRAM_ENV = "POKEBOTS_RUNNER_PROGRAM";

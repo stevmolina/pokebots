@@ -2,7 +2,7 @@ import { INPUT_LIMITS } from "@pokebots/contracts/input-limits";
 import type { ChannelMemory } from "@pokebots/contracts/ipc";
 import { sourceText } from "@pokebots/i18n/source";
 import { MemoryStore, type MemoryTables } from "./memory-store";
-import type { OpenBotDatabase } from "./openbot-database";
+import type { PokebotsDatabase } from "./pokebots-database";
 
 const CHANNEL_MEMORY_TABLES: MemoryTables = {
   table: "projection_channel_memories",
@@ -15,7 +15,7 @@ const CHANNEL_MEMORY_TABLES: MemoryTables = {
 
 /** The channel twin of `AgentMemoryStore`: the same `MemoryStore`, with a channel for an owner. */
 export class ChannelMemoryStore extends MemoryStore {
-  constructor(database: OpenBotDatabase) {
+  constructor(database: PokebotsDatabase) {
     super(database, CHANNEL_MEMORY_TABLES);
   }
 

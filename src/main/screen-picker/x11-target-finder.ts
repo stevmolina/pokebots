@@ -5,13 +5,13 @@
 // libxcb the error belongs to its own request. The connection is separate from the one of Chromium.
 
 import { createRequire } from "node:module";
-import { createOpenBotLogger, toLogValue } from "@pokebots/logging";
+import { createPokebotsLogger, toLogValue } from "@pokebots/logging";
 import { Effect } from "effect";
 import type { Rectangle } from "electron";
 import type * as Koffi from "koffi";
 import { type AppIconSource, type NativeTargetFinder, NO_DESCRIPTION, type PickWindow } from "./native-target-finder";
 
-const logger = createOpenBotLogger("screen-picker");
+const logger = createPokebotsLogger("screen-picker");
 const requireModule = createRequire(import.meta.url);
 
 type Ref = bigint;

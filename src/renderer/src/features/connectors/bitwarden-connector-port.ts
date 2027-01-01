@@ -1,7 +1,7 @@
-import type { BitwardenConnectorStatus, BitwardenHostConnectInput, OpenBotDesktopApi } from "@pokebots/contracts/ipc";
+import type { BitwardenConnectorStatus, BitwardenHostConnectInput, PokebotsDesktopApi } from "@pokebots/contracts/ipc";
 import { sourceText } from "@pokebots/i18n/source";
 
-type DesktopBitwarden = OpenBotDesktopApi["bitwardenConnector"];
+type DesktopBitwarden = PokebotsDesktopApi["bitwardenConnector"];
 
 /** What the Bitwarden page reaches: one connection, of this computer or of a joined server. */
 export type BitwardenConnectorPort = Pick<DesktopBitwarden, "status" | "connect" | "disconnect" | "onChanged"> & {
@@ -11,9 +11,9 @@ export type BitwardenConnectorPort = Pick<DesktopBitwarden, "status" | "connect"
 
 const unsupported = () => Promise.reject(new Error(sourceText("error.team.connectorsUnsupported")));
 
-/** Read on each call: tests and stories replace `window.openbot` per case. */
+/** Read on each call: tests and stories replace `window.pokebots` per case. */
 export function bitwardenConnectorPort(): BitwardenConnectorPort {
-  const api = window.openbot.bitwardenConnector;
+  const api = window.pokebots.bitwardenConnector;
   return {
     status: () => api.status(),
     connect: (key) => api.connect(key),
@@ -96,7 +96,7 @@ export function hostBitwardenConnectorPort(serverId: () => string | undefined): 
     if (!id) throw new Error(sourceText("error.team.connectorsUnsupported"));
     return id;
   };
-  const api = () => window.openbot.bitwardenConnector;
+  const api = () => window.pokebots.bitwardenConnector;
   return polledBitwardenConnectorPort({
     status: async () => api().hostStatus(server()),
     connectHost: async (input) => api().hostConnect(input, server()),

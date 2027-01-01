@@ -1,4 +1,4 @@
-// Checks the output of workflows into an OpenBot channel on the real SQLite, the real channel service
+// Checks the output of workflows into a Pokebots channel on the real SQLite, the real channel service
 // and the real workflow service, on a temporary profile. No agent, provider, account or network is
 // started. An output with no channel fails; a post shows the input in the channel as a note of the
 // workflow, and starts no task; empty text posts nothing; a missing or an archived channel fails the step
@@ -19,7 +19,7 @@ import { ChannelImages } from "../src/backend/channel-images";
 import { ChannelService } from "../src/backend/channel-service";
 import { runCauseEffect } from "../src/backend/effect-boundary";
 import { MailboxStore } from "../src/backend/mailbox-store";
-import { OpenBotDatabase } from "../src/backend/openbot-database";
+import { PokebotsDatabase } from "../src/backend/pokebots-database";
 import { WorkflowGitHubStore } from "../src/backend/workflows/workflow-github-store";
 import { WorkflowRunStore } from "../src/backend/workflows/workflow-run-store";
 import { WorkflowStore } from "../src/backend/workflows/workflow-store";
@@ -56,7 +56,7 @@ const graphOf = (text: string, output: WorkflowNode["fields"]): WorkflowGraph =>
 });
 
 const directory = await mkdtemp(join(tmpdir(), "openbot-workflow-channel-output-"));
-let database = new OpenBotDatabase(directory);
+let database = new PokebotsDatabase(directory);
 let channels: ChannelService | null = null;
 let service: WorkflowsHandle | null = null;
 
@@ -229,7 +229,7 @@ try {
   const posted = await outputStep(opened.workflows, run.id);
   const notesBefore = notesOf(opened.channels).length;
   await close();
-  database = new OpenBotDatabase(directory);
+  database = new PokebotsDatabase(directory);
   await Effect.runPromise(database.initialize());
   database.connection
     .prepare("UPDATE workflow_steps SET status = 'running', ended_at = NULL, output = NULL WHERE step_id = ?")
@@ -238,7 +238,7 @@ try {
     .prepare("UPDATE workflow_runs SET status = 'running', ended_at = NULL WHERE run_id = ?")
     .run(run.id);
   database.close();
-  database = new OpenBotDatabase(directory);
+  database = new PokebotsDatabase(directory);
   opened = await open();
   await runCauseEffect(opened.workflows.sweep());
   step = await outputStep(opened.workflows, run.id);

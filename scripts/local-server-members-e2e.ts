@@ -17,9 +17,9 @@ import assert from "node:assert/strict";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { createWebAppInvitePath, parseInviteUrl } from "@pokebots/contracts/invite-links";
-import type { OpenBotDesktopApi, ServerSummary } from "@pokebots/contracts/ipc";
+import type { PokebotsDesktopApi, ServerSummary } from "@pokebots/contracts/ipc";
 import { en } from "@pokebots/i18n";
-import { createOpenBotLogger } from "@pokebots/logging";
+import { createPokebotsLogger } from "@pokebots/logging";
 import { chromium, type Page } from "playwright-core";
 import { assertMutationAllowed, connectToDevApp } from "./dev-automation/cdp-client";
 import { readDevInstanceRecords } from "./dev-automation/instance-registry";
@@ -27,7 +27,7 @@ import { readDevInstanceRecords } from "./dev-automation/instance-registry";
 // The page functions below run in the app window, where the preload bridge sets this.
 declare global {
   interface Window {
-    openbot: OpenBotDesktopApi;
+    pokebots: PokebotsDesktopApi;
   }
 }
 
@@ -69,7 +69,7 @@ async function step<T>(name: string, run: () => Promise<T>): Promise<T> {
 }
 
 async function servers(page: Page): Promise<ServerSummary[]> {
-  return page.evaluate(() => window.openbot.servers.list());
+  return page.evaluate(() => window.pokebots.servers.list());
 }
 
 /**
@@ -102,7 +102,7 @@ assertMutationAllowed({
   instanceNamed: true,
   target: instance.instanceId,
 });
-const logger = createOpenBotLogger("local-server-members-e2e");
+const logger = createPokebotsLogger("local-server-members-e2e");
 const session = await connectToDevApp(instance.remoteDebuggingPort, logger, {
   expectedRendererPort: instance.rendererPort,
   ownerPid: instance.pid,
@@ -115,13 +115,13 @@ const memberEmail = `e2e-member-${Date.now()}@example.com`;
 const before = await servers(page);
 try {
   await step("The dev app is signed in", async () => {
-    const state = await page.evaluate(() => window.openbot.auth.getState());
+    const state = await page.evaluate(() => window.pokebots.auth.getState());
     assert.equal(state.status, "signed_in", "Sign in to the dev app first.");
     return { status: state.status };
   });
 
   const server = await step("Create a server on this computer", async () => {
-    const created = await page.evaluate((name) => window.openbot.localServers.create(name), NAME);
+    const created = await page.evaluate((name) => window.pokebots.localServers.create(name), NAME);
     assert.equal(created.thisComputer, true);
     await waitForServer(page, created.id, "online");
     return created;
@@ -131,11 +131,11 @@ try {
     // The registration runs after the start. Until then the child's own Team API answers, with its
     // password owner and no email.
     await until("The account listing the server", REGISTER_DEADLINE_MS, async () =>
-      (await page.evaluate((id) => window.openbot.servers.listMembers(id), server.id)).some(
+      (await page.evaluate((id) => window.pokebots.servers.listMembers(id), server.id)).some(
         (member) => member.role === "owner" && member.email !== null,
       ),
     );
-    const members = await page.evaluate((id) => window.openbot.servers.listMembers(id), server.id);
+    const members = await page.evaluate((id) => window.pokebots.servers.listMembers(id), server.id);
     const found = members.find((member) => member.role === "owner");
     assert.ok(found, "The member list has no owner.");
     // An account member has an email; the child's own password owner would be "owner" with none.
@@ -144,22 +144,22 @@ try {
   });
 
   await step("Create a link invite and a permanent link", async () => {
-    const link = await page.evaluate((id) => window.openbot.servers.createInvite({ role: "member" }, id), server.id);
+    const link = await page.evaluate((id) => window.pokebots.servers.createInvite({ role: "member" }, id), server.id);
     const permanent = await page.evaluate(
-      (id) => window.openbot.servers.createInvite({ role: "member", permanent: true }, id),
+      (id) => window.pokebots.servers.createInvite({ role: "member", permanent: true }, id),
       server.id,
     );
     assert.equal(permanent.permanent, true, "The permanent link came back single-use.");
     assert.ok(link.inviteUrl.includes(server.id), "The invite link does not name the server.");
-    const invites = await page.evaluate((id) => window.openbot.servers.listInvites(id), server.id);
+    const invites = await page.evaluate((id) => window.pokebots.servers.listInvites(id), server.id);
     const ids = new Set(invites.map((invite) => invite.id));
     assert.ok(ids.has(link.id) && ids.has(permanent.id), "The invite list does not hold both invites.");
     for (const invite of [link, permanent])
-      await page.evaluate(([inviteId, id]) => window.openbot.servers.revokeInvite(inviteId, id), [
+      await page.evaluate(([inviteId, id]) => window.pokebots.servers.revokeInvite(inviteId, id), [
         invite.id,
         server.id,
       ] as const);
-    const after = await page.evaluate((id) => window.openbot.servers.listInvites(id), server.id);
+    const after = await page.evaluate((id) => window.pokebots.servers.listInvites(id), server.id);
     assert.ok(
       !after.some((invite) => invite.id === link.id || invite.id === permanent.id),
       "A revoked invite is still in the list.",
@@ -169,7 +169,7 @@ try {
 
   const web = await browser.newPage();
   await step("A new account joins from the web client over WebRTC", async () => {
-    const invite = await page.evaluate((id) => window.openbot.servers.createInvite({ role: "member" }, id), server.id);
+    const invite = await page.evaluate((id) => window.pokebots.servers.createInvite({ role: "member" }, id), server.id);
     const origin = new URL(parseInviteUrl(invite.inviteUrl, LINK_OPTIONS).apiUrl).origin;
     await web.goto(`${origin}${createWebAppInvitePath(invite.inviteUrl, LINK_OPTIONS)}`);
     await web.getByLabel(en["account.login.email"], { exact: true }).fill(memberEmail);
@@ -181,7 +181,7 @@ try {
     await codeLine.waitFor({ state: "hidden" });
     await web.getByRole("button", { name: en["server.join.connect"], exact: true }).click();
     await until("The member going online on the child", CONNECT_DEADLINE_MS, async () =>
-      (await page.evaluate((id) => window.openbot.servers.getPresenceFor(id), server.id)).members.some(
+      (await page.evaluate((id) => window.pokebots.servers.getPresenceFor(id), server.id)).members.some(
         (member) => member.role !== "owner" && member.online,
       ),
     );
@@ -191,18 +191,18 @@ try {
   const member = await step("The child knows the member by email", async () => {
     // Before the child reads the directory, a new member shows with the account id as its name.
     await until("The member's email on the child", CONNECT_DEADLINE_MS, async () =>
-      (await page.evaluate((id) => window.openbot.servers.getPresenceFor(id), server.id)).members.some(
+      (await page.evaluate((id) => window.pokebots.servers.getPresenceFor(id), server.id)).members.some(
         (item) => item.role !== "owner" && item.username === memberEmail,
       ),
     );
-    const listed = await page.evaluate((id) => window.openbot.servers.listMembers(id), server.id);
+    const listed = await page.evaluate((id) => window.pokebots.servers.listMembers(id), server.id);
     const found = listed.find((item) => item.email === memberEmail);
     assert.ok(found, "The account does not list the member.");
     return { id: found.id, role: found.role, accountMembers: listed.length };
   });
 
   await step("Removing the member ends its access", async () => {
-    await page.evaluate(([memberId, id]) => window.openbot.servers.removeMember(memberId, id), [
+    await page.evaluate(([memberId, id]) => window.pokebots.servers.removeMember(memberId, id), [
       member.id,
       server.id,
     ] as const);
@@ -210,7 +210,7 @@ try {
       "The member going offline on the child",
       CONNECT_DEADLINE_MS,
       async () =>
-        !(await page.evaluate((id) => window.openbot.servers.getPresenceFor(id), server.id)).members.some(
+        !(await page.evaluate((id) => window.pokebots.servers.getPresenceFor(id), server.id)).members.some(
           (item) => item.id === member.id && item.online,
         ),
     );
@@ -219,9 +219,9 @@ try {
   });
 
   await step("Restart the server: the desktop app logs in as its owner again", async () => {
-    await page.evaluate((id) => window.openbot.localServers.restart(id), server.id);
+    await page.evaluate((id) => window.pokebots.localServers.restart(id), server.id);
     await waitForServer(page, server.id, "online");
-    const presence = await page.evaluate((id) => window.openbot.servers.getPresenceFor(id), server.id);
+    const presence = await page.evaluate((id) => window.pokebots.servers.getPresenceFor(id), server.id);
     // The child's presence knows the owner under the account's membership id.
     assert.ok(
       presence.members.some((member) => member.id === owner.ownerId),
@@ -231,7 +231,7 @@ try {
   });
 
   await step("Delete the server", async () => {
-    await page.evaluate((id) => window.openbot.localServers.delete(id), server.id);
+    await page.evaluate((id) => window.pokebots.localServers.delete(id), server.id);
     assert.ok(!(await servers(page)).some((item) => item.id === server.id), "The server is still listed.");
   });
 
@@ -241,7 +241,7 @@ try {
   const known = new Set(before.map((server) => server.id));
   const left = (await servers(page).catch(() => [])).filter((server) => server.thisComputer && !known.has(server.id));
   for (const server of left)
-    await page.evaluate((id) => window.openbot.localServers.delete(id), server.id).catch(() => undefined);
+    await page.evaluate((id) => window.pokebots.localServers.delete(id), server.id).catch(() => undefined);
   writeFileSync(resolve(OUT, "report.json"), `${JSON.stringify(report, null, 2)}\n`);
   await browser.close();
   await session.close();

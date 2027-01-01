@@ -90,7 +90,7 @@ export function museThreadItem(item: MuseItem): ThreadItem {
     case "agentMessage":
       return { ...common, type: "agentMessage", text: item.text ?? "" };
     case "userMessage":
-      // OpenBot's memory and section-mate blocks are not text that the user wrote.
+      // Pokebots's memory and section-mate blocks are not text that the user wrote.
       return {
         ...common,
         type: "userMessage",

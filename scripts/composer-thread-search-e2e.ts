@@ -81,7 +81,7 @@ function pickerSections(): Promise<string[]> {
 }
 
 const agent = await page.evaluate(async (id) => {
-  const agents = await window.openbot.agent.listAgents();
+  const agents = await window.pokebots.agent.listAgents();
   const found = id ? agents.find((candidate) => candidate.id === id) : agents[0];
   if (!found) throw new Error(id ? `Unknown agent: ${id}` : "The profile has no agent.");
   return { id: found.id, name: found.name };
@@ -91,7 +91,7 @@ const word = `zephyr${crypto.randomUUID().replace(/-/g, "").slice(0, 6)}`;
 report.word = word;
 
 async function startThread(title: string): Promise<void> {
-  const task = await page.evaluate((input) => window.openbot.agent.startTask(input), {
+  const task = await page.evaluate((input) => window.pokebots.agent.startTask(input), {
     agentId: agent.id,
     text: `${SHORT_PROMPT} The code word is ${word}.`,
   });
@@ -100,10 +100,10 @@ async function startThread(title: string): Promise<void> {
   await waitFor(
     page,
     `the first turn of ${title}`,
-    () => page.evaluate((id) => window.openbot.agent.listTasks(id), agent.id),
+    () => page.evaluate((id) => window.pokebots.agent.listTasks(id), agent.id),
     (snapshot) => snapshot.tasks.find((candidate) => candidate.id === task.id)?.state !== "running",
   );
-  await page.evaluate((input) => window.openbot.agent.renameTask(input), {
+  await page.evaluate((input) => window.pokebots.agent.renameTask(input), {
     agentId: agent.id,
     taskId: task.id,
     title,
@@ -168,10 +168,10 @@ try {
     .catch(() => undefined);
   for (const thread of report.threads) {
     await page
-      .evaluate((input) => window.openbot.agent.stopTask(input), { agentId: agent.id, taskId: thread.id })
+      .evaluate((input) => window.pokebots.agent.stopTask(input), { agentId: agent.id, taskId: thread.id })
       .catch(() => undefined);
     await page
-      .evaluate((input) => window.openbot.agent.deleteTask(input), { agentId: agent.id, taskId: thread.id })
+      .evaluate((input) => window.pokebots.agent.deleteTask(input), { agentId: agent.id, taskId: thread.id })
       .catch(() => undefined);
   }
   writeReport(NAME, report);

@@ -7,7 +7,7 @@
 
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { createOpenBotLogger, redactText, toLogValue } from "@pokebots/logging";
+import { createPokebotsLogger, redactText, toLogValue } from "@pokebots/logging";
 import {
   type DevInstanceRecord,
   describeDevInstance,
@@ -36,7 +36,7 @@ import {
 } from "./dev-automation/stack-registry";
 import { type OwnedProcess, stopOwnedProcesses } from "./dev-services";
 
-const logger = createOpenBotLogger("dev-stack", (line) => process.stderr.write(`${line}\n`));
+const logger = createPokebotsLogger("dev-stack", (line) => process.stderr.write(`${line}\n`));
 
 const USAGE =
   "Usage: bun scripts/dev-stack.ts <status|stop|forget|restart-client|restart-host> [--all] [--pid=<supervisor pid>] [--pause=<seconds>] [--signal=SIGTERM|SIGKILL]";

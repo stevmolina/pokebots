@@ -1,16 +1,16 @@
 import { INPUT_LIMITS } from "@pokebots/contracts/input-limits";
 import type { AgentSummary } from "@pokebots/contracts/ipc";
 import { sourceText } from "@pokebots/i18n/source";
-import { createOpenBotLogger } from "@pokebots/logging";
+import { createPokebotsLogger } from "@pokebots/logging";
 import { Effect, Result } from "effect";
 import { z } from "zod";
 import type { DynamicToolCallParams } from "../protocol";
 import type { ToolApprovalDecision } from "./attention-registry";
 import { profileToolErrorMessage } from "./profile-tools";
-import { type OpenBotToolResponse, openBotToolFailure, openBotToolResult } from "./routine-tools";
+import { type PokebotsToolResponse, pokebotsToolFailure, pokebotsToolResult } from "./routine-tools";
 import { ToolOperationFailed } from "./tool-operation";
 
-const logger = createOpenBotLogger("delete-agent-tool");
+const logger = createPokebotsLogger("delete-agent-tool");
 
 /** One `delete_agent` call deletes at most this many agents, all on one card. */
 const DELETE_AGENT_LIMIT = 20;
@@ -60,15 +60,15 @@ export const handleDeleteAgentTool = Effect.fn("DeleteAgentTool.handle")(
     params: DynamicToolCallParams,
     senderAgentId: string,
     options: DeleteAgentToolOptions,
-  ): Effect.fn.Return<OpenBotToolResponse, ToolOperationFailed> {
+  ): Effect.fn.Return<PokebotsToolResponse, ToolOperationFailed> {
     const { agentIds } = deleteAgentToolSchema.parse(params.arguments, { reportInput: true });
     if (agentIds.includes(senderAgentId))
-      return openBotToolFailure(
+      return pokebotsToolFailure(
         "You cannot delete yourself. Remove your id and retry for the others. To delete you, the user opens your menu in the sidebar and selects Delete agent.",
       );
     // A routine, a channel task, an external chat, another agent or a web page must not delete an agent.
     if (!options.requestedByPerson)
-      return openBotToolFailure(
+      return pokebotsToolFailure(
         "Only a person's message, in your Pokebots chat or a thread they opened, can delete an agent. Do not retry in this turn: tell the user to send the request there as a new message, or to delete the agent from its menu in the sidebar.",
       );
     const agents = options.listAgents();
@@ -90,7 +90,7 @@ export const handleDeleteAgentTool = Effect.fn("DeleteAgentTool.handle")(
         });
     }
     if (busy.length > 0)
-      return openBotToolFailure(
+      return pokebotsToolFailure(
         `No agent was deleted, and no card was shown. These agents cannot be deleted now: ${JSON.stringify(busy)}. Tell the user, or retry without them.`,
       );
 
@@ -98,9 +98,9 @@ export const handleDeleteAgentTool = Effect.fn("DeleteAgentTool.handle")(
       sourceText("status.agent.deleteAgents", { agents: targets.map((agent) => cardLabel(agent, agents)).join(", ") }),
     );
     if (decision === "cancel")
-      return openBotToolResult({ status: "cancelled", next: "Nobody answered the card, so no agent was deleted." });
+      return pokebotsToolResult({ status: "cancelled", next: "Nobody answered the card, so no agent was deleted." });
     if (decision !== "accept")
-      return openBotToolResult({
+      return pokebotsToolResult({
         status: "declined",
         next: "The user selected Deny, so no agent was deleted. Do not delete them another way, and do not ask again for this request.",
       });
@@ -118,7 +118,7 @@ export const handleDeleteAgentTool = Effect.fn("DeleteAgentTool.handle")(
       results.push({ agentId: agent.id, name: agent.name, ok: false, error });
     }
     const count = results.filter((result) => result.ok).length;
-    return openBotToolResult({
+    return pokebotsToolResult({
       status: "deleted",
       deleted: count,
       failed: results.length - count,

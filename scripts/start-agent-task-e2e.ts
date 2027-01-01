@@ -149,7 +149,7 @@ const { AgentService } = await import("../src/backend/agent-service");
 const { AgentStore } = await import("../src/backend/agent-store");
 const { runCauseEffect } = await import("../src/backend/effect-boundary");
 const { MailboxStore } = await import("../src/backend/mailbox-store");
-const { OpenBotDatabase } = await import("../src/backend/openbot-database");
+const { PokebotsDatabase } = await import("../src/backend/pokebots-database");
 const { SidebarLayoutStore } = await import("../src/backend/sidebar-layout-store");
 
 const unused = () => Effect.die(new Error("Not used by this check."));
@@ -519,7 +519,7 @@ createInterface({ input: process.stdin }).on("line", (line) => {
 
 const preferencePath = join(userData, "host-rules.json");
 const homeAgentRules = createHomeAgentRulesControl(preferencePath, home);
-const database = new OpenBotDatabase(userData);
+const database = new PokebotsDatabase(userData);
 const store = new AgentStore(userData, home, database);
 const mailbox = new MailboxStore(userData, store.sharedRoot, database);
 const sidebarLayout = new SidebarLayoutStore(join(userData, "sidebar-layout.json"));

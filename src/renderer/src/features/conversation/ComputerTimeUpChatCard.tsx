@@ -39,7 +39,7 @@ export function ComputerTimeUpChatCard(props: ComputerTimeUpChatCardProps) {
     if (!agentId || !routineId) return;
     const remote = view.runtime?.routines;
     if (remote) await remote.deleteRoutine({ agentId, routineId });
-    else await window.openbot.agent.deleteRoutine({ agentId, routineId }, view.server?.id);
+    else await window.pokebots.agent.deleteRoutine({ agentId, routineId }, view.server?.id);
     setStopped(true);
   };
 

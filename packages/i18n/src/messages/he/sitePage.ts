@@ -202,7 +202,7 @@ export const messages = {
   "sitePage.marketplace.emptySkillsQuery": "אין מיומנויות שמתאימות ל-״{query}״.",
   "sitePage.marketplace.emptyApps": "אין אפליקציה שמתאימה.",
   "sitePage.marketplace.breadcrumb": "נתיב ניווט",
-  "sitePage.marketplace.addToOpenBot": "הוספה ל-Pokebots",
+  "sitePage.marketplace.addToPokebots": "הוספה ל-Pokebots",
   "sitePage.marketplace.addFromApp": "{name} מתווסף מתוך Pokebots. יש להוריד את האפליקציה ולפתוח שוב את הקישור הזה.",
   "sitePage.marketplace.downloadFor": "הורדה עבור {platform}",
   "sitePage.marketplace.copyLink": "העתקת הקישור",
@@ -427,7 +427,7 @@ export const messages = {
   "sitePage.site.cta.title": "הכירו את העמית הראשון שלכם",
   "sitePage.site.cta.description":
     "מריצים את Codex, Claude, Gemini, Grok או מודל משלכם עם התוכניות שאתם כבר משלמים עליהן, כל אחד עם סביבת עבודה והקשר משלו. העבודה שלכם נשארת במחשב שלכם.",
-  "sitePage.site.downloadOpenBot": "הורדת Pokebots",
+  "sitePage.site.downloadPokebots": "הורדת Pokebots",
   "sitePage.site.contact": "צרו קשר",
   "sitePage.site.footer.description":
     "עמיתי AI מתמשכים על המחשב שלכם. מריצים את Codex, Claude, Gemini, Grok, Muse Code, Pi או מודל משלכם עם התוכניות שאתם כבר משלמים עליהן.",

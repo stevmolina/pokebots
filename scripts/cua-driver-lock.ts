@@ -5,7 +5,7 @@ import { z } from "zod";
 export const cuaDriverTargets = ["darwin-arm64", "darwin-x64", "linux-x64", "linux-arm64", "win32-x64"] as const;
 export type CuaDriverTarget = (typeof cuaDriverTargets)[number];
 
-/** One file OpenBot copies out of a release archive, and the mode it gets on disk. */
+/** One file Pokebots copies out of a release archive, and the mode it gets on disk. */
 export interface CuaDriverShippedFile {
   /** The path inside the archive. The installed tree keeps the same relative path. */
   readonly path: string;
@@ -72,7 +72,7 @@ export const CUA_DRIVER_TARGETS = {
     archive: "tar.gz",
     executable: "cua-driver",
     // `wayland-helper` holds the GNOME shell extension that gives the driver window rectangles on
-    // Wayland. OpenBot does not install or enable it, but the user cannot get it separately.
+    // Wayland. Pokebots does not install or enable it, but the user cannot get it separately.
     files: LINUX_FILES,
   },
   "linux-arm64": {
@@ -132,7 +132,7 @@ export async function loadCuaDriverLock(sourceRoot = process.cwd()): Promise<Cua
 
 /**
  * Parses the `cuaDriver` block and checks it against the target table above. A release that renamed
- * an asset, or dropped a file OpenBot ships, has to fail here rather than produce an installer that
+ * an asset, or dropped a file Pokebots ships, has to fail here rather than produce an installer that
  * is missing a binary.
  */
 export function parseCuaDriverLock(value: unknown): CuaDriverLock {

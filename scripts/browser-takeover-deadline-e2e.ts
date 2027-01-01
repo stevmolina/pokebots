@@ -40,12 +40,12 @@ interface AgentAnswer {
   secureInput?: string;
 }
 
-/** Records what OpenBot answers to the agent. The process never starts. */
+/** Records what Pokebots answers to the agent. The process never starts. */
 class RecordingClient extends CodexAppServerClient {
   readonly answers = new Map<RequestId, unknown>();
   readonly #waiters = new Map<RequestId, () => void>();
 
-  /** Resolves when OpenBot answers the request, so that a host timer is awaited, not slept on. */
+  /** Resolves when Pokebots answers the request, so that a host timer is awaited, not slept on. */
   answered(id: RequestId): Promise<unknown> {
     if (this.answers.has(id)) return Promise.resolve(this.answers.get(id));
     return new Promise((done) => this.#waiters.set(id, () => done(this.answers.get(id))));

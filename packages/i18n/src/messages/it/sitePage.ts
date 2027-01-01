@@ -125,7 +125,7 @@ export const messages = {
   "sitePage.marketplace.emptySkillsQuery": "Nessuna skill corrisponde a «{query}».",
   "sitePage.marketplace.emptyApps": "Nessuna app corrisponde.",
   "sitePage.marketplace.breadcrumb": "Percorso",
-  "sitePage.marketplace.addToOpenBot": "Aggiungi a Pokebots",
+  "sitePage.marketplace.addToPokebots": "Aggiungi a Pokebots",
   "sitePage.marketplace.addFromApp": "{name} si aggiunge da Pokebots. Scarica l’app, poi apri di nuovo questo link.",
   "sitePage.marketplace.downloadFor": "Scarica per {platform}",
   "sitePage.marketplace.copyLink": "Copia link",

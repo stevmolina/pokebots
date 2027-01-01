@@ -114,7 +114,7 @@ export const messages = {
   "status.agent.computerTimeUp": "Die Cloud-Computer-Zeit für heute ist aufgebraucht. Sie wird um {time} UTC erneuert.",
   "status.agent.computerTimeRoutineName": "Cloud-Computer-Arbeit fortsetzen ({context})",
   "status.agent.computerTimeRoutineInstruction":
-    'Die Cloud-Computer-Zeit ist erneuert. Rufe openbot.computer_start mit dem Kontext "{context}" auf und beende die Arbeit, die in diesem Chat angehalten wurde. Wenn sie erledigt oder nicht mehr nötig ist, sage das in einer Zeile.',
+    'Die Cloud-Computer-Zeit ist erneuert. Rufe pokebots.computer_start mit dem Kontext "{context}" auf und beende die Arbeit, die in diesem Chat angehalten wurde. Wenn sie erledigt oder nicht mehr nötig ist, sage das in einer Zeile.',
   "status.agent.deviceApproval":
     "Der Agent fragt nach einem kostenpflichtigen Gerät. Eine Person muss es unter Geräte freigeben.",
   "status.agent.deviceSession": "Der Agent hat ein Gerät gestartet. Öffne es unter Geräte.",

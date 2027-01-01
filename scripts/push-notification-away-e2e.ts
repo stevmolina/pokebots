@@ -21,7 +21,7 @@ import { join, resolve } from "node:path";
 import type { AgentEvent, AgentRuntimeSnapshot, AgentSummary } from "@pokebots/contracts/ipc";
 import type { LiveActivityRelayPush } from "@pokebots/contracts/live-activity-relay";
 import { PUSH_NOTIFICATION_THREADS_CAPABILITY } from "@pokebots/contracts/team-protocol/push-notification-threads-v1";
-import { createOpenBotLogger } from "@pokebots/logging";
+import { createPokebotsLogger } from "@pokebots/logging";
 import { encodeLiveActivityBytes, LIVE_ACTIVITY_SECRET_BYTES } from "@pokebots/team-client/live-activity-seal";
 import { pushNotificationKeys } from "@pokebots/team-client/push-notification-seal";
 import { Effect } from "effect";
@@ -41,7 +41,7 @@ const ANDROID = "android-session";
 const IPHONE = "iphone-session";
 const AGENT_A = "agent-a";
 const AGENT_B = "agent-b";
-const logger = createOpenBotLogger("push-notification-away-e2e");
+const logger = createPokebotsLogger("push-notification-away-e2e");
 const readOptions = {
   excludeRoutineEvents: true,
   excludeRoutineRunEvents: true,

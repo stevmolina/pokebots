@@ -2852,7 +2852,7 @@ export function MobileWorkspaceProvider({ children }: PropsWithChildren) {
       deleteLocalServer: async (serverId) => {
         const computerId = localServerLinksRef.current.parents.get(serverId);
         const computer = serversRef.current.find((candidate) => candidate.id === computerId);
-        // The server runs as a part of OpenBot on its computer, so only that computer can delete it.
+        // The server runs as a part of Pokebots on its computer, so only that computer can delete it.
         if (!computerId || !computer || !showsOnline(computer))
           throw new Error(currentText().t("mobile.server.local.deleteOffline"));
         await runTeamRequest(deleteHostLocalServer(teamApi(computerId), serverId));

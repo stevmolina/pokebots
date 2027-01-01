@@ -119,7 +119,7 @@ interface SignInResult {
 
 // Runs in the app window, through the same preload API as the sign-in screen.
 const SIGN_IN_EXPRESSION = `(async () => {
-  const auth = window.openbot.auth;
+  const auth = window.pokebots.auth;
   const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
   let state = await auth.getState();
   for (let tries = 0; tries < 240 && (state.status === "loading" || state.status === "signing_in"); tries += 1) {

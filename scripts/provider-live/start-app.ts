@@ -253,7 +253,7 @@ const app = spawn(
 writeFileSync(appPidFile, String(app.pid));
 // The config reads this file to find the DevTools socket of this provider's app.
 writeFileSync(join(profile, DEVTOOLS_ENDPOINT_FILE), `ws://${RENDERER_HOST}:${rendererPort}${DEVTOOLS_PATH}`);
-// The bench reads this port to reach the pages of the OpenBot browser.
+// The bench reads this port to reach the pages of the Pokebots browser.
 writeFileSync(join(profile, DEBUGGING_PORT_FILE), String(debuggingPort));
 
 // A hard stop: a soft stop can take a minute, because the app waits for services that this test

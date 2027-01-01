@@ -54,7 +54,7 @@ export const PasswordMember: Story = {
 export const PasswordOlderHost: Story = {
   args: { ...Password.args, vault: { server: "Studio Mac mini", blocked: "version" } },
 };
-/** A saved login fits the site, but OpenBot did not fill it: the card says why. */
+/** A saved login fits the site, but Pokebots did not fill it: the card says why. */
 export const PasswordVaultSkipped: Story = {
   args: {
     ...Password.args,

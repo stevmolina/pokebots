@@ -80,7 +80,7 @@ function ServerSettingsHome({ server }: { server: MobileServer }) {
 }
 
 /**
- * The connection status and the OpenBot version of the host, under the server name. The text of the
+ * The connection status and the Pokebots version of the host, under the server name. The text of the
  * connection, such as an error, goes under them.
  */
 function ServerStatusLine({ server }: { server: MobileServer }) {

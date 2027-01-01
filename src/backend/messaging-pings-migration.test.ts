@@ -3,7 +3,7 @@ import { DatabaseSync, type SQLOutputValue } from "node:sqlite";
 import { afterEach, describe, expect, it } from "vitest";
 import { CRM_TABLES_AFTER_MIGRATION } from "./crm/crm-schema";
 import { THREAD_EVENT_COMPACTION_TABLES_AFTER_MIGRATION } from "./migrations/0065-thread-event-compaction";
-import { migrateOpenBotDatabase } from "./openbot-database-schema";
+import { migratePokebotsDatabase } from "./pokebots-database-schema";
 
 // Failure modes: the upgrade changes or loses a row of any table; a failed upgrade leaves the table or
 // its marker; a newer or incomplete history is accepted; a ping names a connection that does not exist;
@@ -33,7 +33,7 @@ function databaseAt(version: number): DatabaseSync {
 function migrateUpTo(db: DatabaseSync, version: number): void {
   db.exec(`CREATE TEMP TRIGGER stop_at_version BEFORE INSERT ON schema_migrations WHEN new.version > ${version}
     BEGIN SELECT RAISE(ABORT, 'fixture stop'); END;`);
-  expect(() => migrateOpenBotDatabase(db)).toThrow(`migration to version ${version + 1} failed`);
+  expect(() => migratePokebotsDatabase(db)).toThrow(`migration to version ${version + 1} failed`);
   db.exec("DROP TRIGGER stop_at_version");
 }
 
@@ -102,7 +102,7 @@ describe("messaging pings migration", () => {
       // The earlier migrations run first; the rows after them are what v59 must keep.
       if (version < 58) migrateUpTo(db, 58);
       const before = contents(db);
-      migrateOpenBotDatabase(db);
+      migratePokebotsDatabase(db);
       expect(contents(db)).toEqual({ ...withNoMemorySite(before), ...PING_TABLES });
       expectHealthy(db);
     },
@@ -114,13 +114,13 @@ describe("messaging pings migration", () => {
     const before = contents(db);
     db.exec(`CREATE TEMP TRIGGER fail_marker BEFORE INSERT ON schema_migrations WHEN new.version=59
       BEGIN SELECT RAISE(ABORT, 'late failure'); END;`);
-    expect(() => migrateOpenBotDatabase(db)).toThrow("migration to version 59 failed");
+    expect(() => migratePokebotsDatabase(db)).toThrow("migration to version 59 failed");
     expect(contents(db)).toEqual(before);
     expect(pingObjects(db)).toEqual([]);
     expect(db.prepare("SELECT version FROM schema_migrations WHERE version=59").all()).toEqual([]);
     expect(db.prepare("PRAGMA foreign_keys").get()).toEqual({ foreign_keys: 1 });
     db.exec("DROP TRIGGER fail_marker");
-    migrateOpenBotDatabase(db);
+    migratePokebotsDatabase(db);
     expect(contents(db)).toEqual({ ...withNoMemorySite(before), ...PING_TABLES });
     expect(pingObjects(db)).toEqual([
       { type: "table", name: "projection_messaging_pings" },
@@ -134,9 +134,9 @@ describe("messaging pings migration", () => {
     seed(db, 58);
     const before = contents(db);
     db.exec("INSERT INTO schema_migrations VALUES(73, 'now')");
-    expect(() => migrateOpenBotDatabase(db)).toThrow("newer than this application supports");
+    expect(() => migratePokebotsDatabase(db)).toThrow("newer than this application supports");
     db.exec("DELETE FROM schema_migrations WHERE version=73; DELETE FROM schema_migrations WHERE version=20");
-    expect(() => migrateOpenBotDatabase(db)).toThrow("missing version 20");
+    expect(() => migratePokebotsDatabase(db)).toThrow("missing version 20");
     expect(contents(db)).toEqual(before);
     expect(pingObjects(db)).toEqual([]);
   });
@@ -144,7 +144,7 @@ describe("messaging pings migration", () => {
   it("refuses a ping of an unknown connection, and keeps one row for a person pinged twice", () => {
     const db = databaseAt(58);
     seed(db, 58);
-    migrateOpenBotDatabase(db);
+    migratePokebotsDatabase(db);
     expect(() => insertPing(db, "missing", "Which logo?")).toThrow("FOREIGN KEY constraint failed");
     insertPing(db, "slack-1", "Which logo?");
     insertPing(db, "slack-1", "Which logo, A or B?");

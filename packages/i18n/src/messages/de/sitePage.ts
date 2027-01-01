@@ -128,7 +128,7 @@ export const messages = {
   "sitePage.marketplace.emptySkillsQuery": "Keine Fähigkeiten passen zu „{query}“.",
   "sitePage.marketplace.emptyApps": "Keine App passt.",
   "sitePage.marketplace.breadcrumb": "Brotkrümelnavigation",
-  "sitePage.marketplace.addToOpenBot": "Zu Pokebots hinzufügen",
+  "sitePage.marketplace.addToPokebots": "Zu Pokebots hinzufügen",
   "sitePage.marketplace.addFromApp":
     "{name} wird in Pokebots hinzugefügt. Lade die App und öffne diesen Link dann erneut.",
   "sitePage.marketplace.downloadFor": "Für {platform} laden",
