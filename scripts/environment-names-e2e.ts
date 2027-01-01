@@ -26,21 +26,34 @@ import "./src/main/service-endpoint-environment";
 const names = ["SERVER", "HOSTED_CLAIM", "CODEX_PATH", "RUNNER"];
 process.stdout.write(JSON.stringify(names.map((name) => [process.env["OPENBOT_" + name] ?? null, process.env["POKEBOTS_" + name] ?? null])));
 `;
-const read = (env: Record<string, string>): unknown => {
+const read = (env: Record<string, string>): string => {
   const result = run([process.execPath, "--no-env-file", "-e", startup], env);
   assert.equal(result.status, 0, result.stderr);
-  return JSON.parse(result.stdout);
+  return result.stdout;
 };
 const newNames = { POKEBOTS_SERVER: "1", POKEBOTS_HOSTED_CLAIM: "claim", POKEBOTS_CODEX_PATH: "/new/codex" };
 const oldNames = { OPENBOT_SERVER: "1", OPENBOT_HOSTED_CLAIM: "claim", OPENBOT_CODEX_PATH: "/new/codex" };
-const expected = [["1", null], ["claim", null], ["/new/codex", null], [null, null]];
-assert.deepEqual(read(newNames), expected);
+const expected = JSON.stringify([
+  ["1", null],
+  ["claim", null],
+  ["/new/codex", null],
+  [null, null],
+]);
+assert.equal(read(newNames), expected);
 pass("the app reads the new names, and no copy of a secret stays under the new name");
-assert.deepEqual(read(oldNames), expected);
+assert.equal(read(oldNames), expected);
 pass("the app reads the old names");
-assert.deepEqual(read({ ...oldNames, OPENBOT_CODEX_PATH: "/old/codex", ...newNames }), expected);
+assert.equal(read({ ...oldNames, OPENBOT_CODEX_PATH: "/old/codex", ...newNames }), expected);
 pass("the new name wins over the old one");
-assert.deepEqual(read({ POKEBOTS_RUNNER: "x" }), [[null, null], [null, null], [null, null], [null, "x"]]);
+assert.equal(
+  read({ POKEBOTS_RUNNER: "x" }),
+  JSON.stringify([
+    [null, null],
+    [null, null],
+    [null, null],
+    [null, "x"],
+  ]),
+);
 pass("another POKEBOTS_ variable stays as it is");
 
 // 2. The hosted server env file keeps the old names for an installed server.
@@ -101,7 +114,11 @@ for (const prefix of ["POKEBOTS", "OPENBOT"]) {
     const before = requests.length;
     const child = Bun.spawn(command, { env, stdout: "pipe", stderr: "pipe", timeout: 20_000 });
     const code = await child.exited;
-    assert.equal(code, 0, `${prefix} ${command[1]} ${code}: ${await new Response(child.stderr).text()}${await new Response(child.stdout).text()}`);
+    assert.equal(
+      code,
+      0,
+      `${prefix} ${command[1]} ${code}: ${await new Response(child.stderr).text()}${await new Response(child.stdout).text()}`,
+    );
     assert.ok(requests.length > before, `${prefix}: no request reached the app`);
   }
 }
