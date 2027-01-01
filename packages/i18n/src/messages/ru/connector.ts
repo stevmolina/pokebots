@@ -142,14 +142,16 @@ export const messages = {
   "connector.slack.orchestratorDoesAnswer": "Публикует ответ в ветке Slack",
   "connector.slack.orchestratorModel": "Модель",
   "connector.slack.doneTitle": "Pokebots теперь в {workspace}",
-  "connector.slack.doneDescription": "Упомяните @{botName} в любом публичном канале или напишите ему личным сообщением.",
+  "connector.slack.doneDescription":
+    "Упомяните @{botName} в любом публичном канале или напишите ему личным сообщением.",
   "connector.slack.done": "Готово",
   "connector.slack.disconnectTitle": "Отключить {workspace}?",
   "connector.slack.disconnectDescription":
     "Pokebots перестанет отвечать в {workspace} и удалит свой токен Slack с этого компьютера.",
   "connector.slack.disconnectDescriptionHost":
     "Pokebots перестанет отвечать в {workspace} и удалит свой токен Slack с {host}.",
-  "connector.slack.disconnectEffect": "Люди из {workspace} больше не смогут обращаться к вашим агентам через @{botName}.",
+  "connector.slack.disconnectEffect":
+    "Люди из {workspace} больше не смогут обращаться к вашим агентам через @{botName}.",
   "connector.slack.removeEffectKept": "Диалоги и Оркестратор Slack останутся в Pokebots.",
   "connector.slack.removeEffectDeleted": "Оркестратор Slack и его диалоги будут удалены из Pokebots.",
   "connector.slack.keep": "Оставить подключённым",

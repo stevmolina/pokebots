@@ -228,7 +228,8 @@ export const messages = {
   "connector.discord.orchestratorDoesAnswer": "Odpowiada na kanale Discord",
   "connector.discord.orchestratorModel": "Model",
   "connector.discord.doneTitle": "Pokebots jest na serwerze {workspace}",
-  "connector.discord.doneDescription": "Oznacz @{botName} na kanale. Odpowiedz na wiadomość “{botName}”, aby kontynuować.",
+  "connector.discord.doneDescription":
+    "Oznacz @{botName} na kanale. Odpowiedz na wiadomość “{botName}”, aby kontynuować.",
   "connector.discord.done": "Gotowe",
   "connector.discord.disconnectTitle": "Odłączyć {workspace}?",
   "connector.discord.disconnectDescription":

@@ -143,7 +143,8 @@ export const messages = {
   "connector.slack.connectWaiting": "Slack bekleniyor. Kurulumu tarayıcınızda tamamlayın.",
   "connector.slack.agentStepTitle": "Slack Düzenleyicisini ekleyin",
   // {workspace} Slack çalışma alanı adıdır.
-  "connector.slack.agentStepDescription": "Bu yeni ajan, {workspace} içinde @{botName} botuna gönderilen her şeyi yanıtlar.",
+  "connector.slack.agentStepDescription":
+    "Bu yeni ajan, {workspace} içinde @{botName} botuna gönderilen her şeyi yanıtlar.",
   "connector.slack.orchestratorName": "Slack Düzenleyicisi",
   "connector.slack.orchestratorRole": "Slack'te yanıt verir ve ekibe sorar",
   "connector.slack.orchestratorDoesReceive": "Her Slack isteğini ilk olarak alır",
@@ -151,14 +152,16 @@ export const messages = {
   "connector.slack.orchestratorDoesAnswer": "Yanıtı Slack ileti dizisinde paylaşır",
   "connector.slack.orchestratorModel": "Model",
   "connector.slack.doneTitle": "Pokebots {workspace} içinde",
-  "connector.slack.doneDescription": "Herhangi bir genel kanalda @{botName} botundan bahsedin veya doğrudan mesaj gönderin.",
+  "connector.slack.doneDescription":
+    "Herhangi bir genel kanalda @{botName} botundan bahsedin veya doğrudan mesaj gönderin.",
   "connector.slack.done": "Bitti",
   "connector.slack.disconnectTitle": "{workspace} bağlantısı kesilsin mi?",
   "connector.slack.disconnectDescription":
     "Pokebots {workspace} içinde yanıt vermeyi durdurur ve Slack belirtecini bu bilgisayardan kaldırır.",
   "connector.slack.disconnectDescriptionHost":
     "Pokebots {workspace} içinde yanıt vermeyi durdurur ve Slack belirtecini {host} sunucusundan kaldırır.",
-  "connector.slack.disconnectEffect": "{workspace} içindeki kişiler artık @{botName} aracılığıyla ajanlarınıza ulaşamaz.",
+  "connector.slack.disconnectEffect":
+    "{workspace} içindeki kişiler artık @{botName} aracılığıyla ajanlarınıza ulaşamaz.",
   "connector.slack.removeEffectKept": "Konuşmalar ve Slack Düzenleyicisi Pokebots'ta kalır.",
   "connector.slack.removeEffectDeleted": "Slack Düzenleyicisi ve konuşmaları Pokebots'tan silinir.",
   "connector.slack.keep": "Bağlı tut",
@@ -227,7 +230,8 @@ export const messages = {
   "connector.discord.connectWaiting": "Discord bekleniyor. Yetkilendirmeyi tarayıcınızda tamamlayın.",
   "connector.discord.agentStepTitle": "Discord Düzenleyicisini ekleyin",
   // {workspace} Discord sunucusunun adıdır.
-  "connector.discord.agentStepDescription": "Bu yeni ajan, {workspace} içinde @{botName} botuna gönderilen her şeyi yanıtlar.",
+  "connector.discord.agentStepDescription":
+    "Bu yeni ajan, {workspace} içinde @{botName} botuna gönderilen her şeyi yanıtlar.",
   "connector.discord.orchestratorName": "Discord Düzenleyicisi",
   "connector.discord.orchestratorRole": "Discord'da yanıt verir ve ekibe sorar",
   "connector.discord.orchestratorDoesReceive": "Her Discord isteğini ilk olarak alır",
@@ -235,7 +239,8 @@ export const messages = {
   "connector.discord.orchestratorDoesAnswer": "Yanıtı Discord kanalında verir",
   "connector.discord.orchestratorModel": "Model",
   "connector.discord.doneTitle": "Pokebots {workspace} içinde",
-  "connector.discord.doneDescription": "Bir kanalda @{botName} botundan bahsedin. Devam etmek için “{botName}” botuna yanıt verin.",
+  "connector.discord.doneDescription":
+    "Bir kanalda @{botName} botundan bahsedin. Devam etmek için “{botName}” botuna yanıt verin.",
   "connector.discord.done": "Bitti",
   "connector.discord.disconnectTitle": "{workspace} bağlantısı kesilsin mi?",
   "connector.discord.disconnectDescription":

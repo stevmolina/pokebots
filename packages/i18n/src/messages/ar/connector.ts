@@ -141,7 +141,8 @@ export const messages = {
   "connector.slack.connectInSlack": "الربط في Slack",
   "connector.slack.connectWaiting": "في انتظار Slack. أكمل التثبيت في المتصفح.",
   "connector.slack.agentStepTitle": "إضافة Slack Orchestrator",
-  "connector.slack.agentStepDescription": "يجيب هذا الوكيل الجديد عن كل ما يرسله الأشخاص إلى @{botName} في {workspace}.",
+  "connector.slack.agentStepDescription":
+    "يجيب هذا الوكيل الجديد عن كل ما يرسله الأشخاص إلى @{botName} في {workspace}.",
   "connector.slack.orchestratorName": "Slack Orchestrator",
   "connector.slack.orchestratorRole": "يجيب في Slack ويسأل الفريق",
   "connector.slack.orchestratorDoesReceive": "يستقبل كل طلب من Slack أولًا",

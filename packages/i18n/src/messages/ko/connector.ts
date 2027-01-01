@@ -125,7 +125,8 @@ export const messages = {
     "Pokebots이 {workspace}에서 더 이상 답하지 않고, 이 컴퓨터에서 Slack 토큰을 삭제해요.",
   "connector.slack.disconnectDescriptionHost":
     "Pokebots이 {workspace}에서 더 이상 답하지 않고, {host}에서 Slack 토큰을 삭제해요.",
-  "connector.slack.disconnectEffect": "{workspace}의 사람들이 더 이상 @{botName} 봇으로 내 에이전트에게 연락할 수 없어요.",
+  "connector.slack.disconnectEffect":
+    "{workspace}의 사람들이 더 이상 @{botName} 봇으로 내 에이전트에게 연락할 수 없어요.",
   "connector.slack.removeEffectKept": "대화와 Slack 오케스트레이터는 Pokebots에 그대로 남아요.",
   "connector.slack.removeEffectDeleted": "Slack 오케스트레이터와 대화가 Pokebots에서 삭제돼요.",
   "connector.slack.keep": "연결 유지",
@@ -179,7 +180,8 @@ export const messages = {
   "connector.discord.connectInDiscord": "Discord에서 연결",
   "connector.discord.connectWaiting": "Discord 대기 중이에요. 브라우저에서 승인을 마쳐 주세요.",
   "connector.discord.agentStepTitle": "Discord 오케스트레이터 추가",
-  "connector.discord.agentStepDescription": "이 새 에이전트가 {workspace}에서 @{botName} 봇에 보내는 모든 요청에 답해요.",
+  "connector.discord.agentStepDescription":
+    "이 새 에이전트가 {workspace}에서 @{botName} 봇에 보내는 모든 요청에 답해요.",
   "connector.discord.orchestratorName": "Discord 오케스트레이터",
   "connector.discord.orchestratorRole": "Discord에서 답하고 팀에 물어봐요",
   "connector.discord.orchestratorDoesReceive": "모든 Discord 요청을 가장 먼저 받아요",
@@ -195,7 +197,8 @@ export const messages = {
     "Pokebots이 {workspace}에서 더 이상 답하지 않고, 이 컴퓨터에서 Discord 연결을 삭제해요.",
   "connector.discord.disconnectDescriptionHost":
     "Pokebots이 {workspace}에서 더 이상 답하지 않고, {host}에서 Discord 연결을 삭제해요.",
-  "connector.discord.disconnectEffect": "{workspace}의 사람들이 더 이상 @{botName} 봇으로 내 에이전트에게 연락할 수 없어요.",
+  "connector.discord.disconnectEffect":
+    "{workspace}의 사람들이 더 이상 @{botName} 봇으로 내 에이전트에게 연락할 수 없어요.",
   "connector.discord.removeEffectKept": "대화와 Discord 오케스트레이터는 Pokebots에 그대로 남아요.",
   "connector.discord.removeEffectDeleted": "Discord 오케스트레이터와 대화가 Pokebots에서 삭제돼요.",
   "connector.discord.keep": "연결 유지",

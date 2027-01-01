@@ -170,7 +170,8 @@ export const messages = {
   "connector.discord.addAgent": "Ajouter un agent",
   "connector.discord.actionFailed": "Discord n’a pas accepté la modification",
   "connector.discord.workspaceTitle": "Serveurs Discord",
-  "connector.discord.workspaceDescription": "Mentionnez @{botName} dans un canal. Répondez à “{botName}” pour continuer.",
+  "connector.discord.workspaceDescription":
+    "Mentionnez @{botName} dans un canal. Répondez à “{botName}” pour continuer.",
   "connector.discord.disconnectWorkspace": "Déconnecter",
   "connector.discord.disconnectAllTitle": "Déconnecter Discord",
   "connector.discord.disconnectAllSummary":
