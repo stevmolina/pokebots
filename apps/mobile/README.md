@@ -742,8 +742,8 @@ newest recorded build:
 | Result | iPhone and iPad | Android |
 | --- | --- | --- |
 | Same runtime version | Over-the-air update (`mobile-ota.yml`) | Over-the-air update |
-| Other runtime version, or no recorded build | New TestFlight build | Notice only. Run `Pokebots Android APK` by hand. |
-| A secret is not set, or the certificate is the upstream one | New TestFlight build, and a notice | Notice only |
+| Other runtime version, or no recorded build | New TestFlight build | New APK: the run starts `Pokebots Android APK` |
+| A secret is not set, or the certificate is the upstream one | New TestFlight build, and a notice | New APK, and a notice |
 
 A build is recorded after TestFlight or the `android-latest` release has it, and only when the binary
 can get updates. The record is the tag `mobile-build/<platform>/<version>/<build>/<runtime version>`.
@@ -914,8 +914,7 @@ Do the steps in this order. Before the last step, each push still makes a native
    ```
 
    Back up `$keys/keys/private-key.pem`, then delete `$keys`.
-5. Commit `certs/certificate.pem` and merge. The merge makes a TestFlight build. Run
-   `Pokebots Android APK` for Android.
+5. Commit `certs/certificate.pem` and merge. The merge makes a TestFlight build and an APK.
 
 No Expo token is necessary. The account ID is in the workflow and in `wrangler.jsonc`. A tag rule
 must not stop GitHub Actions from making the `mobile-build/` tags.
