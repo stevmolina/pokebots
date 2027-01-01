@@ -20,10 +20,10 @@ function computer(openbotOwner: string, refused: string[] = []) {
 
 describe("registerLinkSchemes", () => {
   it("never takes openbot from the official app in a Pokebots build", () => {
-    const mac = computer("OpenBot");
+    const mac = computer("the official app");
     expect(registerLinkSchemes(mac.app, "pokebots")).toEqual([]);
     expect(mac.registered).toEqual(["pokebots"]);
-    expect(mac.owners.get("openbot")).toBe("OpenBot");
+    expect(mac.owners.get("openbot")).toBe("the official app");
   });
   it("opens released links in a Pokebots build when no app handles them", () => {
     const mac = computer("");
