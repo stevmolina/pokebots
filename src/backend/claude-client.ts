@@ -33,6 +33,15 @@ import {
   SIGN_IN_EXPIRED_PARAM,
 } from "@pokebots/contracts/ipc";
 import { type DynamicRecord, isDynamicRecord, isNumber, isOneOf, isString } from "@pokebots/contracts/runtime-values";
+import {
+  BROWSER_TOOL_NAMESPACE,
+  canonicalMcpToolName,
+  canonicalToolName,
+  canonicalToolNamespace,
+  LEGACY_BROWSER_TOOL_NAMESPACE,
+  LEGACY_TOOL_NAMESPACE,
+  TOOL_NAMESPACE,
+} from "@pokebots/contracts/tool-names";
 import { sourceText } from "@pokebots/i18n/source";
 import { createOpenBotLogger, redactText } from "@pokebots/logging";
 import { classifyFailure } from "@pokebots/telemetry";
@@ -385,23 +394,43 @@ const CLAUDE_ARTIFACT_SKILLS: readonly string[] = ["design"];
  * (`terminalToolRefusal`), so after a refusal the CLI still asks. The CLI knows only the direct
  * name of a tool, not a call through `tool_call`, so a channel thread gets these tools directly.
  */
-const CLAUDE_TERMINAL_CHANNEL_TOOLS: readonly string[] = [
-  "mcp__openbot__channel_result",
-  "mcp__openbot__channel_reply",
-];
+const CLAUDE_TERMINAL_CHANNEL_TOOLS: readonly string[] = ["channel_result", "channel_reply"];
 /**
  * The no-update tool ends a quiet turn in the same way: its `quiet` result tells the agent to end the
  * turn. Without it in `CLAUDE_CODE_TERMINAL_MCP_TOOLS`, the CLI asked again, and after a teammate's
  * request the agent wrote its result once more in the user's chat (#7465). Every thread has the tool.
  * Any other result is a failed call (`terminalToolRefusal`), so the CLI still asks for the answer.
  */
-const CLAUDE_TERMINAL_NO_UPDATE_TOOL = `mcp__openbot__${ROUTINE_NO_UPDATE_TOOL}`;
-
 /** The tools that end a Claude turn: the no-update tool, and in a channel thread the channel tools. */
 function claudeTerminalTools(channelTools: boolean): readonly string[] {
-  return channelTools
-    ? [CLAUDE_TERMINAL_NO_UPDATE_TOOL, ...CLAUDE_TERMINAL_CHANNEL_TOOLS]
-    : [CLAUDE_TERMINAL_NO_UPDATE_TOOL];
+  return channelTools ? [ROUTINE_NO_UPDATE_TOOL, ...CLAUDE_TERMINAL_CHANNEL_TOOLS] : [ROUTINE_NO_UPDATE_TOOL];
+}
+
+/** The server names of Pokebots' tools in one query. A host from before the rename declares `openbot`. */
+function claudeToolServers(legacyToolNames: boolean): { main: string; browser: string } {
+  return legacyToolNames
+    ? { main: LEGACY_TOOL_NAMESPACE, browser: LEGACY_BROWSER_TOOL_NAMESPACE }
+    : { main: TOOL_NAMESPACE, browser: OPENBOT_BROWSER_NAMESPACE };
+}
+
+/**
+ * A provider session from before the update still calls `mcp__openbot__<tool>`, the name in its
+ * history. Claude Code runs the tool of the current name for it. The model's tool list has only the
+ * current names.
+ */
+export function claudeToolAliases(channelTools: boolean): Record<string, string> {
+  const main = [
+    ...visibleToolDefinitions("claude").map((definition) => definition.name),
+    ...(channelTools ? CLAUDE_TERMINAL_CHANNEL_TOOLS : []),
+  ].filter((name) => name !== "ask_user");
+  const browser = DIRECT_BROWSER_TOOL_DEFINITIONS.map((definition) => definition.name);
+  return Object.fromEntries([
+    ...main.map((name) => [`mcp__${LEGACY_TOOL_NAMESPACE}__${name}`, `mcp__${TOOL_NAMESPACE}__${name}`]),
+    ...browser.map((name) => [
+      `mcp__${LEGACY_BROWSER_TOOL_NAMESPACE}__${name}`,
+      `mcp__${BROWSER_TOOL_NAMESPACE}__${name}`,
+    ]),
+  ]);
 }
 
 /**
@@ -411,7 +440,7 @@ function claudeTerminalTools(channelTools: boolean): readonly string[] {
  * as before #6923. The other providers keep the result as it is.
  */
 function terminalToolRefusal(namespace: string, name: string, content: CallToolResult["content"]): boolean {
-  if (namespace !== "openbot" || !claudeTerminalTools(true).includes(`mcp__openbot__${name}`)) return false;
+  if (canonicalToolNamespace(namespace) !== TOOL_NAMESPACE || !claudeTerminalTools(true).includes(name)) return false;
   const [first] = content;
   if (first?.type !== "text") return false;
   try {
@@ -549,6 +578,8 @@ interface ThreadConfig {
   computerUse: boolean;
   /** A channel thread: the channel tools that end a turn are direct tools (`CLAUDE_TERMINAL_CHANNEL_TOOLS`). */
   channelTools: boolean;
+  /** A host from before the rename declares `openbot`, so this runner serves its tools under that name. */
+  legacyToolNames: boolean;
   /**
    * Workspace only: Bash runs in the Claude sandbox, a file write outside the roots asks the user, and
    * the project settings do not load. See `claude-workspace-sandbox.ts`.
@@ -2018,7 +2049,7 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
         : null;
     const plugins = [skillPlugin, homeSkillPlugin].filter((plugin) => plugin !== null);
     const { launchPath } = setup;
-    const openBotServers = handoff ? this.#createOpenBotServers(threadId, config.channelTools) : {};
+    const openBotServers = handoff ? this.#createOpenBotServers(threadId, config) : {};
     const nodeOptions = this.#agentEnvironment?.().NODE_OPTIONS;
     const mcpConfigFile =
       handoff && stateDirectory && Object.keys(handoff).length > 0
@@ -2188,6 +2219,7 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
             : {}),
           ...(plugins.length ? { plugins } : {}),
           mcpServers,
+          ...(handoff && !config.legacyToolNames ? { toolAliases: claudeToolAliases(config.channelTools) } : {}),
           env: {
             ...withClaudeClientLabels({ ...cliEnvironment, ...(display ? { DISPLAY: display } : {}) }, artifacts),
             ...(artifacts ? CLAUDE_AI_TOOLS_ENVIRONMENT : {}),
@@ -2207,7 +2239,13 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
             // kept a second store under `~/.claude/projects` that the app cannot see, and its rules
             // took about 0.7k tokens in each request. The files stay on disk.
             CLAUDE_CODE_DISABLE_AUTO_MEMORY: "1",
-            ...(handoff ? { CLAUDE_CODE_TERMINAL_MCP_TOOLS: claudeTerminalTools(config.channelTools).join(",") } : {}),
+            ...(handoff
+              ? {
+                  CLAUDE_CODE_TERMINAL_MCP_TOOLS: claudeTerminalTools(config.channelTools)
+                    .map((name) => `mcp__${claudeToolServers(config.legacyToolNames).main}__${name}`)
+                    .join(","),
+                }
+              : {}),
           },
         },
       }),
@@ -3246,15 +3284,15 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
   ): void {
     const turn = runtime.activeTurn;
     if (!turn) return;
-    // A bridged call names the OpenBot tool and holds its own arguments in `arguments`.
-    const bridged = name === "mcp__openbot__tool_call" && isRecord(input) && input.name === "openbot.send_message";
-    const message = name === "mcp__openbot__send_message" ? input : bridged ? input.arguments : undefined;
+    // A bridged call names the Pokebots tool and holds its own arguments in `arguments`.
+    const called = canonicalMcpToolName(name);
+    const toolCall = called === `mcp__${TOOL_NAMESPACE}__tool_call` && isRecord(input) ? input : null;
+    const calledName = toolCall && isString(toolCall.name) ? toolCall.name : null;
+    const bridged = calledName !== null && canonicalToolName(calledName) === `${TOOL_NAMESPACE}.send_message`;
+    const message = called === `mcp__${TOOL_NAMESPACE}__send_message` ? input : bridged ? toolCall?.arguments : undefined;
     // The tool that a running `tool_call` runs, such as `openbot.computer_list`, for its step label.
     // Only the name: its arguments can hold content.
-    const toolCallName =
-      !completed && name === "mcp__openbot__tool_call" && isRecord(input) && typeof input.name === "string"
-        ? input.name.slice(0, INPUT_LIMITS.identifier)
-        : null;
+    const toolCallName = !completed && calledName !== null ? calledName.slice(0, INPUT_LIMITS.identifier) : null;
     const recipients =
       isRecord(message) && Array.isArray(message.recipientAgentIds)
         ? { recipientAgentIds: message.recipientAgentIds }
@@ -3301,7 +3339,7 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
             ? toolCallName === null
               ? {}
               : { arguments: { name: toolCallName } }
-            : { arguments: bridged ? { name: "openbot.send_message", arguments: recipients } : recipients }),
+            : { arguments: bridged ? { name: calledName, arguments: recipients } : recipients }),
         },
       },
     });
@@ -3772,22 +3810,23 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
     return { thread: { id: threadId, turns } };
   });
 
-  #createOpenBotServers(threadId: string, channelTools: boolean) {
+  #createOpenBotServers(threadId: string, config: ThreadConfig) {
     const call = (namespace: string, name: string, args: unknown) =>
       runCauseEffect(this.#callDynamicTool(threadId, namespace, name, args));
+    const { main, browser } = claudeToolServers(config.legacyToolNames);
     return {
-      openbot: createSdkMcpServer({
-        name: "openbot",
+      [main]: createSdkMcpServer({
+        name: main,
         version: "0.1.0",
-        tools: claudeOpenBotTools((name, args) => call("openbot", name, args), channelTools),
+        tools: claudeOpenBotTools((name, args) => call(main, name, args), config.channelTools),
       }),
       // Without alwaysLoad, the CLI puts these tools behind its ToolSearch, and Haiku loaded them with
       // a search before 23 of 30 browser tasks (`bun run bench:browser-tools`, 2026-11-10).
-      [OPENBOT_BROWSER_NAMESPACE]: createSdkMcpServer({
-        name: OPENBOT_BROWSER_NAMESPACE,
+      [browser]: createSdkMcpServer({
+        name: browser,
         version: "0.1.0",
         alwaysLoad: true,
-        tools: claudeBrowserTools((name, args) => call(OPENBOT_BROWSER_NAMESPACE, name, args)),
+        tools: claudeBrowserTools((name, args) => call(browser, name, args)),
       }),
     };
   }
@@ -3993,7 +4032,7 @@ export function claudeOpenBotTools(
 ) {
   const channel = channelTools
     ? CHANNEL_TOOL_DEFINITIONS.filter((definition) =>
-        CLAUDE_TERMINAL_CHANNEL_TOOLS.includes(`mcp__openbot__${definition.name}`),
+        CLAUDE_TERMINAL_CHANNEL_TOOLS.includes(definition.name),
       )
     : [];
   // The channel tools are always loaded: behind the CLI's tool search, the model did not see them, and
@@ -4019,7 +4058,7 @@ export function claudeOpenBotTools(
   ];
 }
 
-/** The direct browser tools, as `mcp__openbot_browser__<tool>`: the form of a bridged browser call. */
+/** The direct browser tools, as `mcp__pokebots_browser__<tool>`: the form of a bridged browser call. */
 export function claudeBrowserTools(call: (name: string, args: unknown) => Promise<CallToolResult>) {
   return DIRECT_BROWSER_TOOL_DEFINITIONS.map((definition) =>
     tool(definition.name, definition.description, advertisedZodShape(definition.schema), (args) =>
@@ -4452,6 +4491,10 @@ function readThreadConfig(params: unknown): ThreadConfig {
     createArtifact: isRecord(params) && params.createArtifact === true,
     computerUse: computerUseParam(params),
     channelTools: isRecord(params) && params.channelTools === true,
+    legacyToolNames:
+      isRecord(params) &&
+      Array.isArray(params.dynamicTools) &&
+      params.dynamicTools.some((namespace) => isRecord(namespace) && namespace.name === LEGACY_TOOL_NAMESPACE),
     workspaceOnly: isRecord(params) && params.workspaceOnly === true,
     excludedFolders:
       isRecord(params) && Array.isArray(params.excludedFolders)

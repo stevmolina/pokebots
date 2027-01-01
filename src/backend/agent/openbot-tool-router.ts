@@ -78,6 +78,7 @@ import {
   workspaceAccessEnforced,
 } from "@pokebots/contracts/ipc";
 import { isOneOf, isString } from "@pokebots/contracts/runtime-values";
+import { canonicalToolNamespace, TOOL_NAMESPACE } from "@pokebots/contracts/tool-names";
 import { isUiBlockId, normalizeUiBlockSpec } from "@pokebots/contracts/ui-blocks";
 import { sourceText } from "@pokebots/i18n/source";
 import { createOpenBotLogger, maskIdentifiers, redactText, registerSecretValue, toLogValue } from "@pokebots/logging";
@@ -288,6 +289,12 @@ import { visualPageText } from "./visual-page-text";
 
 const logger = createOpenBotLogger("openbot-tool-router");
 
+/** The call with the current namespace name, for an `openbot` call. */
+function canonicalCall(params: DynamicToolCallParams): DynamicToolCallParams {
+  const namespace = params.namespace === null ? null : canonicalToolNamespace(params.namespace);
+  return namespace === params.namespace ? params : { ...params, namespace };
+}
+
 /** The key of a `save_api_key` call whose other arguments can be wrong. */
 const secretKeyArgument = z.object({ key: z.string() });
 
@@ -306,7 +313,7 @@ function lowerCaseColor(color: string): AvatarColor {
 
 /** OpenBot's discovery tools, which `tool_describe` never describes. */
 function isCatalogDiscoveryTool(name: string): boolean {
-  return /^openbot\.tool_(?:search|describe)$/.test(qualifiedToolName(name));
+  return /^pokebots\.tool_(?:search|describe)$/.test(qualifiedToolName(name));
 }
 
 /** The text for the describe names that neither the catalog nor the home MCP tools resolve. */
@@ -854,9 +861,10 @@ export class OpenBotToolRouter {
             client.respond(request.id, again.result);
             return;
           }
-          let params = this.#asSubagentParent(request.params);
+          // A provider session from before the update, or a runner of an earlier release, sends `openbot`.
+          let params = this.#asSubagentParent(canonicalCall(request.params));
           const fromSubagent = params.threadId !== request.params.threadId;
-          if (params.namespace === "openbot") {
+          if (params.namespace === TOOL_NAMESPACE) {
             // Read only where it is used: the Antigravity note reads the agent's access list.
             const { threadId } = params;
             const invalid = (text = sourceText("error.agent.toolRequestInvalid")) => {
@@ -949,7 +957,7 @@ export class OpenBotToolRouter {
               params = resolved;
             }
           }
-          if (params.namespace === "openbot" && (params.tool === "history_search" || params.tool === "history_read")) {
+          if (params.namespace === TOOL_NAMESPACE && (params.tool === "history_search" || params.tool === "history_read")) {
             const scope = this.#conversation.historyScope(params.threadId, client);
             if (!scope || this.#channels.store.channelForThread(scope.threadId)) {
               client.respond(request.id, openBotToolFailure(sourceText("error.agent.historyUnavailable")));
@@ -1159,7 +1167,7 @@ export class OpenBotToolRouter {
             }
             return;
           }
-          if (toolRequest.params.namespace === "openbot") {
+          if (toolRequest.params.namespace === TOOL_NAMESPACE) {
             if (toolRequest.params.tool === "ask_user") {
               this.#attention.surfaceDynamicPrompt(client, toolRequest);
               return;
@@ -1981,7 +1989,7 @@ export class OpenBotToolRouter {
     if (!text.trim()) return;
     const failures = this.#toolFailures.get(threadId) ?? [];
     this.#toolFailures.delete(threadId);
-    failures.push({ at: Date.now(), text: `openbot.${tool}: ${text}` });
+    failures.push({ at: Date.now(), text: `${TOOL_NAMESPACE}.${tool}: ${text}` });
     this.#toolFailures.set(threadId, failures.slice(-FEEDBACK_ERRORS));
     if (this.#toolFailures.size > FEEDBACK_ERROR_THREADS) {
       const [oldest] = this.#toolFailures.keys();
@@ -2376,7 +2384,7 @@ export class OpenBotToolRouter {
         contentItems: [
           {
             type: "inputText",
-            text: "This chat has no active channel assignment. Channel tools work only inside a channel task. To give work to a channel from this chat, use openbot.list_channels and openbot.send_to_channel. Use openbot.send_message for direct teammate work.",
+            text: "This chat has no active channel assignment. Channel tools work only inside a channel task. To give work to a channel from this chat, use pokebots.list_channels and pokebots.send_to_channel. Use pokebots.send_message for direct teammate work.",
           },
         ],
       };
@@ -2620,7 +2628,7 @@ export class OpenBotToolRouter {
       // A teammate's request ends quiet only after its result went back to that teammate (#7465).
       if (outcome === "unanswered")
         return openBotToolFailure(
-          "Send your result to the teammate who asked with openbot.send_message first, then call this tool again.",
+          "Send your result to the teammate who asked with pokebots.send_message first, then call this tool again.",
         );
       return openBotToolResult(
         outcome === "quiet"
@@ -2906,7 +2914,7 @@ export class OpenBotToolRouter {
         return openBotToolResult({
           status: "connected",
           app: args.app,
-          next: `${name} is already connected for every agent of this server, so no card shows. Do not ask the user to connect it again. Call openbot.messaging_list_places for the connection and place ids, then openbot.messaging_post to send the message; search your tools for messaging when they are not in your tool list. When the place is not in the list, tell the user what its result says.`,
+          next: `${name} is already connected for every agent of this server, so no card shows. Do not ask the user to connect it again. Call pokebots.messaging_list_places for the connection and place ids, then openbot.messaging_post to send the message; search your tools for messaging when they are not in your tool list. When the place is not in the list, tell the user what its result says.`,
         });
       }
       const installed = this.#marketplaceAppServer(args.app);
@@ -3262,7 +3270,7 @@ export class OpenBotToolRouter {
     const parsed = readVideoToolSchema.safeParse(params.arguments, { reportInput: true });
     if (!parsed.success) return openBotToolFailure(profileToolErrorMessage(parsed.error));
     const reader = this.#videoReader;
-    if (!reader) return openBotToolFailure("This Pokebots cannot read videos. Use openbot_browser to read the page.");
+    if (!reader) return openBotToolFailure("This Pokebots cannot read videos. Use pokebots_browser to read the page.");
     return yield* reader.read({ url: parsed.data.url, frames: parsed.data.frames ?? READ_VIDEO_DEFAULT_FRAMES }).pipe(
       Effect.map(({ frames, transcriptNote, framesNote, ...details }): DynamicToolResult => {
         // The notes can hold the text of a voice provider error.
@@ -3811,7 +3819,7 @@ export class OpenBotToolRouter {
       return result ? openBotToolResult(result) : openBotToolFailure(sourceText("error.backend.takeoverInactive"));
     }
     const parsed = stopAgentTaskToolSchema.safeParse(params.arguments);
-    if (!parsed.success) return openBotToolFailure("Give the threadId returned by openbot.start_agent_task.");
+    if (!parsed.success) return openBotToolFailure("Give the threadId returned by pokebots.start_agent_task.");
     const launch = this.#tasks.ownedLaunch(parsed.data.threadId, agentId, threadId, requesterIds);
     if (!launch) return openBotToolFailure(sourceText("error.backend.threadNotFound"));
     const stopped = yield* this.#hooks

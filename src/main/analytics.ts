@@ -24,6 +24,12 @@ import {
   isOneOf,
   isString,
 } from "@pokebots/contracts/runtime-values";
+import {
+  BROWSER_TOOL_NAMESPACE,
+  LEGACY_BROWSER_TOOL_NAMESPACE,
+  LEGACY_TOOL_NAMESPACE,
+  TOOL_NAMESPACE,
+} from "@pokebots/contracts/tool-names";
 import { normalizeEmailAddress } from "@pokebots/contracts/validation";
 import {
   ANALYTICS_GENERATIONS,
@@ -156,11 +162,13 @@ const TOOL_KINDS = [
   "subagent",
   "other",
 ] as const;
-// OpenBot's own tool servers. Every other server name is the user's, so only these and catalog
-// plugins keep their tool names.
+// Pokebots' own tool servers, with the names from before the rename. Every other server name is the
+// user's, so only these and catalog plugins keep their tool names.
 const BUILTIN_TOOL_SERVERS = new Map<string, (typeof TOOL_KINDS)[number]>([
-  ["openbot", "openbot"],
-  ["openbot_browser", "browser"],
+  [TOOL_NAMESPACE, "openbot"],
+  [BROWSER_TOOL_NAMESPACE, "browser"],
+  [LEGACY_TOOL_NAMESPACE, "openbot"],
+  [LEGACY_BROWSER_TOOL_NAMESPACE, "browser"],
   [COMPUTER_USE_MCP_SERVER_NAME, "computer_use"],
 ]);
 const ROUTINE_TERMINAL_STATUSES = ["succeeded", "failed", "interrupted", "cancelled"] as const;

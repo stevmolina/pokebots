@@ -1,5 +1,6 @@
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
+import { LEGACY_MCP_SERVER_PREFIX, MCP_SERVER_PREFIX } from "@pokebots/contracts/tool-names";
 import { isReservedMcpServerName, type McpServerConfig } from "@pokebots/contracts/ipc";
 import { isDynamicRecord, isString } from "@pokebots/contracts/runtime-values";
 import { Effect } from "effect";
@@ -75,7 +76,7 @@ function localSetupSteps(flow: unknown): string[] {
 /**
  * Whether a provider can report the server named `configured` as `reported`. Claude changes each
  * character outside `[A-Za-z0-9_-]` to `_`, so this compares that form too, without case. Codex
- * reports that form with `openbot_` in front (`codexMcpServerKey`); OpenBot's own browser server
+ * reports that form with `pokebots_` in front, or `openbot_` on an earlier release (`codexMcpServerKey`); OpenBot's own browser server
  * keeps its built-in name.
  */
 export function isReportedMcpServerName(configured: string, reported: string): boolean {
@@ -83,7 +84,8 @@ export function isReportedMcpServerName(configured: string, reported: string): b
   return (
     configured === reported ||
     form(configured) === form(reported) ||
-    (!isReservedMcpServerName(reported) && `openbot_${form(configured)}` === form(reported))
+    (!isReservedMcpServerName(reported) &&
+      [MCP_SERVER_PREFIX, LEGACY_MCP_SERVER_PREFIX].some((prefix) => `${prefix}${form(configured)}` === form(reported)))
   );
 }
 

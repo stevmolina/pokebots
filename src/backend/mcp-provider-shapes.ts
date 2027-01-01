@@ -13,6 +13,7 @@ import {
   type McpTransport,
 } from "@pokebots/contracts/ipc";
 import { type DynamicRecord, isDynamicRecord } from "@pokebots/contracts/runtime-values";
+import { MCP_SERVER_PREFIX } from "@pokebots/contracts/tool-names";
 import { sourceText } from "@pokebots/i18n/source";
 import { Deferred, Effect, Schema } from "effect";
 import { agentScreenMcpServer, withAgentScreen } from "./agent/agent-screens";
@@ -643,7 +644,7 @@ function withUserAgent(headers: Record<string, string>, userAgent: string | unde
  * task (#2801). A changed name that another server already has, such as "computer use", or that is
  * one of OpenBot's own, is reported as a drop. So is the second of two names that become the same.
  *
- * **A name the agent's own files already use travels as `openbot_<name>`.** See `acpMcpServerName`.
+ * **A name the agent's own files already use travels as `pokebots_<name>`.** See `acpMcpServerName`.
  */
 export type AcpMcpServer =
   | { name: string; command: string; args: string[]; env: Array<{ name: string; value: string }>; cwd?: string }
@@ -653,7 +654,7 @@ export type AcpMcpServer =
  * The name one server travels under to an ACP agent. Antigravity starts the entry of its own files
  * in place of a session server with the same name, with the user's `enabledTools` list, so the
  * agent could not call the other tools of OpenBot's server (#7785). A name in `own`, the agent's
- * own files, travels as `openbot_<name>`, as each Codex key does (`codexMcpServerKey`). Computer Use keeps its
+ * own files, travels as `pokebots_<name>`, as each Codex key does (`codexMcpServerKey`). Computer Use keeps its
  * name, and so does a server whose renamed form is the user's too or is reserved. `form` is the
  * agent's own name rule (`AcpFlavor.mcpServerName`), applied after `providerMcpServerName`.
  */
@@ -664,7 +665,7 @@ export function acpMcpServerName(
 ): string {
   const name = form(providerMcpServerName(config.name));
   if (config.id === COMPUTER_USE_MCP_SERVER_ID || !own.includes(name)) return name;
-  const renamed = form(`openbot_${name}`);
+  const renamed = form(`${MCP_SERVER_PREFIX}${name}`);
   return own.includes(renamed) || isReservedMcpServerName(renamed) ? name : renamed;
 }
 
@@ -763,7 +764,7 @@ export function acpMcpServers(
  * and gave a Codex agent no tools. Two names that become the same key keep the first; the second is
  * reported as a drop.
  *
- * **Each key travels as `openbot_<key>`.** See `codexMcpServerKey`.
+ * **Each key travels as `pokebots_<key>`.** See `codexMcpServerKey`.
  */
 export type CodexMcpServer =
   | {
@@ -840,10 +841,10 @@ export function providerMcpServerName(name: string): string {
  * cannot start (#2851). With the same transport, the user's `enabled_tools` and other fields stay on
  * OpenBot's server: an `enabled_tools` list from another server hid all of its tools (#5786).
  *
- * So each server travels as `openbot_<key>`, also when Codex's own files do not use the key. The
+ * So each server travels as `pokebots_<key>`, also when Codex's own files do not use the key. The
  * disabled placeholder that keeps its approvals (`readCodexMcpConfig`) is in the shared user file,
  * and another Codex app that sends a server with the plain key at runtime, such as T3 Code's
- * `t3-code`, got it turned off (#11041). When `openbot_<key>` is reserved or the user's, the server
+ * `t3-code`, got it turned off (#11041). When `pokebots_<key>` is reserved or the user's, the server
  * keeps the key, unless the user's file has the key with the other transport: then it is left out.
  *
  * Computer Use keeps its key: its tool consent and its instructions are found by that name.
@@ -851,7 +852,7 @@ export function providerMcpServerName(name: string): string {
 export function codexMcpServerKey(config: McpServerConfig, own: CodexOwnTransports = {}): string {
   const name = providerMcpServerName(config.name);
   if (config.id === COMPUTER_USE_MCP_SERVER_ID) return name;
-  const renamed = `openbot_${name}`;
+  const renamed = `${MCP_SERVER_PREFIX}${name}`;
   const renamedTaken = Object.hasOwn(own, renamed) || isReservedMcpServerName(renamed);
   return renamedTaken && (!Object.hasOwn(own, name) || own[name] === config.transport) ? name : renamed;
 }

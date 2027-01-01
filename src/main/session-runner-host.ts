@@ -24,6 +24,7 @@ import {
   type SessionRunnerLoad,
   type SessionRunnerReadiness,
 } from "@pokebots/contracts/team-protocol/session-runner-v2";
+import { canonicalToolNamespace, TOOL_NAMESPACE } from "@pokebots/contracts/tool-names";
 import { sourceText } from "@pokebots/i18n/source";
 import { createOpenBotLogger, redactSecrets, toLogValue } from "@pokebots/logging";
 import { Effect } from "effect";
@@ -73,7 +74,11 @@ function askUserProperties(value: unknown): DynamicRecord | null {
   if (!isDynamicRecord(value) || !isDynamicRecord(value.params) || !Array.isArray(value.params.dynamicTools))
     return null;
   const namespace = value.params.dynamicTools.find(
-    (item) => isDynamicRecord(item) && item.name === "openbot" && item.type === "namespace",
+    (item) =>
+      isDynamicRecord(item) &&
+      isString(item.name) &&
+      canonicalToolNamespace(item.name) === TOOL_NAMESPACE &&
+      item.type === "namespace",
   );
   if (!isDynamicRecord(namespace) || !Array.isArray(namespace.tools)) return null;
   const tool = namespace.tools.find(

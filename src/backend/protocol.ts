@@ -13,6 +13,7 @@ import {
   isOneOf,
   isString,
 } from "@pokebots/contracts/runtime-values";
+import { canonicalMcpToolName, canonicalToolName, TOOL_NAMESPACE } from "@pokebots/contracts/tool-names";
 
 export type RequestId = string | number;
 
@@ -634,7 +635,8 @@ export function getRecord(record: unknown, key: string): DynamicRecord | null {
 /** The qualified name that a `tool_call` bridge item asks for. The model writes it, so check it before use. */
 export function bridgedToolName(item: ThreadItem): string | null {
   const tool = getString(item, "tool") ?? getString(item, "name");
-  if (tool !== "tool_call" && tool !== "mcp__openbot__tool_call") return null;
+  if (tool === null || (tool !== "tool_call" && canonicalMcpToolName(tool) !== `mcp__${TOOL_NAMESPACE}__tool_call`))
+    return null;
   const args = getRecord(item, "arguments");
   const name = getString(args, "name") ?? getString(args, "tool");
   return name === null ? null : qualifiedToolName(name);
@@ -643,12 +645,13 @@ export function bridgedToolName(item: ThreadItem): string | null {
 /**
  * The qualified name `<namespace>.<tool>` of a name that an agent sends to tool_call. An agent also sends
  * the MCP name that it sees for the tool, `<namespace>__<tool>` or `mcp__<namespace>__<tool>`, and
- * tool_call runs it (#7955), so the readers of its items read the same tool.
+ * tool_call runs it (#7955), so the readers of its items read the same tool. An old name, such as
+ * `openbot.send_message`, reads as the current one.
  */
 export function qualifiedToolName(name: string): string {
   const trimmed = name.trim();
   const mcp = /^(?:mcp__)?([A-Za-z0-9_-]+?)__([A-Za-z0-9_-]+)$/.exec(trimmed);
-  return mcp ? `${mcp[1]}.${mcp[2]}` : trimmed;
+  return canonicalToolName(mcp ? `${mcp[1]}.${mcp[2]}` : trimmed);
 }
 
 export function getArray(record: unknown, key: string): unknown[] {

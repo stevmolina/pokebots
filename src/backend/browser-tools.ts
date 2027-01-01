@@ -1,4 +1,5 @@
 import { INPUT_LIMITS } from "@pokebots/contracts/input-limits";
+import { BROWSER_TOOL_NAMESPACE } from "@pokebots/contracts/tool-names";
 import {
   BROWSER_TAKEOVER_REASONS,
   VAULT_PASSWORD_LIMIT,
@@ -17,7 +18,7 @@ import {
 } from "./browser-fill-fields";
 import { repairBrowserStep, repairBrowserToolInput } from "./browser-tool-input";
 
-export const OPENBOT_BROWSER_NAMESPACE = "openbot_browser";
+export const OPENBOT_BROWSER_NAMESPACE = BROWSER_TOOL_NAMESPACE;
 
 const identifier = z.string().min(1).max(INPUT_LIMITS.identifier);
 const requiredString = (max: number) =>

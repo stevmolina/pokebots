@@ -1,6 +1,7 @@
 import { homedir } from "node:os";
 import { basename } from "node:path";
 import { isString } from "@pokebots/contracts/runtime-values";
+import { canonicalToolNamespace, TOOL_NAMESPACE } from "@pokebots/contracts/tool-names";
 import { sourceText } from "@pokebots/i18n/source";
 import { redactText } from "@pokebots/logging";
 import { bridgedToolName, getArray, getRecord, getString, isRecord, type ThreadItem } from "../protocol";
@@ -114,12 +115,12 @@ const ROOMS_LISTEN_TOOLS = new Set(["wait", "listen_token"]);
 function mcpCall(item: ThreadItem): { server: string; tool: string; input: unknown } | null {
   if (item.type === "toolCall") {
     const name = /^mcp__(.+?)__([^_].*)$/u.exec(getString(item, "name") ?? "");
-    return name?.[1] && name[2] ? { server: name[1], tool: name[2], input: item } : null;
+    return name?.[1] && name[2] ? { server: canonicalToolNamespace(name[1]), tool: name[2], input: item } : null;
   }
   if (item.type !== "mcpToolCall" && item.type !== "dynamicToolCall") return null;
   const server = getString(item, "server") ?? getString(item, "namespace");
   const tool = getString(item, "tool");
-  return server && tool ? { server, tool, input: getRecord(item, "arguments") } : null;
+  return server && tool ? { server: canonicalToolNamespace(server), tool, input: getRecord(item, "arguments") } : null;
 }
 
 /** A Rooms room id, such as `r_71zrs7cv5b`. A label names a room only by its name, never by its id. */
@@ -173,17 +174,17 @@ function integrationLabel(item: ThreadItem): string | null {
 function computerTool(item: ThreadItem): string | null {
   const bridged = bridgedToolName(item);
   const call = bridged ? null : mcpCall(item);
-  const tool = bridged?.startsWith("openbot.")
-    ? bridged.slice("openbot.".length)
-    : call?.server === "openbot"
+  const tool = bridged?.startsWith(`${TOOL_NAMESPACE}.`)
+    ? bridged.slice(TOOL_NAMESPACE.length + 1)
+    : call?.server === TOOL_NAMESPACE
       ? call.tool
       : null;
   return tool && COMPUTER_TOOLS.has(tool) ? tool : null;
 }
 
-/** The query of an `openbot.web_search` call. Agents find the tool in the catalog and run it with `tool_call`. */
+/** The query of a `pokebots.web_search` call. Agents find the tool in the catalog and run it with `tool_call`. */
 function webSearchQuery(item: ThreadItem): string | null {
-  if (bridgedToolName(item) !== "openbot.web_search") return null;
+  if (bridgedToolName(item) !== `${TOOL_NAMESPACE}.web_search`) return null;
   return getString(getRecord(getRecord(item, "arguments"), "arguments"), "query");
 }
 

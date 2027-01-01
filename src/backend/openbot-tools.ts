@@ -5,6 +5,7 @@ import {
   CHAT_VISUAL_MIN_HEIGHT,
   CHAT_VISUAL_TITLE_LIMIT,
 } from "@pokebots/contracts/chat-visual";
+import { TOOL_NAMESPACE } from "@pokebots/contracts/tool-names";
 import {
   AGENT_FEEDBACK_ENABLED,
   BUG_REPORT_AREAS,
@@ -923,7 +924,7 @@ export const AGENT_FEEDBACK_ON = AGENT_FEEDBACK_ENABLED || process.env.OPENBOT_A
 
 export const OPENBOT_DYNAMIC_TOOLS = {
   type: "namespace",
-  name: "openbot",
+  name: TOOL_NAMESPACE,
   description:
     "Attach files to the current response, keep structured data in the shared SQLite database, and work with persistent Pokebots teammates.",
   tools: OPENBOT_TOOL_DEFINITIONS.filter(

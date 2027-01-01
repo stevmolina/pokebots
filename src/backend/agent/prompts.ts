@@ -24,6 +24,7 @@ import {
   type UiFormField,
   type UiVaultRequestField,
 } from "@pokebots/contracts/ui-blocks";
+import { withoutMcpServerPrefix } from "@pokebots/contracts/tool-names";
 import { sourceText } from "@pokebots/i18n/source";
 import type { SavedApiKey } from "../agent-api-keys";
 import type { BrowserToolArguments } from "../browser-tools";
@@ -207,12 +208,12 @@ function mcpSignInPageQuestion(params: unknown, serverName: string | null): Agen
 
 /**
  * The server that asks, with the name the user gave it. Codex names an OpenBot server by its key,
- * which has `openbot_` in front (`codexMcpServerKey`). OpenBot's own browser server keeps its name,
+ * which has `pokebots_` in front (`openbot_` on an earlier runner) (`codexMcpServerKey`). OpenBot's own browser server keeps its name,
  * and so does a user's server that would then pass as Codex's own `codex_apps`.
  */
 function elicitationServerName(params: unknown): string | null {
   const name = getString(params, "serverName")?.trim() || null;
-  const shown = name?.startsWith("openbot_") ? name.slice("openbot_".length) : name;
+  const shown = (name && withoutMcpServerPrefix(name)) ?? name;
   return shown && name && !isReservedMcpServerName(name) && shown !== CODEX_APPS_MCP_SERVER_NAME ? shown : name;
 }
 
