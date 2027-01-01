@@ -25,7 +25,7 @@ describe("mobile incoming entity links", () => {
     expect(entityRoute?.startsWith("/incoming-link?request=")).toBe(true);
     expect(readIncomingLink(entityId)).toEqual({
       kind: "entity",
-      url: "pokebots://open?host=srv-1",
+      url: createPokebotsEntityUrl({ serverId: "srv-1", agentId: null, sessionId: null, channelId: null }),
       target: { serverId: "srv-1", agentId: null, sessionId: null, channelId: null },
     });
     forgetIncomingLink(entityId);
@@ -77,7 +77,7 @@ describe("mobile incoming entity links", () => {
     const relativeId = requestId(relativeRoute);
     expect(readIncomingLink(relativeId)).toEqual({
       kind: "entity",
-      url: "pokebots://open?host=srv-1&channel=chan-2",
+      url: createPokebotsEntityUrl({ serverId: "srv-1", agentId: null, sessionId: null, channelId: "chan-2" }),
       target: { serverId: "srv-1", agentId: null, sessionId: null, channelId: "chan-2" },
     });
     forgetIncomingLink(relativeId);

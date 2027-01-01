@@ -1,4 +1,4 @@
-import { APP_LINK_SCHEME, isAppLinkProtocol, LEGACY_LINK_SCHEME } from "./link-schemes";
+import { isAppLinkProtocol, LEGACY_LINK_SCHEME, WEB_BUTTON_LINK_SCHEME } from "./link-schemes";
 import { isOpenBotTeamApiHostname } from "./validation";
 
 export const OPENBOT_INVITE_ORIGIN = "https://openbot.run";
@@ -91,7 +91,7 @@ export function createInviteUrl(payload: InviteLinkPayload, options: InviteLinkO
 
 /** The link that opens an invitation in this app, from a page that shows it. */
 export function toPokebotsInviteUrl(value: string, options: InviteLinkOptions = {}): string {
-  return createAppInviteUrl(APP_LINK_SCHEME, parseInviteUrl(value, options), options);
+  return createAppInviteUrl(WEB_BUTTON_LINK_SCHEME, parseInviteUrl(value, options), options);
 }
 
 function createAppInviteUrl(scheme: string, payload: InviteLinkPayload, options: InviteLinkOptions): string {

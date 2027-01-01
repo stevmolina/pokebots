@@ -8,6 +8,7 @@ import {
   parseEntityLinkUrl,
 } from "@pokebots/contracts/entity-links";
 import { createInviteUrl } from "@pokebots/contracts/invite-links";
+import { WEB_BUTTON_LINK_SCHEME } from "@pokebots/contracts/link-schemes";
 import { createMarketplaceShareUrl } from "@pokebots/contracts/marketplace-links";
 import { createPluginShareUrl } from "@pokebots/contracts/plugin-links";
 import { describe, expect, it } from "vitest";
@@ -34,7 +35,7 @@ describe("entity-links contract", () => {
       expect(parseEntityLinkUrl(shareUrl)).toEqual(target);
 
       const nativeUrl = createPokebotsEntityUrl(target);
-      expect(nativeUrl.startsWith("pokebots://open?")).toBe(true);
+      expect(nativeUrl.startsWith(`${WEB_BUTTON_LINK_SCHEME}://open?`)).toBe(true);
       expect(parseEntityLinkUrl(nativeUrl)).toEqual(target);
 
       const path = createWebAppEntityPath(target);

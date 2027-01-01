@@ -4,7 +4,7 @@
  *
  * ```
  * https://openbot.run/agents/<id>    the link a person shares and the app copies
- * pokebots://agents/<id>            the link the page button opens
+ * openbot://agents/<id>             the link the page button opens
  * /app?agent=<id>                    the page's link to the browser client, on the same origin
  * ```
  *
@@ -13,7 +13,7 @@
  * installing is still a press of Install there.
  */
 
-import { APP_LINK_SCHEME, isAppLinkProtocol } from "./link-schemes";
+import { isAppLinkProtocol, WEB_BUTTON_LINK_SCHEME } from "./link-schemes";
 
 export const OPENBOT_AGENT_TEMPLATE_ORIGIN = "https://openbot.run";
 export const OPENBOT_AGENT_TEMPLATE_PATH_PREFIX = "/agents/";
@@ -76,7 +76,7 @@ export function agentTemplateIdFromWebAppSearch(search: string): string | null {
 
 export function createPokebotsAgentTemplateUrl(id: string): string {
   assertAgentTemplateId(id);
-  return `${APP_LINK_SCHEME}://${OPENBOT_AGENT_TEMPLATE_HOST}/${id}`;
+  return `${WEB_BUTTON_LINK_SCHEME}://${OPENBOT_AGENT_TEMPLATE_HOST}/${id}`;
 }
 
 /** The template id a link names, in either form. Throws for anything else. */

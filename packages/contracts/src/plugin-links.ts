@@ -4,7 +4,7 @@
  *
  * ```
  * https://openbot.run/plugins/<slug>    the link a person shares and the app copies
- * pokebots://plugins/<slug>             the link the page button opens
+ * openbot://plugins/<slug>              the link the page button opens
  * /app?plugin=<slug>                    the page's link to the browser client, on the same origin
  * ```
  *
@@ -20,7 +20,7 @@
  * rule becomes weaker.
  */
 
-import { APP_LINK_SCHEME, isAppLinkProtocol } from "./link-schemes";
+import { isAppLinkProtocol, WEB_BUTTON_LINK_SCHEME } from "./link-schemes";
 
 export const OPENBOT_PLUGIN_ORIGIN = "https://openbot.run";
 export const OPENBOT_PLUGIN_PATH_PREFIX = "/plugins/";
@@ -61,7 +61,7 @@ export function pluginSlugFromWebAppSearch(search: string): string | null {
 /** The link the page's button opens, which raises the app on this listing. */
 export function createPokebotsPluginUrl(slug: string): string {
   assertPluginSlug(slug);
-  return `${APP_LINK_SCHEME}://${OPENBOT_PLUGIN_HOST}/${slug}`;
+  return `${WEB_BUTTON_LINK_SCHEME}://${OPENBOT_PLUGIN_HOST}/${slug}`;
 }
 
 /**

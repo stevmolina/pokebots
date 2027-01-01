@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { mkdir, writeFile } from "node:fs/promises";
 import { createAgentTemplateShareUrl, createPokebotsAgentTemplateUrl } from "@pokebots/contracts/agent-template-links";
 import { createInviteUrl, parseInviteUrl, toPokebotsInviteUrl } from "@pokebots/contracts/invite-links";
+import { WEB_BUTTON_LINK_SCHEME } from "@pokebots/contracts/link-schemes";
 import { createMarketplaceShareUrl, createPokebotsMarketplaceUrl } from "@pokebots/contracts/marketplace-links";
 import { createPluginShareUrl, createPokebotsPluginUrl } from "@pokebots/contracts/plugin-links";
 import { readIncomingLink, redirectIncomingLink } from "../apps/mobile/src/features/links/model/incoming-links";
@@ -40,13 +41,13 @@ const listings = [
 ] as const;
 
 assert.ok(createInviteUrl(invite) === `https://openbot.run/join${query}`);
-// A shared invitation of a self-hosted account service keeps the released scheme; the site button does not.
+// A shared invitation of a self-hosted account service keeps the released scheme, and so do the site buttons until installed apps read both.
 const selfHostedInvite = { ...invite, apiUrl: "https://accounts.example" };
 const selfHostedOptions = { selfHostedApiOrigin: "https://accounts.example" };
 assert.ok(createInviteUrl(selfHostedInvite, selfHostedOptions).startsWith("openbot://join?"));
-assert.ok(toPokebotsInviteUrl(`https://openbot.run/join${query}`) === `pokebots://join${query}`);
+assert.ok(toPokebotsInviteUrl(`https://openbot.run/join${query}`) === `${WEB_BUTTON_LINK_SCHEME}://join${query}`);
 for (const [app, share, path, kind] of listings) {
-  assert.equal(app, `pokebots://${path}`);
+  assert.equal(app, `${WEB_BUTTON_LINK_SCHEME}://${path}`);
   assert.equal(share, `https://openbot.run/${path}`);
   const expected = parseDeepLink(app);
   assert.equal(expected?.kind, kind);

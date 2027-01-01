@@ -1,5 +1,5 @@
 import { AppLogo } from "@pokebots/brand";
-import { APP_LINK_SCHEME, LEGACY_LINK_SCHEME } from "@pokebots/contracts/link-schemes";
+import { APP_LINK_SCHEME, LEGACY_LINK_SCHEME, WEB_BUTTON_LINK_SCHEME } from "@pokebots/contracts/link-schemes";
 import {
   WEB_MESSAGING_INSTALL_KEY_PREFIX,
   type WebMessagingInstallPlatform,
@@ -78,7 +78,7 @@ const MESSAGING_PROVIDERS: Record<WebMessagingInstallPlatform, MessagingProvider
  * nonce and the server's public key. So this page cannot start it again. "Try again" brings the
  * visitor back to the app or to the browser client, where the connect button is.
  */
-const APP_URL = `${APP_LINK_SCHEME}://`;
+const APP_URL = `${WEB_BUTTON_LINK_SCHEME}://`;
 const WEB_CLIENT_URL = "/app";
 
 /** The code comes from the address bar, so only the map's own keys count, not `constructor` and others. */

@@ -6,7 +6,7 @@
  * https://app.pokebots.xyz/app?host=<serverId>&bot=<agentId>
  * https://app.pokebots.xyz/app?host=<serverId>&bot=<agentId>&session=<sessionId>
  * https://app.pokebots.xyz/app?host=<serverId>&channel=<channelId>
- * pokebots://open?host=<serverId>&bot=<agentId>&session=<sessionId>
+ * openbot://open?host=<serverId>&bot=<agentId>&session=<sessionId>
  * ```
  *
  * Web links point to `/app` with query parameters because `/app` is the single web client route
@@ -16,12 +16,12 @@
  * (`marketplaceAgent`, `marketplaceSkill`), and Web Push (`pushServer`, `pushAgent`, `pushChannel`)
  * parameters so none of those flows are shadowed.
  *
- * The `pokebots://open?...` form opens the desktop app directly and enables a one-tap "Open in App"
+ * The `openbot://open?...` form opens the desktop app directly and enables a one-tap "Open in App"
  * handoff from iOS Safari to the native iOS app without requiring a paid Apple Developer account or
  * Universal Links entitlements.
  */
 
-import { APP_LINK_SCHEME, isAppLinkProtocol } from "./link-schemes";
+import { isAppLinkProtocol, WEB_BUTTON_LINK_SCHEME } from "./link-schemes";
 
 export const POKEBOTS_WEB_APP_ORIGIN = "https://app.pokebots.xyz";
 export const OPENBOT_WEB_APP_ORIGIN = "https://openbot.run";
@@ -137,10 +137,10 @@ export function createEntityShareUrl(
   return `${origin}${createWebAppEntityPath(target)}`;
 }
 
-/** The custom-scheme link (`pokebots://open?...`) for desktop and iOS/Android native app handoff. */
+/** The custom-scheme link (`openbot://open?...`) for desktop and iOS/Android native app handoff. */
 export function createPokebotsEntityUrl(target: EntityLinkTarget): string {
   const normalized = normalizeEntityLinkTarget(target);
-  const url = new URL(`${APP_LINK_SCHEME}://${ENTITY_LINK_SCHEME_HOST}`);
+  const url = new URL(`${WEB_BUTTON_LINK_SCHEME}://${ENTITY_LINK_SCHEME_HOST}`);
   writeEntityParams(url.searchParams, normalized);
   return url.toString();
 }
