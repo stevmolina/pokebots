@@ -17,6 +17,7 @@ import {
   collectionFeedUrl,
   collectionIndexUrl,
 } from "./content-collection";
+import { ADAPTED_AUTHOR } from "./news";
 import { PLUGIN_PAGE_SOCIAL_IMAGE, pluginUrl } from "./plugin-pages";
 import type { SitePlugin } from "./plugins";
 import {
@@ -159,6 +160,13 @@ export function articleHead(
   };
 }
 
+// The name of an adapted article is a credit line, not a person.
+function structuredAuthor(article: CollectionArticle) {
+  return article.author === ADAPTED_AUTHOR
+    ? { "@type": "Organization", name: "Pokebots", url: OPENBOT_SITE_URL }
+    : { "@type": "Person", name: article.author };
+}
+
 // schema.org wants an absolute URL for every entity it can resolve, and a
 // `mainEntityOfPage` that matches the canonical. Google drops the date from a
 // result when those disagree with each other.
@@ -172,7 +180,7 @@ function articleStructuredData(collection: ContentCollection, article: Collectio
     image: articleOgImageUrl(collection, article.slug, siteUrl),
     datePublished: `${article.publishedAt}T00:00:00Z`,
     dateModified: `${article.updatedAt ?? article.publishedAt}T00:00:00Z`,
-    author: { "@type": "Person", name: article.author },
+    author: structuredAuthor(article),
     publisher: {
       "@type": "Organization",
       name: "Pokebots",
@@ -232,7 +240,7 @@ function collectionStructuredData(collection: ContentCollection, siteUrl: string
       headline: article.title,
       description: article.description,
       datePublished: `${article.publishedAt}T00:00:00Z`,
-      author: { "@type": "Person", name: article.author },
+      author: structuredAuthor(article),
       url: articleUrl(collection, article.slug, siteUrl),
     })),
   };

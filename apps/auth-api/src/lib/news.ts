@@ -10,6 +10,10 @@ import { type ContentCollection, publishedFirst } from "./content-collection";
 
 export const NEWS_AUTHOR = "Norbert Bodziony";
 
+// Articles that changed after their author wrote them. The byline must not say that the author
+// wrote the changed words, but it must still credit the author.
+export const ADAPTED_AUTHOR = `Pokebots, adapted from ${NEWS_AUTHOR}`;
+
 export const NEWS_COLLECTION: ContentCollection<"news"> = {
   id: "news",
   indexRoute: "/news",
@@ -41,7 +45,7 @@ export const NEWS_COLLECTION: ContentCollection<"news"> = {
       description:
         "Workspaces, conversations and attachments live in a SQLite database you own. Here is what that rules out, and the one thing it does not.",
       publishedAt: "2026-09-08",
-      author: NEWS_AUTHOR,
+      author: ADAPTED_AUTHOR,
     },
     {
       slug: "one-agent-many-providers",
@@ -49,7 +53,7 @@ export const NEWS_COLLECTION: ContentCollection<"news"> = {
       description:
         "An agent keeps its workspace, its thread and its identity when you move it between Codex, Claude and Grok. Switching model should not cost you the context.",
       publishedAt: "2026-08-27",
-      author: NEWS_AUTHOR,
+      author: ADAPTED_AUTHOR,
     },
     {
       slug: "channels-put-agents-in-one-room",
@@ -82,7 +86,7 @@ export const NEWS_COLLECTION: ContentCollection<"news"> = {
         "Learn how self-hosting a Pokebots team server works, where conversations and files live, what the account service handles, and who is responsible for uptime.",
       publishedAt: "2026-07-11",
       updatedAt: "2026-10-07",
-      author: NEWS_AUTHOR,
+      author: ADAPTED_AUTHOR,
     },
     {
       slug: "what-gets-redacted-before-it-leaves",

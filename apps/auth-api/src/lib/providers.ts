@@ -5,7 +5,7 @@
 // No JSX here, for the same reason `content-collection.ts` holds none.
 
 import { type ContentCollection, publishedFirst } from "./content-collection";
-import { NEWS_AUTHOR } from "./news";
+import { ADAPTED_AUTHOR } from "./news";
 
 export const PROVIDERS_COLLECTION: ContentCollection<"providers"> = {
   id: "providers",
@@ -30,7 +30,7 @@ export const PROVIDERS_COLLECTION: ContentCollection<"providers"> = {
       description:
         "Run Claude Code in Pokebots on macOS, Windows or Linux. Sign in with your Claude plan, then give it a team, shared channels and an app on your phone.",
       publishedAt: "2026-10-03",
-      author: NEWS_AUTHOR,
+      author: ADAPTED_AUTHOR,
     },
     {
       slug: "codex",
@@ -38,7 +38,7 @@ export const PROVIDERS_COLLECTION: ContentCollection<"providers"> = {
       description:
         "Run OpenAI Codex in Pokebots on macOS, Windows or Linux. Sign in with ChatGPT, then give Codex a team, shared channels and an app on your phone.",
       publishedAt: "2026-10-03",
-      author: NEWS_AUTHOR,
+      author: ADAPTED_AUTHOR,
     },
     {
       slug: "gemini",
@@ -46,7 +46,7 @@ export const PROVIDERS_COLLECTION: ContentCollection<"providers"> = {
       description:
         "Run the Gemini coding agent in Pokebots on macOS, Windows or Linux. Sign in with Google, then give it a team, shared channels and an app on your phone.",
       publishedAt: "2026-10-03",
-      author: NEWS_AUTHOR,
+      author: ADAPTED_AUTHOR,
     },
     {
       slug: "grok",
@@ -54,7 +54,7 @@ export const PROVIDERS_COLLECTION: ContentCollection<"providers"> = {
       description:
         "Run the Grok coding agent in Pokebots on macOS, Windows or Linux. Sign in with xAI, then give it a team, shared channels and an app on your phone.",
       publishedAt: "2026-10-03",
-      author: NEWS_AUTHOR,
+      author: ADAPTED_AUTHOR,
     },
     {
       slug: "cursor",
@@ -62,7 +62,7 @@ export const PROVIDERS_COLLECTION: ContentCollection<"providers"> = {
       description:
         "Run the Cursor agent outside the editor, in Pokebots on macOS, Windows or Linux. Give it a team and shared channels with agents on other providers.",
       publishedAt: "2026-10-03",
-      author: NEWS_AUTHOR,
+      author: ADAPTED_AUTHOR,
     },
     {
       slug: "opencode",
@@ -70,7 +70,7 @@ export const PROVIDERS_COLLECTION: ContentCollection<"providers"> = {
       description:
         "Run OpenCode in Pokebots on macOS, Windows or Linux, with its free models and no account. Give it a team and shared channels with agents on other providers.",
       publishedAt: "2026-10-03",
-      author: NEWS_AUTHOR,
+      author: ADAPTED_AUTHOR,
     },
     {
       slug: "cline",
@@ -78,7 +78,7 @@ export const PROVIDERS_COLLECTION: ContentCollection<"providers"> = {
       description:
         "Run the Cline agent without an editor, in Pokebots on macOS, Windows or Linux. Give it a team and shared channels with agents on other providers.",
       publishedAt: "2026-10-03",
-      author: NEWS_AUTHOR,
+      author: ADAPTED_AUTHOR,
     },
     {
       slug: "local-models",
@@ -86,7 +86,7 @@ export const PROVIDERS_COLLECTION: ContentCollection<"providers"> = {
       description:
         "Run a coding agent on a model from Ollama or LM Studio, in Pokebots on macOS, Windows or Linux. The model and your files stay on your computer.",
       publishedAt: "2026-10-03",
-      author: NEWS_AUTHOR,
+      author: ADAPTED_AUTHOR,
     },
     {
       slug: "muse-code",
@@ -94,7 +94,7 @@ export const PROVIDERS_COLLECTION: ContentCollection<"providers"> = {
       description:
         "Run Muse Code in Pokebots on macOS, Windows or Linux. Sign in with your Meta account, then give it a team, shared channels and an app on your phone.",
       publishedAt: "2026-10-24",
-      author: NEWS_AUTHOR,
+      author: ADAPTED_AUTHOR,
     },
     {
       slug: "pi",
@@ -102,7 +102,7 @@ export const PROVIDERS_COLLECTION: ContentCollection<"providers"> = {
       description:
         "Run the Pi coding agent in Pokebots on macOS, Windows or Linux, with the providers you sign in to. Give it a team and shared channels with agents on other providers.",
       publishedAt: "2026-10-24",
-      author: NEWS_AUTHOR,
+      author: ADAPTED_AUTHOR,
     },
     {
       slug: "inception",
@@ -110,7 +110,7 @@ export const PROVIDERS_COLLECTION: ContentCollection<"providers"> = {
       description:
         "Run a coding agent on Inception's Mercury diffusion models, in Pokebots on macOS, Windows or Linux. Give it a team and shared channels with agents on other providers.",
       publishedAt: "2026-10-24",
-      author: NEWS_AUTHOR,
+      author: ADAPTED_AUTHOR,
     },
     {
       slug: "custom-agents",
@@ -118,7 +118,7 @@ export const PROVIDERS_COLLECTION: ContentCollection<"providers"> = {
       description:
         "Run any Agent Client Protocol agent in Pokebots on macOS, Windows or Linux, such as Goose, Qwen Code or GitHub Copilot CLI. Give it a team and an app on your phone.",
       publishedAt: "2026-10-24",
-      author: NEWS_AUTHOR,
+      author: ADAPTED_AUTHOR,
     },
   ]),
 };

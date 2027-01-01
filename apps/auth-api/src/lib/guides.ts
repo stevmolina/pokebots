@@ -5,7 +5,7 @@
 // instructions for adding a guide live in CONTRIBUTING.md instead.
 
 import { type ContentCollection, publishedFirst } from "./content-collection";
-import { NEWS_AUTHOR } from "./news";
+import { ADAPTED_AUTHOR, NEWS_AUTHOR } from "./news";
 
 export const GUIDES_COLLECTION: ContentCollection<"guides"> = {
   id: "guides",
@@ -30,7 +30,7 @@ export const GUIDES_COLLECTION: ContentCollection<"guides"> = {
       description:
         "Follow a practical AI agent workflow in Pokebots. Write a clear brief, check official sources, save a result and review it before you share it.",
       publishedAt: "2026-11-12",
-      author: NEWS_AUTHOR,
+      author: ADAPTED_AUTHOR,
     },
     {
       slug: "ai-teammates-vs-ai-chatbots",
@@ -38,7 +38,7 @@ export const GUIDES_COLLECTION: ContentCollection<"guides"> = {
       description:
         "See when a quick AI chat is enough and how to divide research, writing and review between Pokebots agents that can pass files to each other.",
       publishedAt: "2026-11-10",
-      author: NEWS_AUTHOR,
+      author: ADAPTED_AUTHOR,
     },
     {
       slug: "ai-workspace-vs-chat",
@@ -46,7 +46,7 @@ export const GUIDES_COLLECTION: ContentCollection<"guides"> = {
       description:
         "Compare an AI agent workspace with chat history in Pokebots. See how saved files, shared work and model changes affect an ongoing research task.",
       publishedAt: "2026-11-03",
-      author: NEWS_AUTHOR,
+      author: ADAPTED_AUTHOR,
     },
     {
       slug: "install-openbot-vps",
@@ -54,7 +54,7 @@ export const GUIDES_COLLECTION: ContentCollection<"guides"> = {
       description:
         "Install OpenBot on a VPS with Ubuntu or Docker. Connect the server to your account, set up an AI provider, and manage updates, logs and backups.",
       publishedAt: "2026-10-30",
-      author: NEWS_AUTHOR,
+      author: ADAPTED_AUTHOR,
     },
     {
       slug: "import-hermes-agents",
@@ -62,7 +62,7 @@ export const GUIDES_COLLECTION: ContentCollection<"guides"> = {
       description:
         "Import your Hermes Agent profiles into Pokebots. Choose what to bring over, review instructions, memories and skills, and check your agents after import.",
       publishedAt: "2026-10-27",
-      author: NEWS_AUTHOR,
+      author: ADAPTED_AUTHOR,
     },
     {
       slug: "import-grok-bot-agents",
@@ -70,7 +70,7 @@ export const GUIDES_COLLECTION: ContentCollection<"guides"> = {
       description:
         "Move your Grok Bot agents into Pokebots with one ZIP export. Follow the steps for instructions, skills, memories, routines and optional files.",
       publishedAt: "2026-10-23",
-      author: NEWS_AUTHOR,
+      author: ADAPTED_AUTHOR,
     },
     {
       slug: "ai-agents-examples",
@@ -78,7 +78,7 @@ export const GUIDES_COLLECTION: ContentCollection<"guides"> = {
       description:
         "Explore 20 practical AI agent examples for research, content, coding and daily operations. Each Pokebots task ends with a result you can review.",
       publishedAt: "2026-10-20",
-      author: NEWS_AUTHOR,
+      author: ADAPTED_AUTHOR,
     },
     {
       slug: "ai-agents-vs-agentic-ai",
@@ -86,7 +86,7 @@ export const GUIDES_COLLECTION: ContentCollection<"guides"> = {
       description:
         "AI agents vs agentic AI, explained with a simple Pokebots example. See what an agent is, what makes its work agentic, and when one agent is enough.",
       publishedAt: "2026-10-16",
-      author: NEWS_AUTHOR,
+      author: ADAPTED_AUTHOR,
     },
     {
       slug: "agentic-ai-definition",
@@ -94,7 +94,7 @@ export const GUIDES_COLLECTION: ContentCollection<"guides"> = {
       description:
         "What is agentic AI? Compare Pokebots agents with a typical chatbot: ongoing tasks, saved files, source checking and handoffs between agents.",
       publishedAt: "2026-10-13",
-      author: NEWS_AUTHOR,
+      author: ADAPTED_AUTHOR,
     },
     {
       slug: "openbot-hosted-servers",
@@ -110,7 +110,7 @@ export const GUIDES_COLLECTION: ContentCollection<"guides"> = {
       description:
         "Browse the Pokebots Marketplace, install agents, plugins, and skills, and submit your own agent for review.",
       publishedAt: "2026-09-29",
-      author: NEWS_AUTHOR,
+      author: ADAPTED_AUTHOR,
     },
     {
       slug: "what-are-ai-agents",
@@ -118,7 +118,7 @@ export const GUIDES_COLLECTION: ContentCollection<"guides"> = {
       description:
         "What are AI agents, how do they work, and when are they useful? A practical guide to their tools, use cases, and limits.",
       publishedAt: "2026-09-24",
-      author: NEWS_AUTHOR,
+      author: ADAPTED_AUTHOR,
     },
     {
       slug: "pokebots-101",
@@ -126,7 +126,7 @@ export const GUIDES_COLLECTION: ContentCollection<"guides"> = {
       description:
         "What Pokebots is, what an agent keeps between runs, and how to get one doing real work on your computer. Start here if you have not opened the app yet.",
       publishedAt: "2026-09-12",
-      author: NEWS_AUTHOR,
+      author: ADAPTED_AUTHOR,
     },
     {
       slug: "wtf-is-pokebots",
@@ -134,7 +134,7 @@ export const GUIDES_COLLECTION: ContentCollection<"guides"> = {
       description:
         "A practical explanation of models, providers, agents, and the local-first workspace that brings them together.",
       publishedAt: "2026-09-15",
-      author: NEWS_AUTHOR,
+      author: ADAPTED_AUTHOR,
     },
   ]),
 };

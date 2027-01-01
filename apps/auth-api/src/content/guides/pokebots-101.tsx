@@ -10,13 +10,13 @@ export function Pokebots101() {
   return (
     <>
       <p>
-        I built OpenBot because I wanted teammates, not chats. A chat window forgets. A teammate keeps the folder it
-        works in, the history of what it did, and a name you can call it by. Tomorrow morning it is still those things,
-        on a different model, after a restart.
+        Pokebots is for teammates, not chats. A chat window forgets. A teammate keeps the folder it works in, the
+        history of what it did, and a name you can call it by. Tomorrow morning it is still those things, on a different
+        model, after a restart.
       </p>
       <p>
-        This is the page I would send someone who has never opened the app. It covers what Pokebots is, what an agent
-        actually owns, and how to get one doing work you can check.
+        This page is for someone who has never opened the app. It covers what Pokebots is, what an agent actually owns,
+        and how to get one doing work you can check.
       </p>
 
       <h2>What Pokebots is</h2>
@@ -185,7 +185,7 @@ export function Pokebots101() {
 
       <h2>What is next</h2>
       <p>
-        <Link to="/news">The news section</Link> is where I write about the decisions behind these parts.{" "}
+        <Link to="/news">The news section</Link> covers the decisions behind these parts.{" "}
         <Link to="/guides">The guides section</Link> is where the how-to pages collect. The{" "}
         <a href={OPENBOT_LINKS.repository} target="_blank" rel={EXTERNAL_LINK_REL}>
           repository
