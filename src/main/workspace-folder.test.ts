@@ -17,6 +17,7 @@ import { MailboxStore } from "../backend/mailbox-store";
 import { OpenBotDatabase } from "../backend/openbot-database";
 import {
   mounted,
+  PREVIOUS_WORKSPACE_FOLDER_NAME as OLD,
   prepareWorkspaceFolder,
   rollbackWorkspaceFolder,
   usedByAnotherProcess,
@@ -36,13 +37,13 @@ async function computer() {
   const userData = join(appData, "Pokebots");
   await mkdir(home, { recursive: true });
   await mkdir(userData, { recursive: true });
-  const previous = join(home, "OpenBot");
+  const previous = join(home, OLD);
   const target = join(home, "Pokebots");
   const claude = join(home, ".claude");
   const options: WorkspaceFolderOptions = {
     home,
     userData,
-    otherDataFolders: [join(appData, "OpenBot")],
+    otherDataFolders: [join(appData, OLD)],
     claudeConfigFolders: [claude],
     usedByAnotherProcess: () => false,
   };
@@ -187,7 +188,7 @@ describe("the agent folder move", () => {
     await expectEverythingOpens(pc, pc.target);
     expect(rollbackWorkspaceFolder(pc.options)).toEqual({ root: pc.previous, status: "rolled-back" });
     expect(lstatSync(pc.previous).isDirectory()).toBe(true);
-    expect(readlinkSync(pc.target)).toBe("OpenBot");
+    expect(readlinkSync(pc.target)).toBe(OLD);
     expect(prepareWorkspaceFolder(pc.options)).toEqual({ root: pc.previous, status: "rolled-back" });
     await expectEverythingOpens(pc, pc.previous);
   });
@@ -232,8 +233,8 @@ describe("a folder that stays at ~/OpenBot", () => {
 
   it("the official app has data on this computer", async () => {
     const pc = await earlierInstall();
-    await mkdir(join(pc.appData, "OpenBot"), { recursive: true });
-    await writeFile(join(pc.appData, "OpenBot", "openbot.db"), "");
+    await mkdir(join(pc.appData, OLD), { recursive: true });
+    await writeFile(join(pc.appData, OLD, "openbot.db"), "");
     await expectKept(pc, "shared");
   });
 
@@ -280,7 +281,7 @@ describe("a folder that stays at ~/OpenBot", () => {
 
   it("is a link that the user made to another disk", async () => {
     const pc = await earlierInstall();
-    const disk = join(pc.root, "disk", "OpenBot");
+    const disk = join(pc.root, "disk", OLD);
     await mkdir(dirname(disk), { recursive: true });
     renameSync(pc.previous, disk);
     await symlink(disk, pc.previous);
