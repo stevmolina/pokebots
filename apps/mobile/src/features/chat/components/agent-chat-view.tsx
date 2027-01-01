@@ -45,7 +45,7 @@ import { useAgentMentionReferences } from "../model/use-agent-mention-references
 import { useAgentMentionSkills } from "../model/use-agent-mention-skills";
 import { useProgressUpdates } from "../model/use-progress-updates";
 import { noteChatFresh, noteChatOpened, noteChatOpenFailed } from "../model/visible-timing";
-import { ChatInlineStatusRow } from "./chat-inline-status-row";
+import { ChatSessionsTray } from "./chat-sessions-tray";
 import { MAIN_THREAD_ID, useChatThreadMenu } from "./chat-thread-menu";
 import { ChatView } from "./chat-view";
 import { useAgentBackdrops } from "./use-agent-backdrops";
@@ -223,13 +223,6 @@ export function MobileChatView({
     () => withSignInFailures(withFailureReasons(projected, queue.deliveries), conversation?.messages ?? []),
     [projected, queue.deliveries, conversation?.messages],
   );
-  const latestRoutineMarker = useMemo((): RoutineMarker | null => {
-    for (let i = messages.length - 1; i >= 0; i--) {
-      const msg = messages[i];
-      if (msg && msg.kind === "routine") return msg as RoutineMarker;
-    }
-    return null;
-  }, [messages]);
   const [historyLoadFailed, setHistoryLoadFailed] = useState(false);
   const [catchingUp, setCatchingUp] = useState(false);
   useLayoutEffect(
@@ -348,7 +341,7 @@ export function MobileChatView({
             ? null
             : historyLoadFailed
               ? "failed"
-              : "saved";
+              : null;
   // A message in the store that the chat shows no row for, such as a thinking step. The NEW line
   // moves to the next row that has one, and the list opens at the latest message when none has.
   const focusRowMissing = focus?.loaded === true && !focus.unread && chatRowIndex(messages, focus.messageId) < 0;
@@ -527,18 +520,13 @@ export function MobileChatView({
   const working = Boolean(conversation?.activeTurnId);
   // One element while its inputs stay, so a new render of this screen does not draw the list again.
   // The active side sessions show as one quiet tray row above the composer, as on the desktop.
-  const activityAccessory = useMemo(
-    () => (
+  const activityAccessory = useCallback(
+    (routine: RoutineMarker | null) => (
       <>
         {workChannel && workActivity ? (
           <ChatChannelWorkRow channel={workChannel} activity={workActivity} serverId={agent.serverId} />
         ) : null}
-        <ChatInlineStatusRow
-          routineMarker={latestRoutineMarker}
-          tasks={tasks}
-          serverId={agent.serverId}
-          agentId={agent.id}
-        />
+        <ChatSessionsTray agent={agent} routine={routine} />
         <QueueWaitLine serverId={agent.serverId} agentId={agent.id} working={working} />
         <SteerWaitLine serverId={agent.serverId} agentId={agent.id} />
       </>

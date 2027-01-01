@@ -30,7 +30,7 @@ import { ChatComposer, type MentionReference, type MentionSkill } from "@/featur
 import { ChatEndPullRing, useChatEndPull } from "@/features/chat/components/chat-end-pull";
 import { ChatGlassIconButton } from "@/features/chat/components/chat-glass-icon-button";
 import { ChatHeader } from "@/features/chat/components/chat-header";
-import { ChatMessageList } from "@/features/chat/components/chat-message-list";
+import { ChatHistoryNotice, ChatMessageList } from "@/features/chat/components/chat-message-list";
 import { type ChatSignIn, ChatSignInContext } from "@/features/chat/components/chat-provider-sign-in";
 import type { ChatThreadMenu } from "@/features/chat/components/chat-thread-menu";
 import type { ComposerContextMeter } from "@/features/chat/components/composer-context-ring";
@@ -45,6 +45,7 @@ import {
   type ChatMessage,
   type PendingChatMessage,
   presentChatMessages,
+  type RoutineMarker,
 } from "@/features/chat/model/chat-messages";
 import type { RoomMentionAgent } from "@/features/chat/model/room-mention-agents";
 import {
@@ -147,7 +148,7 @@ export interface ChatViewProps {
    * The phone's copy is not the server's current page. `gone` replaces the messages with the
    * unavailable line. The others are a line above the connection status.
    */
-  savedCopy?: "saved" | "updating" | "waiting" | "failed" | "gone" | null;
+  savedCopy?: "waiting" | "failed" | "gone" | null;
   /** Whether the person can write here. A message waits on this phone while the server is offline. */
   canSend: boolean;
   /** A note in place of the composer that says why the person cannot write here. */
@@ -211,7 +212,7 @@ export interface ChatViewProps {
   /** The steps row of each finished channel turn with no answer, by the row of its first thought. */
   channelTurnSummaries?: ReadonlyMap<string, TurnStepsSummary>;
   /** Rows under the agent's activity, such as the tasks that the agent works on. */
-  activityAccessory?: ReactNode;
+  activityAccessory?: (routine: RoutineMarker | null) => ReactNode;
   /** The agent's threads, in the menu of the agent's name in the header. */
   threadMenu?: ChatThreadMenu;
   /** How full the agent chat's context is, as a ring in the open composer. A channel has none. */
@@ -1535,7 +1536,7 @@ export function ChatView({
                     // so it is left out and does not draw the list again.
                     questionForm={questionForm?.messageId ? questionForm : undefined}
                     onSelectQuestion={readOnly ? undefined : onSelectQuestion}
-                    activityAccessory={activityAccessory}
+                    activityAccessory={detached ? activityAccessory?.(null) : activityAccessory}
                     approvals={readOnly ? undefined : approvals}
                     browserRequests={chatBrowserRequests}
                     serverName={server?.name ?? ""}
@@ -1604,24 +1605,7 @@ export function ChatView({
                   </View>
                 ) : null}
                 <View style={{ paddingLeft: insets.left, paddingRight: insets.right }}>
-                  {savedCopy === "updating" ||
-                  savedCopy === "waiting" ||
-                  savedCopy === "failed" ? (
-                    <Typography.Paragraph
-                      type="body-xs"
-                      numberOfLines={2}
-                      accessibilityLiveRegion="polite"
-                      className="py-1.5 text-text-secondary"
-                    >
-                      {t(
-                        savedCopy === "updating"
-                          ? "mobile.chat.history.savedUpdating"
-                          : savedCopy === "waiting"
-                            ? "mobile.chat.history.savedWaiting"
-                            : "mobile.chat.history.savedFailed",
-                      )}
-                    </Typography.Paragraph>
-                  ) : null}
+                  <ChatHistoryNotice state={savedCopy} retry={fetchHistory} />
                   <ConnectionStatus
                     server={server}
                     usable={ready}
