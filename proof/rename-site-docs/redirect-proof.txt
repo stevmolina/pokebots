@@ -1,0 +1,10 @@
+/guides/openbot-101 -> 301 /guides/pokebots-101
+/guides/wtf-is-openbot.md -> 301 /guides/wtf-is-pokebots.md
+/guides/og/openbot-marketplace.png -> 301 /guides/og/pokebots-marketplace.png
+/guides/art/card/openbot-101.webp -> 301 /guides/art/card/pokebots-101.webp
+/news/openbot-vs-grokbot -> 301 /compare/grok-bot
+/guides/pokebots-101 -> 200
+/guides/wtf-is-pokebots.md -> 200
+/guides/og/pokebots-marketplace.png -> 404
+/guides/art/card/pokebots-101.webp -> 404
+/guides -> 200
