@@ -171,11 +171,11 @@ const preview = (feedback: Feedback) =>
     recentErrors: sourceText("status.agent.feedbackRecentErrors"),
     sameAs: (issue) => sourceText("status.agent.feedbackSameAs", { issue: String(issue) }),
   });
-/** `openbot.send_feedback` with a bug: the agent offers to send it to the OpenBot team. */
+/** `pokebots.send_feedback` with a bug: the agent offers to send it to the OpenBot team. */
 export const ReportProblem: Story = {
   args: { agentName: "Chief", approval: feedbackApproval(preview(bugReport)) },
 };
-/** `openbot.send_feedback` with a feature idea: the same card, with what the user wants and why. */
+/** `pokebots.send_feedback` with a feature idea: the same card, with what the user wants and why. */
 export const SendIdea: Story = {
   args: {
     agentName: "Chief",
@@ -189,7 +189,7 @@ export const ReportProblemWithErrors: Story = {
     approval: feedbackApproval(
       preview({
         ...bugReport,
-        recentErrors: "openbot.history_search: The query is too long.\nThe provider stopped: 529 Overloaded",
+        recentErrors: "pokebots.history_search: The query is too long.\nThe provider stopped: 529 Overloaded",
         sameAs: 6812,
       }),
     ),
