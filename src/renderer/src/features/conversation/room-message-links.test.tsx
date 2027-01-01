@@ -5,6 +5,9 @@ import { describe, expect, it, vi } from "vitest";
 import { channelStoryMemberMessage } from "../../../stories/channel-story-support";
 import { StoryConversation } from "../../../stories/conversation-story-support";
 import { createMockPokebots } from "../../../stories/mock-pokebots";
+// A click opens the browser panel, which loads this chunk. Loaded here first, it cannot still be
+// loading when a fast test ends and its environment closes.
+import "./BrowserFullViewAdapter";
 import type { ConversationChannelSource } from "./conversation-types";
 
 const url = "https://gloss.stevmolina.com/";
