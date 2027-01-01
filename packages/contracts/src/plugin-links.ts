@@ -20,6 +20,8 @@
  * rule becomes weaker.
  */
 
+import { isAppLinkProtocol, WEB_BUTTON_LINK_SCHEME } from "./link-schemes";
+
 export const OPENBOT_PLUGIN_ORIGIN = "https://openbot.run";
 export const OPENBOT_PLUGIN_PATH_PREFIX = "/plugins/";
 export const OPENBOT_PLUGIN_HOST = "plugins";
@@ -57,9 +59,9 @@ export function pluginSlugFromWebAppSearch(search: string): string | null {
 }
 
 /** The link the page's button opens, which raises the app on this listing. */
-export function createOpenBotPluginUrl(slug: string): string {
+export function createPokebotsPluginUrl(slug: string): string {
   assertPluginSlug(slug);
-  return `openbot://${OPENBOT_PLUGIN_HOST}/${slug}`;
+  return `${WEB_BUTTON_LINK_SCHEME}://${OPENBOT_PLUGIN_HOST}/${slug}`;
 }
 
 /**
@@ -94,8 +96,7 @@ export function parsePluginUrl(value: string): string {
     url.protocol === "https:" &&
     url.origin === OPENBOT_PLUGIN_ORIGIN &&
     url.pathname.startsWith(OPENBOT_PLUGIN_PATH_PREFIX);
-  const customScheme =
-    (url.protocol === "openbot:" || url.protocol === "pokebots:") && url.hostname === OPENBOT_PLUGIN_HOST;
+  const customScheme = isAppLinkProtocol(url.protocol) && url.hostname === OPENBOT_PLUGIN_HOST;
   if (
     (!canonical && !customScheme) ||
     url.username !== "" ||

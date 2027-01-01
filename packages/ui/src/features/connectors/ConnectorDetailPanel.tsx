@@ -1,3 +1,4 @@
+import { messagingBotName } from "@pokebots/contracts/ipc";
 import { Match, Switch } from "solid-js";
 import type { TextValue } from "../../text";
 import {
@@ -182,7 +183,7 @@ export function connectorSummary(detail: ConnectorDetail, t: TextValue["t"]): Co
           state.attention > 0
             ? t(text.attentionTitle, { count: state.attention })
             : workspace === undefined
-              ? t(text.description)
+              ? t(text.description, { botName: messagingBotName(connections) })
               : orchestrator
                 ? t(text.summaryConnected, { workspace })
                 : t(text.summaryNoAgent, { workspace }),
@@ -257,7 +258,9 @@ export function connectorDescription(detail: ConnectorDetail, t: TextValue["t"])
     }
     case "slack":
     case "discord":
-      return t(messagingPlatformText(detail.id).description);
+      return t(messagingPlatformText(detail.id).description, {
+        botName: messagingBotName(detail.props.connections),
+      });
     case "telegram":
       return t("connector.telegram.description");
     case "whatsapp":

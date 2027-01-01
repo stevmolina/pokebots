@@ -611,7 +611,7 @@ try {
       assert.equal(started.status, "waiting");
       const waiting = await linkState(messaging, (state) => state.qr !== null, "a QR code");
       assert.match(waiting.qr ?? "", /^2@fake-qr-/u);
-      assert.equal(phone.current().config.browser?.[1], "OpenBot", "A QR link does not show as OpenBot.");
+      assert.equal(phone.current().config.browser?.[1], "Pokebots", "A QR link does not show as Pokebots.");
       // The phone's first message comes the moment the device opens, before the transport listens.
       const early = message({ chat: OWNER_JID, fromMe: true, text: "first message after the link" });
       phone.onOpen = early;

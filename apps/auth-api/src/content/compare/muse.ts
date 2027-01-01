@@ -9,7 +9,7 @@ import { type Comparison, OPENBOT_TEXT } from "./comparison";
 export const MUSE_COMPARISON: Comparison = {
   rival: { name: "Muse", mark: "muse" },
   answer:
-    "For most people who want agents for their work, OpenBot is the better choice: your agents use the AI plans you already pay for, such as ChatGPT, Claude, Gemini or Grok, or your own model. They run on your own computer, and the app is free. Choose Muse if you want one personal assistant from Meta that runs on Meta's cloud and helps with email and purchases.",
+    "For most people who want agents for their work, Pokebots is the better choice: your agents use the AI plans you already pay for, such as ChatGPT, Claude, Gemini or Grok, or your own model. They run on your own computer, and the app is free. Choose Muse if you want one personal assistant from Meta that runs on Meta's cloud and helps with email and purchases.",
   chooseOpenBot: [
     "You already pay for ChatGPT, Claude, Gemini, Grok, Cursor, Cline or Muse Code, or you run your own model.",
     "Your files and chats must stay on your own computer, not on Meta's cloud.",
@@ -34,7 +34,7 @@ export const MUSE_COMPARISON: Comparison = {
     {
       icon: "laptop",
       topic: "Where agents work",
-      openbot: "On the computer that runs OpenBot.",
+      openbot: "On the computer that runs Pokebots.",
       rival:
         "On a dedicated cloud computer that Meta hosts, the Muse Secure VM. With your permission, Muse for Mac can also use the apps on your Mac.",
       better: "openbot",
@@ -131,7 +131,7 @@ export const MUSE_COMPARISON: Comparison = {
     },
   ],
   intro:
-    "Both products give you an AI agent that does the work, not only answers: it keeps a memory, works on long tasks and comes back to you. The difference is who the agent works for, where it runs, and which model does the thinking. Muse is one personal assistant on Meta's cloud. OpenBot is a team of agents on your own computer, with the AI plans you choose.",
+    "Both products give you an AI agent that does the work, not only answers: it keeps a memory, works on long tasks and comes back to you. The difference is who the agent works for, where it runs, and which model does the thinking. Muse is one personal assistant on Meta's cloud. Pokebots is a team of agents on your own computer, with the AI plans you choose.",
   sections: [
     {
       title: "Models and the plans you pay for",
@@ -157,7 +157,7 @@ export const MUSE_COMPARISON: Comparison = {
     {
       title: "One assistant or a team",
       openbot:
-        "In OpenBot, each agent has a name, a job and its own workspace. A lead agent can give parts of a task to other agents in a shared channel. You follow their work and step in when a decision needs you. For a team of people, one computer runs the host and the others join it; the chats and files stay on the host. Roles set which agents each member can view, chat with or manage.",
+        "In Pokebots, each agent has a name, a job and its own workspace. A lead agent can give parts of a task to other agents in a shared channel. You follow their work and step in when a decision needs you. For a team of people, one computer runs the host and the others join it; the chats and files stay on the host. Roles set which agents each member can view, chat with or manage.",
       rival:
         "Muse is one personal agent for each person. Side chats keep separate topics apart. Meta describes no way to run several agents, to let agents work together, or to share an agent with coworkers.",
       better: "openbot",
@@ -165,7 +165,7 @@ export const MUSE_COMPARISON: Comparison = {
     {
       title: "Data and privacy",
       openbot:
-        "OpenBot keeps workspaces, conversations, attachments and browser data in a SQLite database on the computer that runs it. OpenBot keeps no other copy. On a hosted OpenBot server, the database is on that server in the EU. An account holds only your profile, team memberships, invitations, sign-in sessions and the settings that let devices find each other.",
+        "Pokebots keeps workspaces, conversations, attachments and browser data in a SQLite database on the computer that runs it. Pokebots keeps no other copy. On a hosted server, the database is on that server in the EU. An account holds only your profile, team memberships, invitations, sign-in sessions and the settings that let devices find each other.",
       rival:
         "Muse keeps your data on your cloud computer at Meta. A separate agent, Sentinel, must approve each action through a connected service and all network traffic, and Muse asks you before sensitive actions such as an email or a purchase. By default, Meta can use your conversations to train its models; you can turn this off in Settings. Meta says it does not give Muse conversations or VM data to its ad systems. A Confidential VM that stops Meta from reading the data in your VM is planned for later in 2026.",
       better: "openbot",
@@ -173,23 +173,23 @@ export const MUSE_COMPARISON: Comparison = {
   ],
   faq: [
     {
-      question: "Is OpenBot an alternative to Meta's Muse?",
+      question: "Is Pokebots an alternative to Meta's Muse?",
       answer:
-        "Yes, if you want your agents on your own computer. Both give you AI agents that do the work and remember it. OpenBot runs a team of agents on your computer with the AI plans you choose. Muse is one personal agent on a cloud computer that Meta hosts, with Meta's own model.",
+        "Yes, if you want your agents on your own computer. Both give you AI agents that do the work and remember it. Pokebots runs a team of agents on your computer with the AI plans you choose. Muse is one personal agent on a cloud computer that Meta hosts, with Meta's own model.",
     },
     {
-      question: "Why choose OpenBot over Muse?",
+      question: "Why choose Pokebots over Muse?",
       answer:
-        "Your agents use the AI plans you already pay for, such as ChatGPT, Claude, Gemini or Grok, or your own model. OpenBot keeps your workspaces, chats and files on your own computer, it runs a team of agents instead of one, and it has desktop apps for macOS, Windows and Linux with no country limit. The app is free, and its source code is on GitHub. Muse is the better fit when you want a personal assistant with no computer to keep on.",
+        "Your agents use the AI plans you already pay for, such as ChatGPT, Claude, Gemini or Grok, or your own model. Pokebots keeps your workspaces, chats and files on your own computer, it runs a team of agents instead of one, and it has desktop apps for macOS, Windows and Linux with no country limit. The app is free, and its source code is on GitHub. Muse is the better fit when you want a personal assistant with no computer to keep on.",
     },
     {
-      question: "Can I use my ChatGPT, Claude or Gemini subscription with OpenBot?",
+      question: "Can I use my ChatGPT, Claude or Gemini subscription with Pokebots?",
       answer: OPENBOT_TEXT.plansFaq,
     },
     {
-      question: "Can OpenBot run Muse?",
+      question: "Can Pokebots run Muse?",
       answer:
-        "OpenBot runs Muse Code, Meta's coding agent, as the provider of an agent. Sign in with your Meta account or save a Meta API key, and the agent uses Meta's Muse Spark models next to your other agents. The Muse app, Meta's personal agent on this page, is a separate product, and OpenBot does not run it.",
+        "Pokebots runs Muse Code, Meta's coding agent, as the provider of an agent. Sign in with your Meta account or save a Meta API key, and the agent uses Meta's Muse Spark models next to your other agents. The Muse app, Meta's personal agent on this page, is a separate product, and Pokebots does not run it.",
     },
     {
       question: "Which model does Muse use?",
@@ -204,27 +204,27 @@ export const MUSE_COMPARISON: Comparison = {
     {
       question: "Does Meta train its models on my Muse chats?",
       answer:
-        "By default, Meta can use your Muse conversations to train and improve its AI models. You can turn this off in the Muse settings. Meta says it does not give Muse conversations or VM data to its ad systems. OpenBot keeps your chats on your computer, and only the provider you choose gets the requests your agents send.",
+        "By default, Meta can use your Muse conversations to train and improve its AI models. You can turn this off in the Muse settings. Meta says it does not give Muse conversations or VM data to its ad systems. Pokebots keeps your chats on your computer, and only the provider you choose gets the requests your agents send.",
     },
     {
-      question: "Do my chats leave my computer with OpenBot?",
+      question: "Do my chats leave my computer with Pokebots?",
       answer:
-        "OpenBot keeps workspaces, conversations and files in a database on the computer that runs it, and OpenBot holds no copy. The provider you choose still gets the requests that your agents send to it.",
+        "Pokebots keeps workspaces, conversations and files in a database on the computer that runs it, and Pokebots holds no copy. The provider you choose still gets the requests that your agents send to it.",
     },
     {
       question: "Do agents keep working when my laptop is closed?",
       answer:
-        "Yes, with both. With OpenBot, run it on a desktop or a server that stays on, or on a hosted OpenBot server, and connect from your laptop or phone. Only that computer must stay on. Muse keeps working on its cloud computer after you close the app.",
+        "Yes, with both. With Pokebots, run it on a desktop or a server that stays on, or on a hosted server, and connect from your laptop or phone. Only that computer must stay on. Muse keeps working on its cloud computer after you close the app.",
     },
     {
       question: "Can I use Muse in Europe?",
       answer:
-        "Not for now. Meta offers Muse in the US and Canada, to people aged 18 or more, and says it is working to bring Muse to more markets, with no countries or dates. OpenBot has no country limit: it runs on your computer in any country, hosted OpenBot servers run in the EU, and each provider tool follows its own availability.",
+        "Not for now. Meta offers Muse in the US and Canada, to people aged 18 or more, and says it is working to bring Muse to more markets, with no countries or dates. Pokebots has no country limit: it runs on your computer in any country, hosted servers run in the EU, and each provider tool follows its own availability.",
     },
     {
-      question: "How much do OpenBot and Muse cost?",
+      question: "How much do Pokebots and Muse cost?",
       answer:
-        "OpenBot is free for noncommercial use, and commercial use needs a separate license. Each provider tool uses its own plan or API key. Muse is free with a weekly usage limit. The Power plan costs $20 a month for 500 million Muse tokens a week, and the Maximum plan costs $100 a month for 3 billion.",
+        "Pokebots is free for noncommercial use, and commercial use needs a separate license. Each provider tool uses its own plan or API key. Muse is free with a weekly usage limit. The Power plan costs $20 a month for 500 million Muse tokens a week, and the Maximum plan costs $100 a month for 3 billion.",
     },
   ],
   sources: [
@@ -244,8 +244,8 @@ export const MUSE_COMPARISON: Comparison = {
     { label: "Muse Privacy Policy", url: "https://muse.ai/privacy" },
     { label: "Muse Terms", url: "https://muse.ai/terms" },
     { label: "Muse product page", url: "https://ai.meta.com/muse/" },
-    { label: "OpenBot privacy notes", url: OPENBOT_LINKS.privacy },
-    { label: "OpenBot source code", url: OPENBOT_LINKS.repository },
+    { label: "Pokebots privacy notes", url: OPENBOT_LINKS.privacy },
+    { label: "Pokebots source code", url: OPENBOT_LINKS.repository },
   ],
   checkedAt: "2026-10-02",
 };

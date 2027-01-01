@@ -3,7 +3,7 @@ import {
   WEB_APP_AGENT_TEMPLATE_PARAM,
 } from "@pokebots/contracts/agent-template-links";
 import { companySignInErrorKey, WEB_APP_COMPANY_SIGN_IN_ERROR_PARAM } from "@pokebots/contracts/company-sign-in";
-import { createOpenBotEntityUrl } from "@pokebots/contracts/entity-links";
+import { createPokebotsEntityUrl } from "@pokebots/contracts/entity-links";
 import { type FirstTouch, readFirstTouch } from "@pokebots/contracts/first-touch";
 import { inviteUrlFromWebAppSearch, WEB_APP_INVITE_FIELDS } from "@pokebots/contracts/invite-links";
 import type { AppVariant, CentralAuthState, CentralAuthUser } from "@pokebots/contracts/ipc";
@@ -295,7 +295,7 @@ function WebAppContent(props: { createRuntime?: WebRuntimeFactory }) {
   const initialEntityLink = takeWebEntityOpenLink();
   const [entityLink, setEntityLink] = createSignal(initialEntityLink);
   const [openInAppDismissed, setOpenInAppDismissed] = createSignal(false);
-  const openInAppHref = initialEntityLink && isMobileWebBrowser() ? createOpenBotEntityUrl(initialEntityLink) : null;
+  const openInAppHref = initialEntityLink && isMobileWebBrowser() ? createPokebotsEntityUrl(initialEntityLink) : null;
   const [startLink, setStartLink] = createSignal(takeStartLink());
   const initialBillingReturn = takeBillingReturn();
   const initialHostingReturn = takeHostingReturn();

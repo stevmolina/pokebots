@@ -465,7 +465,7 @@ export const messages = defineMessages("settings", {
   "settings.mobileConnect.route.title": "How devices connect",
   "settings.mobileConnect.route.description":
     "For phones, other computers and team members that connect to this computer.",
-  // {route} is "Through OpenBot" or "Private network".
+  // {route} is "Through Pokebots" or "Private network".
   "settings.mobileConnect.route.chipLabel": "How devices connect: {route}",
   "settings.mobileConnect.route.openbot.title": "Through Pokebots",
   "settings.mobileConnect.route.openbot.badge": "Recommended",
@@ -573,7 +573,7 @@ export const messages = defineMessages("settings", {
   "settings.profile.sessions.disconnectConfirm.title": "Disconnect this session?",
   "settings.profile.sessions.disconnectConfirm.description":
     "This device is signed out of your account. It must sign in again to connect.",
-  // The Updates tab. {target} is "OpenBot v1.2.3" or settings.updates.target.latest.
+  // The Updates tab. {target} is "Pokebots v1.2.3" or settings.updates.target.latest.
   "settings.updates.title": "Pokebots updates",
   "settings.updates.track.title": "Update track",
   "settings.updates.track.description": "Stable receives tested Pokebots releases.",
@@ -614,7 +614,7 @@ export const messages = defineMessages("settings", {
   "settings.updates.keepAgentsRunning.title": "Keep agents running during updates",
   "settings.updates.keepAgentsRunning.description":
     "Codex, Claude and OpenCode answers continue while Pokebots restarts into an update. Other providers, and OpenCode agents with “Workspace only” access, stop and resume as before. A change applies after you restart Pokebots.",
-  // Restart OpenBot, or install a downloaded update, when no agent works.
+  // Restart Pokebots, or install a downloaded update, when no agent works.
   "settings.updates.idleRestart.title": "Restart Pokebots",
   "settings.updates.idleRestart.relaunchDescription":
     "Pokebots restarts when no agent works. New routine runs wait until then.",

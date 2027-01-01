@@ -196,7 +196,7 @@ export class WhatsAppSession {
   #state: WhatsAppSessionState = "stopped";
   #started = false;
   /** The browser name that this device shows as. A link by pairing code needs a known browser. */
-  #browserName = "OpenBot";
+  #browserName = "Pokebots";
   #attempt = 0;
   #restartedOnce = false;
   /** A QR code was shown in this session, so a 408 means that the codes ran out. */
@@ -273,13 +273,13 @@ export class WhatsAppSession {
   /**
    * Opens the socket. A link by pairing code shows as Chrome: WhatsApp answered `bad-request` to the code
    * request with the browser name OpenBot (November 2026), and the phone showed "Couldn't link device".
-   * A QR link keeps the name OpenBot, which WhatsApp accepts there.
+   * A QR link shows the name Pokebots, which WhatsApp accepts there.
    */
   start(options: { codeLink?: boolean } = {}): void {
     if (this.#started) return;
     this.#started = true;
     this.#historySent = this.#store.linked;
-    this.#browserName = options.codeLink ? "Chrome" : "OpenBot";
+    this.#browserName = options.codeLink ? "Chrome" : "Pokebots";
     this.#attempt = 0;
     this.#setState("connecting");
     void this.#connect();

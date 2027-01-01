@@ -211,7 +211,7 @@ export function InstallOpenBotVPS() {
 
       <p>
         Open the file in the agent's workspace and check the result. The{" "}
-        <Link to="/guides/$slug" params={{ slug: "openbot-101" }}>
+        <Link to="/guides/$slug" params={{ slug: "pokebots-101" }}>
           first-agent guide
         </Link>{" "}
         walks through the agent setup in more detail.

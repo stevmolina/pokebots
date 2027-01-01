@@ -611,7 +611,7 @@ export const messages = {
   "server.settings.providersDescription": "이 서버를 실행하는 컴퓨터의 AI 제공자를 관리해요.",
   "server.settings.providersSwitchNote": "{name}의 AI 제공자를 관리하려면 해당 서버로 전환하세요.",
   "server.settings.providersSwitch": "이 서버로 전환",
-  // Server Settings > Updates: the OpenBot update of a joined server's host. {name} is the server.
+  // Server Settings > Updates: the Pokebots update of a joined server's host. {name} is the server.
   "server.settings.updatesTitle": "업데이트",
   "server.settings.updatesDescription": "이 서버를 실행하는 컴퓨터의 Pokebots을 업데이트해요.",
   "server.update.hostTitle": "{name}의 Pokebots",

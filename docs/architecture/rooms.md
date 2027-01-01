@@ -40,7 +40,7 @@ messages use the person's identity; memory edits include `base_version` to preve
 The visible room has one long poll, with a 20 second server wait and a 25 second request deadline.
 Leaving the room stops the loop and discards its pending reply. The bounded request then ends on
 its own. A server switch remounts the view and clears its data. The Rooms page stores no Rooms
-content in the OpenBot database or account service; a bridged channel (below) does.
+content in the Pokebots database or account service; a bridged channel (below) does.
 
 ## Bridged channels
 

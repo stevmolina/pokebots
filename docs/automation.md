@@ -1,6 +1,6 @@
 # Local scripts API
 
-A script on the computer that runs OpenBot can send an agent a message, wait for its answer, run a
+A script on the computer that runs Pokebots can send an agent a message, wait for its answer, run a
 routine, read pending questions and approvals, submit responses, change the agent's model or
 provider account, and start a new chat with the agent. Enable **Local scripts** for each agent that the integration needs. Use this API
 for a local Slack bridge, to report a build result, or to give an agent a task from a terminal.
@@ -9,13 +9,13 @@ for a local Slack bridge, to report a build result, or to give an agent a task f
 long-job; sh "$OPENBOT_AUTOMATION/wake.sh" <agentId> <routineId> long-job-42 "long-job ended with code $?"
 ```
 
-`$OPENBOT_AUTOMATION` is not set by OpenBot. It stands for the folder below.
+`$OPENBOT_AUTOMATION` is not set by Pokebots. It stands for the folder below.
 
 ## Wake command
 
 `wake.sh` (macOS and Linux; it needs only `sh` and `curl`) and `wake.ps1` (Windows PowerShell 5.1 or later)
 send one event to a routine and confirm that the agent's turn started. Use them in a script and not your
-own `curl` request. OpenBot copies both to the folder below each time that it starts to listen.
+own `curl` request. Pokebots copies both to the folder below each time that it starts to listen.
 
 ```sh
 sh "$OPENBOT_AUTOMATION/wake.sh" <agentId> <routineId> <key> <payload> [waitId]
@@ -27,9 +27,9 @@ powershell -NoProfile -ExecutionPolicy Bypass -File "$env:APPDATA\OpenBot\automa
 
 `<key>` names one event, such as `build-1a2b3c` (see [Retry key](#retry-key)). The command has two steps:
 
-1. It sends the event. After a timeout, a lost connection, a restart of OpenBot, a `429` or a `500`, it
+1. It sends the event. After a timeout, a lost connection, a restart of Pokebots, a `429` or a `500`, it
    sends the same key again, after 1 second and then after up to 60 seconds. It prints `queued:` when
-   OpenBot accepts the event.
+   Pokebots accepts the event.
 2. It reads the delivery until the turn starts, and prints `started:`. When the turn is already at its
    end, it prints `ended:` and the result.
 
@@ -38,9 +38,9 @@ powershell -NoProfile -ExecutionPolicy Bypass -File "$env:APPDATA\OpenBot\automa
 | 0 | The turn started, or it is already complete. |
 | 1 | The run ended without success: it failed, was stopped or was cancelled. |
 | 2 | The command line is wrong. |
-| 4 | OpenBot has the event in the queue, but the turn did not start in time. It can start later. |
-| 5 | OpenBot did not confirm the event in time. Send it again with the same key. |
-| 6 | OpenBot refused the event, for example because the key belongs to another event. |
+| 4 | Pokebots has the event in the queue, but the turn did not start in time. It can start later. |
+| 5 | Pokebots did not confirm the event in time. Send it again with the same key. |
+| 6 | Pokebots refused the event, for example because the key belongs to another event. |
 
 `WAKE_SEND_SECONDS` and `WAKE_START_SECONDS` limit the two steps (1,800 seconds each), and
 `WAKE_REQUEST_SECONDS` limits one request (30 seconds). To check again after exit code 4 or 5, run the
@@ -51,7 +51,7 @@ payload is an argument, so do not put a secret in it.
 ## Command line
 
 `openbot-cli` uses this API, so you do not write the requests yourself. It needs Node 18 or later.
-OpenBot puts it in its resources folder:
+Pokebots puts it in its resources folder:
 
 - macOS: `/Applications/OpenBot.app/Contents/Resources/cli/openbot-cli.mjs`
 - Linux: `resources/cli/openbot-cli.mjs` in the install folder (for an AppImage, copy it out of the image)
@@ -78,14 +78,14 @@ With `--json`, the output is one JSON object, also for a failure (`{ "ok": false
 | Exit code | Meaning |
 | --- | --- |
 | 0 | Done. For `run --wait`, the turn completed. |
-| 1 | The turn failed, was stopped or was cancelled, OpenBot refused the request, or the delivery is unknown. |
+| 1 | The turn failed, was stopped or was cancelled, Pokebots refused the request, or the delivery is unknown. |
 | 2 | The command line is wrong, or two agents have the name. |
-| 3 | The agent waits for a person: a question, an approval or a browser takeover, also of an earlier turn that this task waits behind. Answer it in OpenBot or through the routes below, then use `status`. |
+| 3 | The agent waits for a person: a question, an approval or a browser takeover, also of an earlier turn that this task waits behind. Answer it in Pokebots or through the routes below, then use `status`. |
 | 4 | The wait timed out. The agent continues. |
-| 5 | OpenBot is not running, no agent has Local scripts on, or the agent was not found. |
+| 5 | Pokebots is not running, no agent has Local scripts on, or the agent was not found. |
 
 The command reads the files below each time and sends the token only in a request header. When
-OpenBot restarts during a wait, the command reads the new files and continues the wait.
+Pokebots restarts during a wait, the command reads the new files and continues the wait.
 Set `OPENBOT_AUTOMATION_DIR` to use another folder, for example the one of a development profile.
 
 ## Turn it on
@@ -97,10 +97,10 @@ An agent cannot turn it on for itself or for a teammate.
 
 For a headless host, connect as its owner or administrator and turn on the setting there. The
 listener and the files below are on the host. Run the script on that host, as the OS user that
-runs OpenBot. No local screen is necessary. Turn the same setting off to remove access for that agent.
+runs Pokebots. No local screen is necessary. Turn the same setting off to remove access for that agent.
 
 The setting also permits scripts to answer questions and accept or decline approvals. Browser
-takeovers and secret questions must be completed in OpenBot.
+takeovers and secret questions must be completed in Pokebots.
 Agents that already have Local scripts enabled get these operations after upgrade. No new opt-in
 is needed. Older clients can still change this setting, although their text can describe routines only.
 
@@ -111,7 +111,7 @@ so it can start a long command in the background and ask to be woken when it end
 
 ## Files
 
-While at least one agent allows local scripts, OpenBot listens on `127.0.0.1` on a free port and
+While at least one agent allows local scripts, Pokebots listens on `127.0.0.1` on a free port and
 writes these files in `<userData>/automation/`:
 
 | File | Contents |
@@ -121,13 +121,13 @@ writes these files in `<userData>/automation/`:
 | `headers` | `Authorization: Bearer <token>`, for `curl -H @headers` |
 | `wake.sh`, `wake.ps1` | The [wake command](#wake-command) |
 
-The folder is `0700` and the files are `0600`, so only the same OS user can read them. OpenBot
+The folder is `0700` and the files are `0600`, so only the same OS user can read them. Pokebots
 makes a new token and a new port at each start. A command reads the files when it runs, so a
 command that you copied before a restart still works. When the last agent turns the setting off, or
-OpenBot quits, OpenBot stops listening and deletes the first three files. The wake commands hold no
-secret and stay, so a job that ends while OpenBot restarts can still wait for it.
+Pokebots quits, Pokebots stops listening and deletes the first three files. The wake commands hold no
+secret and stay, so a job that ends while Pokebots restarts can still wait for it.
 
-`<userData>` is the OpenBot application data folder:
+`<userData>` is the Pokebots application data folder:
 
 - macOS: `~/Library/Application Support/OpenBot`
 - Linux: `~/.config/OpenBot`
@@ -192,7 +192,7 @@ answer and after a restart. A repeat does not use the request limit. When a cras
 first request before its delivery, the repeat makes that delivery. A repeat with another payload (spaces
 around it do not count) or another `waitId` gets `409` with `"code": "key-reused"` and starts nothing.
 
-The key works as long as the routine exists: OpenBot does not remove old runs of a routine. It ends when
+The key works as long as the routine exists: Pokebots does not remove old runs of a routine. It ends when
 the routine or the agent is deleted, and it does not move with an agent to another server. A run that
 failed after it had a delivery keeps its key: use a new key to run it again. Without `idempotencyKey`, each request
 starts a new run.
@@ -239,7 +239,7 @@ valid values. A change of provider or account waits until the agent is idle: whi
 answer is `409` with the reason. A
 successful response is `200` with `id`, `name`, `provider`, `model`, `reasoningEffort` and
 `providerAccountId`. Other fields, such as the name, permissions or Local scripts, give `400`: change
-them in OpenBot.
+them in Pokebots.
 
 ### `POST /v1/agents/:agentId/context/clear`
 
@@ -274,7 +274,7 @@ An approval has `requestId`, `agentId`, `threadId`, `turnId`, `kind`, `command`,
 secret-redacted. A browser takeover has only `requestId` and `requiresOpenBot: true`.
 A secret question, or a question whose IDs or choice labels need redaction, has
 `requiresOpenBot: true` and an empty `questions` array.
-Direct the person to the agent in OpenBot for these requests.
+Direct the person to the agent in Pokebots for these requests.
 
 Request IDs are opaque. Keep them unchanged. They identify one pending request and expire when
 it ends, even if the provider reuses its own ID. They do not survive a host restart.
@@ -321,13 +321,13 @@ Invoke-RestMethod -Method Post `
 
 - The listener binds only `127.0.0.1`. Other computers cannot reach it.
 - A request with an `Origin` header, or with a `Host` other than `127.0.0.1:<port>`, gets 403 before
-  OpenBot reads the token. A web page cannot use it through DNS rebinding.
-- The token is a secret: OpenBot redacts it from logs and never puts it in a prompt. The agent gets
+  Pokebots reads the token. A web page cannot use it through DNS rebinding.
+- The token is a secret: Pokebots redacts it from logs and never puts it in a prompt. The agent gets
   only the file paths.
 - Do not put the token in a command's arguments, for example with `-H "Authorization: Bearer
   $(cat token)"`. On Linux, other users can read the arguments of a running process. Use
   `-H @headers`.
-- OpenBot logs the agent and the routine of each run, never the payload.
+- Pokebots logs the agent and the routine of each run, never the payload.
 - A process that runs as the same OS user can read the token. Turn the setting on only for agents
   that you want such processes to message and control, including approval decisions, the
   agent's model and provider account, and a new chat. A script cannot change the agent's permissions or turn Local

@@ -41,7 +41,7 @@ export interface SitePluginSkill {
 export const PLUGIN_DETAIL_ROUTE = "/plugins/$slug";
 
 export const PLUGINS_DESCRIPTION =
-  "Apps and skills an OpenBot agent can use. Open a plugin in the app, and decide there what it connects to.";
+  "Apps and skills a Pokebots agent can use. Open a plugin in the app, and decide there what it connects to.";
 
 /** Newest listing first is not a thing here: the order is the order the index declares. */
 export const SITE_PLUGINS: readonly SitePlugin[] = PLUGIN_CATALOG_INDEX.plugins.flatMap((entry) => {

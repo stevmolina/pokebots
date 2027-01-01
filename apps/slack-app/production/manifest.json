@@ -1,7 +1,7 @@
 {
   "display_information": {
-    "name": "OpenBot",
-    "description": "Your OpenBot agents in Slack. Mention @OpenBot or send it a direct message."
+    "name": "Pokebots",
+    "description": "Your Pokebots agents in Slack. Mention @Pokebots or send it a direct message."
   },
   "features": {
     "app_home": {
@@ -10,12 +10,12 @@
       "messages_tab_read_only_enabled": false
     },
     "bot_user": {
-      "display_name": "OpenBot",
+      "display_name": "Pokebots",
       "always_online": true
     }
   },
   "oauth_config": {
-    "redirect_urls": ["https://api.openbot.run/v2/slack/callback"],
+    "redirect_urls": ["https://api.pokebots.xyz/v2/slack/callback"],
     "scopes": {
       "bot": [
         "app_mentions:read",
@@ -38,7 +38,7 @@
   },
   "settings": {
     "event_subscriptions": {
-      "request_url": "https://signal.openbot.run/v1/slack/events",
+      "request_url": "https://signal.pokebots.xyz/v1/slack/events",
       "bot_events": [
         "app_mention",
         "channel_created",
@@ -52,7 +52,7 @@
     },
     "interactivity": {
       "is_enabled": true,
-      "request_url": "https://signal.openbot.run/v1/slack/events"
+      "request_url": "https://signal.pokebots.xyz/v1/slack/events"
     },
     "org_deploy_enabled": false,
     "socket_mode_enabled": false,

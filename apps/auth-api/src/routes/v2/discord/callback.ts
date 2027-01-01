@@ -25,7 +25,11 @@ export const Route = createFileRoute("/v2/discord/callback")({
             }
             const discord = requestDiscordApp();
             const result = yield* discord.complete({ code, state, redirectUri: discord.redirectUri(request.url) });
-            target.hash = new URLSearchParams({ nonce: result.nonce, grant: result.grant }).toString();
+            target.hash = new URLSearchParams({
+              nonce: result.nonce,
+              grant: result.grant,
+              ...(result.appScheme ? { scheme: result.appScheme } : {}),
+            }).toString();
             return redirect(target);
           }),
           (error) => {

@@ -1,8 +1,8 @@
-// The OpenBot Discord app: one bot for every guild. `apps/discord-app/README.md` lists the same
+// The Pokebots Discord app: one bot for every guild. `apps/discord-app/README.md` lists the same
 // permissions and intents for the Developer Portal.
 
 /**
- * The permissions OpenBot asks for in a guild, as Discord's bit field: view channels, send messages,
+ * The permissions Pokebots asks for in a guild, as Discord's bit field: view channels, send messages,
  * send messages in threads, embed links, attach files, read message history and add reactions.
  */
 export const DISCORD_BOT_PERMISSIONS = (

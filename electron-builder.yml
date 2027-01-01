@@ -5,6 +5,7 @@ protocols:
   - name: OpenBot invitations
     schemes:
       - openbot
+      - pokebots
 asar: true
 artifactName: ${productName}-${version}-${arch}.${ext}
 electronUpdaterCompatibility: ">=2.16"

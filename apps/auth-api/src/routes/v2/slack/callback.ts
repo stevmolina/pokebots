@@ -29,7 +29,11 @@ export const Route = createFileRoute("/v2/slack/callback")({
               return redirect(
                 new URL(`${result.returnUrl}?${new URLSearchParams({ nonce: result.nonce, grant: result.grant })}`),
               );
-            target.hash = new URLSearchParams({ nonce: result.nonce, grant: result.grant }).toString();
+            target.hash = new URLSearchParams({
+              nonce: result.nonce,
+              grant: result.grant,
+              ...(result.appScheme ? { scheme: result.appScheme } : {}),
+            }).toString();
             return redirect(target);
           }),
           (error) => {

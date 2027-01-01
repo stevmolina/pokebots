@@ -40,7 +40,7 @@ const MACHINES: Machine[] = [
   },
   {
     id: "openbot",
-    name: "OpenBot",
+    name: "Pokebots",
     logoUrl: null,
     state: "connecting",
     current: false,

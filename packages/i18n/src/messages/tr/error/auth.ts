@@ -2,7 +2,7 @@ import type { PartialTranslation } from "../../../message";
 import type { messages as source } from "../../en/error/auth";
 
 export const messages = {
-  // OpenBot hesap servisinden gelen hatalar.
+  // Pokebots hesap servisinden gelen hatalar.
   "error.auth.serviceUnavailable":
     "Pokebots hesap hizmetine ulaşamadı. API'nin çalıştığını kontrol edin, ardından tekrar deneyin.",
   "error.auth.networkBlocked":

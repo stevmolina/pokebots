@@ -50,7 +50,7 @@ adding a module or moving ownership between workspaces.
 ## Product constraints
 
 - Workspaces, conversations, attachments, browser data, and team data stay on the computer that
-  runs OpenBot. Providers, visited pages, and plugins can use the network. Exception: a signed-in
+  runs Pokebots. Providers, visited pages, and plugins can use the network. Exception: a signed-in
   phone keeps an encrypted, read-only copy of the agents, sections, recent chats, channels and drawer
   values of its servers (`apps/mobile/src/features/workspace/model/workspace-cache.ts`). Recent and active
   task lists and task pages are a separate encrypted file with its own budget, not inside that server file.
@@ -78,7 +78,7 @@ adding a module or moving ownership between workspaces.
 
 ## Joined servers
 
-Many users run OpenBot only on a joined server: a VPS, a hosted server, or another member's computer.
+Many users run Pokebots only on a joined server: a VPS, a hosted server, or another member's computer.
 A feature for agents, chats, channels, routines or server settings must work there as it does on
 this computer. Make it local only when it needs this computer itself: its files and folders, its
 windows, its OS dialogs or its native notifications.
@@ -235,7 +235,7 @@ State which surfaces a change touches. Check all affected consumers and reverse 
   `DOTENV_PRIVATE_KEY_DEV`. Every encrypted env file, `remote/.env.production` included, uses one of
   them. Never make a new key pair. Pass `-fk` with the root `.env.keys` so Dotenvx does not make one.
 - For direct Cloudflare changes, `apps/auth-api/.env.production` holds `CLOUDFLARE_API_TOKEN`
-  (write access to all resources in the OpenBot account) and `CLOUDFLARE_ACCOUNT_ID`. Load them
+  (write access to all resources in the Pokebots account) and `CLOUDFLARE_ACCOUNT_ID`. Load them
   with `bunx dotenvx run -f apps/auth-api/.env.production -fk <root>/.env.keys -- <command>`. A worktree
   has no `.env.keys`; use the one in the main checkout. Never print the token: do not use
   `dotenvx get` or `echo`. Ask before a change that deletes data or affects production users.
@@ -252,7 +252,7 @@ State which surfaces a change touches. Check all affected consumers and reverse 
   Its X account uses the same email and password. A Google sign-in from a new browser gets a phone
   check that only the developer can do. To skip it, load the saved session into a new browser
   context (Playwright `storageState`) from `~/.config/openbot/test-google-account.storage.json` on
-  the developer's Mac. For the OpenBot browser, open a tab over CDP and set the same cookies with
+  the developer's Mac. For the Pokebots browser, open a tab over CDP and set the same cookies with
   `Network.setCookies` on that tab: agents share that session. If that session has expired, ask the
   developer to do the phone check, then save the session again.
 
@@ -361,7 +361,7 @@ They describe the enforced syntax, fixture behavior, and reasons for removed rul
 ## Pokebots releases
 
 Release Pokebots from `stevmolina/pokebots`. Steven Molina owns the release process and tracks
-OpenBot security advisories, dependency advisories, and fixes that Pokebots needs. Take individual
+Pokebots security advisories, dependency advisories, and fixes that Pokebots needs. Take individual
 upstream fixes in reviewed PRs. Keep the existing Git history, license, and notices. Keep automatic
 upstream merges disabled.
 

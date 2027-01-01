@@ -17,7 +17,7 @@ const ICON_FILE_NAME = "openbot.png";
 const WM_CLASS = "openbot";
 
 /**
- * The desktop entry that makes an `openbot://` link reach the app.
+ * The desktop entry that makes a `pokebots://` or `openbot://` link reach the app.
  *
  * `Exec` names the AppImage itself, because that is the only path that survives a restart, and `%U`
  * is what passes the invitation URL to it.
@@ -33,7 +33,7 @@ function linuxDesktopEntry(appImagePath: string, iconPath: string): string {
     "Terminal=false",
     "Categories=Development;",
     `StartupWMClass=${WM_CLASS}`,
-    "MimeType=x-scheme-handler/openbot;",
+    "MimeType=x-scheme-handler/pokebots;x-scheme-handler/openbot;",
   ].join("\n")}\n`;
 }
 
@@ -74,10 +74,7 @@ export const installLinuxDesktopEntry = Effect.fn("LinuxDesktopEntry.install")(f
     }),
   );
   if (result._tag === "Success") return result.success;
-  logger.warn(
-    "Unable to install the desktop entry, so openbot:// links stay unregistered.",
-    toLogValue(result.failure.cause),
-  );
+  logger.warn("Unable to install the desktop entry, so app links stay unregistered.", toLogValue(result.failure.cause));
   return null;
 });
 

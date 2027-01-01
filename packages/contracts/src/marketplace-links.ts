@@ -20,6 +20,8 @@
  * data, so a listing cannot put a foreign address behind the button that copies its own link.
  */
 
+import { isAppLinkProtocol, WEB_BUTTON_LINK_SCHEME } from "./link-schemes";
+
 export const OPENBOT_MARKETPLACE_ORIGIN = "https://openbot.run";
 export const OPENBOT_MARKETPLACE_PATH = "/marketplace";
 export const OPENBOT_MARKETPLACE_HOST = "marketplace";
@@ -99,9 +101,9 @@ function isMarketplaceShareOrigin(origin: string): boolean {
 }
 
 /** The link the page's button opens, which raises the app on this listing. */
-export function createOpenBotMarketplaceUrl(link: MarketplaceListingLink): string {
+export function createPokebotsMarketplaceUrl(link: MarketplaceListingLink): string {
   assertListing(link);
-  return `openbot://${OPENBOT_MARKETPLACE_HOST}/${LISTING_SEGMENTS[link.kind]}/${link.id}`;
+  return `${WEB_BUTTON_LINK_SCHEME}://${OPENBOT_MARKETPLACE_HOST}/${LISTING_SEGMENTS[link.kind]}/${link.id}`;
 }
 
 /**
@@ -140,8 +142,7 @@ export function parseMarketplaceUrl(value: string): MarketplaceListingLink {
   const prefix = `${OPENBOT_MARKETPLACE_PATH}/`;
   const canonical =
     url.protocol === "https:" && url.origin === OPENBOT_MARKETPLACE_ORIGIN && url.pathname.startsWith(prefix);
-  const customScheme =
-    (url.protocol === "openbot:" || url.protocol === "pokebots:") && url.hostname === OPENBOT_MARKETPLACE_HOST;
+  const customScheme = isAppLinkProtocol(url.protocol) && url.hostname === OPENBOT_MARKETPLACE_HOST;
   if (
     (!canonical && !customScheme) ||
     url.username !== "" ||

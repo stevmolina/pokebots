@@ -1,6 +1,6 @@
 /**
- * Classifies incoming app and website links. Invite and listing parsers also accept
- * `pokebots://` links when a caller passes them here. Sign-in callbacks use their registered address.
+ * Classifies incoming app and website links. Every kind of link is read in both schemes,
+ * `pokebots://` and `openbot://` (`@pokebots/contracts/link-schemes`).
  *
  * The scheme carries more than one kind of link now, so the decision of which kind a URL is has one
  * home rather than one `try` per entry point. `src/main/index.ts` has four ways a link arrives -
@@ -23,6 +23,7 @@
 import { parseAgentTemplateUrl } from "@pokebots/contracts/agent-template-links";
 import { type ParsedEntityLink, parseEntityLinkUrl } from "@pokebots/contracts/entity-links";
 import { type InviteLinkOptions, parseInviteUrl } from "@pokebots/contracts/invite-links";
+import { isAppLinkProtocol } from "@pokebots/contracts/link-schemes";
 import { type MarketplaceListingLink, parseMarketplaceUrl } from "@pokebots/contracts/marketplace-links";
 import { parsePluginUrl } from "@pokebots/contracts/plugin-links";
 
@@ -37,7 +38,9 @@ export type DeepLink =
   | { kind: "entity"; target: ParsedEntityLink };
 
 /**
- * Where an MCP grant comes back when this machine could not bind a loopback port.
+ * Where an MCP grant comes back when this machine could not bind a loopback port. It keeps the
+ * released scheme: MCP authorization servers and sign-in apps that administrators set up hold this
+ * exact address.
  *
  * The listener in `mcp-oauth-redirect-server.ts` is the address a sign-in registers and sends;
  * some authorization servers, Canva among them, refuse a private-use scheme at `/authorize` even
@@ -102,7 +105,7 @@ function parseSlackUrl(value: string): DeepLink | null {
   } catch {
     return null;
   }
-  if (url.protocol !== "openbot:") return null;
+  if (!isAppLinkProtocol(url.protocol)) return null;
   if (url.hostname === SLACK_WORKSPACE_HOST) {
     const nonce = url.searchParams.get("nonce");
     const grant = url.searchParams.get("grant");
@@ -132,7 +135,7 @@ function parseMcpAuthUrl(value: string): DeepLink | null {
   } catch {
     return null;
   }
-  if (url.protocol !== "openbot:" || url.hostname !== MCP_OAUTH_HOST) return null;
+  if (!isAppLinkProtocol(url.protocol) || url.hostname !== MCP_OAUTH_HOST) return null;
   const code = url.searchParams.get("code");
   const state = url.searchParams.get("state");
   if (!code || !state) return null;

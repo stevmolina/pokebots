@@ -1,6 +1,6 @@
-# Troubleshooting OpenBot
+# Troubleshooting Pokebots
 
-## OpenBot says agent CLI setup is required
+## Pokebots says agent CLI setup is required
 
 Open Terminal and verify the CLI:
 
@@ -14,7 +14,7 @@ If the command is missing, install Codex using the official installer:
 curl -fsSL https://chatgpt.com/codex/install.sh | sh
 ```
 
-Then run `codex login`, sign in with ChatGPT, fully quit OpenBot, and open it again. To use OpenAI
+Then run `codex login`, sign in with ChatGPT, fully quit Pokebots, and open it again. To use OpenAI
 API credits instead of a ChatGPT plan, select Add key under API key in Settings > Providers > ChatGPT,
 or run `printenv OPENAI_API_KEY | codex login --with-api-key`.
 
@@ -26,7 +26,7 @@ curl -fsSL https://claude.ai/install.sh | bash
 claude auth login
 ```
 
-If Codex is installed in a non-standard location, launch OpenBot with `OPENBOT_CODEX_PATH` set to the
+If Codex is installed in a non-standard location, launch Pokebots with `OPENBOT_CODEX_PATH` set to the
 absolute Codex executable path.
 
 For a non-standard Claude location, set `OPENBOT_CLAUDE_PATH` to the absolute Claude executable path.
@@ -34,10 +34,10 @@ For a non-standard Claude location, set `OPENBOT_CLAUDE_PATH` to the absolute Cl
 ## The Linux AppImage exits immediately
 
 On Ubuntu 23.10 or newer and on Debian 13, unprivileged user namespaces are restricted by AppArmor.
-The Electron sandbox is built on one, so OpenBot exits during launch and writes a message about the
+The Electron sandbox is built on one, so Pokebots exits during launch and writes a message about the
 SUID sandbox or a user namespace to the terminal.
 
-Install the AppArmor profile that ships with OpenBot, then reload AppArmor:
+Install the AppArmor profile that ships with Pokebots, then reload AppArmor:
 
 ```bash
 sudo install -m 0644 build/linux/openbot.apparmor /etc/apparmor.d/openbot
@@ -48,8 +48,8 @@ The same file is inside the AppImage at `resources/linux/openbot.apparmor`. The 
 the usual places to keep an AppImage; if yours is somewhere else, edit the path in the profile before
 you install it.
 
-Do not start OpenBot with `--no-sandbox`. It is not a supported workaround. The sandbox is the
-boundary between a web renderer and the rest of your computer, and OpenBot gives its agents full
+Do not start Pokebots with `--no-sandbox`. It is not a supported workaround. The sandbox is the
+boundary between a web renderer and the rest of your computer, and Pokebots gives its agents full
 local access on the other side of it.
 
 ## The Linux AppImage says that no fusermount binary was found
@@ -63,7 +63,7 @@ as in a container, start it with `--appimage-extract-and-run`.
 
 Remote desktop on Linux needs the x64 AppImage and an X11 session. Sunshine captures the X11 screen
 and sends mouse and keyboard input through the XTest extension. Under Wayland, or with no `DISPLAY`,
-remote desktop reports that it needs an X11 session. Log in with an Xorg session, or start OpenBot
+remote desktop reports that it needs an X11 session. Log in with an Xorg session, or start Pokebots
 under `xvfb-run` on a server. The arm64 AppImage does not include the runtime.
 
 ## Voice prompts fail on an older Linux
@@ -72,11 +72,11 @@ The voice runtime of the x64 AppImage needs glibc 2.32 or later, such as Ubuntu 
 On Ubuntu 20.04 or Debian 11, the dictation model downloads, but the runtime does not load, and
 voice prompts show an error. Use a newer distribution. The arm64 AppImage needs glibc 2.17 or later.
 
-## OpenBot is slow or stops because of the GPU on Linux
+## Pokebots is slow or stops because of the GPU on Linux
 
-On Linux, OpenBot uses the GPU until the GPU fails on your computer. If the GPU process crashes, or a
-start stops in its first 30 seconds, OpenBot writes `gpu-crash.json` or `gpu-start.json` in
-`~/.config/OpenBot`. While one of these files is there, OpenBot renders on the CPU. A start that
+On Linux, Pokebots uses the GPU until the GPU fails on your computer. If the GPU process crashes, or a
+start stops in its first 30 seconds, Pokebots writes `gpu-crash.json` or `gpu-start.json` in
+`~/.config/OpenBot`. While one of these files is there, Pokebots renders on the CPU. A start that
 stops with no crash, for example a kill or a power loss, gets one more try with the GPU; a second
 stop in a row turns it off. An update with a new Chromium version tries the GPU again. A GPU process restart after a lost GPU context, for example
 after suspend, does not count. A server (`OPENBOT_SERVER=1` or a hosted server) always renders on the
@@ -84,57 +84,57 @@ CPU, and its browser runs WebGL on the CPU (SwiftShader) for sites such as the F
 process crash on a server writes `gpu-crash.json` and turns off WebGL at the next start. Chromium
 also renders on the CPU when it blocks the GPU driver, for example in a remote desktop.
 
-When OpenBot renders on the CPU, dialogs and panels do not blur what is behind them, and agent
+When Pokebots renders on the CPU, dialogs and panels do not blur what is behind them, and agent
 avatars do not move. These two effects used the most CPU time.
 
-On a Wayland session, a start that renders on the CPU opens OpenBot again on XWayland: on Wayland,
+On a Wayland session, a start that renders on the CPU opens Pokebots again on XWayland: on Wayland,
 Chromium can leave the window empty, and KDE then shows only a 1x1 taskbar entry. The log then shows
-"Software rendering is on, so OpenBot uses XWayland". Without XWayland (no `DISPLAY`), OpenBot stays
-on Wayland. To stay on Wayland, start OpenBot with `--ozone-platform=wayland`.
+"Software rendering is on, so Pokebots uses XWayland". Without XWayland (no `DISPLAY`), Pokebots stays
+on Wayland. To stay on Wayland, start Pokebots with `--ozone-platform=wayland`.
 
 - To try the GPU again, for example after a driver update, remove the file. The log names it.
-- To always use the GPU, start OpenBot with `OPENBOT_DISABLE_GPU=0`. A server ignores this value.
-- If OpenBot stops at each start, start it with `OPENBOT_DISABLE_GPU=1` to always render on the CPU.
+- To always use the GPU, start Pokebots with `OPENBOT_DISABLE_GPU=0`. A server ignores this value.
+- If Pokebots stops at each start, start it with `OPENBOT_DISABLE_GPU=1` to always render on the CPU.
   On a server, this value also turns off WebGL.
 
-## OpenBot does not start on Linux when the monitor is off
+## Pokebots does not start on Linux when the monitor is off
 
-On Wayland, Chromium waits until a monitor is on before it opens a window. When OpenBot starts and
-the Wayland session has no monitor, for example after an automatic update, OpenBot starts again on
+On Wayland, Chromium waits until a monitor is on before it opens a window. When Pokebots starts and
+the Wayland session has no monitor, for example after an automatic update, Pokebots starts again on
 XWayland. The log then shows "The Wayland session had no monitor". The window shows through XWayland
 when a monitor comes on, and the next start uses Wayland again.
 
-- If the session has no XWayland (no `DISPLAY`), OpenBot starts when a monitor is on.
-- To always use XWayland, start OpenBot with `--ozone-platform=x11`.
+- If the session has no XWayland (no `DISPLAY`), Pokebots starts when a monitor is on.
+- To always use XWayland, start Pokebots with `--ozone-platform=x11`.
 
 ## Computer Use is unavailable
 
 Computer Use needs the `cua-driver` binary. An installed release carries it, so the panel reporting
 a missing driver means a development build, or a file that was removed. On macOS it also needs the
 Screen Recording and Accessibility permissions; Windows and Linux ask for no permission, so there a
-driver that answers is ready. OpenBot starts the driver itself; it does not bypass the macOS prompts.
+driver that answers is ready. Pokebots starts the driver itself; it does not bypass the macOS prompts.
 
-If an installed release reports that the driver is missing, reinstall a complete OpenBot package,
-then start OpenBot again. Keep your OpenBot data folder. A separate driver installation cannot
+If an installed release reports that the driver is missing, reinstall a complete Pokebots package,
+then start Pokebots again. Keep your Pokebots data folder. A separate driver installation cannot
 repair an installed release, because the application uses only its bundled driver.
 
 In a development checkout, run `bun run prepare:cua-driver`, then press **Try again** in the panel.
 This command writes the same pinned build the release ships.
-`bun run cua-driver:doctor` reports which binary OpenBot would use, and `OPENBOT_CUA_DRIVER_PATH`
+`bun run cua-driver:doctor` reports which binary Pokebots would use, and `OPENBOT_CUA_DRIVER_PATH`
 selects a different one. The installed application ignores that variable: it runs only the driver it
 was released with.
 
 On Linux the driver reads the desktop through AT-SPI, so it needs the session bus of the desktop it
 is to drive. A daemon started from a container, from `runuser`, or as root against another user's
 session finds an empty accessibility tree, and `get_window_state` reports `degraded`. X11 is the
-driver's fully supported Linux session. On Wayland OpenBot starts the driver with
+driver's fully supported Linux session. On Wayland Pokebots starts the driver with
 `CUA_DRIVER_RS_ENABLE_WAYLAND=1`; set that variable yourself to `0` if your compositor works better
 through XWayland. Window rectangles under GNOME also need the driver's own `winrects@cua` shell
 extension, which its installer refreshes but does not enable for you.
 
 If the panel reports that permissions are needed, open **System Settings → Privacy & Security** and
 grant both **Screen & System Audio Recording** and **Accessibility**, then press **Check again**. A
-development build asks for the grants as **Electron**, not as OpenBot, because the development binary
+development build asks for the grants as **Electron**, not as Pokebots, because the development binary
 is the responsible process. For the same reason a development grant does not carry over to an
 installed release, and each build must be granted once.
 
@@ -146,7 +146,7 @@ app on this computer…**. While the model works, it shows **Deciding the next s
 When the agent writes its own progress note, the line shows that note instead. When the line stays
 the same for 5 seconds, the time since it changed shows next to the text.
 
-A driver call usually takes a few seconds or less. To see the time of each call, start OpenBot from
+A driver call usually takes a few seconds or less. To see the time of each call, start Pokebots from
 a terminal. Each driver call that takes 5 seconds or more shows in its output as `Computer Use
 driver answered`, with the tool name and the milliseconds. A call that gets no answer before the
 agent closes the connection shows as `Computer Use driver did not answer`. Set
@@ -162,7 +162,7 @@ A step also gets slower as the conversation gets longer. The model reads the ful
 before each action, and each window read stays in it. When the conversation fills the model's
 context, the provider compacts it: it writes a summary, which can take minutes, and the chat
 shows no action in that time. A new conversation for a new GUI task does not have this cost, and the
-agent keeps its workspace. With OpenCode, OpenBot adds a JSON copy of each driver result
+agent keeps its workspace. With OpenCode, Pokebots adds a JSON copy of each driver result
 to the result text, because OpenCode shows the model only the text. The copy leaves out the element
 list, because the tree in the text already names each element by its index.
 
@@ -171,10 +171,10 @@ list, because the tree in the text already names each element by its index.
 Do not follow the reset steps below. Your messages are stored in one SQLite file, nothing copies it
 before an upgrade, and moving that folder puts the only copy out of reach.
 
-Quit OpenBot and start it again first. On launch OpenBot gives a chat back to the agent it belongs to
+Quit Pokebots and start it again first. On launch Pokebots gives a chat back to the agent it belongs to
 when an agent and its chat lose track of each other, so a restart recovers most cases on its own.
 
-If the chat is still missing, quit OpenBot and read the file directly. This reports chats that no
+If the chat is still missing, quit Pokebots and read the file directly. This reports chats that no
 agent currently claims, and the number of messages waiting in each:
 
 ```sh
@@ -189,16 +189,16 @@ sqlite3 "$HOME/Library/Application Support/OpenBot/openbot.db" \
 Any row means the messages are still on disk and are recoverable. Report the output with the details
 below, and keep the folder where it is until then.
 
-## OpenBot will not start and names a stored agent profile
+## Pokebots will not start and names a stored agent profile
 
 The message reads `Stored agent profile <id> has an unreadable "<field>" value`. Your data is intact:
-OpenBot stops before it writes anything, which is what keeps the profile as it is.
+Pokebots stops before it writes anything, which is what keeps the profile as it is.
 
 Do not follow the reset steps below, and do not move the folder. Install the current version first:
-OpenBot now repairs a stored profile field it cannot read and keeps the agent, its chat and its
+Pokebots now repairs a stored profile field it cannot read and keeps the agent, its chat and its
 workspace, while a release from before that repair refuses to start over the same profile.
 
-If the current version still stops, quit OpenBot and read the profile it names. On macOS:
+If the current version still stops, quit Pokebots and read the profile it names. On macOS:
 
 ```sh
 sqlite3 "$HOME/Library/Application Support/OpenBot/openbot.db" \
@@ -210,7 +210,7 @@ On Windows, the same file is at `%APPDATA%\OpenBot\openbot.db`.
 Report the field the message names, together with the details below. The output holds your own file
 paths, so review it before you publish it.
 
-## OpenBot did not open, several times in a row
+## Pokebots did not open, several times in a row
 
 When one version stops before it opens several times in a row, the next start shows a recovery
 window. Your local data was not reset or overwritten. The window lets you try again, export the
@@ -218,40 +218,40 @@ diagnostics, open the data folder, or download a version.
 
 The window offers the previous version only when that version can open your data. Each version
 keeps a list of the database changes that it knows, and a version cannot open data that a newer
-version changed. OpenBot reads the newest change in your data, without a write, and compares it with
-the last version that opened. When that version cannot open the data, or when OpenBot is not sure,
+version changed. Pokebots reads the newest change in your data, without a write, and compares it with
+the last version that opened. When that version cannot open the data, or when Pokebots is not sure,
 the window offers the latest version instead. An older version would only stop again with the
 message below.
 
-## OpenBot says a newer version saved your data
+## Pokebots says a newer version saved your data
 
-An older OpenBot started after a newer one opened your data, for example from an old shortcut or a
-second installation. An older OpenBot cannot read data that a newer one updated, so it stops before
+An older Pokebots started after a newer one opened your data, for example from an old shortcut or a
+second installation. An older Pokebots cannot read data that a newer one updated, so it stops before
 it writes anything. Your data is intact.
 
 Do not follow the reset steps below, and do not move the folder. When in-app updates and automatic
-downloads are on, OpenBot installs the latest version and opens again. Otherwise, or when the
+downloads are on, Pokebots installs the latest version and opens again. Otherwise, or when the
 update fails, install the latest version from [openbot.run/download](https://openbot.run/download).
 
-When the latest version is the one that did not open several times in a row, OpenBot does not install
-it again. It says that the latest OpenBot did not open, and it keeps your data as it is. Install a
+When the latest version is the one that did not open several times in a row, Pokebots does not install
+it again. It says that the latest Pokebots did not open, and it keeps your data as it is. Install a
 version newer than the one it names when one is available on the
 [releases page](https://github.com/stevmolina/pokebots/releases), and report the problem with the
 details below.
 
-Then remove the older copy. On Windows, look for a second OpenBot in Settings → Apps, and pin the
-new OpenBot again if a taskbar or desktop shortcut opens the old one. Older versions show the
+Then remove the older copy. On Windows, look for a second Pokebots in Settings → Apps, and pin the
+new Pokebots again if a taskbar or desktop shortcut opens the old one. Older versions show the
 message `OpenBot database version <n> is newer than this application supports (<m>).` The same
 steps apply.
 
 ## Routines do not run while the computer sleeps
 
-A routine runs only while the computer is awake and OpenBot is open.
+A routine runs only while the computer is awake and Pokebots is open.
 
-- After a sleep, each overdue routine runs one time, when the network is back. OpenBot does not run
+- After a sleep, each overdue routine runs one time, when the network is back. Pokebots does not run
   each occurrence that it missed.
-- After OpenBot was closed, the routine setting "If OpenBot was closed at the scheduled time"
-  decides: skip the run, or run it one time when OpenBot opens.
+- After Pokebots was closed, the routine setting "If Pokebots was closed at the scheduled time"
+  decides: skip the run, or run it one time when Pokebots opens.
 
 On macOS and Windows, turn on Settings → App behavior → **Keep this computer awake**. While the computer
 is connected to power, it then does not sleep when idle. The display can still turn off. A closed
@@ -259,25 +259,25 @@ laptop lid, or a sleep that you select, still sleeps the computer, unless macOS 
 display (closed-display mode). On battery power, the computer sleeps as usual, unless you also turn
 on **Also on battery**.
 
-`pmset -g assertions` can show an OpenBot entry named `WebRTC has active PeerConnections`. It
+`pmset -g assertions` can show a Pokebots entry named `WebRTC has active PeerConnections`. It
 exists only while another device is connected to this computer, so the computer can sleep after that
 device disconnects. With the setting on, the entry is named `Electron`.
 
 To see when a Mac slept, run `pmset -g log | grep -E " Sleep | Wake "`. `logs/main/main.log` (see
-[Report a problem](#report-a-problem)) has a `Keeping this computer awake.` line when OpenBot
+[Report a problem](#report-a-problem)) has a `Keeping this computer awake.` line when Pokebots
 starts to keep it awake. For routines that run when no computer of yours is on, use a
 [hosted server](hosted-servers.md) or a [self-hosted server](self-hosted-server.md).
 
-## A company firewall or proxy blocks OpenBot
+## A company firewall or proxy blocks Pokebots
 
-Sign-in shows "A firewall or proxy on this network blocked OpenBot from reaching `<host>`" when a
-network filter, such as Fortinet, answers in place of the OpenBot service. This occurs when the
+Sign-in shows "A firewall or proxy on this network blocked Pokebots from reaching `<host>`" when a
+network filter, such as Fortinet, answers in place of the Pokebots service. This occurs when the
 filter shows a block page, or when it inspects TLS with a root certificate that the computer does
 not trust.
 
-OpenBot trusts the root certificates in the operating system store, as a browser does. If the
-company installs its inspection certificate on the computer, OpenBot accepts it. Agent CLIs that
-OpenBot starts, such as Codex and Claude, check certificates by their own rules. Do not turn off
+Pokebots trusts the root certificates in the operating system store, as a browser does. If the
+company installs its inspection certificate on the computer, Pokebots accepts it. Agent CLIs that
+Pokebots starts, such as Codex and Claude, check certificates by their own rules. Do not turn off
 certificate checks to work around a block.
 
 Ask the network administrator to allow these hosts over HTTPS (TCP 443) and WebSocket:
@@ -299,9 +299,9 @@ host receives.
 If the filter puts `openbot.run` in a blocked category, the administrator can ask the vendor to
 review it. For Fortinet, use the FortiGuard web filter lookup.
 
-## Reset OpenBot
+## Reset Pokebots
 
-Quit OpenBot before moving data. To reset application state and the shared browser profile while
+Quit Pokebots before moving data. To reset application state and the shared browser profile while
 keeping agent workspaces, move this folder somewhere safe:
 
 ```text
@@ -314,21 +314,21 @@ To also reset agent workspaces, managed transfers, and downloads, move this fold
 ~/OpenBot
 ```
 
-OpenBot creates fresh folders on the next launch. Review and back up their contents first. Do not
+Pokebots creates fresh folders on the next launch. Review and back up their contents first. Do not
 remove `~/.codex` or `~/.claude` unless you intentionally want to manage CLI login and history.
 
 ## Uninstall
 
-Quit OpenBot. On macOS remove `OpenBot.app` from Applications; on Windows use the installer's
+Quit Pokebots. On macOS remove `OpenBot.app` from Applications; on Windows use the installer's
 uninstaller; on Linux delete the AppImage, `~/.local/share/applications/openbot.desktop`,
 `~/.local/share/icons/openbot.png`, and `/etc/apparmor.d/openbot` if you installed the profile. If
-you also want to remove local OpenBot data, follow the reset steps above. Agent CLIs and their data
-are independent and are not removed with OpenBot.
+you also want to remove local Pokebots data, follow the reset steps above. Agent CLIs and their data
+are independent and are not removed with Pokebots.
 
 ## Report a problem
 
 Use the [bug report form](https://github.com/stevmolina/pokebots/issues/new?template=bug_report.yml)
-for reproducible bugs. It asks for the platform, the OpenBot version (Settings → Updates on the
+for reproducible bugs. It asks for the platform, the Pokebots version (Settings → Updates on the
 desktop), the operating system and hardware, the provider and its CLI version, the steps, and the
 expected and actual results. When a provider row shows an error, select **Copy diagnostics** in its
 menu and paste the result into the form.
@@ -346,15 +346,15 @@ When the desktop app closes by itself, look in the `logs` folder of its user dat
 (`%APPDATA%\OpenBot\logs` on Windows, `~/Library/Application Support/OpenBot/logs` on macOS,
 `~/.config/OpenBot/logs` on Linux):
 
-- `main/main.log` has a `Quitting: <reason>.` line when OpenBot quit by itself or was closed.
+- `main/main.log` has a `Quitting: <reason>.` line when Pokebots quit by itself or was closed.
 - `trace.ndjson` has an `exit` line with the same reason, and a `crash` line for each renderer or
   helper process that stopped.
 
-When OpenBot or a server freezes again and again, `stall-profiles.ndjson` in the same folder has a line
+When Pokebots or a server freezes again and again, `stall-profiles.ndjson` in the same folder has a line
 for a minute in which the main process stopped for 2 seconds or more, twice in a row. The line names
-the OpenBot functions that used the time (`top`) and their callers (`stack`). It holds no paths and
+the Pokebots functions that used the time (`top`) and their callers (`stack`). It holds no paths and
 none of your data, so you can attach it to a report.
 
 A dump in the `Crashpad` folder next to `logs` means a process crashed. Tell us that a dump exists,
 but do not attach it publicly: it can hold secrets. When neither file has a reason and there is no
-dump, something outside OpenBot stopped it.
+dump, something outside Pokebots stopped it.
