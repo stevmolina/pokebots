@@ -235,7 +235,11 @@ export function requestGitHubInstallationTokens(): GitHubInstallationTokens {
   const clientId = bindings.GITHUB_APP_CLIENT_ID?.trim();
   const privateKey = pemFromEnvironment(bindings.GITHUB_APP_PRIVATE_KEY);
   if (!clientId || !privateKey) {
-    throw new GitHubInstallationTokensError(503, "github_app_unavailable", "The Pokebots GitHub App is not configured.");
+    throw new GitHubInstallationTokensError(
+      503,
+      "github_app_unavailable",
+      "The Pokebots GitHub App is not configured.",
+    );
   }
   const key = `${clientId}\u0000${privateKey}`;
   if (githubInstallationTokens?.key !== key) {

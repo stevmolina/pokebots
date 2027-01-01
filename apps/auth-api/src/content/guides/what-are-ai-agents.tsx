@@ -111,8 +111,8 @@ export function WhatAreAIAgents() {
         handles the model requests.
       </p>
       <p>
-        Pokebots is local-first, but that does not necessarily mean the model runs on your computer. The workspace can be
-        local while a connected provider handles the requests. For a closer look, see{" "}
+        Pokebots is local-first, but that does not necessarily mean the model runs on your computer. The workspace can
+        be local while a connected provider handles the requests. For a closer look, see{" "}
         <Link to="/guides/$slug" params={{ slug: "pokebots-101" }}>
           How to Use Pokebots
         </Link>

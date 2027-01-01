@@ -180,13 +180,13 @@ export function ImportGrokBotAgents() {
       <h2>If the import does not work</h2>
 
       <p>
-        If you cannot find the Grok Bot source, check that Pokebots is up to date and that you opened the settings of the
-        intended server.
+        If you cannot find the Grok Bot source, check that Pokebots is up to date and that you opened the settings of
+        the intended server.
       </p>
 
       <p>
-        If the ZIP is rejected, ask the export agent to rebuild it using the Pokebots export skill. It needs the Pokebots
-        import format; a general backup of the Grok Bot workspace is not the same file.
+        If the ZIP is rejected, ask the export agent to rebuild it using the Pokebots export skill. It needs the
+        Pokebots import format; a general backup of the Grok Bot workspace is not the same file.
       </p>
 
       <p>

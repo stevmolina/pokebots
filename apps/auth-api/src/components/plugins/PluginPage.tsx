@@ -267,7 +267,9 @@ export function PluginPage(props: PluginPageProps) {
                 <li class="provider-step">
                   <h3 class="provider-step-title">Give an agent a task</h3>
                   <p class="provider-step-text">
-                    {connectSteps().length === 0 ? `Pokebots asks for no sign-in or key for ${props.plugin.name}. ` : ""}
+                    {connectSteps().length === 0
+                      ? `Pokebots asks for no sign-in or key for ${props.plugin.name}. `
+                      : ""}
                     Ask an agent for work that needs {props.plugin.name}
                     {props.plugin.prompts.length > 0 ? ", such as one of the example prompts below" : ""}. The agent
                     uses the plugin's tools to do it.

@@ -174,9 +174,9 @@ export function Pokebots101() {
 
       <h2>Your team, on your own computer</h2>
       <p>
-        You can invite people to your Pokebots instead of copying it. Publishing never starts a second instance. The Team
-        API stays on loopback, and a hidden sandboxed page connects invited clients over WebRTC. Signal only carries the
-        connection setup.
+        You can invite people to your Pokebots instead of copying it. Publishing never starts a second instance. The
+        Team API stays on loopback, and a hidden sandboxed page connects invited clients over WebRTC. Signal only
+        carries the connection setup.
       </p>
       <p>
         Cloudflare holds accounts, avatars, host configuration, memberships, invitations and logical session records. It
