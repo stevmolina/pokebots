@@ -50,9 +50,9 @@ export const GUIDES_COLLECTION: ContentCollection<"guides"> = {
     },
     {
       slug: "install-openbot-vps",
-      title: "How to Install Pokebots on a VPS: Ubuntu and Docker Guide",
+      title: "How to Install OpenBot on a VPS: Ubuntu and Docker Guide",
       description:
-        "Install Pokebots on a VPS with Ubuntu or Docker. Connect the server to your account, set up an AI provider, and manage updates, logs and backups.",
+        "Install OpenBot on a VPS with Ubuntu or Docker. Connect the server to your account, set up an AI provider, and manage updates, logs and backups.",
       publishedAt: "2026-10-30",
       author: NEWS_AUTHOR,
     },
@@ -105,7 +105,7 @@ export const GUIDES_COLLECTION: ContentCollection<"guides"> = {
       author: NEWS_AUTHOR,
     },
     {
-      slug: "openbot-marketplace",
+      slug: "pokebots-marketplace",
       title: "How to Use the Pokebots Marketplace: Agents, Skills, and Plugins",
       description:
         "Browse the Pokebots Marketplace, install agents, plugins, and skills, and submit your own agent for review.",
@@ -121,7 +121,7 @@ export const GUIDES_COLLECTION: ContentCollection<"guides"> = {
       author: NEWS_AUTHOR,
     },
     {
-      slug: "openbot-101",
+      slug: "pokebots-101",
       title: "How to Use Pokebots: Set Up Your First AI Agent",
       description:
         "What Pokebots is, what an agent keeps between runs, and how to get one doing real work on your computer. Start here if you have not opened the app yet.",
@@ -129,7 +129,7 @@ export const GUIDES_COLLECTION: ContentCollection<"guides"> = {
       author: NEWS_AUTHOR,
     },
     {
-      slug: "wtf-is-openbot",
+      slug: "wtf-is-pokebots",
       title: "What Is Pokebots? Models, Providers and Agents Explained",
       description:
         "A practical explanation of models, providers, agents, and the local-first workspace that brings them together.",

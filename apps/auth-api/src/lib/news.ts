@@ -29,9 +29,9 @@ export const NEWS_COLLECTION: ContentCollection<"news"> = {
   articles: publishedFirst([
     {
       slug: "introducing-openbot",
-      title: "Introducing Pokebots: A Shared Workspace for AI Agents",
+      title: "Introducing OpenBot: A Shared Workspace for AI Agents",
       description:
-        "Meet Pokebots, a local-first workspace where the AI models you already use can work as a team of agents, alongside you and your coworkers.",
+        "Meet OpenBot, a local-first workspace where the AI models you already use can work as a team of agents, alongside you and your coworkers.",
       publishedAt: "2026-09-14",
       author: NEWS_AUTHOR,
     },

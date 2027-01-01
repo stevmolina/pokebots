@@ -1,6 +1,6 @@
 import { Link } from "@tanstack/solid-router";
 
-export function WtfIsOpenBot() {
+export function WtfIsPokebots() {
   return (
     <>
       <p>
@@ -152,7 +152,7 @@ export function WtfIsOpenBot() {
       <p>That is the idea behind Pokebots: turning separate AI tools into persistent teammates for real work.</p>
       <p>
         If you want to see how it works in practice, start with{" "}
-        <Link to="/guides/$slug" params={{ slug: "openbot-101" }}>
+        <Link to="/guides/$slug" params={{ slug: "pokebots-101" }}>
           How to Use Pokebots
         </Link>
         . To see how it differs from an agent app that runs in the cloud, read{" "}

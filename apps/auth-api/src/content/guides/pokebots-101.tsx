@@ -1,12 +1,12 @@
 import { Link } from "@tanstack/solid-router";
 import { ArticleImage } from "../../components/content/ArticleMedia";
 import { EXTERNAL_LINK_REL, OPENBOT_LINKS } from "../../lib/landing-links";
-import aChannel from "./media/openbot-101/a-channel.webp";
-import aRoutine from "./media/openbot-101/a-routine.webp";
-import aThread from "./media/openbot-101/a-thread.webp";
-import pickAModel from "./media/openbot-101/pick-a-model.webp";
+import aChannel from "./media/pokebots-101/a-channel.webp";
+import aRoutine from "./media/pokebots-101/a-routine.webp";
+import aThread from "./media/pokebots-101/a-thread.webp";
+import pickAModel from "./media/pokebots-101/pick-a-model.webp";
 
-export function OpenBot101() {
+export function Pokebots101() {
   return (
     <>
       <p>

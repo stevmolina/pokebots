@@ -4,7 +4,7 @@
 // release script changes it and `CHANGELOG.md` in one step.
 
 import { version } from "../../../../package.json";
-import channelScreenshot from "../content/guides/media/openbot-101/a-channel.webp";
+import channelScreenshot from "../content/guides/media/pokebots-101/a-channel.webp";
 import { OPENBOT_SITE_URL, openBotSoftwareApplication } from "./site-metadata";
 
 export const OPENBOT_SOFTWARE_APPLICATION = openBotSoftwareApplication({

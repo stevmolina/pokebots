@@ -11,11 +11,11 @@ import { AIWorkspaceVsChat } from "./ai-workspace-vs-chat";
 import { ImportGrokBotAgents } from "./import-grok-bot-agents";
 import { ImportHermesAgents } from "./import-hermes-agents";
 import { InstallOpenBotVPS } from "./install-openbot-vps";
-import { OpenBot101 } from "./openbot-101";
+import { Pokebots101 } from "./pokebots-101";
 import { OpenBotHostedServers } from "./openbot-hosted-servers";
-import { OpenBotMarketplace } from "./openbot-marketplace";
+import { PokebotsMarketplace } from "./pokebots-marketplace";
 import { WhatAreAIAgents } from "./what-are-ai-agents";
-import { WtfIsOpenBot } from "./wtf-is-openbot";
+import { WtfIsPokebots } from "./wtf-is-pokebots";
 
 export const GUIDE_BODIES: Readonly<Record<string, ArticleBody>> = {
   "ai-agent-workflow": AIAgentWorkflow,
@@ -28,8 +28,8 @@ export const GUIDE_BODIES: Readonly<Record<string, ArticleBody>> = {
   "ai-agents-vs-agentic-ai": AIAgentsVsAgenticAI,
   "agentic-ai-definition": AgenticAIDefinition,
   "what-are-ai-agents": WhatAreAIAgents,
-  "openbot-101": OpenBot101,
+  "pokebots-101": Pokebots101,
   "openbot-hosted-servers": OpenBotHostedServers,
-  "openbot-marketplace": OpenBotMarketplace,
-  "wtf-is-openbot": WtfIsOpenBot,
+  "pokebots-marketplace": PokebotsMarketplace,
+  "wtf-is-pokebots": WtfIsPokebots,
 };

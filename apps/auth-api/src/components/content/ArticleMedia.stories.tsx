@@ -7,9 +7,9 @@ import type { Meta, StoryObj } from "storybook-solidjs-vite";
 // here it arrives only once this story is opened.
 import "../../styles.css";
 import "./ArticleMedia.stories.css";
-import aChannel from "../../content/guides/media/openbot-101/a-channel.webp";
-import aThread from "../../content/guides/media/openbot-101/a-thread.webp";
-import pickAModel from "../../content/guides/media/openbot-101/pick-a-model.webp";
+import aChannel from "../../content/guides/media/pokebots-101/a-channel.webp";
+import aThread from "../../content/guides/media/pokebots-101/a-thread.webp";
+import pickAModel from "../../content/guides/media/pokebots-101/pick-a-model.webp";
 import { formatArticleDate } from "../../lib/content-collection";
 import { GUIDES_COLLECTION } from "../../lib/guides";
 import { EXTERNAL_LINK_REL, OPENBOT_LINKS } from "../../lib/landing-links";
@@ -21,8 +21,8 @@ import { ArticleImage } from "./ArticleMedia";
 // title, so a mounted picture matches the artwork on the card the reader arrived
 // from; here it is a control, so the colour families can be compared.
 const ARTICLE_TITLE = "How to Use Pokebots: Set Up Your First AI Agent";
-const GUIDE = GUIDES_COLLECTION.articles.find((article) => article.slug === "openbot-101");
-if (!GUIDE) throw new Error("The openbot-101 guide must be in the guides registry.");
+const GUIDE = GUIDES_COLLECTION.articles.find((article) => article.slug === "pokebots-101");
+if (!GUIDE) throw new Error("The pokebots-101 guide must be in the guides registry.");
 
 const meta = {
   title: "Site/Article media",
@@ -90,7 +90,7 @@ export const ProductShot: Story = {
 
 /**
  * How a mounted screenshot reads on a real article page: the same header, title,
- * hero artwork and column as /guides/openbot-101, with the article gradient moving
+ * hero artwork and column as /guides/pokebots-101, with the article gradient moving
  * around the pictures.
  */
 export const InTheArticle: Story = {

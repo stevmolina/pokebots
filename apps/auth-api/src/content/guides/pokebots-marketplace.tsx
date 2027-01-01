@@ -1,12 +1,12 @@
 import { ArticleImage } from "../../components/content/ArticleMedia";
-import agentDetail from "./media/openbot-marketplace/agent-detail.png";
-import githubPlugin from "./media/openbot-marketplace/github-plugin.png";
-import marketplace from "./media/openbot-marketplace/marketplace.png";
-import marketplaceMenu from "./media/openbot-marketplace/marketplace-menu.png";
+import agentDetail from "./media/pokebots-marketplace/agent-detail.png";
+import githubPlugin from "./media/pokebots-marketplace/github-plugin.png";
+import marketplace from "./media/pokebots-marketplace/marketplace.png";
+import marketplaceMenu from "./media/pokebots-marketplace/marketplace-menu.png";
 
 const GUIDE_TITLE = "How to Use the Pokebots Marketplace: Agents, Skills, and Plugins";
 
-export function OpenBotMarketplace() {
+export function PokebotsMarketplace() {
   return (
     <>
       <p>
