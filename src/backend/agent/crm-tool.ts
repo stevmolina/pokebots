@@ -1,5 +1,5 @@
 /**
- * The `openbot` CRM tools. An agent reads customers and payments and proposes changes; a person
+ * The `pokebots` CRM tools. An agent reads customers and payments and proposes changes; a person
  * approves each proposal on the CRM page. Only agents that an owner or admin let in get answers, and
  * private fields stay hidden (see `CrmAgentView`). Each text here goes into the agent's context, so
  * the schemas stay small and the change check is the contract's `isCrmProposedChange`.

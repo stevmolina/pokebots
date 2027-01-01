@@ -1,3 +1,4 @@
+import { TOOL_NAMESPACE } from "@pokebots/contracts/tool-names";
 import { randomUUID } from "node:crypto";
 import type {
   AgentEvent,
@@ -56,7 +57,7 @@ const ASK_TOOL = "ask_agent";
  * the script does not, so the relay replies with nothing, and the voice says that the agent did not
  * answer. A direct-only namespace gives the tool result to the relay model itself (Codex 0.156.0 and later).
  */
-const ASK_NAMESPACE = "openbot";
+const ASK_NAMESPACE = TOOL_NAMESPACE;
 /**
  * Codex gives the voice at most about 4,000 bytes of a relay reply: about the first 2,000 bytes while
  * the relay writes them, and the remainder only when the reply is complete. From a longer reply it

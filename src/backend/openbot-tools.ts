@@ -268,12 +268,12 @@ export const saveApiKeyToolSchema = z.strictObject({
     .describe("What the key is for. Never a secret. Omit it to keep the saved notes."),
 });
 
-/** `openbot.web_search`: one search turn on a ChatGPT account (`AgentService.searchWeb`). */
+/** `pokebots.web_search`: one search turn on a ChatGPT account (`AgentService.searchWeb`). */
 export const webSearchToolSchema = z.strictObject({
   query: z.string().trim().min(1).max(1_000).describe("The whole question, with its context."),
 });
 
-/** `openbot.create_server_install_command`: a one-time command for a new server of this account. */
+/** `pokebots.create_server_install_command`: a one-time command for a new server of this account. */
 export const serverInstallCommandToolSchema = z.strictObject({
   name: z
     .string()
@@ -392,7 +392,7 @@ export const OPENBOT_TOOL_DEFINITIONS: readonly OpenBotToolDefinition[] = [
   {
     name: "web_search",
     description:
-      "Search the web for current facts. Returns a short answer with source URLs. One question per call. To read or use a page, use openbot_browser.",
+      "Search the web for current facts. Returns a short answer with source URLs. One question per call. To read or use a page, use pokebots_browser.",
     shape: webSearchToolSchema.shape,
   },
   {
@@ -461,7 +461,7 @@ export const OPENBOT_TOOL_DEFINITIONS: readonly OpenBotToolDefinition[] = [
   {
     name: "update_channel",
     description:
-      "Change or archive a channel from openbot.list_channels, including its picture. Pass only the values to change. Returns the channel.",
+      "Change or archive a channel from pokebots.list_channels, including its picture. Pass only the values to change. Returns the channel.",
     shape: updateChannelToolSchema.shape,
   },
   {

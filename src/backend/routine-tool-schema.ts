@@ -67,7 +67,7 @@ export const routineScheduleZodSchema = z
  * that leans on the chat ("check the mail as before") leaves the run without the way to do it.
  */
 export const ROUTINE_INSTRUCTION_RULE =
-  "Each run is a new session that sees only the newest chat messages: write it for a reader with no chat, never 'as before'. Name the service and tool (such as openbot_browser and its signed-in site tab, an MCP tool or a teammate), the account, the steps, what to report and where, and when to report nothing.";
+  "Each run is a new session that sees only the newest chat messages: write it for a reader with no chat, never 'as before'. Name the service and tool (such as pokebots_browser and its signed-in site tab, an MCP tool or a teammate), the account, the steps, what to report and where, and when to report nothing.";
 
 /** The short form of `ROUTINE_INSTRUCTION_RULE` for schemas; the routine guidance has the full rule. */
 export const ROUTINE_INSTRUCTION_SUMMARY =

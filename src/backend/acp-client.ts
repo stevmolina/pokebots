@@ -5273,9 +5273,9 @@ function bestPermissionOption(options: PermissionOption[], accepted: boolean): P
 
 /**
  * Whether a permission request names a tool that the session's OpenBot bridge servers give. Grok names
- * an MCP tool `<server>__<tool>`, such as `openbot__tool_call`. Only the exact name of a bridge tool
+ * an MCP tool `<server>__<tool>`, such as `pokebots__tool_call`. Only the exact name of a bridge tool
  * matches: a user's server cannot take a bridge server's name (`isReservedMcpServerName`), and a name
- * such as `openbot__files` gives tools named `openbot__files__<tool>`.
+ * such as `pokebots__files` gives tools named `pokebots__files__<tool>`.
  */
 function callsBridgeTool(thread: AcpThread, title: string | null | undefined): boolean {
   return thread.dynamicTools.some((namespace) =>

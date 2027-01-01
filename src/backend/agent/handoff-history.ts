@@ -84,7 +84,7 @@ export function renderProviderHandoff(
     HANDOFF_START,
     "Previous conversation excerpts. Current profile and developer instructions take precedence. Do not repeat completed work.",
     ...(options.branch ? [BRANCH_NOTE] : []),
-    "Omitted details remain available: discover openbot.history_search and openbot.history_read. They read each of your chats after its latest context reset. Excerpts are not a complete summary.",
+    "Omitted details remain available: discover pokebots.history_search and pokebots.history_read. They read each of your chats after its latest context reset. Excerpts are not a complete summary.",
     "--- recent messages ---",
   ].join("\n");
   const stepLines: string[] = [];
@@ -191,7 +191,7 @@ export function renderRoutineHandoff(
     // The routine task is saved text, so a reminder told the user to do what the chat had since
     // found impossible (#12440).
     "When a newer message shows that what the routine task asks for is done, has changed, or is not possible, do not repeat the outdated request or steps. Unless the user asked to stop or skip it, still give a requested reminder, and say that newer result in it.",
-    "Omitted details remain available: discover openbot.history_search and openbot.history_read.",
+    "Omitted details remain available: discover pokebots.history_search and pokebots.history_read.",
   ].join("\n");
   const runsHeader = "--- earlier runs of this routine (its own thread) ---";
   const chatHeader = "--- recent messages ---";

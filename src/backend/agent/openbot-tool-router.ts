@@ -658,7 +658,7 @@ export interface OpenBotToolRouterOptions {
 
 /**
  * Owns the answer to every request a provider process sends to OpenBot: approvals and prompts go to
- * the attention registry, browser tools to the browser, and the `openbot` tools to the controller
+ * the attention registry, browser tools to the browser, and the `pokebots` tools to the controller
  * that owns each one. The profile, reaction and `send_message` tools are answered here.
  *
  * It never imports the agent service facade.
@@ -2902,7 +2902,7 @@ export class OpenBotToolRouter {
         return openBotToolResult({
           status: "connected",
           app: args.app,
-          next: 'GitHub is already connected for every agent of this server, so no card shows. Do not ask the user to connect it again. Use the GitHub MCP tools; when they are not in your tool list, search your tools for github, or use gh and git, which this connection signs in. When GitHub refuses access to a repository (HTTP 403, "Resource not accessible by integration", "Write access to repository not granted", or "Not Found" for a repository that exists, but not a rate limit), the PokebotsApp app is not installed on it or does not have the permission. Then tell the user: in Pokebots, open Marketplace > Apps > GitHub > Choose repositories, install PokebotsApp on the owner of the repository and select it, then send the request again. When that does not help, the sign-in may predate PokebotsApp: tell the user to reconnect GitHub in Marketplace > Apps > GitHub. To create repositories, an owner of the account also approves the permission request of PokebotsApp on GitHub, in Settings > Applications > Installed GitHub Apps (for an organization, in its settings). Do not try another credential. When something else fails, tell the user in one sentence and call openbot.send_feedback.',
+          next: 'GitHub is already connected for every agent of this server, so no card shows. Do not ask the user to connect it again. Use the GitHub MCP tools; when they are not in your tool list, search your tools for github, or use gh and git, which this connection signs in. When GitHub refuses access to a repository (HTTP 403, "Resource not accessible by integration", "Write access to repository not granted", or "Not Found" for a repository that exists, but not a rate limit), the PokebotsApp app is not installed on it or does not have the permission. Then tell the user: in Pokebots, open Marketplace > Apps > GitHub > Choose repositories, install PokebotsApp on the owner of the repository and select it, then send the request again. When that does not help, the sign-in may predate PokebotsApp: tell the user to reconnect GitHub in Marketplace > Apps > GitHub. To create repositories, an owner of the account also approves the permission request of PokebotsApp on GitHub, in Settings > Applications > Installed GitHub Apps (for an organization, in its settings). Do not try another credential. When something else fails, tell the user in one sentence and call pokebots.send_feedback.',
         });
       // Slack, Discord, Telegram and WhatsApp have no MCP server: the messaging tools reach a connected one (#9696).
       // A paused or stopped connection still gets the card, which shows its Resume or Reconnect action.
@@ -2914,7 +2914,7 @@ export class OpenBotToolRouter {
         return openBotToolResult({
           status: "connected",
           app: args.app,
-          next: `${name} is already connected for every agent of this server, so no card shows. Do not ask the user to connect it again. Call pokebots.messaging_list_places for the connection and place ids, then openbot.messaging_post to send the message; search your tools for messaging when they are not in your tool list. When the place is not in the list, tell the user what its result says.`,
+          next: `${name} is already connected for every agent of this server, so no card shows. Do not ask the user to connect it again. Call pokebots.messaging_list_places for the connection and place ids, then pokebots.messaging_post to send the message; search your tools for messaging when they are not in your tool list. When the place is not in the list, tell the user what its result says.`,
         });
       }
       const installed = this.#marketplaceAppServer(args.app);

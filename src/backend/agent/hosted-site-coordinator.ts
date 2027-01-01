@@ -1,3 +1,4 @@
+import { TOOL_NAMESPACE } from "@pokebots/contracts/tool-names";
 import { randomUUID } from "node:crypto";
 import { sortConversationMessages } from "@pokebots/contracts/conversation-order";
 import { INPUT_LIMITS } from "@pokebots/contracts/input-limits";
@@ -430,7 +431,7 @@ export class HostedSiteCoordinator {
           threadId: event.threadId,
           turnId: event.turnId,
           callId: event.operationId,
-          namespace: "openbot",
+          namespace: TOOL_NAMESPACE,
           tool: hostedSiteTool(event.action),
           arguments: {},
         },
@@ -530,7 +531,7 @@ export class HostedSiteCoordinator {
           threadId,
           turnId: turnId ?? `hosted-site-${event.operationId}`,
           callId: event.operationId,
-          namespace: "openbot",
+          namespace: TOOL_NAMESPACE,
           tool: hostedSiteTool(event.action),
           arguments: {},
         },

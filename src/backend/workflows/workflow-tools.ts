@@ -1,5 +1,5 @@
 /**
- * The `openbot` tools that let an agent build, change, move and run workflows, as the canvas does.
+ * The `pokebots` tools that let an agent build, change, move and run workflows, as the canvas does.
  *
  * Each text here goes into the agent's context, so the tools stay small. A read leaves out positions,
  * sizes, strokes and view-state fields, and an edit is a list of operations, not a full graph. The
