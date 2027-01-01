@@ -102,7 +102,7 @@ export function separateWorkspace(request: SplitRequest): WorkspaceFolder {
   } catch (error) {
     // A crash in a test has no code. A file system error has one.
     if (!(error instanceof Error && "code" in error)) throw error;
-    if (!narrow) undo(previous, target, planned.journal, options);
+    if (!narrow) undo(previous, target, planned.journal, options, journal?.copied === true);
     return kept("failed", errorCode(error));
   }
   const { links, returns, copies } = planned.journal;
@@ -251,7 +251,13 @@ function plan(request: SplitRequest, theirs: Owned) {
     if (entry(join(source, name))?.isSymbolicLink()) linked = `${name} is a link.`;
     else copies.add(name);
   }
-  const result: SplitJournal = { links: [...links], returns: [...returns], copies: [...copies], narrow };
+  const result: SplitJournal = {
+    links: [...links],
+    returns: [...returns],
+    copies: [...copies],
+    narrow,
+    copied: journal?.copied === true,
+  };
   return { journal: result, unknown, linked };
 }
 
@@ -353,8 +359,17 @@ function relink(previous: string, target: string, journal: SplitJournal, options
   }
 }
 
-/** Puts everything back after a split that failed. The copies are this work's own, so they go. */
-function undo(previous: string, target: string, journal: SplitJournal, options: WorkspaceFolderOptions): void {
+/**
+ * Puts everything back after a split that failed. The copies are this work's own, so they go, except
+ * copies from an earlier try: those can hold newer work, so they stay for the next start.
+ */
+function undo(
+  previous: string,
+  target: string,
+  journal: SplitJournal,
+  options: WorkspaceFolderOptions,
+  keepCopies: boolean,
+): void {
   for (const item of journal.links.toReversed()) {
     const old = join(previous, item);
     const moved = join(target, item);
@@ -372,7 +387,7 @@ function undo(previous: string, target: string, journal: SplitJournal, options: 
     }
   }
   // A folder that could not go back stays, with the marker, and the next start finishes the split.
-  if (journal.links.some((item) => entry(join(target, item)) !== null)) return;
+  if (keepCopies || journal.links.some((item) => entry(join(target, item)) !== null)) return;
   // The pointers in those folders name the originals again.
   rewriteReferences(
     journal.links.map((item) => join(previous, item)),

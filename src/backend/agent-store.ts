@@ -81,6 +81,7 @@ import { isPathInside } from "./path-containment";
 import { type PokebotsDatabase, type ProviderSession, stableThreadId } from "./pokebots-database";
 import { isRecord } from "./protocol";
 import { StoredStateFailure, storedIO, storedSync } from "./stored-state-effects";
+import { otherWorkspaceRoot } from "./workspace-paths";
 
 type StoredAgent = AgentSummary & { access: AgentAccess; computerUse: boolean };
 type PersistedStoredAgent = Omit<StoredAgent, "avatarUrl" | "provider" | "access" | "computerUse"> & {
@@ -182,8 +183,6 @@ const LEGACY_AGENTS_IMPORT_COMMAND_ID = "legacy-import:bots:v1";
 // The `command_id` of the one-time reset of Claude fast mode. Its receipt stops the reset from running
 // again, so the id never changes.
 const CLAUDE_FAST_MODE_RESET_COMMAND_ID = "agent-fast-mode:claude-reset:v1";
-
-import { otherWorkspaceRoot } from "./workspace-paths";
 
 const logger = createPokebotsLogger("agent-store");
 

@@ -303,6 +303,25 @@ describe("the split of the agent folder", () => {
     }
   });
 
+  it("keeps newer work in a copy when a split that stopped is tried again", async () => {
+    const stopAt = (error: Error) =>
+      prepareWorkspaceFolder({
+        ...options,
+        onStep: (step) => {
+          if (step === "rewritten") throw error;
+        },
+      });
+    expect(() => stopAt(new Error("crash"))).toThrow("crash");
+    await write(join(target, "Shared", "plan.md"), "newer plan");
+    // A later try that fails must not take the copies away, and one that works must not make them again.
+    expect(stopAt(Object.assign(new Error("disk"), { code: "EIO" })).status).toBe("failed");
+    expect(readFileSync(join(target, "Shared", "plan.md"), "utf8")).toBe("newer plan");
+    expect(readFileSync(join(previous, "Agents", "agent-mine-2", "notes.md"), "utf8")).toBe("notes of agent-mine-2");
+    expect(prepareWorkspaceFolder(options).status).toBe("split");
+    expect(readFileSync(join(target, "Shared", "plan.md"), "utf8")).toBe("newer plan");
+    expect(readFileSync(join(previous, "Shared", "plan.md"), "utf8")).toBe("shared plan");
+  });
+
   it("rolls back to the earlier folder and keeps new paths working", async () => {
     prepareWorkspaceFolder(options);
     await write(join(target, "Shared", "new.md"), "written by Pokebots");
