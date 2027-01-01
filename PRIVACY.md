@@ -92,8 +92,8 @@ The web client records the product events that "Product analytics" describes. At
 of the browser, described in "Product analytics", to the account service. It does not send email codes, credentials,
 message content, file content, or search queries to telemetry.
 
-Production builds of OpenBot desktop, the browser client at `/app`, the configured mobile app, and the website use a
-self-hosted OpenPanel service for product analytics. Development builds, previews, tests, and Storybook do not send analytics.
+Production builds of Pokebots desktop, the browser client at `/app`, the configured mobile app, and the website use
+OpenPanel Cloud, a managed service, for product analytics. Development builds, previews, tests, and Storybook do not send analytics.
 
 The production account service also sends OpenPanel an event when a paid plan or a hosted server
 changes: a Checkout starts or expires, a plan starts, changes, is cancelled or ends, a payment
@@ -313,8 +313,8 @@ for that Checkout page. It is not sent to analytics. When you choose a language 
 the language code, and nothing else, in the `openbot_lang` cookie for one year, so that the next
 pages open in that language. The browser sends this cookie only to openbot.run. OpenPanel can also derive
 session, device, browser, operating-system, network, and approximate geographic metadata from a
-request. The analytics service runs on OpenBot's self-hosted infrastructure and receives events
-through `analytics.openbot.run`.
+request. The analytics service is OpenPanel Cloud, a managed service, and receives events
+through `api.openpanel.dev`.
 Desktop and web installs from before the first-run analytics box keep analytics on. On a new desktop
 install, and at web sign-in with no saved choice, the **Help make OpenBot better** box starts ticked
 only when both the region (of the system on desktop, of the browser language on web) and the time
@@ -2518,7 +2518,7 @@ machine access. Values pasted into ordinary chat are not covered by secure hando
 ## Error and warning reports
 
 Production desktop, browser app, and mobile clients report safe failure categories to the same
-self-hosted OpenPanel service. Reports can include the app version, platform, provider, model,
+OpenPanel Cloud service. Reports can include the app version, platform, provider, model,
 operation, severity, and a fixed cause code. They also record whether a problem appeared as a
 toast, shared alert or chat banner, or native error/warning alert. These reports do not include displayed text,
 raw exceptions, stack traces, prompts, messages, file names, paths, commands, or credentials.
@@ -2624,10 +2624,16 @@ expires after about 15 minutes. Files added from this screen are limited to 512 
 joined-server transport. No brain content is stored in the account service.
 
 When Brain context is on (Server Settings > Agents, on by default) and an agent has the Second Brain
-connection, the computer that runs the agent sends the first message of each new chat, and of a
-chat that was quiet for 6 hours, with the agent's workspace folder path, to Agent Brain at
-`brain.mcpbox.dev`. The answer goes into that turn's prompt to the agent's provider, with secrets
-taken out, and is not saved by Pokebots apart from the chat history that the provider keeps. A brain
-that does not answer in 4.5 seconds is skipped. When Pokebots cannot read the brain (no answer in
-time, no sign-in, a network or HTTP error), the prompt gets a short note instead, which tells the
-agent to call the Second Brain `context` tool itself. The note has no brain content.
+connection, the computer that runs the agent sends the first message of each new chat, of a chat
+that was quiet for 6 hours, and each message that starts a new topic in a chat, with the agent's
+workspace folder path, to Agent Brain at `brain.mcpbox.dev`. A local word comparison with the recent
+messages decides what a new topic is. The answer goes into that turn's prompt to the agent's
+provider, with secrets taken out, and is not saved by Pokebots apart from the chat history that the
+provider keeps. A brain that does not answer in 4.5 seconds (2 seconds for a new topic) is skipped.
+When Pokebots cannot read the brain at the start of a chat (no answer in time, no sign-in, a network
+or HTTP error), the prompt gets a short note instead, which tells the agent to call the Second Brain
+`context` tool itself. The note has no brain content.
+
+When a person sends a message to an agent, the computer that runs the agent also searches that
+agent's saved memories with the message, on that computer. The best matches (at most 3) go into the
+turn's prompt to the agent's provider, with secrets taken out.

@@ -338,9 +338,9 @@ export const messages = {
   "settings.shortcutRecorder.needsModifier": "Aggiungi {keys} alla scorciatoia.",
   "settings.analytics.title": "Collega le analisi al mio account",
   "settings.analytics.description":
-    "Attivo: i metadati di utilizzo e affidabilità vanno alle analisi self-hosted di Pokebots con l'ID del tuo account e l'email, insieme ai siti web che visitate tu e i tuoi agenti, all'uso degli strumenti e a un riepilogo giornaliero della tua configurazione. Disattivo: va solo l'uso di base, come turni e conteggi dei token, con un ID di installazione casuale. Chat, file e prompt non vengono mai inviati.",
+    "Attivo: i metadati di utilizzo e affidabilità vanno alle analisi di Pokebots con l'ID del tuo account e l'email, insieme ai siti web che visitate tu e i tuoi agenti, all'uso degli strumenti e a un riepilogo giornaliero della tua configurazione. Disattivo: va solo l'uso di base, come turni e conteggi dei token, con un ID di installazione casuale. Chat, file e prompt non vengono mai inviati.",
   "settings.analytics.webDescription":
-    "Attivo: i metadati di utilizzo e affidabilità vanno alle analisi self-hosted di Pokebots con l'ID del tuo account e l'email. Disattivo: gli stessi metadati vanno solo con un ID di installazione casuale. Chat, file e prompt non vengono mai inviati. Questa impostazione vale per questo browser.",
+    "Attivo: i metadati di utilizzo e affidabilità vanno alle analisi di Pokebots con l'ID del tuo account e l'email. Disattivo: gli stessi metadati vanno solo con un ID di installazione casuale. Chat, file e prompt non vengono mai inviati. Questa impostazione vale per questo browser.",
   "settings.localAccess.title": "Consenti a Bot OS su questo computer di gestire i miei bot",
   "settings.localAccess.description":
     "Attivo: i programmi eseguiti a tuo nome su questo computer possono leggere le chat e i file dei tuoi bot. Possono anche leggere e modificare i bot e le loro istruzioni, memorie, skill e routine. Non serve un account. Anche i tuoi bot possono essere tra questi programmi, compresi alcuni con accesso “Solo workspace”. Disattivo: i programmi non possono farlo.",

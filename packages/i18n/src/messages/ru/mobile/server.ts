@@ -547,7 +547,7 @@ export const messages = {
   "mobile.server.settings.brainContext": "Контекст мозга",
   "mobile.server.settings.brainContextEnable": "Начинать чаты с контекстом мозга",
   "mobile.server.settings.brainContextDescription":
-    "Перед первым сообщением нового чата и после 6 часов тишины агенты с подключением Second Brain получают то, что мозг знает об этом сообщении. Если мозг не ответит за 4,5 секунды, чат начнётся без него.",
+    "Перед первым сообщением нового чата и после 6 часов тишины агенты с подключением Second Brain получают то, что мозг знает об этом сообщении. Если мозг не ответит за 4,5 секунды, чат начнётся без него. То же происходит в середине чата, когда сообщение начинает новую тему, с ограничением в 2 секунды.",
   "mobile.server.settings.brainContextLoadFailed": "Не удалось загрузить настройку контекста мозга.",
   "mobile.server.settings.roomsListening": "Прослушивание Rooms",
   "mobile.server.settings.roomsListeningDescription":
