@@ -172,7 +172,7 @@ export const PAPERCLIP_COMPARISON: Comparison = {
     {
       title: "Data and privacy",
       openbot:
-        "Pokebots keeps workspaces, conversations, attachments and browser data in a SQLite database on the computer that runs it. Pokebots keeps no other copy. On a hosted OpenBot server, the database is on that server in the EU. An account holds your profile, team memberships, invitations, sign-in sessions, the settings that let devices find each other, and any agent templates that you publish. Product analytics, which never include chat content, are on by default and linked to your account when you sign in; you can turn them off in Settings.",
+        "Pokebots keeps workspaces, conversations, attachments and browser data in a SQLite database on the computer that runs it. Pokebots keeps no other copy. On a hosted server, the database is on that server in the EU. An account holds your profile, team memberships, invitations, sign-in sessions, the settings that let devices find each other, and any agent templates that you publish. Product analytics, which never include chat content, are on by default and linked to your account when you sign in; you can turn them off in Settings.",
       rival:
         "Paperclip keeps tasks, agents, comments and files in a Postgres database and in files on the computer that runs it, and needs no Paperclip account. Usage telemetry is on by default; its rules exclude prompts, model output, secrets and private paths. You turn it off with PAPERCLIP_TELEMETRY_DISABLED=1, DO_NOT_TRACK=1, or its config file.",
     },
@@ -201,12 +201,12 @@ export const PAPERCLIP_COMPARISON: Comparison = {
     {
       question: "Is there a Paperclip cloud?",
       answer:
-        "Paperclip Cloud has a waitlist, with no published date or price. Until then, you run Paperclip on your own computer or server. If you do not want to keep a computer on for Pokebots, a hosted OpenBot server in the EU is available today, from €30 or $36 a month.",
+        "Paperclip Cloud has a waitlist, with no published date or price. Until then, you run Paperclip on your own computer or server. If you do not want to keep a computer on for Pokebots, a hosted server in the EU is available today, from €30 or $36 a month.",
     },
     {
       question: "Do agents keep working when my laptop is closed?",
       answer:
-        "Yes, with both, when they run on a computer that stays on. With Pokebots, run it on a desktop, a server or a hosted OpenBot server, and connect from your laptop or phone. With Paperclip, run the server on a computer or a cloud host that stays on.",
+        "Yes, with both, when they run on a computer that stays on. With Pokebots, run it on a desktop, a server or a hosted server, and connect from your laptop or phone. With Paperclip, run the server on a computer or a cloud host that stays on.",
     },
     {
       question: "How much do Pokebots and Paperclip cost?",

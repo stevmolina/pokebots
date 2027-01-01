@@ -175,7 +175,7 @@ export const CHATGPT_DOTS_COMPARISON: Comparison = {
     {
       title: "Data and privacy",
       openbot:
-        "Pokebots keeps workspaces, conversations, attachments and browser data in a SQLite database on the computer that runs it. Pokebots keeps no other copy. On a hosted OpenBot server, the database is on that server in the EU. An account holds your profile, team memberships, invitations, sign-in sessions, the settings that let devices find each other, and any agent templates that you publish. Product analytics, which never include chat content, are on by default and linked to your account when you sign in; you can turn them off in Settings.",
+        "Pokebots keeps workspaces, conversations, attachments and browser data in a SQLite database on the computer that runs it. Pokebots keeps no other copy. On a hosted server, the database is on that server in the EU. An account holds your profile, team memberships, invitations, sign-in sessions, the settings that let devices find each other, and any agent templates that you publish. Product analytics, which never include chat content, are on by default and linked to your account when you sign in; you can turn them off in Settings.",
       rival:
         "A dot keeps what it learns from chats and connected apps for as long as you keep the dot. You cannot see, change or delete a single memory: only a reset of the dot deletes them, and the files and chats that it made stay. A dot shares memory with ChatGPT. On Business, Enterprise and Edu plans, OpenAI does not train on your data by default; on personal plans, the training setting also covers what a dot does. People at OpenAI can review content even with training off.",
       better: "openbot",
@@ -190,7 +190,7 @@ export const CHATGPT_DOTS_COMPARISON: Comparison = {
     {
       question: "Can I use ChatGPT dots in the EU or the UK?",
       answer:
-        "Not with ChatGPT Pro, for now. Dots started for Pro in the ChatGPT markets except the European Economic Area, Switzerland and the UK, and OpenAI gives no date for them. Business Premium includes dots in all ChatGPT countries. Pokebots has no region lock: it runs on your own computer in any country, and hosted OpenBot servers run in the EU.",
+        "Not with ChatGPT Pro, for now. Dots started for Pro in the ChatGPT markets except the European Economic Area, Switzerland and the UK, and OpenAI gives no date for them. Business Premium includes dots in all ChatGPT countries. Pokebots has no region lock: it runs on your own computer in any country, and hosted servers run in the EU.",
     },
     {
       question: "Can I use my ChatGPT plan with Pokebots?",
@@ -205,12 +205,12 @@ export const CHATGPT_DOTS_COMPARISON: Comparison = {
     {
       question: "Does a dot run on my computer?",
       answer:
-        "No. Each dot works on its own cloud computer at OpenAI. Access to your computer is off at the start; you can allow it in the ChatGPT desktop app, and revoke it there. Pokebots agents work on your computer, or on a hosted OpenBot server that you choose.",
+        "No. Each dot works on its own cloud computer at OpenAI. Access to your computer is off at the start; you can allow it in the ChatGPT desktop app, and revoke it there. Pokebots agents work on your computer, or on a hosted server that you choose.",
     },
     {
       question: "Do agents keep working when my laptop is closed?",
       answer:
-        "Yes, with both. A dot works on OpenAI's cloud computer, so no computer of yours must stay on. Pokebots agents work on the computer or server that runs Pokebots: keep that computer on, or use a hosted OpenBot server, and connect from your laptop or phone.",
+        "Yes, with both. A dot works on OpenAI's cloud computer, so no computer of yours must stay on. Pokebots agents work on the computer or server that runs Pokebots: keep that computer on, or use a hosted server, and connect from your laptop or phone.",
     },
     {
       question: "Is ChatGPT dots open source?",

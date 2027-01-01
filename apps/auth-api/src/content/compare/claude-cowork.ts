@@ -167,7 +167,7 @@ export const CLAUDE_COWORK_COMPARISON: Comparison = {
     {
       title: "Data and privacy",
       openbot:
-        "Pokebots keeps workspaces, conversations, attachments and browser data in a SQLite database on the computer that runs it. Pokebots keeps no other copy. On a hosted OpenBot server, the database is on that server in the EU. An account holds your profile, team memberships, invitations, sign-in sessions, the settings that let devices find each other, and any agent templates that you publish. Product analytics, which never include chat content, are on by default and linked to your account when you sign in; you can turn them off in Settings.",
+        "Pokebots keeps workspaces, conversations, attachments and browser data in a SQLite database on the computer that runs it. Pokebots keeps no other copy. On a hosted server, the database is on that server in the EU. An account holds your profile, team memberships, invitations, sign-in sessions, the settings that let devices find each other, and any agent templates that you publish. Product analytics, which never include chat content, are on by default and linked to your account when you sign in; you can turn them off in Settings.",
       rival:
         "Cloud sessions and their files are saved to your Claude account. Local files that a cloud session opens through the desktop app are processed on Anthropic's servers, not only on your computer. On Pro and Max, you can opt out of model training; if you allow it, Anthropic can keep your data for up to 5 years. A deleted conversation leaves Anthropic's storage within 30 days.",
       better: "openbot",
@@ -207,7 +207,7 @@ export const CLAUDE_COWORK_COMPARISON: Comparison = {
     {
       question: "Do agents keep working when my laptop is closed?",
       answer:
-        "Yes, with both. Claude Cowork works in Anthropic's cloud, so no computer of yours must stay on. Pokebots agents work on the computer or server that runs Pokebots: keep that computer on, or use a hosted OpenBot server, and connect from your laptop or phone.",
+        "Yes, with both. Claude Cowork works in Anthropic's cloud, so no computer of yours must stay on. Pokebots agents work on the computer or server that runs Pokebots: keep that computer on, or use a hosted server, and connect from your laptop or phone.",
     },
     {
       question: "Is Claude Cowork open source?",

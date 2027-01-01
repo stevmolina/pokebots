@@ -45,7 +45,7 @@ export const VIKTOR_COMPARISON: Comparison = {
     {
       icon: "laptop",
       topic: "Where agents work",
-      openbot: "On the computer that runs Pokebots, or on a hosted OpenBot server in the EU.",
+      openbot: "On the computer that runs Pokebots, or on a hosted server in the EU.",
       rival: "On Viktor's own cloud computer for your workspace, in the US.",
       better: "openbot",
     },
@@ -146,7 +146,7 @@ export const VIKTOR_COMPARISON: Comparison = {
     {
       title: "What it reads, and who holds your data",
       openbot:
-        "Pokebots keeps workspaces, conversations, attachments and browser data in a SQLite database on the computer that runs it. Pokebots keeps no other copy. On a hosted OpenBot server, the database is on that server in the EU. An account holds your profile, team memberships, invitations, sign-in sessions, the settings that let devices find each other, and any agent templates that you publish. Product analytics, which never include chat content, are on by default and linked to your account when you sign in; you can turn them off in Settings.",
+        "Pokebots keeps workspaces, conversations, attachments and browser data in a SQLite database on the computer that runs it. Pokebots keeps no other copy. On a hosted server, the database is on that server in the EU. An account holds your profile, team memberships, invitations, sign-in sessions, the settings that let devices find each other, and any agent templates that you publish. Product analytics, which never include chat content, are on by default and linked to your account when you sign in; you can turn them off in Settings.",
       rival:
         "Viktor's privacy policy says that it reads all messages in the Slack channels it joins, not only the messages that mention it, and that it can get up to about 90 days of earlier history when it joins. A user can give it wider search access, which can include private channels and direct messages. Data is stored with cloud providers in US regions, and the policy names more than 30 other services that process it. Viktor says that it does not train foundation models on your data, but it can use your data for small internal models, such as one that chooses the model for a task.",
       better: "openbot",
@@ -199,12 +199,12 @@ export const VIKTOR_COMPARISON: Comparison = {
     {
       question: "Where does Viktor store my data?",
       answer:
-        "In the US: Viktor is hosted on AWS in us-east-1, and EU data residency is only on Enterprise contracts. Pokebots keeps your data on your computer, or on a hosted OpenBot server in the EU that you choose.",
+        "In the US: Viktor is hosted on AWS in us-east-1, and EU data residency is only on Enterprise contracts. Pokebots keeps your data on your computer, or on a hosted server in the EU that you choose.",
     },
     {
       question: "Do agents keep working when my laptop is closed?",
       answer:
-        "Yes, with both. Viktor works on its own cloud computer, so no computer of yours must stay on. Pokebots agents work on the computer or server that runs Pokebots: keep that computer on, or use a hosted OpenBot server, and connect from your laptop or phone.",
+        "Yes, with both. Viktor works on its own cloud computer, so no computer of yours must stay on. Pokebots agents work on the computer or server that runs Pokebots: keep that computer on, or use a hosted server, and connect from your laptop or phone.",
     },
     {
       question: "Is Viktor open source?",
