@@ -1,6 +1,7 @@
 // The headless server runner: `SessionRunnerClient` with the provider
 // CLIs of this machine and the v2 HTTPS transport,
 // with no Electron and no window.
+import { existsSync } from "node:fs";
 import { hostname } from "node:os";
 import { join } from "node:path";
 import type { AgentEvent, SessionRunnerServer } from "@pokebots/contracts/ipc";
@@ -10,7 +11,10 @@ import {
   SESSION_RUNNER_ROUTES,
   SESSION_RUNNER_STATE_INTERVAL_MS,
 } from "@pokebots/contracts/team-protocol/session-runner-v1";
-import { SESSION_RUNNER_V2_ROUTES } from "@pokebots/contracts/team-protocol/session-runner-v2";
+import {
+  SESSION_RUNNER_V2_ROUTES,
+  type SessionRunnerAccounts,
+} from "@pokebots/contracts/team-protocol/session-runner-v2";
 import { createPokebotsLogger, redactText, registerSecretValue, toLogValue } from "@pokebots/logging";
 import { Effect } from "effect";
 import { ConversationRuntime } from "../backend/agent/conversation-runtime";
@@ -34,6 +38,7 @@ import {
 } from "./headless-runner-transport";
 import type { RunnerProgram } from "./runner-program-file";
 import { RunnerUpdater } from "./runner-updater";
+import { accountDigest, runnerAccountKey } from "./session-runner-account";
 import { SessionRunnerClient, type SessionRunnerClientOptions } from "./session-runner-client";
 
 import type { SessionRunnerMetricsDeps } from "./session-runner-metrics";
@@ -194,6 +199,19 @@ export async function startHeadlessRunner(options: HeadlessRunnerOptions): Promi
   let restarting = false;
   let deadline = performance.now() + RUNNER_EXPIRY_MS;
   let expiry: ReturnType<typeof setTimeout> | undefined;
+  const digestKey = runnerAccountKey(options.token);
+  const sharedRoot = options.kind === "server" ? process.env.POKEBOTS_SHARED_AGENT_ROOT : undefined;
+  const sharedReady = () => !!sharedRoot && existsSync(join(sharedRoot, ".pokebots-shared"));
+  const accountDigestOf = (provider: AgentProvider): string | null => {
+    const identity = providers.accountIdentity(provider);
+    return identity === null ? null : accountDigest(digestKey, provider, identity);
+  };
+  /** Read at each state, so a new sign-in on this machine reaches the home with the next heartbeat. */
+  const accountDigests = (): SessionRunnerAccounts => {
+    const claude = accountDigestOf("claude");
+    const codex = accountDigestOf("codex");
+    return { ...(claude ? { claude } : {}), ...(codex ? { codex } : {}) };
+  };
   const servers = (): readonly SessionRunnerServer[] => [
     {
       serverId,
@@ -292,6 +310,8 @@ export async function startHeadlessRunner(options: HeadlessRunnerOptions): Promi
           ...body,
           kind: options.kind,
           ...(updater ? { program: updater.report() } : {}),
+          ...(body.available && sharedReady() ? { sharedWorkspaces: true } : {}),
+          ...(body.available ? { accounts: accountDigests() } : {}),
           ...(body.readiness && options.kind === "server"
             ? { readiness: { ...body.readiness, managedAttachments: true } }
             : {}),
@@ -341,6 +361,16 @@ export async function startHeadlessRunner(options: HeadlessRunnerOptions): Promi
     });
   const client = new SessionRunnerClient({
     acceptManagedAttachments: options.kind === "server",
+    ...(sharedRoot
+      ? {
+          workspaceFor: (id: string) => {
+            if (!/^agent-[a-zA-Z0-9-]+$/.test(id) || !sharedReady()) return null;
+            const folder = join(sharedRoot, id);
+            return existsSync(folder) ? folder : null;
+          },
+        }
+      : {}),
+    accountDigest: accountDigestOf,
     servers,
     disable: () => Effect.sync(markStopped),
     send,

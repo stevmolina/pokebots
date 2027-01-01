@@ -1,4 +1,5 @@
 // Real home, database, queue and runner client with a stand-in provider, controlled heartbeat and home room.
+
 import assert from "node:assert/strict";
 import { EventEmitter } from "node:events";
 import { existsSync, readFileSync, rmSync, unlinkSync } from "node:fs";
@@ -8,6 +9,7 @@ import { AUTO_MACHINE_ID } from "@pokebots/contracts/ipc";
 import { runnerSessionId, SESSION_RUNNER_V2_ROUTES } from "@pokebots/contracts/team-protocol/session-runner-v2";
 import type { HostMemory } from "../src/backend/host-memory";
 import { RUNNER_IDLE_CLOSED_MESSAGE } from "../src/backend/session-runner/session-runner-port";
+import { accountDigest } from "../src/main/session-runner-account";
 import {
   createAgent,
   createHome,
@@ -73,7 +75,7 @@ const runnerId = serverRunnerId("build-server", SERVER);
 const sessionId = runnerSessionId(runnerId);
 const sender = { id: MEMBER, name: "Test member" };
 
-const heartbeat = (busy: boolean, signedIn = true, github = true) => {
+const heartbeat = (busy: boolean, signedIn = true, github = true, sharedWorkspaces = false) => {
   assert.ok(
     h.host.setState(
       MEMBER,
@@ -85,6 +87,7 @@ const heartbeat = (busy: boolean, signedIn = true, github = true) => {
         available: true,
         providers: ["claude"],
         busy,
+        sharedWorkspaces,
         readiness: { claude: signedIn, codex: false, github },
         load: { cpuPercent: 10, memoryAvailableBytes: 8e9, diskFreeBytes: 8e9, runningThreads: 0, maxThreads: 999 },
       },
@@ -387,6 +390,54 @@ try {
   assert.equal(runsOn(queued.id), runnerId);
   pass("a queued chat survives a restart and runs exactly once on the machine that is ready");
 
+  const accountKey = h.host.runnerPairing()?.store.accountDigestKey(runnerId);
+  assert.ok(accountKey);
+  const identity = "test-account";
+  const choice = "claude:chosen";
+  h.host.setAccountIdentities(() => new Map([[choice, [identity]]]));
+  const request = {
+    agentId,
+    memberId: MEMBER,
+    provider: "claude" as const,
+    account: choice,
+    homeOnly: false,
+    needsGitHub: false,
+  };
+  const reportAccount = (id: string) => {
+    h.host.setState(
+      MEMBER,
+      sessionId,
+      {
+        runnerId,
+        machineName: "Build server",
+        kind: "server",
+        available: true,
+        accounts: { claude: accountDigest(accountKey, "claude", id) },
+        providers: ["claude"],
+        readiness: { claude: true, codex: false, github: true },
+        load: { cpuPercent: 10, memoryAvailableBytes: 8e9, diskFreeBytes: 8e9, runningThreads: 0, maxThreads: 999 },
+      },
+      { paired: true },
+    );
+  };
+  reportAccount("another");
+  assert.notDeepEqual(h.host.autoPlacement(request), { state: "ready", runOn: runnerId });
+  reportAccount(identity);
+  assert.deepEqual(h.host.autoPlacement(request), { state: "ready", runOn: runnerId });
+  pass("only the runner with the chosen account receives the chat");
+  heartbeat(false);
+  const implicit = await runCauseEffect(h.service.startTask({ agentId, text: "[turn:implicit] Work." }));
+  await answered(implicit.id, "implicit");
+  assert.equal(runsOn(implicit.id), runnerId);
+  assert.equal(turns("implicit").length, 1);
+  pass("a chat without a member or machine starts once on the free runner");
+
+  heartbeat(false, true, true, true);
+  sample();
+  assert.equal((await h.send(agentId, "[turn:main-auto] Work.")).status, "completed");
+  assert.equal(placement().chat, runnerId);
+  assert.equal(turns("main-auto").length, 1);
+  pass("a main chat starts once on a trusted runner with shared workspaces");
   heartbeat(true);
   const cancelled = await held("cancelled");
   await runCauseEffect(h.service.cancelQueuedMessage(agentId, cancelled.task.firstMessageId ?? ""));

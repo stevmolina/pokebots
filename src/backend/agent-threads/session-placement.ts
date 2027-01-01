@@ -30,6 +30,11 @@ const PLACEMENT_EVENTS = {
   manual: "agent-thread.manually-placed",
   /** Auto, and no machine is chosen yet: the queue drain chooses when the first turn can start. */
   waiting: "agent-thread.auto-waiting",
+  /**
+   * The same for a new thread that named no machine. It differs in one case: when no machine can use Auto,
+   * the thread starts at home, where the person or agent sees why it cannot run.
+   */
+  defaultWaiting: "agent-thread.default-auto-waiting",
 } as const;
 
 const PLACEMENT_EVENT_SQL = Object.values(PLACEMENT_EVENTS)
@@ -70,17 +75,34 @@ export function setThreadAutoWaiting(database: PokebotsDatabase, threadId: strin
   rememberWaiting(database, threadId, true);
 }
 
-/** Whether Auto still has to choose the machine of this thread. */
-export function threadAwaitsAuto(database: PokebotsDatabase, threadId: string): boolean {
-  const known = waitingThreads.get(database)?.get(threadId);
-  if (known !== undefined) return known;
-  const row = cachedStatement(
+/** Records that a new thread named no machine, so Auto chooses it. An explicit choice replaces this. */
+export function setThreadDefaultAuto(database: PokebotsDatabase, threadId: string): void {
+  const { commandId, events } = placementEvent(threadId, PLACEMENT_EVENTS.defaultWaiting);
+  database.dispatch(commandId, events, () => {});
+  rememberWaiting(database, threadId, true);
+}
+
+function latestPlacementEvent(database: PokebotsDatabase, threadId: string): string | undefined {
+  const event = cachedStatement(
     database.connection,
     `SELECT event_type FROM orchestration_events
      WHERE aggregate_type = 'agent-thread' AND aggregate_id = ? AND event_type IN (${PLACEMENT_EVENT_SQL})
      ORDER BY sequence DESC LIMIT 1`,
-  ).get(threadId);
-  const waiting = row?.event_type === PLACEMENT_EVENTS.waiting;
+  ).get(threadId)?.event_type;
+  return typeof event === "string" ? event : undefined;
+}
+
+/** Whether the thread waits for Auto because nothing named a machine for it. */
+export function threadAutoIsDefault(database: PokebotsDatabase, threadId: string): boolean {
+  return latestPlacementEvent(database, threadId) === PLACEMENT_EVENTS.defaultWaiting;
+}
+
+/** Whether Auto still has to choose the machine of this thread. */
+export function threadAwaitsAuto(database: PokebotsDatabase, threadId: string): boolean {
+  const known = waitingThreads.get(database)?.get(threadId);
+  if (known !== undefined) return known;
+  const event = latestPlacementEvent(database, threadId);
+  const waiting = event === PLACEMENT_EVENTS.waiting || event === PLACEMENT_EVENTS.defaultWaiting;
   rememberWaiting(database, threadId, waiting);
   return waiting;
 }
@@ -94,18 +116,27 @@ export function autoPlacedThreads(database: PokebotsDatabase, threadIds: readonl
     WHERE (SELECT event_type FROM orchestration_events
            WHERE aggregate_type = 'agent-thread' AND aggregate_id = json_each.value
              AND event_type IN (${PLACEMENT_EVENT_SQL})
-           ORDER BY sequence DESC LIMIT 1) IN ('${PLACEMENT_EVENTS.auto}', '${PLACEMENT_EVENTS.waiting}')
+           ORDER BY sequence DESC LIMIT 1)
+      IN ('${PLACEMENT_EVENTS.auto}', '${PLACEMENT_EVENTS.waiting}', '${PLACEMENT_EVENTS.defaultWaiting}')
   `,
   ).all(JSON.stringify(threadIds));
   return new Set(rows.flatMap((row) => (typeof row.thread_id === "string" ? [row.thread_id] : [])));
 }
 
 /** Sets the runner of the agent's own chat. null = home. */
-export function setChatRunOn(database: PokebotsDatabase, agentId: string, runOn: string | null): void {
-  cachedStatement(database.connection, "UPDATE projection_agents SET run_on = ? WHERE agent_id = ?").run(
-    runOn,
-    agentId,
+export function chatUsesAuto(database: PokebotsDatabase, agentId: string): boolean {
+  const choice = latestPlacementEvent(database, `chat:${agentId}`);
+  return choice === PLACEMENT_EVENTS.auto || (choice === undefined && sessionRunOn(database, agentId, null) === null);
+}
+
+export function setChatRunOn(database: PokebotsDatabase, agentId: string, runOn: string | null, auto = false): void {
+  const { commandId, events } = placementEvent(
+    `chat:${agentId}`,
+    auto ? PLACEMENT_EVENTS.auto : PLACEMENT_EVENTS.manual,
   );
+  database.dispatch(commandId, events, (db) => {
+    cachedStatement(db, "UPDATE projection_agents SET run_on = ? WHERE agent_id = ?").run(runOn, agentId);
+  });
 }
 
 /** Every side thread of the agent that has a runner, with its public thread id. */

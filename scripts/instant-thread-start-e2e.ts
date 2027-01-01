@@ -597,7 +597,7 @@ for (const choice of [undefined, null, "east"]) {
         flush();
       }
       await app.send();
-      assert.equal(last(app.host.starts).input.runOn, choice === undefined ? AUTO_MACHINE_ID : (choice ?? undefined));
+      assert.equal(last(app.host.starts).input.runOn, choice === undefined ? AUTO_MACHINE_ID : choice);
     },
     {
       capabilities: [

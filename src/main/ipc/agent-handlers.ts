@@ -1838,10 +1838,17 @@ export function agentIpcHandlers({
         remote: (input, serverId) => {
           const ownAccount = input.runtime?.providerAccountId !== undefined;
           // The placement and runtime routes name no account, so the thread would run on another one.
-          if (ownAccount && input.runOn) throw new Error(sourceText("error.agent.threadAccountOnRunner"));
+          if (ownAccount && input.runOn && input.runOn !== AUTO_MACHINE_ID)
+            throw new Error(sourceText("error.agent.threadAccountOnRunner"));
           if (ownAccount && !mayChooseThreadAccount(serverId)) taskRemoteUnsupported();
           // A thread that starts on a runner needs `agent-thread-placement-v1`; the menu is hidden without it.
-          if (input.runOn) {
+          // An explicit home goes on the placement route, so the host does not take it as no choice. A host
+          // without Auto starts on its home anyway, and an own account keeps its thread on the home.
+          const choseHome =
+            input.runOn === null &&
+            !ownAccount &&
+            remoteServers.supportsCapability(serverId, AGENT_THREAD_AUTO_CAPABILITY);
+          if ((!ownAccount && input.runOn) || choseHome) {
             if (!remoteServers.supportsCapability(serverId, AGENT_THREAD_PLACEMENT_CAPABILITY)) taskRemoteUnsupported();
             const auto = input.runOn === AUTO_MACHINE_ID;
             if (auto && !remoteServers.supportsCapability(serverId, AGENT_THREAD_AUTO_CAPABILITY))

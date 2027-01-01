@@ -387,11 +387,13 @@ import {
 import { isOwnerThread, newThreadId } from "./agent-threads/owner-thread";
 import {
   autoPlacedThreads,
+  chatUsesAuto,
   listThreadRunOn,
   sessionRunOn,
   setChatRunOn,
   setThreadAutoWaiting,
   setThreadRunOn,
+  threadAutoIsDefault,
 } from "./agent-threads/session-placement";
 import { AgentWaitStore } from "./agent-waits/agent-wait-store";
 import { AgentWaits } from "./agent-waits/agent-waits";
@@ -1070,6 +1072,16 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
           ),
         showsMessage: (agentId, threadId, messageId) =>
           this.#store.database.readConversationMessages(agentId, threadId, [messageId]).length > 0,
+        applyMachine: (task, machine) =>
+          lifecycleStep("choose thread machine", () => this.#namedMachine(task.agentId, machine)).pipe(
+            Effect.flatMap((runOn) =>
+              this.updateSessionPlacement({ agentId: task.agentId, taskId: task.taskId, runOn }),
+            ),
+            Effect.asVoid,
+            Effect.mapError(({ cause }) =>
+              cause instanceof AgentSettingsRefused ? cause.message : sourceText("error.backend.taskStartFailed"),
+            ),
+          ),
         applyRuntime: (task, runtime) =>
           this.#applyTaskRuntime(task, runtime, true).pipe(
             Effect.mapError(({ cause, operation }) =>
@@ -2363,6 +2375,37 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         turnRestarting: (turnId) => this.#turn.forgetEnded(turnId),
         deliveriesStarting: (deliveryIds, start) => this.#turn.deliveriesStarting(deliveryIds, start),
         startRequestedNewChat: (agentId, queuedRuns) => this.#startRequestedNewChat(agentId, queuedRuns),
+        mainPlacement: (agentId) => {
+          const agent = this.#store.list().find((item) => item.id === agentId);
+          const head = this.#mailbox.nextQueued(agentId, null);
+          if (
+            !agent ||
+            !head ||
+            !this.#sessionRunners?.hasSharedWorkspace?.(agentId) ||
+            (agent.threadId && this.#attention.hasAttentionForThread(agentId, agent.threadId)) ||
+            !chatUsesAuto(this.#store.database, agentId)
+          )
+            return null;
+          const placement = this.#autoPlacementFor(agent, {
+            memberId: this.#runnerMember(agentId, head.senderMember),
+            ...this.#mailbox.queuedWork(agentId, null),
+            needsWorkspace: true,
+          });
+          return placement.state === "unavailable" ? null : placement;
+        },
+        placeMain: (agentId, runOn) =>
+          Effect.gen({ self: this }, function* () {
+            const current = sessionRunOn(this.#store.database, agentId, null);
+            if (current === runOn) return true;
+            const threadId = this.#store.get(agentId)?.threadId;
+            // Leave a process that still owns work on its current machine.
+            if (threadId && (yield* this.#threads.threadRunsBackgroundWork(threadId))) return true;
+            if (!chatUsesAuto(this.#store.database, agentId)) return false;
+            const move = yield* Effect.result(this.updateSessionPlacement({ agentId, taskId: null, runOn }, true));
+            // A failed transfer leaves the old session intact. Never spin on a failed move.
+            if (Result.isFailure(move)) logger.warn("Auto kept the chat on its current machine.", { agentId });
+            return true;
+          }),
         autoPlacement: (agentId, taskId) => this.#waitingAutoPlacement(agentId, taskId),
         commitAutoPlacement: (agentId, taskId, runOn) => {
           const { threadId } = this.#tasks.require(agentId, taskId);
@@ -7942,7 +7985,6 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       const current = this.listAgents().find((item) => item.id === input.agentId);
       if (!current) throw new Error(sourceText("error.agent.unknown", { id: input.agentId }));
       // A queued agent model change applies to new threads right away while running work finishes.
-      // A runner has no server accounts, so an explicit non-home machine drops the server account id.
       const queuedRuntime: AgentTaskRuntime | null =
         input.runtime ??
         (current.pendingRuntime
@@ -7950,19 +7992,21 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
               provider: current.pendingRuntime.provider,
               model: current.pendingRuntime.model,
               reasoningEffort: current.pendingRuntime.reasoningEffort,
-              ...(current.pendingRuntime.providerAccountId &&
-              (!input.runOn || input.runOn === HOME_MACHINE_ID || input.runOn === AUTO_MACHINE_ID)
+              // Kept for each machine: the move refuses a machine without this account.
+              ...(current.pendingRuntime.providerAccountId
                 ? { providerAccountId: current.pendingRuntime.providerAccountId }
                 : {}),
             }
           : null);
       return { agent: agentWithThreadRuntime(current, queuedRuntime), initialRuntime: queuedRuntime };
     });
-    const auto = input.runOn === AUTO_MACHINE_ID;
+    // Absent leaves the thread on Auto; null and "home" are an explicit choice of this server.
+    const choice = input.runOn === HOME_MACHINE_ID ? null : input.runOn;
+    const auto = choice === AUTO_MACHINE_ID;
     yield* lifecycleStep("choose session machine", () => {
       if (!auto) return;
       const placement = this.#autoPlacementFor(agent, {
-        memberId: sender?.id ?? null,
+        memberId: this.#runnerMember(agent.id, sender),
         text: input.text,
         attachments: input.attachmentDraftIds?.length ?? 0,
         portable: this.#mailbox.portableDrafts(input.attachmentDraftIds ?? []),
@@ -7985,8 +8029,8 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       yield* lifecycleStep("record Auto choice", () => setThreadAutoWaiting(this.#store.database, task.threadId)).pipe(
         Effect.tapError(discard),
       );
-    } else if (input.runOn) {
-      yield* this.updateSessionPlacement({ agentId: task.agentId, taskId: task.taskId, runOn: input.runOn }).pipe(
+    } else if (choice !== undefined) {
+      yield* this.updateSessionPlacement({ agentId: task.agentId, taskId: task.taskId, runOn: choice }).pipe(
         Effect.tapError(discard),
       );
     }
@@ -8742,7 +8786,8 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
               ? this.#sessionRunners?.providerRefusal(task.runOn, next)
               : null;
           if (refusal) throw new AgentSettingsRefused(refusal);
-          requireHomeAccount(task, runtime);
+          if (task.runOn !== null && runtime?.providerAccountId !== undefined)
+            this.#requireRunnerAccount(agentWithThreadRuntime(agent, runtime), task.runOn);
         });
         if (queueWhileBusy && this.#taskRuntimeBusy(task)) {
           yield* this.#validateTaskRuntime(agent, runtime);
@@ -8906,7 +8951,8 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     yield* lifecycleStep("validate thread runtime", () => {
       if (!fresh && this.#taskRuntimeBusy(task))
         throw new AgentSettingsRefused(sourceText("error.backend.threadStillRunning"));
-      requireHomeAccount(task, runtime);
+      if (task.runOn !== null && runtime?.providerAccountId !== undefined)
+        this.#requireRunnerAccount(agentWithThreadRuntime(agent, runtime), task.runOn);
     });
     yield* this.#validateTaskRuntime(agent, runtime);
     // The sessions of one account are not in the folder of another.
@@ -8953,6 +8999,12 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     this.#drain.scheduleDrain(task.agentId);
   }).bind(this);
 
+  /** Refuses a chat on a runner that is not signed in to the account that the chat chose. */
+  #requireRunnerAccount(agent: AgentSummary, runOn: string): void {
+    const refusal = this.#providers.runnerAccountRefusal(agent, runOn);
+    if (refusal !== null) throw new AgentSettingsRefused(refusal);
+  }
+
   /** The runners of the host (`session-runner-v1`), set once its Team API server runs. Null removes them. */
   setSessionRunners(port: SessionRunnerPort | null): void {
     this.#sessionRunners = port;
@@ -8984,33 +9036,63 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     });
   }
 
+  /**
+   * Whose runners Auto may use for work that `sender` asked for. An agent, a routine and the host are no
+   * member, so their work uses the runners of the member who manages the agent.
+   */
+  #runnerMember(agentId: string, sender: ConversationMessageSender | undefined): string | null {
+    if (sender && !isAutomaticSender(sender)) return sender.id;
+    return this.#sessionRunners?.memberFor?.(agentId) ?? null;
+  }
+
+  /**
+   * The machine that a tool call named: null for this server, or a trusted server, by id or name.
+   * A desktop stays a choice of a person. `updateSessionPlacement` checks access, connection and provider.
+   */
+  #namedMachine(agentId: string, name: string): string | null {
+    const wanted = name.toLowerCase();
+    if (wanted === HOME_MACHINE_ID) return null;
+    const member = this.#runnerMember(agentId, undefined);
+    const machines = member === null ? [] : (this.#sessionRunners?.machines?.(member, agentId) ?? []);
+    const named = machines.filter((machine) => machine.name.toLowerCase() === wanted);
+    const found = machines.find((machine) => machine.id === name) ?? (named.length === 1 ? named[0] : undefined);
+    if (found?.kind === "home") return null;
+    const servers = machines.filter(
+      (machine) => machine.kind === "computer" && machine.machineKind === "server" && machine.trust === "owner-server",
+    );
+    if (!found)
+      throw new AgentSettingsRefused(
+        sourceText("error.agent.machineUnknown", {
+          machine: name,
+          choices: [HOME_MACHINE_ID, ...servers.map((machine) => machine.name)].join(", "),
+        }),
+      );
+    // An offline computer may have no known kind, so its connection is checked first.
+    if (!found.online) throw new AgentSettingsRefused(sourceText("error.agent.runnerOffline", { machine: found.name }));
+    if (!servers.includes(found))
+      throw new AgentSettingsRefused(sourceText("error.agent.machineManualOnly", { machine: found.name }));
+    return found.id;
+  }
+
   /** Where the first turn of an Auto chat can start now. Without runners, it is this server. */
   #autoPlacementFor(
     agent: AgentSummary,
-    work: { memberId: string | null; text: string; attachments: number; portable: boolean },
+    work: { memberId: string | null; text: string; attachments: number; portable: boolean; needsWorkspace?: boolean },
   ): AutoPlacement {
     const folders =
       agent.access === "workspace" ||
       workspaceAccessEnforced(agent) ||
       agent.additionalFolders?.length ||
       agent.excludedFolders?.length;
-    const account =
-      agent.pinnedAccountId ||
-      threadAccountOf(agent) !== null ||
-      (agent.providerAccountId && agent.providerAccountId !== DEFAULT_PROVIDER_ACCOUNT_ID);
-    const homeReason = folders
-      ? "folders"
-      : work.attachments && !work.portable
-        ? "attachments"
-        : account
-          ? "account"
-          : undefined;
+    const homeReason = folders ? "folders" : work.attachments && !work.portable ? "attachments" : undefined;
     const placement = this.#sessionRunners?.autoPlacement?.({
       memberId: work.memberId,
       agentId: agent.id,
       provider: providerForAgent(agent),
-      // Only a runner with an isolated folder and its own account is available remotely.
+      // Only a runner with an isolated folder is available remotely, and only with the chosen account.
+      needsWorkspace: work.needsWorkspace === true,
       homeOnly: homeReason !== undefined,
+      account: this.#providers.runOnAccountKey(agent),
       needsAttachments: work.attachments > 0,
       ...(homeReason ? { homeReason } : {}),
       // A repository address requires GitHub reachability. Never send the text to candidate machines.
@@ -9024,10 +9106,15 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     const agent = this.#store.list().find((candidate) => candidate.id === agentId);
     const head = this.#mailbox.nextQueued(agentId, taskId);
     if (!agent || !head) return { state: "ready", runOn: null };
-    return this.#autoPlacementFor(agentForThread(this.#store.database, agent, this.#tasks.threadId(taskId)), {
-      memberId: head.senderMember?.id ?? null,
+    const threadId = this.#tasks.threadId(taskId);
+    const placement = this.#autoPlacementFor(agentForThread(this.#store.database, agent, threadId), {
+      memberId: this.#runnerMember(agentId, head.senderMember),
       ...this.#mailbox.queuedWork(agentId, taskId),
     });
+    // Nobody chose Auto for this thread, so a missing sign-in does not hold it: home shows that error.
+    if (placement.state === "unavailable" && threadId !== null && threadAutoIsDefault(this.#store.database, threadId))
+      return { state: "ready", runOn: null };
+    return placement;
   }
 
   /** The sessions of an agent that run on a runner. A session that is not named runs on this server. */
@@ -9095,6 +9182,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     const current = sessionRunOn(this.#store.database, agent.id, task ? task.threadId : null);
     const target = input.runOn;
     if (current === target) {
+      if (!task && !automatic) setChatRunOn(this.#store.database, agent.id, target);
       if (task && (automatic || autoPlacedThreads(this.#store.database, [task.threadId]).has(task.threadId))) {
         yield* lifecycleStep("record session choice", () =>
           setThreadRunOn(this.#store.database, task.threadId, target, automatic),
@@ -9120,12 +9208,12 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         // A Workspace only agent is confined to its workspace here; a runner has no such limit.
         if (agent.access === "workspace")
           throw new AgentSettingsRefused(sourceText("error.agent.runnerNeedsFullAccess"));
-        // A runner uses its own sign-in, so it cannot run a thread that chose an account of this server.
-        if (task?.runtime?.providerAccountId !== undefined || task?.pendingRuntime?.providerAccountId !== undefined)
-          throw new AgentSettingsRefused(sourceText("error.agent.threadAccountOnRunner"));
         const provider = providerForAgent(task ? agentWithThreadRuntime(agent, task.runtime) : agent);
         const refusal = runners.refusal(target, agent.id) ?? runners.providerRefusal(target, provider);
         if (refusal !== null) throw new AgentSettingsRefused(refusal);
+        // A runner uses its own sign-in, so it must be signed in to each account that the chat chose.
+        for (const runtime of task ? [task.runtime, task.pendingRuntime] : [null])
+          this.#requireRunnerAccount(agentWithThreadRuntime(agent, runtime ?? null), target);
       }
       if (busy()) throw new AgentSettingsRefused(sourceText("error.backend.threadStillRunning"));
     });
@@ -9151,7 +9239,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     yield* lifecycleStep("store session placement", () => {
       requireNativeWriter(this.#store.database, input.agentId, input.taskId);
       if (task) setThreadRunOn(this.#store.database, task.threadId, target, automatic);
-      else setChatRunOn(this.#store.database, agent.id, target);
+      else setChatRunOn(this.#store.database, agent.id, target, automatic);
       if (publicThreadId !== null) this.#store.database.deactivateProviderSessions(publicThreadId);
     });
     for (const [session, steps] of captures) yield* this.#threads.saveWorkSteps(session, steps);
@@ -10444,12 +10532,6 @@ function logUnlistedEndpoints(
     provider: harness,
     endpointIds: unlisted,
   });
-}
-
-/** Refuses an account of this server for a thread on a runner, which has only its own sign-in. */
-function requireHomeAccount(task: AgentThreadRecord, runtime: AgentTaskRuntime | null): void {
-  if (task.runOn !== null && runtime?.providerAccountId !== undefined)
-    throw new AgentSettingsRefused(sourceText("error.agent.threadAccountOnRunner"));
 }
 
 /** Whether Workspace only cannot run on `provider` here: its own process needs a sandbox that this computer lacks. */

@@ -1,3 +1,4 @@
+import { DEFAULT_PROVIDER_ACCOUNT_ID } from "./ipc-agent-status";
 import { isDynamicRecord, isNumber, isString } from "./runtime-values";
 
 // Where an agent session runs. The agent lives on one server, its home, and its chats, memories and
@@ -46,6 +47,35 @@ export interface SessionMachine {
   /** The home only suggests a move when the current machine is busy. */
   suggestedMachineId?: string;
   busy?: boolean;
+  /**
+   * The home accounts (`runOnAccountKey`) that this machine is signed in to. Present only for a
+   * runner that the home can compare. Absent from an older host, which refuses the move itself.
+   */
+  sameAccounts?: string[];
+}
+
+/**
+ * The account that a chat needs, or undefined when it did not choose one: the own sign-in of a
+ * provider ("default") is not a specific account. `provider:id` names one account. `provider:pool`
+ * means any account of the pool: the pool chose this account, not a person.
+ */
+export function runOnAccountKey(chat: {
+  provider: string;
+  /** The account that the thread chose for itself. */
+  threadAccountId?: string | null | undefined;
+  /** The account of the agent, when the thread runs on the provider of the agent. */
+  agentAccountId?: string | null | undefined;
+  pinnedAccountId?: string | null | undefined;
+  pooled?: boolean;
+}): string | undefined {
+  const specific = (id: string | null | undefined) => (id && id !== DEFAULT_PROVIDER_ACCOUNT_ID ? id : undefined);
+  if (chat.threadAccountId) {
+    const own = specific(chat.threadAccountId);
+    return own && `${chat.provider}:${own}`;
+  }
+  const account = specific(chat.agentAccountId);
+  if (!account) return undefined;
+  return `${chat.provider}:${chat.pooled && chat.pinnedAccountId !== account ? "pool" : account}`;
 }
 
 /** One paired independent server: its own host with its own threads, opened in a browser. */
@@ -185,6 +215,7 @@ function isSessionMachine(value: unknown): value is SessionMachine {
     (value.readiness === undefined || isSessionMachineReadiness(value.readiness)) &&
     (value.load === undefined || isSessionMachineLoad(value.load)) &&
     (value.suggestedMachineId === undefined || isString(value.suggestedMachineId)) &&
+    (value.sameAccounts === undefined || (Array.isArray(value.sameAccounts) && value.sameAccounts.every(isString))) &&
     (value.busy === undefined || typeof value.busy === "boolean")
   );
 }

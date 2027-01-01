@@ -356,8 +356,15 @@ async function deliverTaskMessage(
             supported: workspace.canChooseSessionMachine(serverId),
             auto: workspace.canAutoPlaceSession(serverId),
           });
+          // Null is a chosen home. A message with no saved choice, or a host without Auto, names no machine.
+          const names =
+            runOn !== null ||
+            (target.runOn === HOME_MACHINE_ID &&
+              !runtime?.providerAccountId &&
+              workspace.canChooseSessionMachine(serverId) &&
+              workspace.canAutoPlaceSession(serverId));
           const task = await workspace.startAgentTask(
-            { ...input, ...(runtime ? { runtime } : {}), ...(runOn ? { runOn } : {}) },
+            { ...input, ...(runtime ? { runtime } : {}), ...(names ? { runOn } : {}) },
             serverId,
           );
           if (!target.localId && runtime) setDraftThreadRuntime(serverId, agentId, null);

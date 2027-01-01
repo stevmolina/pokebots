@@ -194,7 +194,7 @@ function pokebotsGuidance(namespace: string, tool: string): string {
     case "start_task":
     case "start_agent_task":
     case "stop_agent_task":
-      return "Use pokebots.start_task for a requested sidebar chat, even from a side thread. The result stays there. Use pokebots.start_agent_task for helpers that post here. Stop helpers with pokebots.stop_agent_task. Tasks share a workspace, have separate browser tabs and inherit settings. Use pokebots.list_models for provider, model and reasoningEffort. Switch providers with a model.";
+      return "Use pokebots.start_task for a sidebar chat. Results stay there. Helpers (pokebots.start_agent_task) reply here. Stop with pokebots.stop_agent_task. Omit machine for Auto unless files or sign-ins require home or a named server like OVH. See pokebots.list_models for model options.";
     case "request_api_key":
     case "list_api_keys":
     case "save_api_key":

@@ -845,7 +845,8 @@ function AgentTaskChat({
         auto: canAutoPlaceSession(serverId),
       });
       const id = await reserveLiveThread(
-        { agentId, ...(runtime ? { runtime } : {}), ...(runOn ? { runOn } : {}) },
+        // The home is sent as null, so a host with Auto keeps the choice of the person.
+        { agentId, ...(runtime ? { runtime } : {}), runOn },
         serverId,
       );
       setReserved(id);

@@ -416,10 +416,11 @@ export const startAgentTask = Effect.fn("TeamClient.startAgentTask")(function* (
   { agentId, text, attachmentDraftIds, clientMessageId, runtime, runOn }: StartAgentTaskInput,
 ): Effect.fn.Return<AgentTask, TeamRequestError> {
   // The placement routes name no account, so the thread would run on another one.
-  if (runOn && runtime?.providerAccountId !== undefined)
+  if (runOn && runOn !== AUTO_MACHINE_ID && runtime?.providerAccountId !== undefined)
     return yield* teamCall(() => Promise.reject(new Error(sourceText("error.agent.threadAccountOnRunner"))));
+  // Null is a chosen home: it goes on the placement route. An own account stays on the home without it.
   return yield* teamCall(() =>
-    runOn
+    runOn !== undefined && runtime?.providerAccountId === undefined
       ? request(
           "POST",
           runOn === AUTO_MACHINE_ID ? AGENT_THREAD_AUTO_ROUTES.start : AGENT_THREAD_PLACEMENT_ROUTES.start,

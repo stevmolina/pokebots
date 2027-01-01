@@ -26,6 +26,7 @@ import { cachedStatement } from "../database/statement-cache";
 import { refreshThreadOrder } from "../database/thread-message-order";
 import type { PokebotsDatabase } from "../pokebots-database";
 import { newThreadId, OWNER_THREAD_PREFIX } from "./owner-thread";
+import { setThreadDefaultAuto } from "./session-placement";
 
 // `projection_agent_threads` has one row for each side thread; the agent's own chat
 // (`projection_agents.thread_id`) has no row. Migrations 47, 48 and 54 make the table. Deleting the thread deletes
@@ -665,6 +666,11 @@ export class AgentThreadStore {
     const created = this.taskForThread(result.threadId);
     if (!created) throw new Error("The branch was not stored.");
     return created;
+  }
+
+  /** A new thread that names no machine waits for Auto (`session-runner-v1`). */
+  defaultToAuto(threadId: string): void {
+    setThreadDefaultAuto(this.#database, threadId);
   }
 
   /** Creates the side thread and its conversation in one transaction. */

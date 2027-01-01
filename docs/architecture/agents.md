@@ -882,7 +882,8 @@ other value is the id of an account. The choice of an account changes no other t
 change that keeps the provider keeps the account, a provider change removes it, and `inherit` returns the thread to
 the agent's account. A thread with an account uses its own provider process, because a process signs in to one
 account. The thread never moves to another account: when the account is removed, its next turn fails until a person
-chooses again. An account belongs to this server, so such a thread does not run on a runner (409). The optional
+chooses again. Such a thread runs on an owner-server runner only when the runner reports the same Claude or Codex
+account, and the runner checks the account again when the turn starts. Other runners refuse it (409). The optional
 `agent-thread-account-v1` capability (`packages/contracts/src/team-protocol/agent-thread-account-v1.ts`, host route
 `routeAgentThreadAccount` in `src/main/team-api/route-agent-thread-account.ts`) adds
 `POST /v1/agent-thread-account/{list,update,start}` for an owner or admin, as `provider-accounts-v1` does. Another
@@ -990,8 +991,20 @@ the machine. The runner side is in [Computer Use](computer-use.md#bot-sessions-o
   provider protocol of the session to the runner and receives the replies and notifications back. The home still
   runs the Pokebots tools (the dynamic tools), approvals and the conversation store. The home also sends the provider handshake (`initialize`, then `initialized`) once over a new runner
   session, before its first request, as it does for a local process; the runner reports a session open when its process
-  starts, and Codex refuses each request before the handshake. A handshake that fails closes the session and fails the turn. A routine run and a session
-  with no thread, such as a channel or a messaging conversation, always run on the home.
+  starts, and Codex refuses each request before the handshake. A handshake that fails closes the session and fails the turn. A routine run in the
+  agent's own chat and a session with no thread, such as a channel or a messaging conversation, always run on the
+  home. A routine run in its own side thread uses the machine of that thread.
+- **Default for a new side thread.** A new side thread that names no machine waits for Auto (event
+  `agent-thread.default-auto-waiting`): a thread that an agent, a teammate message or the host
+  makes, a branch, a queued message that moves to a task, and a client start with no `runOn`. `runOn` null,
+  or `machine: "home"` of `start_task` and `start_agent_task`, is an explicit choice of the home. These tools
+  can also name a trusted server. A desktop stays a person's choice. No member sends an agent's message, so
+  Auto then uses the runners of the member who manages the agent (`SessionRunnerPort.memberFor`). Such a
+  thread starts on the home when no machine can use Auto. An owner server can use a shared agent folder. Set POKEBOTS_SHARED_AGENT_ROOT
+  on the runner to the mounted Agents folder. The marker file .pokebots-shared in that folder enables
+  Auto for main chats. The runner checks for the marker and the agent folder at each turn. A manual
+  choice takes priority. Dedicated routine threads keep their existing placement. The released live voice draft route takes no null `runOn`, so a home pick for a voice thread on
+  a joined server is not kept.
 - **No silent fallback.** The home never starts the provider for a session that has a runner. When the runner is
   offline, or may no longer run that agent, the turn fails with a clear sentence (`SessionRunnerHost.refusal`). The
   menu shows an offline runner greyed out.
