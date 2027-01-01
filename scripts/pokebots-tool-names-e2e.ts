@@ -26,6 +26,7 @@ import type { AgentBrowserHost } from "../src/backend/agent/turn-lifecycle";
 import type { AgentClient, DiagnosticOrigin } from "../src/backend/agent-client";
 import type { ClaudeCliInfo } from "../src/backend/cli";
 import type { AppServerNotification, AppServerRequest, RequestId, ResponseDecoder } from "../src/backend/protocol";
+import { decodeRecordResponse } from "../src/backend/protocol";
 import { providerSync } from "../src/backend/provider-client-effects";
 import type { ReadProviderHistory } from "../src/backend/provider-history";
 
@@ -79,8 +80,7 @@ const api = createServer((request, response) => {
       response.end(JSON.stringify({ input_tokens: 1 }));
       return;
     }
-    const body: unknown = JSON.parse(Buffer.concat(chunks).toString("utf8"));
-    assert.ok(isDynamicRecord(body));
+    const body = decodeRecordResponse(JSON.parse(Buffer.concat(chunks).toString("utf8")));
     const names = list(body.tools).flatMap((tool) => (isDynamicRecord(tool) && isString(tool.name) ? [tool.name] : []));
     // Claude Code also asks small side questions, such as a chat title. Those have no Pokebots tools.
     const chat = scenario !== null && names.some((name) => /^mcp__(?:openbot|pokebots)/u.test(name));
@@ -159,16 +159,15 @@ interface ClientEvents {
 }
 
 /** The names that a host of an earlier release declares. */
-function earlierNames(params: unknown): unknown {
-  if (!isDynamicRecord(params) || !Array.isArray(params.dynamicTools)) return params;
-  const dynamicTools = params.dynamicTools.map((entry) =>
+function earlierNames(params: DynamicRecord): DynamicRecord {
+  const dynamicTools = list(params.dynamicTools).map((entry) =>
     isDynamicRecord(entry) && isString(entry.name) ? { ...entry, name: legacyToolNamespace(entry.name) } : entry,
   );
-  return { ...params, dynamicTools };
+  return "dynamicTools" in params ? { ...params, dynamicTools } : params;
 }
 
 /** What the host and the chat saw of one run. */
-const seen = { calls: [] as string[], items: [] as string[] };
+const seen: { calls: string[]; items: string[] } = { calls: [], items: [] };
 
 /**
  * The real Claude client in the real service. Only the account, usage and model reads are answered
@@ -234,7 +233,12 @@ class Claude extends EventEmitter<ClientEvents> implements AgentClient {
       case "model/list":
         return providerSync(() => decoder({ data: [{ model: CLAUDE_MODEL, displayName: "Claude" }] }));
       default:
-        return this.#real.request(method, this.#earlierRunner ? earlierNames(params) : params, decoder, timeoutMs);
+        return this.#real.request(
+          method,
+          this.#earlierRunner && isDynamicRecord(params) ? earlierNames(params) : params,
+          decoder,
+          timeoutMs,
+        );
     }
   }
 
@@ -370,11 +374,14 @@ async function runRunnerForEarlierHost(calls: readonly Call[]) {
   return { ...current, calls: received, items };
 }
 
-const report: DynamicRecord = { passed: false };
-const passes: string[] = [];
+const report: { passed: boolean; passes: string[]; runs: DynamicRecord[]; error?: string | undefined } = {
+  passed: false,
+  passes: [],
+  runs: [],
+};
 const pass = (text: string) => {
-  passes.push(text);
-  console.log(`PASS ${text}`);
+  report.passes.push(text);
+  process.stdout.write(`PASS ${text}\n`);
 };
 
 try {
@@ -388,7 +395,7 @@ try {
     ],
     false,
   );
-  report.thisRelease = now;
+  report.runs.push({ run: "this release", ...now });
   assert.deepEqual(
     now.offered.filter((name) => name.includes("openbot")),
     [],
@@ -417,10 +424,14 @@ try {
 
   const earlierRunner = await runService(
     "earlier-runner",
-    [call("mcp__openbot__list_agents"), toolCall("mcp__openbot__", "openbot.list_agents"), call("mcp__openbot_browser__list_tabs")],
+    [
+      call("mcp__openbot__list_agents"),
+      toolCall("mcp__openbot__", "openbot.list_agents"),
+      call("mcp__openbot_browser__list_tabs"),
+    ],
     true,
   );
-  report.earlierRunner = earlierRunner;
+  report.runs.push({ run: "earlier runner", ...earlierRunner });
   assert.deepEqual(earlierRunner.calls, ["openbot.list_agents", "openbot.tool_call", "openbot_browser.list_tabs"]);
   assert.deepEqual(
     earlierRunner.results.filter((result) => result.failed),
@@ -435,7 +446,7 @@ try {
     toolCall("mcp__openbot__", "openbot.list_agents"),
     call("mcp__openbot_browser__list_tabs"),
   ]);
-  report.earlierHost = earlierHost;
+  report.runs.push({ run: "earlier host", ...earlierHost });
   assert.ok(earlierHost.offered.some((name) => name.startsWith("mcp__openbot__")));
   assert.deepEqual(
     earlierHost.offered.filter((name) => name.includes("pokebots")),
@@ -463,12 +474,10 @@ try {
   report.passed = true;
 } catch (error) {
   report.error = error instanceof Error ? error.stack : String(error);
-  report.lastScenario = scenario;
-  report.lastSeen = seen;
-  console.error(report.error);
+  report.runs.push({ run: "failed", scenario, seen });
+  process.stdout.write(`${report.error}\n`);
   process.exitCode = 1;
 } finally {
-  report.passes = passes;
   mkdirSync(OUT, { recursive: true });
   writeFileSync(join(OUT, "report.json"), `${JSON.stringify(report, null, 2)}\n`);
   api.closeAllConnections();

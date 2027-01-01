@@ -13,6 +13,7 @@ import {
   vaultExpiryText,
 } from "@pokebots/contracts/ipc";
 import { type DynamicRecord, isString } from "@pokebots/contracts/runtime-values";
+import { withoutMcpServerPrefix } from "@pokebots/contracts/tool-names";
 import {
   normalizeUiBlockSpec,
   UI_API_KEY_SCOPE_FIELD_ID,
@@ -24,7 +25,6 @@ import {
   type UiFormField,
   type UiVaultRequestField,
 } from "@pokebots/contracts/ui-blocks";
-import { withoutMcpServerPrefix } from "@pokebots/contracts/tool-names";
 import { sourceText } from "@pokebots/i18n/source";
 import type { SavedApiKey } from "../agent-api-keys";
 import type { BrowserToolArguments } from "../browser-tools";

@@ -1,4 +1,3 @@
-import { canonicalMcpToolName, TOOL_NAMESPACE } from "@pokebots/contracts/tool-names";
 import type { AgentProviderRef } from "@pokebots/contracts/agent-providers";
 import { isNarrationItemId, showsNarration } from "@pokebots/contracts/conversation-narration";
 import {
@@ -10,6 +9,7 @@ import {
   ROUTINE_QUIET_ANSWER_ITEM_TYPE,
   type RoutineRun,
 } from "@pokebots/contracts/ipc";
+import { canonicalMcpToolName, TOOL_NAMESPACE } from "@pokebots/contracts/tool-names";
 import { bridgedToolName, getString, type ThreadItem } from "../protocol";
 
 /**

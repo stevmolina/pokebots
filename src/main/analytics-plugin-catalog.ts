@@ -1,8 +1,8 @@
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
-import { LEGACY_MCP_SERVER_PREFIX, MCP_SERVER_PREFIX } from "@pokebots/contracts/tool-names";
 import { isReservedMcpServerName, type McpServerConfig } from "@pokebots/contracts/ipc";
 import { isDynamicRecord, isString } from "@pokebots/contracts/runtime-values";
+import { LEGACY_MCP_SERVER_PREFIX, MCP_SERVER_PREFIX } from "@pokebots/contracts/tool-names";
 import { Effect } from "effect";
 import { analyticsIO, analyticsSync } from "./analytics-effects";
 

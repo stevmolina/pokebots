@@ -59,7 +59,8 @@ const REPEATED_ASSIGNMENT_CHARACTERS = 2_000;
 const ISOLATED_MEMORY_RULE =
   "This channel is isolated: pokebots.remember saves a channel memory here, not one of your own memories, so your other chats do not get what you learn in this channel.";
 /** For a session that had the rule above, when a person turns isolation off. */
-const SHARED_MEMORY_RULE = "This channel is no longer isolated: pokebots.remember saves one of your own memories again.";
+const SHARED_MEMORY_RULE =
+  "This channel is no longer isolated: pokebots.remember saves one of your own memories again.";
 /** For a session that had a browser rule, when a person gives the browser to every member again. */
 const EVERY_MEMBER_BROWSER_RULE = "Every member of this channel can use the browser again.";
 

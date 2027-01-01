@@ -333,10 +333,10 @@ function isMarketplaceSkillDetail(value: unknown): value is MarketplaceSkillDeta
   );
 }
 
-import { canonicalSkillSlug } from "./tool-names";
 import { isIdentifier } from "./ipc-bounded-values";
 import { decodeRecord, requiredNumber, requiredString } from "./ipc-decoding";
 import { isBoolean, isDynamicRecord, isNumber, isOneOf, isString } from "./runtime-values";
+import { canonicalSkillSlug } from "./tool-names";
 
 export interface CreateLocalSkillInput {
   agentId: string;

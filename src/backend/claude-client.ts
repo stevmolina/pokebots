@@ -3289,7 +3289,8 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
     const toolCall = called === `mcp__${TOOL_NAMESPACE}__tool_call` && isRecord(input) ? input : null;
     const calledName = toolCall && isString(toolCall.name) ? toolCall.name : null;
     const bridged = calledName !== null && canonicalToolName(calledName) === `${TOOL_NAMESPACE}.send_message`;
-    const message = called === `mcp__${TOOL_NAMESPACE}__send_message` ? input : bridged ? toolCall?.arguments : undefined;
+    const message =
+      called === `mcp__${TOOL_NAMESPACE}__send_message` ? input : bridged ? toolCall?.arguments : undefined;
     // The tool that a running `tool_call` runs, such as `openbot.computer_list`, for its step label.
     // Only the name: its arguments can hold content.
     const toolCallName = !completed && calledName !== null ? calledName.slice(0, INPUT_LIMITS.identifier) : null;
@@ -4031,9 +4032,7 @@ export function claudeOpenBotTools(
   channelTools = false,
 ) {
   const channel = channelTools
-    ? CHANNEL_TOOL_DEFINITIONS.filter((definition) =>
-        CLAUDE_TERMINAL_CHANNEL_TOOLS.includes(definition.name),
-      )
+    ? CHANNEL_TOOL_DEFINITIONS.filter((definition) => CLAUDE_TERMINAL_CHANNEL_TOOLS.includes(definition.name))
     : [];
   // The channel tools are always loaded: behind the CLI's tool search, the model did not see them, and
   // it called channel_result through `tool_call` as the channel instructions say, which the CLI does not

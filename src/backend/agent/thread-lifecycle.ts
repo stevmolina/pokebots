@@ -17,7 +17,12 @@ import {
   workspaceAccessEnforced,
 } from "@pokebots/contracts/ipc";
 import { type DynamicRecord, isDynamicRecord } from "@pokebots/contracts/runtime-values";
-import { BROWSER_TOOL_NAMESPACE, LEGACY_BROWSER_TOOL_NAMESPACE, LEGACY_TOOL_NAMESPACE, TOOL_NAMESPACE } from "@pokebots/contracts/tool-names";
+import {
+  BROWSER_TOOL_NAMESPACE,
+  LEGACY_BROWSER_TOOL_NAMESPACE,
+  LEGACY_TOOL_NAMESPACE,
+  TOOL_NAMESPACE,
+} from "@pokebots/contracts/tool-names";
 import { sourceText } from "@pokebots/i18n/source";
 import { createOpenBotLogger } from "@pokebots/logging";
 import { Deferred, Effect, Result, Schema, Semaphore } from "effect";

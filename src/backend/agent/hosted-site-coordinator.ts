@@ -1,4 +1,3 @@
-import { TOOL_NAMESPACE } from "@pokebots/contracts/tool-names";
 import { randomUUID } from "node:crypto";
 import { sortConversationMessages } from "@pokebots/contracts/conversation-order";
 import { INPUT_LIMITS } from "@pokebots/contracts/input-limits";
@@ -15,6 +14,7 @@ import type {
 } from "@pokebots/contracts/ipc";
 import { hostedSiteConversationEventItemType, hostedSiteConversationEventText } from "@pokebots/contracts/ipc";
 import { isBoolean } from "@pokebots/contracts/runtime-values";
+import { TOOL_NAMESPACE } from "@pokebots/contracts/tool-names";
 import { Effect, Result, Schema } from "effect";
 import type { AgentClient } from "../agent-client";
 import type { AgentStore } from "../agent-store";

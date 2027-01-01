@@ -5,7 +5,6 @@ import {
   CHAT_VISUAL_MIN_HEIGHT,
   CHAT_VISUAL_TITLE_LIMIT,
 } from "@pokebots/contracts/chat-visual";
-import { TOOL_NAMESPACE } from "@pokebots/contracts/tool-names";
 import {
   AGENT_FEEDBACK_ENABLED,
   BUG_REPORT_AREAS,
@@ -16,6 +15,7 @@ import {
 } from "@pokebots/contracts/feedback";
 import { INPUT_LIMITS } from "@pokebots/contracts/input-limits";
 import { API_KEY_NAME_PATTERN, CONNECTOR_IDS, VAULT_API_KEY_LIMIT, VAULT_NOTES_LIMIT } from "@pokebots/contracts/ipc";
+import { TOOL_NAMESPACE } from "@pokebots/contracts/tool-names";
 import { isUiBlockId, UI_BLOCK_LIMITS } from "@pokebots/contracts/ui-blocks";
 import { z } from "zod";
 import pluginCatalog from "../../resources/plugin-catalog/catalog.json";

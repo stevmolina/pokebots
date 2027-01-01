@@ -2,16 +2,12 @@ import { createHash } from "node:crypto";
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { canonicalToolNamespace, LEGACY_MCP_SERVER_PREFIX, MCP_SERVER_PREFIX } from "@pokebots/contracts/tool-names";
 import { Effect } from "effect";
 import type { LocalMcpSession } from "./local-mcp-bridge";
 import type { ClaudeMcpServer } from "./mcp-provider-shapes";
 import { isInheritedProfileValue } from "./mcp-redaction";
 import { type StdioMcpRelay, startStdioMcpRelay } from "./mcp-stdio-relay";
-import {
-  canonicalToolNamespace,
-  LEGACY_MCP_SERVER_PREFIX,
-  MCP_SERVER_PREFIX,
-} from "@pokebots/contracts/tool-names";
 import { OPENBOT_DYNAMIC_TOOLS } from "./openbot-tools";
 import { providerCall } from "./provider-client-effects";
 

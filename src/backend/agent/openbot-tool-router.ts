@@ -957,7 +957,10 @@ export class OpenBotToolRouter {
               params = resolved;
             }
           }
-          if (params.namespace === TOOL_NAMESPACE && (params.tool === "history_search" || params.tool === "history_read")) {
+          if (
+            params.namespace === TOOL_NAMESPACE &&
+            (params.tool === "history_search" || params.tool === "history_read")
+          ) {
             const scope = this.#conversation.historyScope(params.threadId, client);
             if (!scope || this.#channels.store.channelForThread(scope.threadId)) {
               client.respond(request.id, openBotToolFailure(sourceText("error.agent.historyUnavailable")));

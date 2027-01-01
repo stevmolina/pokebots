@@ -1,4 +1,3 @@
-import { TOOL_NAMESPACE } from "@pokebots/contracts/tool-names";
 import { randomUUID } from "node:crypto";
 import type {
   AgentEvent,
@@ -11,6 +10,7 @@ import type {
   VoiceLiveStart,
 } from "@pokebots/contracts/ipc";
 import { speechTextFromMarkdown } from "@pokebots/contracts/speech-text";
+import { TOOL_NAMESPACE } from "@pokebots/contracts/tool-names";
 import { formatLiveVoiceVocabularyNote } from "@pokebots/contracts/voice-dictionary";
 import { sourceText } from "@pokebots/i18n/source";
 import { createOpenBotLogger } from "@pokebots/logging";

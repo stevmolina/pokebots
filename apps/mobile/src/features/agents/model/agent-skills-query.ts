@@ -1,5 +1,5 @@
-import { canonicalSkillSlug } from "@pokebots/contracts/tool-names";
 import type { InstalledSkill } from "@pokebots/contracts/ipc";
+import { canonicalSkillSlug } from "@pokebots/contracts/tool-names";
 import type { MobileWorkspaceActions } from "@/features/workspace/context/mobile-workspace-context";
 import { type QueryScope, queryKeys } from "@/features/workspace/model/query-keys";
 

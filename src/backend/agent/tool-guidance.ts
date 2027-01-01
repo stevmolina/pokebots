@@ -1,5 +1,5 @@
-import { TOOL_NAMESPACE } from "@pokebots/contracts/tool-names";
 import { SIDEBAR_FOLDER_LEVELS } from "@pokebots/contracts/ipc";
+import { TOOL_NAMESPACE } from "@pokebots/contracts/tool-names";
 import { OPENBOT_BROWSER_NAMESPACE } from "../browser-tools";
 import { ROUTINE_INSTRUCTION_RULE } from "../routine-tool-schema";
 

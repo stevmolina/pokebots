@@ -1,5 +1,4 @@
 import { INPUT_LIMITS } from "@pokebots/contracts/input-limits";
-import { BROWSER_TOOL_NAMESPACE } from "@pokebots/contracts/tool-names";
 import {
   BROWSER_TAKEOVER_REASONS,
   VAULT_PASSWORD_LIMIT,
@@ -7,6 +6,7 @@ import {
   type VaultContactFields,
 } from "@pokebots/contracts/ipc";
 import { isDynamicRecord } from "@pokebots/contracts/runtime-values";
+import { BROWSER_TOOL_NAMESPACE } from "@pokebots/contracts/tool-names";
 import { TWO_STEP_KEY_LIMIT } from "@pokebots/contracts/two-step-code";
 import { UI_BLOCK_LIMITS, UI_VAULT_REQUEST_KINDS } from "@pokebots/contracts/ui-blocks";
 import { z } from "zod";
