@@ -940,13 +940,13 @@ of the first version that uses this server, and after a change to `updates` in `
 
 The app uses the official [`@openpanel/react-native` SDK](https://openpanel.dev/docs/sdks/react-native)
 and `expo-application`, following the [React Native guide](https://openpanel.dev/guides/react-native-analytics).
-The endpoint is fixed to `https://analytics.openbot.run/api`. No analytics credentials are committed.
+The endpoint is fixed to `https://api.openpanel.dev` (OpenPanel Cloud). No analytics credentials are committed.
 
 ### Production configuration
 
-1. In the self-hosted OpenPanel dashboard, open the existing **Openbot** project used by desktop and the website.
-   Do not create or select a separate **Openbot Mobile** project.
-   Create a separate client for Pokebots Mobile with **write** access only. Copy its Client ID and
+1. In the [OpenPanel Cloud dashboard](https://dashboard.openpanel.dev), open the existing **Pokebots** project used by
+   desktop and the website. Do not create or select a separate mobile project.
+   Create a separate client for the mobile app with **write** access only. Copy its Client ID and
    Client Secret. Do not use an organization/root client or a client with read access.
 2. In the Expo dashboard, open the **openbot** project → **Environment variables**, select the
    **production** environment, and add:

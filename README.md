@@ -303,8 +303,8 @@ Pokebots uses the existing local CLI login. It does not copy provider credential
 apply to your sign-in. See [provider terms](docs/provider-terms.md) for Claude subscriptions.
 
 For setup problems, data reset, and uninstall instructions, see
-[Troubleshooting](docs/TROUBLESHOOTING.md). Pokebots's data and network behavior is documented in
-[Privacy](PRIVACY.md).
+[Troubleshooting](docs/TROUBLESHOOTING.md). The app's data and network behavior is documented in
+[Privacy](PRIVACY.md). The services that Pokebots uses are in [docs/services.md](docs/services.md).
 
 ## Development
 

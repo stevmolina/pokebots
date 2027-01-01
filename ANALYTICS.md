@@ -1,6 +1,7 @@
 # Product analytics
 
-Pokebots uses a self-hosted OpenPanel project for production product analytics. This document is the
+Pokebots sends production product analytics to the "Pokebots" project on OpenPanel Cloud
+(`https://api.openpanel.dev`), a managed service ([services](docs/services.md)). This document is the
 contract for event meaning, attribution, privacy, and reporting. Changes to an event name, property,
 or success definition require an analytics schema version bump and corresponding test updates.
 

@@ -23,6 +23,11 @@ Mark each claim that you could not confirm, and say where you looked.
 an explicit developer decision. All other rules are defaults: follow the developer's preference
 and state which default you set aside. Do not argue by citing this file.
 
+## Services
+
+Before you answer or change anything about a provider, read [docs/services.md](docs/services.md), and
+check the default branch and its date. A pull request that changes a service updates that page.
+
 ## Non-negotiable
 
 - **Migrations are irreversible.** No backup of `openbot.db` is made before an upgrade. Preserve all
