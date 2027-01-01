@@ -671,7 +671,7 @@ export function PrivacyPolicy() {
 
       <h2>Product Analytics and Anonymisation</h2>
       <p>
-        OpenBot uses OpenPanel Cloud, a managed analytics service, to monitor the performance, functionality, and use of
+        Pokebots uses OpenPanel Cloud, a managed analytics service, to monitor the performance, functionality, and use of
         the Services. The information collected includes feature usage, application activity, technical performance,
         error categories, and other operational statistics necessary to maintain and improve the Services.
       </p>
