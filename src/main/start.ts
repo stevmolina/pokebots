@@ -8,6 +8,9 @@
 import { resolveLocale, translateFor } from "@pokebots/i18n";
 import { app, dialog, shell } from "electron";
 import { DOWNLOAD_URL } from "./download-url";
+import { adoptEnvironmentNames } from "./environment-names";
+
+adoptEnvironmentNames(process.env);
 
 /**
  * True when `error` shows that a file of the installed app cannot load: a package manifest that is
