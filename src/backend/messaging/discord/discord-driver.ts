@@ -54,7 +54,7 @@ const PRECEDING_WINDOW_MS = 15 * 60_000;
 const RECENT_WINDOWS_MS = [3_600_000, 86_400_000, 604_800_000];
 /** What the history tool says when the longest time has no messages. */
 const NO_RECENT_MESSAGES =
-  "This Discord channel has no messages from the last 7 days. OpenBot reads only the last 7 days of a Discord channel.";
+  "This Discord channel has no messages from the last 7 days. Only the last 7 days of a Discord channel are read.";
 /** The most `listMessages` calls of one history tool call. */
 const RECENT_CALLS = 6;
 const CLOCK_MARGIN_MS = 60_000;
@@ -603,14 +603,14 @@ function hasContent(message: DiscordHistoryMessage): boolean {
 
 /**
  * Why the read left out messages. Without the Message Content intent, Discord gives no text for a
- * message that does not mention OpenBot, and a system message, such as a member join, has none.
+ * message that does not mention the bot, and a system message, such as a member join, has none.
  */
 function leftOutNote(count: number): string {
   const messages =
     count === 1
-      ? "1 message of this channel has no text or files that OpenBot can read, so it is left out."
-      : `${count} messages of this channel have no text or files that OpenBot can read, so they are left out.`;
-  return `${messages} Possible causes: Discord gives OpenBot the text of a message only when the message mentions OpenBot, or the message is a system message, such as a member join. A person can mention OpenBot in a message so that OpenBot can read it.`;
+      ? "1 message of this channel has no text or files that the bot can read, so it is left out."
+      : `${count} messages of this channel have no text or files that the bot can read, so they are left out.`;
+  return `${messages} Possible causes: Discord gives the bot the text of a message only when the message mentions the bot, or the message is a system message, such as a member join. A person can mention the bot in a message so that it can read it.`;
 }
 
 function compareSnowflakes(left: string, right: string): number {
