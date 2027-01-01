@@ -1,5 +1,5 @@
 /**
- * The `openbot` tools that let an agent read and change routine flows, as the canvas does. A
+ * The `pokebots` tools that let an agent read and change routine flows, as the canvas does. A
  * request the model can correct, such as a cycle or an unknown agent, is a tool failure it reads;
  * other errors are faults.
  */

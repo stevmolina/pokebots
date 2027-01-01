@@ -17,6 +17,12 @@ import {
   workspaceAccessEnforced,
 } from "@pokebots/contracts/ipc";
 import { type DynamicRecord, isDynamicRecord } from "@pokebots/contracts/runtime-values";
+import {
+  BROWSER_TOOL_NAMESPACE,
+  LEGACY_BROWSER_TOOL_NAMESPACE,
+  LEGACY_TOOL_NAMESPACE,
+  TOOL_NAMESPACE,
+} from "@pokebots/contracts/tool-names";
 import { sourceText } from "@pokebots/i18n/source";
 import { createOpenBotLogger } from "@pokebots/logging";
 import { Deferred, Effect, Result, Schema, Semaphore } from "effect";
@@ -201,7 +207,13 @@ const CODEX_MCP_STARTUP_GRACE_MS = 10_000;
  * direct because from `exec` a model often reads `result.content` instead of `generatedImage(result)`:
  * it then sees no image and tells the user that the image failed, although the chat shows it.
  */
-const CODEX_DIRECT_ONLY_NAMESPACES = [...visibleDynamicTools("codex").map((namespace) => namespace.name), "image_gen"];
+const CODEX_DIRECT_ONLY_NAMESPACES = [
+  ...visibleDynamicTools("codex").map((namespace) => namespace.name),
+  // A runner of an earlier release, or a session from before the rename, can still declare these.
+  LEGACY_TOOL_NAMESPACE,
+  LEGACY_BROWSER_TOOL_NAMESPACE,
+  "image_gen",
+];
 
 /** The provider switch waits for the capture, so its read is short. */
 const CAPTURE_READ_TIMEOUT_MS = 10_000;
@@ -1603,7 +1615,13 @@ export class ThreadLifecycle {
     const { binDirectories, commandAliases } = toolRuntimes;
     return createHash("sha256")
       .update(
-        JSON.stringify([mcpFingerprintValues(rows), this.#mcpProxiedServerIds(rows), [binDirectories, commandAliases]]),
+        // The tool namespaces too: these sessions keep the tool names from their start.
+        JSON.stringify([
+          mcpFingerprintValues(rows),
+          this.#mcpProxiedServerIds(rows),
+          [binDirectories, commandAliases],
+          [TOOL_NAMESPACE, BROWSER_TOOL_NAMESPACE],
+        ]),
       )
       .digest("hex");
   }

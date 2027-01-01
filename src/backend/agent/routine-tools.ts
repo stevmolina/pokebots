@@ -126,7 +126,7 @@ export function localTimezone(): string {
   }
 }
 
-/** The shape every `openbot` namespace dynamic tool answers with. */
+/** The shape every `pokebots` namespace dynamic tool answers with. */
 export interface OpenBotToolResponse {
   success: boolean;
   contentItems: Array<{ type: "inputText"; text: string }>;

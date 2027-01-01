@@ -47,7 +47,7 @@ export const handleSidebarTool = Effect.fn("SidebarTools.handle")(function* (
       const assignment = yield* toolStep(() => assignAgentSectionToolSchema.parse(args));
       if (!agentIds().has(assignment.agentId) && !channelIds().has(assignment.agentId))
         return openBotToolFailure(
-          "Unknown agent or channel. Use an id from openbot.list_agents or openbot.list_channels.",
+          "Unknown agent or channel. Use an id from pokebots.list_agents or pokebots.list_channels.",
         );
       action = { type: "assign", ...assignment };
       break;

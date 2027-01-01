@@ -23,10 +23,11 @@ export const MCP_SERVERS_CAPABILITY = "mcp-servers-v1";
 
 /**
  * The names OpenBot gives its own in-process bridge servers (`claude-client.ts`). A user
- * configuration may not take either one: on Claude the record key would collide, and on the other
- * providers the agent would be offered two servers with one name.
+ * configuration may not take one: on Claude the record key would collide, and on the other
+ * providers the agent would be offered two servers with one name. The `openbot` names stay reserved,
+ * because old sessions and hosts still use them (`tool-names.ts`).
  */
-export const RESERVED_MCP_SERVER_NAMES = ["openbot", "openbot_browser"] as const;
+export const RESERVED_MCP_SERVER_NAMES = ["pokebots", "pokebots_browser", "openbot", "openbot_browser"] as const;
 
 /**
  * The name and id OpenBot gives the Computer Use driver when it hands it to a provider.

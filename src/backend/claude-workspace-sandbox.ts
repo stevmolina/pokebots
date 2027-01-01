@@ -73,8 +73,8 @@ export const CLAUDE_WORKSPACE_MANAGED_SETTINGS: NonNullable<Options["managedSett
 };
 
 /**
- * A plugin named `openbot` whose `skills` links to `.claude/skills` of the workspace, because Claude
- * reads that folder only with the project settings. Claude lists each skill as `openbot:<name>` and
+ * A plugin named `pokebots` whose `skills` links to `.claude/skills` of the workspace, because Claude
+ * reads that folder only with the project settings. Claude lists each skill as `pokebots:<name>` and
  * `/<name>` still works. The plugin folder is in `stateDirectory`, outside every root the agent can
  * write: a plugin can also start hooks and language servers, which run outside the sandbox.
  */
@@ -85,7 +85,7 @@ export const claudeWorkspaceSkillPlugin = Effect.fn("ClaudeWorkspace.skillPlugin
   const directory = join(stateDirectory, "claude-skill-plugins", createHash("sha256").update(cwd).digest("hex"));
   yield* providerCall(() => mkdir(join(directory, ".claude-plugin"), { recursive: true, mode: 0o700 }));
   yield* providerCall(() =>
-    writeFile(join(directory, ".claude-plugin", "plugin.json"), `${JSON.stringify({ name: "openbot" })}\n`),
+    writeFile(join(directory, ".claude-plugin", "plugin.json"), `${JSON.stringify({ name: "pokebots" })}\n`),
   );
   const link = join(directory, "skills");
   const target = join(cwd, ".claude", "skills");

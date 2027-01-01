@@ -150,7 +150,7 @@ try {
     assert.equal(store.agentDefaults().commitCoAuthor, true, "The trailer is on by default.");
     const text = prompt();
     assert.ok(text.includes(OPENBOT_COMMIT_TRAILER));
-    assert.ok(text.includes("openbot.set_commit_co_author"));
+    assert.ok(text.includes("pokebots.set_commit_co_author"));
     assert.ok(text.includes(`trailer once: ${OPENBOT_COMMIT_TRAILER}\n`), "No period follows the trailer.");
     assert.equal(
       OPENBOT_COMMIT_TRAILER,

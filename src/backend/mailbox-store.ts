@@ -372,7 +372,7 @@ export interface DeliveryContext {
   senderTaskId?: string;
   /** The person that the host saw send the message, or an automatic sender of the host. */
   senderMember?: ConversationMessageSender;
-  /** True when `openbot.start_task` created this delivery as the opening brief of a side thread. */
+  /** True when `pokebots.start_task` created this delivery as the opening brief of a side thread. */
   agentTaskStart?: true;
   /** This request asks Claude for one claude.ai artifact. */
   createArtifact?: true;
@@ -4603,7 +4603,7 @@ export class MailboxStore {
     }
   }, Effect.uninterruptible).bind(this);
 
-  /** True when this message is the opening brief of `openbot.start_task`, not a later self-session message. */
+  /** True when this message is the opening brief of `pokebots.start_task`, not a later self-session message. */
   #isStartTaskBrief(messageId: string): boolean {
     for (const [key, id] of Object.entries(this.#state.idempotency)) {
       if (id === messageId && key.startsWith(AGENT_TASK_START_KEY_PREFIX)) return true;

@@ -298,7 +298,7 @@ try {
   const names = listed.stdout.trim().split(" ");
   pass(
     "The tool list has no send_feedback by default",
-    names.includes("openbot.show_setting") && !names.includes("openbot.send_feedback"),
+    names.includes("pokebots.show_setting") && !names.includes("pokebots.send_feedback"),
     listed.stderr,
   );
 

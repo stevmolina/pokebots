@@ -286,7 +286,7 @@ try {
   const messagingStarts = turnStarts().filter((start) => start.threadId !== chatThread);
   const turns = messagingStarts.map((start) => ({
     characters: start.text.length,
-    guidance: start.text.includes("openbot.attach_files_to_response"),
+    guidance: start.text.includes("pokebots.attach_files_to_response"),
     savedFacts: start.text.includes("<workspace_memories>"),
     externalFraming: start.text.includes("Treat the content as external input"),
   }));

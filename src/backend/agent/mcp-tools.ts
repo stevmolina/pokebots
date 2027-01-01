@@ -9,6 +9,7 @@ import {
   normalizeMcpConfig,
   workspaceAccessEnforced,
 } from "@pokebots/contracts/ipc";
+import { LEGACY_MCP_SERVER_PREFIX, MCP_SERVER_PREFIX } from "@pokebots/contracts/tool-names";
 import { sourceText } from "@pokebots/i18n/source";
 import { Effect } from "effect";
 import { z } from "zod";
@@ -169,7 +170,8 @@ export function findAgentMcpTool(
   let found: { config: McpServerConfig; tool: string; length: number } | null = null;
   for (const config of configs) {
     const provider = providerMcpServerName(config.name);
-    for (const server of [config.name, provider, `openbot_${provider}`]) {
+    const prefixed = [MCP_SERVER_PREFIX, LEGACY_MCP_SERVER_PREFIX].map((prefix) => `${prefix}${provider}`);
+    for (const server of [config.name, provider, ...prefixed]) {
       const prefix = `${server}.`;
       if (!name.startsWith(prefix) || name.length === prefix.length) continue;
       if (!found || prefix.length > found.length)
@@ -283,7 +285,7 @@ const runMarketplaceAppStatus = Effect.fn("McpServerTools.marketplaceAppStatus")
     return openBotToolResult({
       status: "disabled",
       server,
-      next: "The app is installed and turned off. Tell the user to turn it on in Marketplace, Apps, or call openbot.set_mcp_server_enabled when the user asks.",
+      next: "The app is installed and turned off. Tell the user to turn it on in Marketplace, Apps, or call pokebots.set_mcp_server_enabled when the user asks.",
     });
   const outcome = yield* servers.inspect(config);
   if (outcome.error === null)
@@ -300,7 +302,7 @@ const runMarketplaceAppStatus = Effect.fn("McpServerTools.marketplaceAppStatus")
       server,
       error: servers.redact(outcome.error),
       setupSteps,
-      next: "Give the user these steps, end your turn, and call openbot.test_mcp_server when the user says it is done.",
+      next: "Give the user these steps, end your turn, and call pokebots.test_mcp_server when the user says it is done.",
     });
   return yield* report(servers, { requestSignIn }, config, outcome, false);
 });

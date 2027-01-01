@@ -238,7 +238,7 @@ function FeedbackSentStory(props: { withdrawn: boolean; result?: WithdrawFeedbac
 }
 
 /**
- * After `openbot.send_feedback` opens the issue: the thank-you card with the issue link. Fix or remove
+ * After `pokebots.send_feedback` opens the issue: the thank-you card with the issue link. Fix or remove
  * offers a corrected report, which the composer asks the agent for, or Remove, which asks in the card,
  * then takes the report off GitHub.
  */

@@ -475,4 +475,20 @@ export const releasedSourceMessages = {
     "👋 *OpenBot is connected*\n\nWrite here to ask your agents. The WhatsApp Orchestrator answers, or gives the work to the right agent.\n\nSend *stop* to stop a request.",
   "status.provider.claudeOwnApiKey":
     "Claude Code is set to use an Anthropic API key. Anthropic bills each request to the key's API credit, not to your Claude plan. To use your plan, remove the key from the Claude Code settings or the environment variables, then restart OpenBot.",
+  // The tool names before the Pokebots rename, as an earlier release sends them.
+  "error.agent.historyArgumentsInvalid":
+    "Incorrect history arguments: {detail} Correct the arguments and try again. openbot.tool_describe gives the schema.",
+  "error.agent.routineScheduleArgumentsInvalid":
+    "The routine schedule is invalid: {detail} Correct the schedule and try again. openbot.tool_describe gives the schema.",
+  "error.agent.toolCallDiscoveryTool":
+    "The tool did not run. tool_call cannot run openbot.tool_search or openbot.tool_describe. Call them directly, with the same arguments.",
+  "error.agent.toolCallMissingName":
+    "The tool did not run. The tool_call has no name. Put the qualified name that tool_search gives in name, such as openbot.history_read, and send the call again.",
+  "error.agent.toolCallUnknownTool":
+    "The tool did not run. tool_call found no tool with this name. Use the exact qualified name that tool_search gives, such as openbot_browser.snapshot.",
+  "error.backend.agentIdUnknown": "No agent has the id {id}. Get the ids from openbot.list_agents, then try again.",
+  "error.backend.agentWaitLimit":
+    "This agent already has {count} open waits. Close a wait with openbot.close_wait before you open another one.",
+  "error.backend.agentWaitNoRoutine":
+    "Only a run of one of your routines wakes a wait, and you have no routine. Create one with openbot.create_routine, then open the wait.",
 } satisfies PartialTranslation<typeof source>;

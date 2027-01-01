@@ -9,6 +9,7 @@ import {
   ROUTINE_QUIET_ANSWER_ITEM_TYPE,
   type RoutineRun,
 } from "@pokebots/contracts/ipc";
+import { canonicalMcpToolName, TOOL_NAMESPACE } from "@pokebots/contracts/tool-names";
 import { bridgedToolName, getString, type ThreadItem } from "../protocol";
 
 /**
@@ -40,12 +41,14 @@ export const ROUTINE_REPORT_FAILURE_TOOL = "routine_report_failure";
 
 /**
  * A call to the no-update tool in provider history: a Codex, Pi or Muse tool item names the tool,
- * and a Claude item names it `mcp__openbot__<tool>`. A call through the `tool_call` bridge names it
+ * and a Claude item names it `mcp__pokebots__<tool>`. A call through the `tool_call` bridge names it
  * in its arguments.
  */
 export function isNoUpdateToolCall(item: ThreadItem): boolean {
-  if (bridgedToolName(item) === `openbot.${ROUTINE_NO_UPDATE_TOOL}`) return true;
-  if (item.type === "toolCall") return getString(item, "name") === `mcp__openbot__${ROUTINE_NO_UPDATE_TOOL}`;
+  if (bridgedToolName(item) === `${TOOL_NAMESPACE}.${ROUTINE_NO_UPDATE_TOOL}`) return true;
+  if (item.type === "toolCall") {
+    return canonicalMcpToolName(getString(item, "name") ?? "") === `mcp__${TOOL_NAMESPACE}__${ROUTINE_NO_UPDATE_TOOL}`;
+  }
   return (
     (item.type === "dynamicToolCall" || item.type === "mcpToolCall") &&
     getString(item, "tool") === ROUTINE_NO_UPDATE_TOOL

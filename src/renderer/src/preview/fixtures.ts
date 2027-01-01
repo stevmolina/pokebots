@@ -1049,9 +1049,9 @@ export const STORY_MARKETPLACE_SKILL_DETAILS: Record<string, MarketplaceSkillDet
 export const STORY_INSTALLED_SKILLS: Record<string, InstalledSkill[]> = {
   chief: [
     {
-      skillId: "openbot-skill-creator",
-      slug: "openbot-skill-creator",
-      name: "openbot-skill-creator",
+      skillId: "pokebots-skill-creator",
+      slug: "pokebots-skill-creator",
+      name: "pokebots-skill-creator",
       description: "Create or revise a reusable local Pokebots skill.",
       installedVersion: 1,
       availableVersion: 1,
@@ -1060,9 +1060,9 @@ export const STORY_INSTALLED_SKILLS: Record<string, InstalledSkill[]> = {
       origin: "managed",
     },
     {
-      skillId: "openbot-site-hosting",
-      slug: "openbot-site-hosting",
-      name: "openbot-site-hosting",
+      skillId: "pokebots-site-hosting",
+      slug: "pokebots-site-hosting",
+      name: "pokebots-site-hosting",
       installedVersion: 1,
       availableVersion: 1,
       state: "installed",

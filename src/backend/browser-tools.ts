@@ -6,6 +6,7 @@ import {
   type VaultContactFields,
 } from "@pokebots/contracts/ipc";
 import { isDynamicRecord } from "@pokebots/contracts/runtime-values";
+import { BROWSER_TOOL_NAMESPACE } from "@pokebots/contracts/tool-names";
 import { TWO_STEP_KEY_LIMIT } from "@pokebots/contracts/two-step-code";
 import { UI_BLOCK_LIMITS, UI_VAULT_REQUEST_KINDS } from "@pokebots/contracts/ui-blocks";
 import { z } from "zod";
@@ -17,7 +18,7 @@ import {
 } from "./browser-fill-fields";
 import { repairBrowserStep, repairBrowserToolInput } from "./browser-tool-input";
 
-export const OPENBOT_BROWSER_NAMESPACE = "openbot_browser";
+export const OPENBOT_BROWSER_NAMESPACE = BROWSER_TOOL_NAMESPACE;
 
 const identifier = z.string().min(1).max(INPUT_LIMITS.identifier);
 const requiredString = (max: number) =>

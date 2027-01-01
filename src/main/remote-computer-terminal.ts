@@ -72,7 +72,7 @@ export function terminalTools(): Tool[] {
       name: REMOTE_TERMINAL_READ_TOOL,
       description:
         "Read one chunk of a file on this computer, as base64. To copy a whole file to the server, use " +
-        "`openbot_fetch_file`, which reads every chunk for you.",
+        "the `fetch_file` tool of this computer, which reads every chunk for you.",
       inputSchema: {
         type: "object",
         properties: {

@@ -1913,7 +1913,7 @@ export class MessagingService {
       if (!place)
         return {
           error:
-            "This connection has no place with that id. Call openbot.messaging_list_places with the connection for the ids.",
+            "This connection has no place with that id. Call pokebots.messaging_list_places with the connection for the ids.",
         };
       const recent = yield* filteredRecent(live.adapter, placeId, null, limit, filter);
       return { history: { platform, place: place.name, ...recent } };
@@ -2758,7 +2758,7 @@ function refusal(failure: MessagingAdapterError): string {
     cause instanceof SlackApiError || cause instanceof DiscordApiError || cause instanceof TelegramCallError
       ? cause.code
       : "no_answer";
-  return `The platform refused the call: ${code}. Check the connection and place ids with openbot.messaging_list_places.`;
+  return `The platform refused the call: ${code}. Check the connection and place ids with pokebots.messaging_list_places.`;
 }
 
 /**

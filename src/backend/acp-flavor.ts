@@ -434,7 +434,7 @@ export interface AcpFlavor {
   /**
    * The agent hides all MCP tools behind its own tool search, so each OpenBot catalog tool is also an
    * MCP tool of its own (`withCatalogTools`). Behind OpenBot's own search, the model must find OpenBot's
-   * tool_call with the agent's search, and the agent's tool_call refused `openbot.channel_result` (#9312).
+   * tool_call with the agent's search, and the agent's tool_call refused `pokebots.channel_result` (#9312).
    */
   catalogAsMcpTools?: true;
   /** OpenBot compacts by replacing the session, for an agent that reports `usage_update` and has no compact request. */

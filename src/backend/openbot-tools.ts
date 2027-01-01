@@ -15,6 +15,7 @@ import {
 } from "@pokebots/contracts/feedback";
 import { INPUT_LIMITS } from "@pokebots/contracts/input-limits";
 import { API_KEY_NAME_PATTERN, CONNECTOR_IDS, VAULT_API_KEY_LIMIT, VAULT_NOTES_LIMIT } from "@pokebots/contracts/ipc";
+import { TOOL_NAMESPACE } from "@pokebots/contracts/tool-names";
 import { isUiBlockId, UI_BLOCK_LIMITS } from "@pokebots/contracts/ui-blocks";
 import { z } from "zod";
 import pluginCatalog from "../../resources/plugin-catalog/catalog.json";
@@ -267,12 +268,12 @@ export const saveApiKeyToolSchema = z.strictObject({
     .describe("What the key is for. Never a secret. Omit it to keep the saved notes."),
 });
 
-/** `openbot.web_search`: one search turn on a ChatGPT account (`AgentService.searchWeb`). */
+/** `pokebots.web_search`: one search turn on a ChatGPT account (`AgentService.searchWeb`). */
 export const webSearchToolSchema = z.strictObject({
   query: z.string().trim().min(1).max(1_000).describe("The whole question, with its context."),
 });
 
-/** `openbot.create_server_install_command`: a one-time command for a new server of this account. */
+/** `pokebots.create_server_install_command`: a one-time command for a new server of this account. */
 export const serverInstallCommandToolSchema = z.strictObject({
   name: z
     .string()
@@ -373,7 +374,7 @@ export const OPENBOT_TOOL_DEFINITIONS: readonly OpenBotToolDefinition[] = [
   },
   {
     name: "set_backdrop",
-    description: `Put a full-screen HTML scene behind the user's whole Pokebots window. Use it only when the user asks to set or change the backdrop. Each call replaces your last page, so send the whole new page. It runs in the html_render sandbox with no clicks or keys: build no controls. Fill the frame and follow resize. Keep the center plain because the chat shows over it, and draw no text. Animate with requestAnimationFrame and stop for prefers-reduced-motion. The user can undo it. Do not repeat the page in your reply.`,
+    description: `Put a full-screen HTML scene behind the user's whole window. Use it only when the user asks to set or change the backdrop. Each call replaces your last page, so send the whole new page. It runs in the html_render sandbox with no clicks or keys: build no controls. Fill the frame and follow resize. Keep the center plain because the chat shows over it, and draw no text. Animate with requestAnimationFrame and stop for prefers-reduced-motion. The user can undo it. Do not repeat the page in your reply.`,
     shape: setBackdropToolSchema.shape,
   },
   {
@@ -391,7 +392,7 @@ export const OPENBOT_TOOL_DEFINITIONS: readonly OpenBotToolDefinition[] = [
   {
     name: "web_search",
     description:
-      "Search the web for current facts. Returns a short answer with source URLs. One question per call. To read or use a page, use openbot_browser.",
+      "Search the web for current facts. Returns a short answer with source URLs. One question per call. To read or use a page, use pokebots_browser.",
     shape: webSearchToolSchema.shape,
   },
   {
@@ -460,7 +461,7 @@ export const OPENBOT_TOOL_DEFINITIONS: readonly OpenBotToolDefinition[] = [
   {
     name: "update_channel",
     description:
-      "Change or archive a channel from openbot.list_channels, including its picture. Pass only the values to change. Returns the channel.",
+      "Change or archive a channel from pokebots.list_channels, including its picture. Pass only the values to change. Returns the channel.",
     shape: updateChannelToolSchema.shape,
   },
   {
@@ -624,7 +625,7 @@ export const OPENBOT_TOOL_DEFINITIONS: readonly OpenBotToolDefinition[] = [
   {
     name: ROUTINE_NO_UPDATE_TOOL,
     description:
-      "Only when nothing is for the user: a scheduled, script or webhook routine run with nothing to report, or a teammate's update that wants no answer. Pokebots collapses your answer and sends no notification. A requested reminder or message is a report, unless the task's conditions say to send nothing. A manual Test run shows your answer.",
+      "Only when nothing is for the user: a scheduled, script or webhook routine run with nothing to report, or a teammate's update that wants no answer. The app collapses your answer and sends no notification. A requested reminder or message is a report, unless the task's conditions say to send nothing. A manual Test run shows your answer.",
     shape: {},
   },
   {
@@ -866,7 +867,7 @@ export const OPENBOT_TOOL_DEFINITIONS: readonly OpenBotToolDefinition[] = [
       repository: z
         .string()
         .optional()
-        .describe("The exact owner/name from the report's GitHub link. Required for Pokebots reports."),
+        .describe("The exact owner/name from the report's GitHub link. Required for app reports."),
     },
   },
   {
@@ -923,9 +924,9 @@ export const AGENT_FEEDBACK_ON = AGENT_FEEDBACK_ENABLED || process.env.OPENBOT_A
 
 export const OPENBOT_DYNAMIC_TOOLS = {
   type: "namespace",
-  name: "openbot",
+  name: TOOL_NAMESPACE,
   description:
-    "Attach files to the current response, keep structured data in the shared SQLite database, and work with persistent Pokebots teammates.",
+    "Attach files to the current response, keep structured data in the shared SQLite database, and work with persistent teammates.",
   tools: OPENBOT_TOOL_DEFINITIONS.filter(
     ({ name }) =>
       (AGENT_FEEDBACK_ON || name !== "send_feedback") && (CODING_COMPLETION_ON || name !== CODING_WORK_TOOL),

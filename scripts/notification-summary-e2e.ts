@@ -314,7 +314,7 @@ async function step(name: string, run: () => Promise<unknown>): Promise<void> {
 /** A text that a person reads: no redaction marks, tool names, headers or code fences. */
 function assertReadable(text: string): void {
   assert.ok(!text.includes("[redacted"), "A redaction mark shows.");
-  assert.ok(!/openbot\.\w+_\w+/u.test(text), "A tool name shows.");
+  assert.ok(!/(openbot|pokebots)\.\w+_\w+/u.test(text), "A tool name shows.");
   assert.ok(!/In-Reply-To|References:/u.test(text), "A mail header shows.");
   assert.ok(!text.includes("```") && !text.includes("##"), "Markdown blocks show.");
 }

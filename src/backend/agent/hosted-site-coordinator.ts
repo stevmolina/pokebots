@@ -14,6 +14,7 @@ import type {
 } from "@pokebots/contracts/ipc";
 import { hostedSiteConversationEventItemType, hostedSiteConversationEventText } from "@pokebots/contracts/ipc";
 import { isBoolean } from "@pokebots/contracts/runtime-values";
+import { TOOL_NAMESPACE } from "@pokebots/contracts/tool-names";
 import { Effect, Result, Schema } from "effect";
 import type { AgentClient } from "../agent-client";
 import type { AgentStore } from "../agent-store";
@@ -430,7 +431,7 @@ export class HostedSiteCoordinator {
           threadId: event.threadId,
           turnId: event.turnId,
           callId: event.operationId,
-          namespace: "openbot",
+          namespace: TOOL_NAMESPACE,
           tool: hostedSiteTool(event.action),
           arguments: {},
         },
@@ -530,7 +531,7 @@ export class HostedSiteCoordinator {
           threadId,
           turnId: turnId ?? `hosted-site-${event.operationId}`,
           callId: event.operationId,
-          namespace: "openbot",
+          namespace: TOOL_NAMESPACE,
           tool: hostedSiteTool(event.action),
           arguments: {},
         },

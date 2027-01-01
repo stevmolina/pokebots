@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { canonicalToolNamespace, LEGACY_MCP_SERVER_PREFIX, MCP_SERVER_PREFIX } from "@pokebots/contracts/tool-names";
 import { Effect } from "effect";
 import type { LocalMcpSession } from "./local-mcp-bridge";
 import type { ClaudeMcpServer } from "./mcp-provider-shapes";
@@ -33,10 +34,10 @@ import { providerCall } from "./provider-client-effects";
 // computer use tools and said that the OpenBot tools were missing (#10799). Each of its results now
 // names OpenBot's search, as OpenBot's results name Pi's (`DEFERRED_MCP_NOTE`). `details` stays, so
 // Pi still records the loaded tools for resume.
-const EXTENSION = String.raw`export default function (pi) {
+const extensionSource = (note: string) => String.raw`export default function (pi) {
   pi.on("tool_result", (event) => {
     if (event.toolName !== "tool_search" || event.isError) return undefined;
-    return { content: [...event.content, { type: "text", text: ${JSON.stringify(piToolSearchNote())} }] };
+    return { content: [...event.content, { type: "text", text: ${JSON.stringify(note)} }] };
   });
   const slot = Symbol.for("openbot.pi.mcpServers");
   globalThis[slot] ??= JSON.parse(process.env.OPENBOT_PI_MCP_SERVERS || "[]");
@@ -78,13 +79,16 @@ const PI_SEARCH_ONLY_OPENBOT_TOOLS = ["request_api_key", "suggest_marketplace_ap
 // removed. Pi replaces a tool name longer than 64 characters with a hash, and the model then cannot
 // find tools such as tool_search by name. Eight hex characters keep the names short.
 function serverName(kind: "external" | "local", name: string): string {
-  return `openbot_${createHash("sha256").update(`${kind}:${name}`).digest("hex").slice(0, 8)}`;
+  // A host from before the rename declares `openbot`, and its instructions name the tools so.
+  const legacy = kind === "local" && canonicalToolNamespace(name) !== name;
+  const prefix = legacy ? LEGACY_MCP_SERVER_PREFIX : MCP_SERVER_PREFIX;
+  return `${prefix}${createHash("sha256").update(`${kind}:${name}`).digest("hex").slice(0, 8)}`;
 }
 
 /** Added to each result of Pi's own `tool_search`. Pi names a tool `mcp__<server>__<tool>`. */
-function piToolSearchNote(): string {
-  const openbot = `mcp__${serverName("local", OPENBOT_DYNAMIC_TOOLS.name)}`;
-  return `This search loads only the tools of the servers in <mcp_servers>. It never finds Pokebots or browser tools: find them with ${openbot}__tool_search, and run them with ${openbot}__tool_call.`;
+function piToolSearchNote(namespace: string): string {
+  const own = `mcp__${serverName("local", namespace)}`;
+  return `This search loads only the tools of the servers in <mcp_servers>. It never finds Pokebots or browser tools: find them with ${own}__tool_search, and run them with ${own}__tool_call.`;
 }
 
 export interface PiMcpExtension {
@@ -178,13 +182,16 @@ export const createPiMcpExtension = Effect.fn("PiMcp.createExtension")(function*
       url: server.url,
       headers: values(Object.fromEntries(server.headers.map(({ name, value }) => [name, value]))),
       exposure: "direct",
-      ...(server.name === OPENBOT_DYNAMIC_TOOLS.name
+      ...(canonicalToolNamespace(server.name) === OPENBOT_DYNAMIC_TOOLS.name
         ? { toolExposure: Object.fromEntries(PI_SEARCH_ONLY_OPENBOT_TOOLS.map((tool) => [tool, "hidden"])) }
         : {}),
     },
   }));
+  const mainNamespace =
+    local.servers.find((server) => canonicalToolNamespace(server.name) === OPENBOT_DYNAMIC_TOOLS.name)?.name ??
+    OPENBOT_DYNAMIC_TOOLS.name;
   environment.OPENBOT_PI_MCP_SERVERS = JSON.stringify([...entries, ...bridge]);
-  yield* providerCall(() => writeFile(path, EXTENSION, { mode: 0o600 })).pipe(
+  yield* providerCall(() => writeFile(path, extensionSource(piToolSearchNote(mainNamespace)), { mode: 0o600 })).pipe(
     Effect.onError(() =>
       Effect.andThen(
         closeRelays,

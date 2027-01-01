@@ -867,7 +867,7 @@ try {
     assert.ok(work);
     for (const text of [codingBrief(work, ""), workerBrief(work), codingWakeText(work, [])]) {
       assert.match(text, /you own it until it is proven/u);
-      assert.match(text, /openbot\.await_event/u);
+      assert.match(text, /pokebots\.await_event/u);
       assert.doesNotMatch(text, /The work ends at the merge that GitHub shows/u);
     }
   });
