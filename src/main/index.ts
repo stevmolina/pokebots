@@ -68,6 +68,7 @@ import { stopStuckExitAfterLimit } from "./exit-watchdog";
 import { hostAllowsTenantLaunch } from "./host-update-coordinator";
 import { hostedDiskRestoreProbe, takeHostedServerEnvironment } from "./hosted-server-bootstrap";
 import { takeHostingDeveloperKey } from "./hosted-server-service";
+import { IdleRelease, watchPower } from "./idle-release";
 import { accountIpcHandlers } from "./ipc/account-handlers";
 import { acpRegistryIpcHandlers } from "./ipc/acp-registry-handlers";
 import { agentAdminIpcHandlers } from "./ipc/agent-admin-handlers";
@@ -216,6 +217,7 @@ import { quitIntoUpdate } from "./update-readiness";
 import { UPDATE_INSTALL_TIMEOUT_MS } from "./update-service";
 import { setInitialWindowGlass, setWindowAppearance } from "./window-appearance";
 import { placeWindowButtons } from "./window-buttons";
+import { readWindowHolds } from "./window-holds";
 import { restartOutsideWindowsPackage } from "./windows-package-restart";
 
 const logger = createPokebotsLogger("main");
@@ -2418,6 +2420,38 @@ if (!hasSingleInstanceLock) {
       powerMonitor.on("suspend", () => routineWake.suspend());
       powerMonitor.on("resume", () => routineWake.resume());
       teardown.push(0, "routine wake", () => routineWake.dispose());
+      // Open WebRTC connections keep a Mac awake, so a Mac on battery closes them while its user is away.
+      if (process.platform === "darwin" && !built.serverMode && !hostedServer) {
+        const idleRelease = new IdleRelease({
+          onBattery: () => powerMonitor.isOnBatteryPower(),
+          idleState: (seconds) => powerMonitor.getSystemIdleState(seconds),
+          keepsAwake: () => appBehavior.keepAwake && appBehavior.keepAwakeOnBattery,
+          work: async () => {
+            const work = built.describeAwayWork();
+            const held = await readWindowHolds([...windows.getFullWindows(), ...windows.getChatWindows()]);
+            return { ...work, live: [...work.live, ...held] };
+          },
+          release: async () => {
+            built.localServers?.setAway(true);
+            await Effect.runPromise(remoteServers.suspend());
+            await runCauseEffect(host.releaseDevices());
+          },
+          restore: async () => {
+            built.localServers?.setAway(false);
+            await runCauseEffect(host.restoreDevices());
+            await Effect.runPromise(remoteServers.wakeIfSuspended());
+          },
+          startBlocker: () => powerSaveBlocker.start("prevent-app-suspension"),
+          stopBlocker: (id) => powerSaveBlocker.stop(id),
+          log: (message) => logger.info(message),
+        });
+        const stopIdleRelease = watchPower(idleRelease, powerMonitor);
+        const unsubscribeIdleRelease = appBehavior.subscribe(() => void idleRelease.check());
+        teardown.push(0, "idle release", () => {
+          unsubscribeIdleRelease();
+          return stopIdleRelease();
+        });
+      }
       const keepAwake = new KeepAwake({
         enabled: () => appBehavior.keepAwake,
         onBatteryToo: () => appBehavior.keepAwakeOnBattery,

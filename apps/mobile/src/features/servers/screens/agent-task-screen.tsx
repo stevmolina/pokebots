@@ -13,7 +13,6 @@ import { AppState, Keyboard, Pressable, useColorScheme, View } from "react-nativ
 import { KeyboardGestureArea } from "react-native-keyboard-controller";
 import Animated, { useSharedValue } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { runOnOf } from "@/features/agents/model/run-on";
 import { useAgentSteers } from "@/features/agents/model/use-agent-steers";
 import { useMobileSession, useQueryScope } from "@/features/auth/context/mobile-session-context";
 import { useBrowserFeature } from "@/features/browser/components/use-browser-feature";
@@ -73,7 +72,7 @@ import {
 import type { AgentChatTarget } from "@/features/chat/model/chat-target";
 import { useTaskComposerDraft } from "@/features/chat/model/composer-drafts";
 import { takeComposerFocus, takeComposerRequest, useComposerRequest } from "@/features/chat/model/composer-requests";
-import { draftMachineId, draftRunOn } from "@/features/chat/model/draft-run-on";
+import { draftMachineId, draftRunOn, draftStartRunOn } from "@/features/chat/model/draft-run-on";
 import { draftThreadRuntime, setDraftThreadRuntime } from "@/features/chat/model/draft-thread-runtime";
 import { createLocalSessionId, isLocalSessionId, isUnstartedSession } from "@/features/chat/model/local-session";
 import { setMainSession } from "@/features/chat/model/main-session";
@@ -273,6 +272,7 @@ function AgentTaskChat({
     canReserveLiveThread,
     reserveLiveThread,
     canAutoPlaceSession,
+    canChooseSessionMachine,
     knownServerChecks,
     canAttachThreadFiles,
     attachmentSupport,
@@ -840,10 +840,13 @@ function AgentTaskChat({
       if (!isDraft) return taskId;
       if (reserved) return reserved;
       const runtime = draftThreadRuntime(serverId, agentId, localId);
-      const runOn = draftMachineId(draftRunOn(serverId, agentId, localId), canAutoPlaceSession(serverId));
+      const runOn = draftStartRunOn(draftRunOn(serverId, agentId, localId), runtime, {
+        supported: canChooseSessionMachine(serverId),
+        auto: canAutoPlaceSession(serverId),
+      });
       const id = await reserveLiveThread(
         // The home is sent as null, so a host with Auto keeps the choice of the person.
-        { agentId, ...(runtime ? { runtime } : {}), runOn: runOnOf(runOn) },
+        { agentId, ...(runtime ? { runtime } : {}), runOn },
         serverId,
       );
       setReserved(id);

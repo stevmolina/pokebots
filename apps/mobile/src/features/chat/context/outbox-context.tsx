@@ -29,7 +29,7 @@ import type { MobileWorkspaceContextValue } from "@/features/workspace/model/wor
 import { currentText } from "@/shared/lib/text";
 import { pendingSendServers, setBackgroundSendServers } from "../model/background-send";
 import { useTaskComposerDrafts } from "../model/composer-drafts";
-import { draftMachineId, draftRunOn, setDraftRunOn } from "../model/draft-run-on";
+import { draftRunOn, draftStartRunOn, setDraftRunOn } from "../model/draft-run-on";
 import { draftThreadRuntime, setDraftThreadRuntime } from "../model/draft-thread-runtime";
 import { type OutboxMessage, pendingLocalSessions, queuedTaskRunOn } from "../model/outbox";
 import { createOutboxFiles } from "../model/outbox-files";
@@ -352,11 +352,11 @@ async function deliverTaskMessage(
               ? draftThreadRuntime(serverId, agentId)
               : undefined;
           const pick = target.runOn ?? HOME_MACHINE_ID;
+          const runOn = draftStartRunOn(pick, runtime, {
+            supported: workspace.canChooseSessionMachine(serverId),
+            auto: workspace.canAutoPlaceSession(serverId),
+          });
           // Null is a chosen home. A message with no saved choice, or a host without Auto, names no machine.
-          const runOn =
-            !runtime?.providerAccountId && workspace.canChooseSessionMachine(serverId)
-              ? runOnOf(draftMachineId(pick, workspace.canAutoPlaceSession(serverId)))
-              : null;
           const names =
             runOn !== null ||
             (target.runOn === HOME_MACHINE_ID &&

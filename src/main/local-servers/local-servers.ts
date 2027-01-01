@@ -667,6 +667,14 @@ export class LocalServers {
   }
 
   /** Writes one command to the child's control pipe. A child that is gone gets nothing. */
+  /**
+   * Tells each published child to close its device connections, or to connect again. A child with work
+   * keeps them, so the desktop app sends `away` again while its own connections are closed.
+   */
+  setAway(away: boolean): void {
+    for (const id of this.#published) this.#send(id, { type: "away", away });
+  }
+
   #send(id: string, command: LocalServerCommand): void {
     const running = this.#running.get(id);
     const control = running && !running.stopping ? controlPipe(running.child, this.#options.platform) : null;

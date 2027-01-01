@@ -213,6 +213,7 @@ export type ChatActionMarkerModel =
   | { kind: "mcp-sign-in"; mcpServerId: string; timestamp: string }
   /** The agent started a cloud computer. The chat shows a card that opens its live view. */
   | { kind: "computer-live-view"; machineId: string; timestamp: string }
+  | { kind: "computer-time-up"; resetsAt: string; saved: boolean; routineId: string | null; timestamp: string }
   /** The chat asked for a Shiply device. The chat shows a card of the session or of the approval. */
   | { kind: "device-session"; event: DeviceSessionEvent; timestamp: string }
   /**

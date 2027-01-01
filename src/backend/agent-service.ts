@@ -3196,6 +3196,11 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     return reasons;
   }
 
+  /** Whether a live voice call runs. */
+  hasLiveVoice(): boolean {
+    return this.#liveVoice.active;
+  }
+
   /**
    * What a restart into an update stops in each chat: the turn, its deliveries, and the subagents and
    * commands that run. Synchronous, because the restart follows. Ids and titles only, no prompt or output.

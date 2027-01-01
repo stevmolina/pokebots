@@ -26,6 +26,7 @@ export class BrowserEgressClient {
   /** Servers for which this end asked for the channel. The bridge peer id is the server id. */
   readonly #requested = new Set<string>();
   readonly #muxes = new Map<string, BrowserEgressMux>();
+  #lastTrafficAt: number | null = null;
 
   constructor(bridge: TeamWebRtcBridge, servers: BrowserEgressServers) {
     this.#bridge = bridge;
@@ -50,6 +51,11 @@ export class BrowserEgressClient {
       void Effect.runPromise(this.#bridge.closeEgress(serverId)).catch(() => undefined);
     }
   };
+
+  /** When a joined server last browsed through this computer, or null. */
+  lastTrafficAt(): number | null {
+    return this.#lastTrafficAt;
+  }
 
   dispose(): void {
     this.#bridge.off("egressOpen", this.#onOpen);
@@ -80,6 +86,7 @@ export class BrowserEgressClient {
   };
 
   readonly #onData = (peerId: string, data: string | ArrayBuffer): void => {
+    this.#lastTrafficAt = Date.now();
     this.#muxes.get(peerId)?.receive(data);
   };
 

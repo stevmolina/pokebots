@@ -267,3 +267,10 @@
     opacity: 1;
   }
 }
+
+/* The used-up time card: its title wraps on a phone and in longer languages. */
+.computer-time-up-card .ui-block-title {
+  overflow: visible;
+  text-overflow: clip;
+  white-space: normal;
+}
