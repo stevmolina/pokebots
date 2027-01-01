@@ -104,7 +104,7 @@ export const messages = {
   "customProvider.header.add": "添加请求头",
   "customProvider.submit": "提交",
 
-  // Model discovery. OpenBot asks the endpoint for its model list, and the user picks from it.
+  // Model discovery. Pokebots asks the endpoint for its model list, and the user picks from it.
   "customProvider.discovery.find": "查找模型",
   "customProvider.discovery.refresh": "重新查找",
   "customProvider.discovery.loading": "正在向 {url} 请求模型列表。",
@@ -137,7 +137,7 @@ export const messages = {
   "customProvider.probe.checking": "检查中",
   "customProvider.probe.running": { one: "运行中 · {count} 个模型", other: "运行中 · {count} 个模型" },
 
-  // Automatic detection on the provider step and in Settings. OpenBot looks for local model servers
+  // Automatic detection on the provider step and in Settings. Pokebots looks for local model servers
   // at their default addresses and for known ACP agent commands on the PATH.
   "customProvider.detected.title": "在这台电脑上发现",
   "customProvider.detected.titleServer": "在服务器上发现",
@@ -230,7 +230,7 @@ export const messages = {
   "customProvider.acp.error.usagePromptInvalid": "请填写一行，最多 {max} 个字符。",
   "customProvider.acp.error.agentIdPattern": "只能使用小写字母、数字或连字符，且以字母或数字开头，最多 40 个字符。",
 
-  // The user's own ACP agents in Settings. Each is a command that OpenBot starts on this computer.
+  // The user's own ACP agents in Settings. Each is a command that Pokebots starts on this computer.
   "customProvider.agents.title": "自定义助手",
   "customProvider.agents.description": "Pokebots 在这台电脑上启动的 ACP 助手。",
   "customProvider.agents.hostDescription": "Pokebots 在服务器的电脑上启动的 ACP 助手。",

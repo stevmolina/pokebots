@@ -86,7 +86,7 @@ export const messages = {
   "connector.statusUnknown": "לא ידוע",
   "connector.readFailed": "Pokebots לא הצליח לקרוא את מצב החיבור הזה.",
 
-  // Marketplace > Apps > Slack: a workspace installs the one OpenBot app, and the Slack
+  // Marketplace > Apps > Slack: a workspace installs the one Pokebots app, and the Slack
   // Orchestrator agent receives each request, asks the team and answers.
   "connector.slack.title": "Slack",
   "connector.slack.description":
@@ -172,9 +172,9 @@ export const messages = {
     other: "{count} סביבות עבודה · מתזמר Slack עונה",
   },
 
-  // Marketplace > Apps > Discord: a Discord server (a guild) adds the one OpenBot bot, and
+  // Marketplace > Apps > Discord: a Discord server (a guild) adds the one Pokebots bot, and
   // the Discord Orchestrator agent receives each request, asks the team and answers. Always write
-  // "Discord server": "server" alone is an OpenBot server.
+  // "Discord server": "server" alone is an Pokebots server.
   "connector.discord.title": "Discord",
   "connector.discord.description":
     "אפשר לתייג את @{botName} בערוץ של שרת Discord. מתזמר Discord פונה לסוכן המתאים ועונה.",
@@ -256,7 +256,7 @@ export const messages = {
     two: "שני שרתי Discord · מתזמר Discord עונה",
     other: "{count} שרתי Discord · מתזמר Discord עונה",
   },
-  // Who can use OpenBot in one Discord server: the members with one of the chosen Discord roles.
+  // Who can use Pokebots in one Discord server: the members with one of the chosen Discord roles.
   "connector.discord.accessTitle": "מי יכול להשתמש ב-Pokebots",
   "connector.discord.accessDescription": "Pokebots עונה רק לאנשים האלה. הוא מתעלם מתיוגים של אחרים.",
   "connector.discord.accessEveryone": "כל אחד בשרת",
@@ -276,7 +276,7 @@ export const messages = {
   // {host} is the joined server's name.
   "connector.discord.accessHostUpdate": "יש לעדכן את Pokebots ב-{host} כדי לבחור תפקידים.",
 
-  // Marketplace > Apps > Telegram: each chat adds the one OpenBot bot, and the Telegram
+  // Marketplace > Apps > Telegram: each chat adds the one Pokebots bot, and the Telegram
   // Orchestrator agent receives the messages of all chats, asks the team and answers.
   "connector.telegram.title": "Telegram",
   "connector.telegram.description":
@@ -508,7 +508,7 @@ export const messages = {
   "connector.whatsapp.groupsEmpty": "המספר הזה לא נמצא באף קבוצה.",
   "connector.whatsapp.groupsNoMatch": "אין קבוצה בשם הזה.",
   "connector.whatsapp.groupAdded": "נוספה",
-  // People who wrote to a number only for OpenBot and got a code to give the owner.
+  // People who wrote to a number only for Pokebots and got a code to give the owner.
   "connector.whatsapp.requestsTitle": "בקשות עבור {number}",
   "connector.whatsapp.requestsDescription": "האנשים האלה כתבו למספר וקיבלו קוד. יש לאשר אדם רק אם מסר לך את אותו קוד.",
   "connector.whatsapp.requestsEmpty": "אין בקשות.",
@@ -641,7 +641,7 @@ export const messages = {
   "connector.bitwarden.folderTitle": "תיקייה משותפת",
   "connector.bitwarden.folderDescription":
     "כדי לאפשר לסוכנים להתחבר עם פרטי כניסה, יש להעביר אותם לתיקייה הזו ב-Bitwarden. כדי להפסיק, יש להסיר אותם.",
-  // The exact folder name that OpenBot looks for in the vault. Keep it in English.
+  // The exact folder name that Pokebots looks for in the vault. Keep it in English.
   "connector.bitwarden.folderName": "Pokebots",
   "connector.bitwarden.folderKind": "תיקייה ב-Bitwarden",
   "connector.bitwarden.clientId": "client_id של מפתח ה-API",

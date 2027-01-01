@@ -154,8 +154,8 @@ export const messages = {
   "mobile.server.join.inviteLink": "קישור הזמנה",
   "mobile.server.join.joining": "מצטרף…",
   "mobile.server.join.submit": "הצטרפות לשרת",
-  // The cloud server that OpenBot runs for the user, with a paid plan. The phone shows the plans and
-  // the servers of the account; the purchase is in OpenBot on the computer.
+  // The cloud server that Pokebots runs for the user, with a paid plan. The phone shows the plans and
+  // the servers of the account; the purchase is in Pokebots on the computer.
   "mobile.server.hosted.loading": "טוען מסלולים…",
   "mobile.server.hosted.loadFailed": "לא ניתן לטעון את המסלולים. אפשר לנסות שוב.",
   "mobile.server.hosted.wakeFailed": "לא ניתן להפעיל את השרת. אפשר לנסות שוב.",
@@ -182,7 +182,7 @@ export const messages = {
   "mobile.server.hosted.speedFaster": "מהיר פי {factor}",
   "mobile.server.hosted.joinHint": "יש להשתמש בהזמנה מבעלי השרת.",
   "mobile.server.hosted.join": "הצטרפות לשרת",
-  // A new server that the OpenBot desktop app runs on the computer of the server {name}, beside that server.
+  // A new server that the Pokebots desktop app runs on the computer of the server {name}, beside that server.
   "mobile.server.local.option": "שרת מקומי חדש במחשב",
   "mobile.server.local.optionHint": "במחשב שמריץ את {name}, עם סוכנים, צ'אטים וקבצים משלו.",
   "mobile.server.local.title": "שרת חדש",
@@ -1070,7 +1070,7 @@ export const messages = {
   "mobile.server.connectors.passwordManager.disconnectTitle": "לנתק את {name}?",
   "mobile.server.connectors.passwordManager.disconnectBody":
     "{host} מוחק את מפתח הגישה שלו. הכספת וההתחברויות שלה נשארות בחשבון {name} שלך.",
-  // Slack: a workspace installs the one OpenBot app, and the Slack Orchestrator agent answers.
+  // Slack: a workspace installs the one Pokebots app, and the Slack Orchestrator agent answers.
   // {workspace} is the Slack workspace name.
   "mobile.server.connectors.slack.title": "Slack",
   "mobile.server.connectors.slack.description":
@@ -1120,8 +1120,8 @@ export const messages = {
   "mobile.server.connectors.slack.agentPromptBody":
     "הסוכן החדש הזה עונה על כל מה שאנשים שולחים אל @{botName} ב-{workspace}.",
   "mobile.server.connectors.slack.installFailed": "Slack לא סיים את ההתקנה. אפשר לנסות שוב.",
-  // Discord: a Discord server adds the one OpenBot bot. Always write "Discord server": "server" alone
-  // is an OpenBot server. {workspace} is the Discord server name.
+  // Discord: a Discord server adds the one Pokebots bot. Always write "Discord server": "server" alone
+  // is an Pokebots server. {workspace} is the Discord server name.
   "mobile.server.connectors.discord.title": "Discord",
   "mobile.server.connectors.discord.description":
     "אנשים מזכירים את @{botName} בערוץ של שרת Discord. Discord Orchestrator פונה לסוכן המתאים ועונה.",
@@ -1170,7 +1170,7 @@ export const messages = {
   "mobile.server.connectors.discord.agentPromptBody":
     "הסוכן החדש הזה עונה על כל מה שאנשים שולחים אל @{botName} ב-{workspace}.",
   "mobile.server.connectors.discord.installFailed": "Discord לא סיים את ההרשאה. אפשר לנסות שוב.",
-  // Telegram: each chat adds the one OpenBot bot, and the Telegram Orchestrator answers all chats.
+  // Telegram: each chat adds the one Pokebots bot, and the Telegram Orchestrator answers all chats.
   // {chat} is the Telegram chat name.
   "mobile.server.connectors.telegram.title": "Telegram",
   "mobile.server.connectors.telegram.description":
@@ -1804,7 +1804,7 @@ export const messages = {
   "mobile.server.planLimits.window.fiveHour": "5 שעות",
   "mobile.server.planLimits.window.hours": { one: "שעה", two: "שעתיים", other: "{count} שעות" },
   "mobile.server.planLimits.window.minutes": "{minutes} דק׳",
-  // Server settings > Updates: the OpenBot update of the server's host. {name} is the server.
+  // Server settings > Updates: the Pokebots update of the server's host. {name} is the server.
   "mobile.server.settings.updates": "עדכונים",
   "mobile.server.settings.updateAvailable": "עדכון זמין",
   "mobile.server.route.updates": "עדכונים",

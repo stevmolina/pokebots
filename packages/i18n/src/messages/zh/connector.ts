@@ -78,7 +78,7 @@ export const messages = {
 
   "connector.statusUnknown": "未知",
   "connector.readFailed": "Pokebots 无法读取该连接的状态。",
-  // Marketplace > Apps > Slack: a workspace installs the one OpenBot app, and the Slack
+  // Marketplace > Apps > Slack: a workspace installs the one Pokebots app, and the Slack
   // Orchestrator agent receives each request, asks the team and answers.
   "connector.slack.title": "Slack",
   "connector.slack.description": "人们在 Slack 中提及 @{botName} 或给它发私信，Slack 调度助手会找到合适的助手来回答。",
@@ -152,9 +152,9 @@ export const messages = {
   "connector.slack.limitReached": { other: "最多可连接 {count} 个工作区。" },
   // {count} is the number of Slack workspaces: two or more.
   "connector.slack.summaryMany": { other: "{count} 个工作区 · 由 Slack 调度助手回答" },
-  // Marketplace > Apps > Discord: a Discord server (a guild) adds the one OpenBot bot, and
+  // Marketplace > Apps > Discord: a Discord server (a guild) adds the one Pokebots bot, and
   // the Discord Orchestrator agent receives each request, asks the team and answers. Always write
-  // "Discord server": "server" alone is an OpenBot server.
+  // "Discord server": "server" alone is an Pokebots server.
   "connector.discord.title": "Discord",
   "connector.discord.description":
     "人们在 Discord 服务器的频道中提及 @{botName}，Discord 调度助手会找到合适的助手来回答。",
@@ -228,7 +228,7 @@ export const messages = {
   "connector.discord.limitReached": { other: "最多可连接 {count} 个 Discord 服务器。" },
   // {count} is the number of Discord servers: two or more.
   "connector.discord.summaryMany": { other: "{count} 个 Discord 服务器 · 由 Discord 调度助手回答" },
-  // Who can use OpenBot in one Discord server: the members with one of the chosen Discord roles.
+  // Who can use Pokebots in one Discord server: the members with one of the chosen Discord roles.
   "connector.discord.accessTitle": "谁可以使用 Pokebots",
   "connector.discord.accessDescription": "Pokebots 只回答这些人。其他人的提及会被忽略。",
   "connector.discord.accessEveryone": "服务器中的所有人",
@@ -247,7 +247,7 @@ export const messages = {
   "connector.discord.accessSave": "保存",
   // {host} is the joined server's name.
   "connector.discord.accessHostUpdate": "请更新 {host} 上的 Pokebots，以选择角色。",
-  // Marketplace > Apps > Telegram: each chat adds the one OpenBot bot, and the Telegram
+  // Marketplace > Apps > Telegram: each chat adds the one Pokebots bot, and the Telegram
   // Orchestrator agent receives the messages of all chats, asks the team and answers.
   "connector.telegram.title": "Telegram",
   "connector.telegram.description":
@@ -470,7 +470,7 @@ export const messages = {
   "connector.whatsapp.groupsEmpty": "该号码不在任何群组中。",
   "connector.whatsapp.groupsNoMatch": "没有该名称的群组。",
   "connector.whatsapp.groupAdded": "已添加",
-  // People who wrote to a number only for OpenBot and got a code to give the owner.
+  // People who wrote to a number only for Pokebots and got a code to give the owner.
   "connector.whatsapp.requestsTitle": "{number} 的请求",
   "connector.whatsapp.requestsDescription": "这些人给该号码发了消息并收到了代码。只有当对方给你的代码相同时才批准。",
   "connector.whatsapp.requestsEmpty": "没有请求。",

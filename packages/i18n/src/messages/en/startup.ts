@@ -5,15 +5,15 @@ export const messages = defineMessages("startup", {
   "startup.failedTitle": "Pokebots couldn’t start",
   "startup.failedBody":
     "{message}\n\nYour local data was not reset or overwritten. See the troubleshooting guide for recovery steps.",
-  // Shown while OpenBot runs, when another program changed `app.asar`: the next start would fail with no message.
+  // Shown while Pokebots runs, when another program changed `app.asar`: the next start would fail with no message.
   "startup.archiveChangedTitle": "Pokebots files were changed",
   "startup.archiveChangedBody":
     "Another program changed the Pokebots file app.asar. Pokebots runs now, but it will not open after you quit it.\n\nTo repair Pokebots, install it again. Your local data stays.",
   "startup.archiveChangedDownload": "Download Pokebots",
-  // The entry of the main process shows this when a program file cannot load, so no OpenBot code can run.
+  // The entry of the main process shows this when a program file cannot load, so no Pokebots code can run.
   "startup.filesDamagedBody":
     "Some Pokebots files are damaged or missing.\n\nTo repair Pokebots, install it again. Your local data stays.",
-  // An older OpenBot started over data that a newer one migrated: it installs the latest release.
+  // An older Pokebots started over data that a newer one migrated: it installs the latest release.
   "startup.newerDataUpdatingTitle": "Updating Pokebots",
   "startup.newerDataUpdatingBody":
     "A newer version of Pokebots saved your data. Pokebots installs the latest version and then opens again.\n\nYour local data was not reset or overwritten.",

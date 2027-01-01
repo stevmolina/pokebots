@@ -52,8 +52,8 @@ export const messages = {
   "mobile.server.join.inviteLink": "邀请链接",
   "mobile.server.join.joining": "正在加入…",
   "mobile.server.join.submit": "加入服务器",
-  // The cloud server that OpenBot runs for the user, with a paid plan. The phone shows the plans and
-  // the servers of the account; the purchase is in OpenBot on the computer.
+  // The cloud server that Pokebots runs for the user, with a paid plan. The phone shows the plans and
+  // the servers of the account; the purchase is in Pokebots on the computer.
   "mobile.server.hosted.loading": "正在加载套餐…",
   "mobile.server.hosted.loadFailed": "无法加载套餐，请重试。",
   "mobile.server.hosted.wakeFailed": "无法启动服务器，请重试。",
@@ -735,7 +735,7 @@ export const messages = {
   "mobile.server.connectors.passwordManager.disconnectTitle": "断开 {name}？",
   "mobile.server.connectors.passwordManager.disconnectBody":
     "{host} 会删除其访问密钥。保险库及其登录项仍保留在你的 {name} 账户中。",
-  // Slack: a workspace installs the one OpenBot app, and the Slack Orchestrator agent answers.
+  // Slack: a workspace installs the one Pokebots app, and the Slack Orchestrator agent answers.
   // {workspace} is the Slack workspace name.
   "mobile.server.connectors.slack.title": "Slack",
   "mobile.server.connectors.slack.description":
@@ -775,8 +775,8 @@ export const messages = {
   "mobile.server.connectors.slack.agentPromptTitle": "添加 Slack 调度助手？",
   "mobile.server.connectors.slack.agentPromptBody": "这个新助手会回答人们在 {workspace} 中发给 @{botName} 的所有消息。",
   "mobile.server.connectors.slack.installFailed": "Slack 未完成安装，请重试。",
-  // Discord: a Discord server adds the one OpenBot bot. Always write "Discord server": "server" alone
-  // is an OpenBot server. {workspace} is the Discord server name.
+  // Discord: a Discord server adds the one Pokebots bot. Always write "Discord server": "server" alone
+  // is an Pokebots server. {workspace} is the Discord server name.
   "mobile.server.connectors.discord.title": "Discord",
   "mobile.server.connectors.discord.description":
     "人们在 Discord 服务器的频道中提及 @{botName}。Discord 调度助手会找到合适的助手来回答。",
@@ -815,7 +815,7 @@ export const messages = {
   "mobile.server.connectors.discord.agentPromptBody":
     "这个新助手会回答人们在 {workspace} 中发给 @{botName} 的所有消息。",
   "mobile.server.connectors.discord.installFailed": "Discord 未完成授权，请重试。",
-  // Telegram: each chat adds the one OpenBot bot, and the Telegram Orchestrator answers all chats.
+  // Telegram: each chat adds the one Pokebots bot, and the Telegram Orchestrator answers all chats.
   // {chat} is the Telegram chat name.
   "mobile.server.connectors.telegram.title": "Telegram",
   "mobile.server.connectors.telegram.description":
@@ -1243,7 +1243,7 @@ export const messages = {
   "mobile.server.planLimits.window.fiveHour": "5 小时",
   "mobile.server.planLimits.window.hours": { other: "{count} 小时" },
   "mobile.server.planLimits.window.minutes": "{minutes} 分钟",
-  // Server settings > Updates: the OpenBot update of the server's host. {name} is the server.
+  // Server settings > Updates: the Pokebots update of the server's host. {name} is the server.
   "mobile.server.settings.updates": "更新",
   "mobile.server.settings.updateAvailable": "有可用更新",
   "mobile.server.route.updates": "更新",

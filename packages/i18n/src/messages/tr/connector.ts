@@ -89,7 +89,7 @@ export const messages = {
 
   // Sunucu ayarları > Bağlayıcılar: entegrasyonlar listesi. Her satır kendi sayfasını açar.
 
-  // Sunucu ayarları > Bağlayıcılar > Slack: bir çalışma alanı tek OpenBot uygulamasını yükler ve Slack
+  // Sunucu ayarları > Bağlayıcılar > Slack: bir çalışma alanı tek Pokebots uygulamasını yükler ve Slack
   // Düzenleyicisi ajanı her isteği alır, ekibe sorar ve yanıtlar.
   "connector.slack.title": "Slack",
   "connector.slack.description":
@@ -176,7 +176,7 @@ export const messages = {
     other: "{count} çalışma alanı · Slack Düzenleyicisi yanıtlıyor",
   },
 
-  // Sunucu ayarları > Bağlayıcılar > Discord: bir Discord sunucusu tek OpenBot botunu ekler ve Discord
+  // Sunucu ayarları > Bağlayıcılar > Discord: bir Discord sunucusu tek Pokebots botunu ekler ve Discord
   // Düzenleyicisi ajanı her isteği alır, ekibe sorar ve yanıtlar. Her zaman "Discord sunucusu" yazın.
   "connector.discord.title": "Discord",
   "connector.discord.description":
@@ -277,7 +277,7 @@ export const messages = {
   "connector.discord.accessRoleDeleted": "{role} (silindi)",
   "connector.discord.accessSave": "Kaydet",
   "connector.discord.accessHostUpdate": "Rol seçmek için {host} üzerindeki Pokebots'u güncelleyin.",
-  // Sunucu ayarları > Bağlayıcılar > Telegram: her sohbet tek OpenBot botunu ekler ve Telegram
+  // Sunucu ayarları > Bağlayıcılar > Telegram: her sohbet tek Pokebots botunu ekler ve Telegram
   // Düzenleyicisi ajanı tüm sohbetlerin mesajlarını alır, ekibe sorar ve yanıtlar.
   "connector.telegram.title": "Telegram",
   "connector.telegram.description":
@@ -520,7 +520,7 @@ export const messages = {
   "connector.whatsapp.groupsEmpty": "Bu numara hiçbir grupta değil.",
   "connector.whatsapp.groupsNoMatch": "Bu adda bir grup yok.",
   "connector.whatsapp.groupAdded": "Eklendi",
-  // Yalnızca OpenBot için olan bir numaraya yazan ve sahibine vermek için kod alan kişiler.
+  // Yalnızca Pokebots için olan bir numaraya yazan ve sahibine vermek için kod alan kişiler.
   "connector.whatsapp.requestsTitle": "{number} için istekler",
   "connector.whatsapp.requestsDescription":
     "Bu kişiler numaraya yazdı ve bir kod aldı. Bir kişiyi yalnızca size aynı kodu verdiyse onaylayın.",

@@ -179,7 +179,7 @@ export const messages = defineMessages("server", {
   // Puts an SSH task into the composer of the open chat.
   "server.install.setUpWithAgent": "Set up with an agent",
   // The task that "Set up with an agent" puts into the composer. The user adds the SSH address at the end.
-  // The agent gets the command from OpenBot, after the user approves it.
+  // The agent gets the command from Pokebots, after the user approves it.
   "server.install.sshAgentPrompt":
     "Connect over SSH to my Linux server and install Pokebots on it as a server.\n\nSSH address (user@host):",
   // Shown over the plans when the account has the maximum number of hosted servers. The plans are disabled.
@@ -721,7 +721,7 @@ export const messages = defineMessages("server", {
   "server.settings.providersDescription": "Manage the AI providers of the computer that runs this server.",
   "server.settings.providersSwitchNote": "Switch to {name} to manage its AI providers.",
   "server.settings.providersSwitch": "Switch to this server",
-  // Server Settings > Updates: the OpenBot update of a joined server's host. {name} is the server.
+  // Server Settings > Updates: the Pokebots update of a joined server's host. {name} is the server.
   "server.settings.updatesTitle": "Updates",
   "server.settings.updatesDescription": "Update Pokebots on the computer that runs this server.",
   "server.update.hostTitle": "Pokebots on {name}",

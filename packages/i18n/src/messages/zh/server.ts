@@ -599,7 +599,7 @@ export const messages = {
   "server.settings.providersDescription": "管理运行该服务器那台电脑的 AI 服务商。",
   "server.settings.providersSwitchNote": "切换到 {name} 以管理它的 AI 服务商。",
   "server.settings.providersSwitch": "切换到该服务器",
-  // Server Settings > Updates: the OpenBot update of a joined server's host. {name} is the server.
+  // Server Settings > Updates: the Pokebots update of a joined server's host. {name} is the server.
   "server.settings.updatesTitle": "更新",
   "server.settings.updatesDescription": "更新运行该服务器那台电脑上的 Pokebots。",
   "server.update.hostTitle": "{name} 上的 Pokebots",

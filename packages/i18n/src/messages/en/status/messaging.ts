@@ -1,8 +1,8 @@
 import { defineMessages } from "../../../message";
 
 export const messages = defineMessages("status.messaging", {
-  // Text that OpenBot posts in a Slack conversation. Slack users read it. It names no agent: in
-  // Slack, every answer comes from OpenBot.
+  // Text that Pokebots posts in a Slack conversation. Slack users read it. It names no agent: in
+  // Slack, every answer comes from Pokebots.
   "status.messaging.working": "Working on it…",
   // It names no product: WhatsApp posts it from the owner's own number, also in a group.
   "status.messaging.queued": "Waiting for an earlier request to finish. The answer comes here.",
@@ -27,26 +27,26 @@ export const messages = defineMessages("status.messaging", {
   "status.messaging.onlyRequester": "Only {user} can do this. The Pokebots host can also answer.",
   "status.messaging.hostOnly": "Only the Pokebots host can answer this request.",
   "status.messaging.filesSkipped": "Some files were not sent: {names}.",
-  // The name and title of the agent that OpenBot adds to answer in Slack. The user can rename it.
+  // The name and title of the agent that Pokebots adds to answer in Slack. The user can rename it.
   "status.messaging.orchestratorName": "Slack Orchestrator",
   "status.messaging.orchestratorTitle": "Answers in Slack and asks the team",
   // The same texts for Discord. Discord users read the first one.
   "status.messaging.discordNoAgent": "No agent can answer here yet. Add the Discord Orchestrator in Pokebots.",
   "status.messaging.discordOrchestratorName": "Discord Orchestrator",
   "status.messaging.discordOrchestratorTitle": "Answers in Discord and asks the team",
-  // The sidebar section that OpenBot puts the Slack Orchestrator in. The user can rename it.
+  // The sidebar section that Pokebots puts the Slack Orchestrator in. The user can rename it.
   "status.messaging.integrationsSection": "Integrations",
   // The page a development Slack install ends on.
   "status.messaging.signInReceived": "Pokebots received the Slack install. You can close this tab.",
   "status.messaging.signInUnknown": "Pokebots did not start this Slack install. Start it again in Pokebots.",
-  // Text that OpenBot posts in a Telegram chat, and the Telegram Orchestrator agent. Telegram users
+  // Text that Pokebots posts in a Telegram chat, and the Telegram Orchestrator agent. Telegram users
   // read the posts. The user can rename the agent.
   "status.messaging.telegramNoAgent": "No agent can answer here yet. Add the Telegram Orchestrator in Pokebots.",
   "status.messaging.telegramLinked":
     "Pokebots is connected to this chat. Mention {bot} or reply to a message of Pokebots to ask the agents.",
   "status.messaging.telegramOrchestratorName": "Telegram Orchestrator",
   "status.messaging.telegramOrchestratorTitle": "Answers in Telegram and asks the team",
-  // Text that OpenBot posts from a linked WhatsApp number, and the WhatsApp Orchestrator agent.
+  // Text that Pokebots posts from a linked WhatsApp number, and the WhatsApp Orchestrator agent.
   // WhatsApp users read the posts. Personal WhatsApp has no buttons, so a person answers with a number.
   "status.messaging.whatsappNoAgent": "No agent can answer here yet. Add the WhatsApp Orchestrator in Pokebots.",
   "status.messaging.whatsappApprovalMenu": "Reply 1 to approve or 2 to deny.",
@@ -60,7 +60,7 @@ export const messages = defineMessages("status.messaging", {
     "👋 *Pokebots is connected*\n\nWrite here to ask your agents. The WhatsApp Orchestrator answers, or gives the work to the right agent.\n\nSend *stop* to stop a request.",
   "status.messaging.whatsappWelcomeDedicated":
     "👋 *Pokebots is connected*\n\nThe people you allow in Pokebots can now write to this number. A new person gets a code: approve it in Pokebots under Requests.\n\nSend *stop* to stop a request.",
-  // Notices in the owner's own chat when another OpenBot is linked to the same number, or when the
+  // Notices in the owner's own chat when another Pokebots is linked to the same number, or when the
   // chat gets requests too fast, as two OpenBots that answer each other do.
   "status.messaging.whatsappOtherOpenBot":
     "Another Pokebots is linked to this WhatsApp number, so you can get two answers. To fix this, open Linked devices in WhatsApp on your phone and log out the Pokebots that you do not use.",

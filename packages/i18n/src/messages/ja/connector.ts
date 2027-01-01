@@ -154,7 +154,7 @@ export const messages = {
   },
 
   // Marketplace > Apps > Discord. Always write "Discord server": "server" alone is an
-  // OpenBot server.
+  // Pokebots server.
   "connector.discord.title": "Discord",
   "connector.discord.description":
     "Discord サーバーのチャンネルで @{botName} をメンションします。Discord Orchestrator が適切なエージェントに依頼して回答します。",
