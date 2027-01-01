@@ -27,7 +27,7 @@ import type {
   WhatsAppOverview,
   WhatsAppSender,
 } from "@pokebots/contracts/ipc";
-import { MESSAGING_CONNECTION_STATES, MESSAGING_LIMITS } from "@pokebots/contracts/ipc";
+import { DEFAULT_MESSAGING_BOT_NAME, MESSAGING_CONNECTION_STATES, MESSAGING_LIMITS } from "@pokebots/contracts/ipc";
 import { isDynamicRecord, isOneOf, isString } from "@pokebots/contracts/runtime-values";
 import type { DiscordEmbed } from "@pokebots/contracts/signal-protocol/discord-api";
 import { TELEGRAM_LINK_CODE_TTL_SECONDS } from "@pokebots/contracts/signal-protocol/telegram-route";
@@ -1274,7 +1274,11 @@ export class MessagingService {
       yield* live.adapter
         .post(
           { platformChannelId: chatId, replyThreadId: null },
-          { text: sourceText("status.messaging.telegramLinked", { bot: botUsername ? `@${botUsername}` : "OpenBot" }) },
+          {
+            text: sourceText("status.messaging.telegramLinked", {
+              bot: botUsername ? `@${botUsername}` : DEFAULT_MESSAGING_BOT_NAME,
+            }),
+          },
         )
         .pipe(Effect.catch((failure) => Effect.sync(() => this.#warn(failure.cause))));
   }, Effect.uninterruptible);
@@ -1484,6 +1488,7 @@ export class MessagingService {
       state,
       workspaceName: isAdditionalSlack(record) ? `${record.workspaceName} (${record.appId})` : record.workspaceName,
       botUserId: record.botUserId,
+      ...(live?.identity?.botName ? { botName: live.identity.botName } : {}),
       missingScopes: live?.identity?.missingScopes ?? [],
       retryAt: state === "rate_limited" ? (live?.retryAt ?? null) : null,
       credentials,

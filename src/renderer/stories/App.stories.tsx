@@ -172,7 +172,7 @@ export const IncompatibleRemoteHost: Story = {
             },
             issue: {
               code: "host_update_required",
-              message: "Update OpenBot on the host.",
+              message: "Update Pokebots on the host.",
               retryable: true,
             },
           },
@@ -214,7 +214,7 @@ export const DifferentRemoteVersions: Story = {
   ),
 };
 
-/** A joined server has a new OpenBot version. Entering it opens the update dialog each time. */
+/** A joined server has a new Pokebots version. Entering it opens the update dialog each time. */
 export const RemoteHostUpdate: Story = {
   render: () => (
     <OpenBotPlayground

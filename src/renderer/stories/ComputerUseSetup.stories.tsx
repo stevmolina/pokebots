@@ -61,7 +61,7 @@ export const Ready: Story = {
   ),
 };
 
-/** macOS reports both grants but refuses the Accessibility calls (#10658), so OpenBot must restart. */
+/** macOS reports both grants but refuses the Accessibility calls (#10658), so Pokebots must restart. */
 export const RestartRequired: Story = {
   render: () => (
     <MockedSetup
@@ -85,7 +85,7 @@ export const DriverMissing: Story = {
       state={{
         status: "driver-missing",
         permissions: permissions([]),
-        message: "This build of OpenBot carries no Computer Use driver.",
+        message: "This build of Pokebots carries no Computer Use driver.",
       }}
     />
   ),
@@ -97,5 +97,5 @@ export const ReadyWithoutPermissions: Story = {
 };
 
 export const Failure: Story = {
-  render: () => <MockedSetup error={new Error("OpenBot could not check Computer Use.")} />,
+  render: () => <MockedSetup error={new Error("Pokebots could not check Computer Use.")} />,
 };

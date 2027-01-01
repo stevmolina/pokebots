@@ -536,7 +536,7 @@ export const messages = {
   "settings.profile.sessions.disconnectFailed": "无法断开该会话，请重试。",
   "settings.profile.sessions.disconnectConfirm.title": "断开该会话？",
   "settings.profile.sessions.disconnectConfirm.description": "这台设备将退出你的账号登录，必须重新登录才能连接。",
-  // The Updates tab. {target} is "OpenBot v1.2.3" or settings.updates.target.latest.
+  // The Updates tab. {target} is "Pokebots v1.2.3" or settings.updates.target.latest.
   "settings.updates.title": "Pokebots 更新",
   "settings.updates.track.title": "更新通道",
   "settings.updates.track.description": "稳定版只接收经过测试的 Pokebots 版本。",
@@ -577,7 +577,7 @@ export const messages = {
   "settings.updates.keepAgentsRunning.title": "更新期间保持代理运行",
   "settings.updates.keepAgentsRunning.description":
     "Pokebots 为更新而重启时，Codex、Claude 和 OpenCode 的回复会继续生成。其他提供商以及访问权限为“仅工作区”的 OpenCode 智能体仍像以前一样停止后恢复。更改在重启 Pokebots 后生效。",
-  // Restart OpenBot, or install a downloaded update, when no agent works.
+  // Restart Pokebots, or install a downloaded update, when no agent works.
   "settings.updates.idleRestart.title": "重启 Pokebots",
   "settings.updates.idleRestart.relaunchDescription": "助手空闲时 Pokebots 会重启。新的自动化任务会等到那时再运行。",
   "settings.updates.idleRestart.updateDescription":

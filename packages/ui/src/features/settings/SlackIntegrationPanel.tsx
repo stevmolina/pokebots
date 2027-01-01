@@ -1,6 +1,6 @@
 import { DISCORD_ORCHESTRATOR_AVATAR } from "@pokebots/contracts/discord-app";
 import type { MessagingConnection, MessagingPlatform, MessagingRole } from "@pokebots/contracts/ipc";
-import { MESSAGING_LIMITS } from "@pokebots/contracts/ipc";
+import { MESSAGING_LIMITS, messagingBotName } from "@pokebots/contracts/ipc";
 import { SLACK_ORCHESTRATOR_AVATAR } from "@pokebots/contracts/slack-app";
 import type { AppMessages, AppTextKey } from "@pokebots/i18n";
 import {
@@ -318,6 +318,10 @@ export function SlackIntegrationPanel(props: SlackIntegrationPanelProps) {
   /** The first workspace with no orchestrator: the next step of its dialog adds one. */
   const needsAgent = () => props.connections.find((connection) => !slackOrchestrator(connection, props.agents)) ?? null;
   const atLimit = () => props.connections.length >= MESSAGING_LIMITS.connections;
+  /** The bot's name in Slack or Discord, from `connection` when it has one. */
+  const botParams = (connection: MessagingConnection | null = null) => ({
+    botName: messagingBotName([connection, ...props.connections]),
+  });
   const openNew = () =>
     setTarget({ kind: "new", before: new Set(props.connections.map((connection) => connection.workspaceId)) });
   const openAddAgent = () => {
@@ -355,7 +359,7 @@ export function SlackIntegrationPanel(props: SlackIntegrationPanelProps) {
   };
   /** Disconnecting every workspace deletes the orchestrator too: no workspace uses it after. */
   const disconnectAllSummary = () =>
-    t(orchestrators().length > 0 ? text().disconnectAllSummaryOrchestrator : text().disconnectAllSummary);
+    t(orchestrators().length > 0 ? text().disconnectAllSummaryOrchestrator : text().disconnectAllSummary, botParams());
   const note = (connection: MessagingConnection) => {
     if (connection.missingScopes.length > 0)
       return t(text().missingScopes, { scopes: format.list(connection.missingScopes) });
@@ -364,7 +368,7 @@ export function SlackIntegrationPanel(props: SlackIntegrationPanelProps) {
         time: format.date(new Date(connection.retryAt), { hour: "numeric", minute: "2-digit" }),
       });
     const help = STATE_HELP[props.platform ?? "slack"][connection.state];
-    return help ? t(help) : t(text().workspaceDescription);
+    return help ? t(help) : t(text().workspaceDescription, botParams(connection));
   };
   const disconnectingName = () => disconnecting()?.workspaceName ?? "";
   const disconnectDescription = () =>
@@ -375,6 +379,7 @@ export function SlackIntegrationPanel(props: SlackIntegrationPanelProps) {
   return (
     <ChannelPage
       text={text()}
+      botName={botParams().botName}
       logo={<MessagingMark platform={props.platform} />}
       state={state()}
       connections={props.connections}
@@ -433,6 +438,7 @@ export function SlackIntegrationPanel(props: SlackIntegrationPanelProps) {
           {/* One orchestrator answers every workspace of the platform. */}
           <ChannelOrchestratorSection
             text={text()}
+            botName={botParams().botName}
             avatar={avatar()}
             agents={orchestrators()}
             busy={props.busy}
@@ -468,6 +474,7 @@ export function SlackIntegrationPanel(props: SlackIntegrationPanelProps) {
         platform={props.platform}
         open={target() !== null}
         connection={dialogConnection()}
+        botName={botParams(dialogConnection()).botName}
         agents={props.agents}
         busy={props.busy}
         models={props.models}
@@ -491,7 +498,7 @@ export function SlackIntegrationPanel(props: SlackIntegrationPanelProps) {
         connection={disconnecting()}
         title={t(text().disconnectTitle, { workspace: disconnectingName() })}
         description={disconnectDescription()}
-        effect={t(text().disconnectEffect, { workspace: disconnectingName() })}
+        effect={t(text().disconnectEffect, { workspace: disconnectingName(), ...botParams(disconnecting()) })}
         deletesOrchestrator={disconnectDeletesOrchestrator()}
         onConfirm={(workspaceId) => {
           setDisconnecting(null);
@@ -741,6 +748,8 @@ export function SlackConnectDialog(props: {
   platform?: WorkspacePlatform | undefined;
   open: boolean;
   connection: MessagingConnection | null;
+  /** The bot's name in Slack or Discord, when a connection told it. */
+  botName?: string | undefined;
   agents: readonly { id: string }[];
   busy: boolean;
   models?: SlackOrchestratorModels | undefined;
@@ -767,19 +776,20 @@ export function SlackConnectDialog(props: {
   };
   const link = (): WizardLink => (step() === 2 ? "connected" : "connecting");
   const workspace = () => props.connection?.workspaceName ?? "";
+  const botName = () => props.botName ?? messagingBotName([props.connection]);
   const copy = () => {
     switch (step()) {
       case 0:
-        return { title: t(text().connectTitle), description: t(text().connectDescription) };
+        return { title: t(text().connectTitle), description: t(text().connectDescription, { botName: botName() }) };
       case 1:
         return {
           title: t(text().agentStepTitle),
-          description: t(text().agentStepDescription, { workspace: workspace() }),
+          description: t(text().agentStepDescription, { workspace: workspace(), botName: botName() }),
         };
       case 2:
         return {
           title: t(text().doneTitle, { workspace: workspace() }),
-          description: t(text().doneDescription),
+          description: t(text().doneDescription, { botName: botName() }),
         };
     }
   };

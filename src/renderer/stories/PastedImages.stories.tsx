@@ -58,7 +58,7 @@ const startingPhoto: ComposerUploadFile = {
 };
 const failedArchive: ComposerUploadFile = {
   ...uploadingArchive,
-  error: "The connection to OpenBot team closed.",
+  error: "The connection to Pokebots team closed.",
 };
 
 /** The text with a file token, as a paste puts it at the cursor. */

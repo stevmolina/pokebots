@@ -1,6 +1,6 @@
 import { chmod, copyFile, stat } from "node:fs/promises";
 import { extname } from "node:path";
-import { parseWhatsAppPhoneNumber } from "@pokebots/contracts/ipc";
+import { DEFAULT_MESSAGING_BOT_NAME, parseWhatsAppPhoneNumber } from "@pokebots/contracts/ipc";
 import { sourceText } from "@pokebots/i18n/source";
 import { WhatsAppStoreUnreadable } from "@pokebots/whatsapp/auth-store";
 import {
@@ -506,7 +506,7 @@ class WhatsAppAdapter implements MessagingAdapter {
       threadKey: this.#threadKey(target, postId),
       // The linked number sent it: an edit or a delete from the owner's phone matches.
       authorId: whatsAppIdentity(this.#handle)?.number ?? "",
-      authorName: "OpenBot",
+      authorName: DEFAULT_MESSAGING_BOT_NAME,
       text,
       sentAt: new Date().toISOString(),
     });

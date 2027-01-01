@@ -66,7 +66,8 @@ const githubRepositories = fields({
 
 const platform = oneOf("slack", "discord", "telegram");
 const messagingWorkspace = fields({ platform, workspaceId: identifier });
-const messagingConnection = fields({
+// `botName` is optional: a peer without it drops it, and this build then shows the product name.
+const requiredConnectionFields = {
   workspaceId: identifier,
   platform,
   enabled: boolean,
@@ -77,7 +78,8 @@ const messagingConnection = fields({
   retryAt: nullable(string(64)),
   credentials: string(64),
   orchestratorAgentId: nullable(identifier),
-});
+};
+const messagingConnection = fields(requiredConnectionFields, { botName: string(256) });
 /** `url` is null when a reconnect needs no page. */
 const messagingPage = fields({ url: nullable(string(4_096)), nonce: nullable(string(128)) });
 

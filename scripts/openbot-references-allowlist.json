@@ -99,14 +99,6 @@
       "reason": "The Mac fixture checks released app names. It and the custom build sign with the legacy certificate name."
     },
     {
-      "pattern": "“OpenBot”|「OpenBot」",
-      "reason": "Quoted provider app name in Slack and Discord connection instructions. See apps/slack-app manifests and apps/discord-app/README.md."
-    },
-    {
-      "pattern": "@OpenBot(?!\\w)",
-      "reason": "Slack and Discord mention and invite instructions use the documented provider bot handle."
-    },
-    {
       "pattern": "~/OpenBot\\b|\\$HOME/OpenBot\\b|\\\"OpenBot\\\", \\\"(?:Bots|Shared|Agents|Workspaces|Attachments|backups)\\\"",
       "reason": "The released data folder ~/OpenBot."
     },
