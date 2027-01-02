@@ -859,6 +859,7 @@ export function WorkspaceConversation(props: {
         onManageProviders={manageProviders() ? openProviderSettings : undefined}
         onManageBrowserProfiles={manageBrowserProfiles() ? openBrowserProfileSettings : undefined}
         onOpenNotificationSettings={openNotificationLevels}
+        onOpenServerSettings={openServerSettings}
         agent={conversationAgent()}
         agents={agentList()}
         mentionAgents={agentList().filter((agent) => !userPausedAgentIds().has(agent.id))}

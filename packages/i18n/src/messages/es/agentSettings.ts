@@ -237,6 +237,11 @@ export const messages = {
   "agentSettings.browserProfile.manage": "Gestionar",
   "agentSettings.runtime.workspaceEnforcedProcess":
     "Todo el proceso de {provider} se ejecuta en un entorno aislado, por lo que la escritura fuera falla. Solo disponible en macOS.",
+  "agentSettings.summary.runsOn": "Se ejecuta en",
+  "agentSettings.summary.files": "Sus archivos están en",
+  "agentSettings.summary.access": "Puede usar",
+  "agentSettings.summary.allFiles": "Todos los archivos",
+  "agentSettings.summary.browser": "Navegador",
   "agentSettings.tabs.label": "Detalles del agente",
   "agentSettings.tabs.library": "Biblioteca",
   "agentSettings.groups.tools": "Herramientas",

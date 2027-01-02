@@ -383,6 +383,7 @@ export const messages = {
   "settings.sections.group.account": "Konto",
   "settings.sections.group.thisComputer": "Ten komputer",
   "settings.sections.label": "Sekcje ustawień",
+  "settings.search.yourIdKeywords": "ID użytkownika, ID Rooms, moje ID, ID konta, user ID",
   "settings.panel.resize": "Zmień rozmiar prawego panelu",
   "settings.preferences.loadFailed": "Nie udało się wczytać ustawień.",
   "settings.preferences.saveFailed": "Nie udało się zapisać tego ustawienia. Spróbuj ponownie.",

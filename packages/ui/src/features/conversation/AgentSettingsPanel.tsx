@@ -46,8 +46,10 @@ import {
   Button,
   ConfirmDialog,
   ErrorReference,
+  Folder,
   IconButton,
   Input,
+  Monitor,
   Pencil,
   Popover,
   Select,
@@ -55,6 +57,7 @@ import {
   SelectItem,
   SelectTrigger,
   SelectValue,
+  ShieldCheck,
   SlidingTabs,
   Switch,
   Text,
@@ -166,6 +169,8 @@ export interface AgentSettingsPanelProps {
   canConnectProvider?: ((provider: AgentProviderId) => boolean) | undefined;
   /** Opens the provider settings from the model picker. */
   onManageProviders?: ((trigger: HTMLElement) => void) | undefined;
+  /** The machine that runs the agent. `onOpen` opens the settings of that machine. */
+  runsOn?: { name: string; onOpen: (trigger: HTMLElement) => void } | undefined;
   maxWidth: () => number;
   onClose: () => void;
   width: number;
@@ -450,6 +455,31 @@ export default function AgentSettingsPanel(props: AgentSettingsPanelProps) {
     const provider = knownProvider();
     if (provider !== undefined && agentProviderDescriptor(provider).foldersInFullAccess) return null;
     return draft.permission === "workspace" ? null : t(ACCESS_LABEL[draft.permission]);
+  }
+
+  /** The last folders of the workspace, with the agent's name in place of its id. */
+  function filesPlace(): string {
+    const parts = props.agent.workspacePath?.split(/[\\/]/).filter(Boolean) ?? [];
+    if (parts.length === 0) return t("agentSettings.runtime.notAvailable");
+    return parts
+      .map((part) => (part === props.agent.id ? props.agent.name : part))
+      .slice(-3)
+      .join(" › ");
+  }
+
+  /** What the agent can use now: only what its settings and the status of its machine confirm. */
+  function reachSummary(): string {
+    const { browser, computerUse } = props.agentStatus.capabilities;
+    return [
+      wideAccess() === null ? null : t("agentSettings.summary.allFiles"),
+      browser === "ready" ? t("agentSettings.summary.browser") : null,
+      props.computerUseEditable && draft.computerUse && computerUse === "ready"
+        ? t("agentSettings.computerUse.title")
+        : null,
+      t(ACCESS_LABEL[draft.permission]),
+    ]
+      .filter((part) => part !== null)
+      .join(t("format.list.separator"));
   }
 
   function workspaceEnforcementNote(provider: AgentProviderId): string {
@@ -1227,6 +1257,33 @@ export default function AgentSettingsPanel(props: AgentSettingsPanelProps) {
               <Show when={detailsTab() === "routines" && props.routinesOverview}>{props.routinesOverview}</Show>
               <Show when={detailsTab() === "library" && props.libraryOverview}>{props.libraryOverview}</Show>
               <Show when={detailsTab() === "settings"}>
+                <SettingsLinkGroup inset class="agent-settings-summary">
+                  <Show when={props.runsOn}>
+                    {(machine) => (
+                      <SettingsLinkRow
+                        icon={<Monitor size={16} aria-hidden="true" />}
+                        label={t("agentSettings.summary.runsOn")}
+                        value={machine().name}
+                        wrapValue
+                        onClick={(trigger) => machine().onOpen(trigger)}
+                      />
+                    )}
+                  </Show>
+                  <SettingsLinkRow
+                    icon={<Folder size={16} aria-hidden="true" />}
+                    label={t("agentSettings.summary.files")}
+                    value={filesPlace()}
+                    wrapValue
+                    onClick={() => openPage(props.folders ? "folders" : "advanced")}
+                  />
+                  <SettingsLinkRow
+                    icon={<ShieldCheck size={16} aria-hidden="true" />}
+                    label={t("agentSettings.summary.access")}
+                    value={reachSummary()}
+                    wrapValue
+                    onClick={() => openPage("permissions")}
+                  />
+                </SettingsLinkGroup>
                 <div id="agent-settings-edit-fields" class="agent-settings-edit-fields">
                   <SettingsField label={t("agentSettings.name")}>
                     <Input

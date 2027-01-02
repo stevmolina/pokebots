@@ -217,6 +217,11 @@ export const messages = {
   "agentSettings.browserProfile.manage": "管理",
   "agentSettings.runtime.workspaceEnforcedProcess":
     "整个 {provider} 进程运行在沙盒中，因此工作区外的写入会失败。仅在 macOS 上可用。",
+  "agentSettings.summary.runsOn": "运行于",
+  "agentSettings.summary.files": "文件位置",
+  "agentSettings.summary.access": "可以使用",
+  "agentSettings.summary.allFiles": "所有文件",
+  "agentSettings.summary.browser": "浏览器",
   "agentSettings.tabs.label": "智能体详情",
   "agentSettings.tabs.library": "资料库",
   "agentSettings.groups.tools": "工具",

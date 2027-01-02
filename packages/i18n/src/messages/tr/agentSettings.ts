@@ -227,6 +227,11 @@ export const messages = {
   "agentSettings.browserProfile.manage": "Yönet",
   "agentSettings.runtime.workspaceEnforcedProcess":
     "Tüm {provider} süreci bir korumalı alanda (sandbox) çalışır, bu nedenle dışarıya yazma işlemi başarısız olur. Yalnızca macOS'ta kullanılabilir.",
+  "agentSettings.summary.runsOn": "Çalıştığı yer",
+  "agentSettings.summary.files": "Dosyalarının yeri",
+  "agentSettings.summary.access": "Kullanabildikleri",
+  "agentSettings.summary.allFiles": "Tüm dosyalar",
+  "agentSettings.summary.browser": "Tarayıcı",
   "agentSettings.tabs.label": "Ajan ayrıntıları",
   "agentSettings.tabs.library": "Kitaplık",
   "agentSettings.groups.tools": "Araçlar",

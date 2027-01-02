@@ -376,6 +376,7 @@ export const messages = {
   "settings.sections.group.account": "الحساب",
   "settings.sections.group.thisComputer": "هذا الحاسوب",
   "settings.sections.label": "أقسام الإعدادات",
+  "settings.search.yourIdKeywords": "معرّف المستخدم، معرّف Rooms، معرّفي، معرّف الحساب، user ID, Rooms ID",
   "settings.panel.resize": "تغيير حجم اللوحة اليمنى",
   "settings.preferences.loadFailed": "تعذّر تحميل إعداداتك.",
   "settings.preferences.saveFailed": "تعذّر حفظ هذا الإعداد. حاول مرة أخرى.",

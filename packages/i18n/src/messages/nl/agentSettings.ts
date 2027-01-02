@@ -228,6 +228,11 @@ export const messages = {
   "agentSettings.browserProfile.manage": "Beheren",
   "agentSettings.runtime.workspaceEnforcedProcess":
     "Het hele proces van {provider} draait in een sandbox, dus schrijven buiten mislukt. Alleen beschikbaar op macOS.",
+  "agentSettings.summary.runsOn": "Draait op",
+  "agentSettings.summary.files": "Zijn bestanden staan in",
+  "agentSettings.summary.access": "Hij kan gebruiken",
+  "agentSettings.summary.allFiles": "Alle bestanden",
+  "agentSettings.summary.browser": "Browser",
   "agentSettings.tabs.label": "Agentdetails",
   "agentSettings.tabs.library": "Bibliotheek",
   "agentSettings.groups.tools": "Hulpmiddelen",

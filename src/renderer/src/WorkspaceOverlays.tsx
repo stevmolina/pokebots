@@ -25,6 +25,7 @@ import type { CustomAgentSettingsApi } from "@pokebots/ui/features/custom-provid
 import { providerDiagnosticsText } from "@pokebots/ui/features/provider-diagnostics/provider-diagnostics";
 import { LeaveServerDialog } from "@pokebots/ui/features/servers/LeaveServerDialog";
 import { RestartServerDialog } from "@pokebots/ui/features/servers/RestartServerDialog";
+import type { MachineProblem } from "@pokebots/ui/features/settings/machine-setup";
 import type { HostedSiteDeleteResult } from "@pokebots/ui/features/settings/stores/hosted-sites-store";
 import { sidebarAgentOrder } from "@pokebots/ui/features/sidebar/sidebar-agent-order";
 import { currentText, useText } from "@pokebots/ui/text";
@@ -64,6 +65,7 @@ import {
   mergeAllMachinesSidebar,
 } from "./features/servers/all-machines-sidebar";
 import { desktopCloudComputers } from "./features/servers/desktop-cloud-computers";
+import { desktopMachineSetupCalls } from "./features/servers/desktop-machine-setup";
 import {
   createdRoutines,
   HostedServerUpsell,
@@ -1191,6 +1193,41 @@ function AppSettings(props: AccountProps) {
   const { agentStatus, agentList, userHiddenAgentIds } = useAgents();
   const { sidebarLayout, pinnedSidebarItems } = useSidebar();
   const { openServerSettings } = useServerSettings();
+  const { selectServer } = useServerSelection();
+  const { providerAdminServerId } = useProviders();
+  const { setPendingPluginConnect, setPendingPluginSlug, setSkillsMarketplaceOpen } = useSettings();
+  /**
+   * Where the user fixes a problem of a machine: its Providers section, or its Marketplace page of a
+   * tool. Both show for the server on screen, so another machine is selected first. A member of a
+   * joined server has no such page, so the problem shows with no button.
+   */
+  const fixMachine = (server: ServerSummary, problem: MachineProblem): (() => void) | undefined => {
+    if (problem.kind === "tool") {
+      const tool = problem.tool;
+      if (tool === "cloudComputers") return undefined;
+      return () => {
+        const show = () => {
+          setAppSettingsOpen(false);
+          setPendingPluginConnect(false);
+          setPendingPluginSlug(tool);
+          setSkillsMarketplaceOpen(true);
+        };
+        if (server.active) return show();
+        void selectServer(server.id).then((selected) => {
+          if (selected) show();
+        });
+      };
+    }
+    if (server.kind !== "local" && !serverCanAdminister(server, "providers-v1")) return undefined;
+    return () => {
+      const show = () => openServerSettings(server.id, appSettingsRestoreTarget(), "providers");
+      // Providers of this computer and of the managed host show with no switch. Another host needs one.
+      if (server.active || (server.kind === "local" && providerAdminServerId() === undefined)) return show();
+      void selectServer(server.id).then((selected) => {
+        if (selected) show();
+      });
+    };
+  };
   /** The agent dock tab lists the agents of the active server in sidebar order, without hidden agents. */
   const agentDockSettings = createMemo(() => {
     const server = activeServer();
@@ -1241,6 +1278,8 @@ function AppSettings(props: AccountProps) {
         builtInDisplayGeometry={builtInDisplayGeometry()}
         servers={servers()}
         onOpenMachine={(serverId) => openServerSettings(serverId, appSettingsRestoreTarget())}
+        machineSetupCalls={desktopMachineSetupCalls()}
+        fixMachine={fixMachine}
         agentDock={agentDockSettings()}
         updateStatus={updates.status()}
         onUpdateAction={updates.runAction}

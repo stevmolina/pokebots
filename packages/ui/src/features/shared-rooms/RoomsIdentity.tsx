@@ -29,7 +29,7 @@ export function RoomsCode(props: { code: string | null | undefined }): JSX.Eleme
   return (
     <Show when={props.code}>
       {(code) => (
-        <div class="rooms-identity-row">
+        <div class="rooms-identity-row" data-settings-row="sharedRooms.yourId">
           <RoomsIdText code={code()} />
           <CopyButton size="icon-sm" iconOnly label={t("sharedRooms.copyId")} value={code()} />
         </div>

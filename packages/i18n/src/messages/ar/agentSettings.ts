@@ -280,6 +280,11 @@ export const messages = {
   "agentSettings.browserProfile.manage": "إدارة",
   "agentSettings.runtime.workspaceEnforcedProcess":
     "تعمل عملية {provider} كاملةً في بيئة معزولة، لذا تفشل الكتابة خارجها. متاح على macOS فقط.",
+  "agentSettings.summary.runsOn": "يعمل على",
+  "agentSettings.summary.files": "ملفاته في",
+  "agentSettings.summary.access": "يمكنه استخدام",
+  "agentSettings.summary.allFiles": "كل الملفات",
+  "agentSettings.summary.browser": "المتصفح",
   "agentSettings.tabs.label": "تفاصيل الوكيل",
   "agentSettings.tabs.library": "المكتبة",
   "agentSettings.groups.tools": "الأدوات",

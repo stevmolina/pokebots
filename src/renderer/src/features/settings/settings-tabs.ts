@@ -41,6 +41,8 @@ export type SettingsTab =
 type SettingsRow = {
   titleKey: AppTextKey;
   descriptionKey?: AppTextKey;
+  /** Other words that find the row, such as other names for it. The row does not show them. */
+  keywordsKey?: AppTextKey;
   /** True: the row shows only on macOS. False: never on macOS. Missing: on each platform. */
   macOS?: boolean;
   /** True: the row shows only while the app shows this computer, and not a joined server. */
@@ -164,6 +166,7 @@ export const navItems: ReadonlyArray<SettingsNavItem> = [
     icon: UserRound,
     group: "settings.sections.group.account",
     rows: [
+      { titleKey: "sharedRooms.yourId", keywordsKey: "settings.search.yourIdKeywords" },
       { titleKey: "settings.profile.email.title", descriptionKey: "settings.profile.email.description" },
       { titleKey: "settings.profile.sessions.title", descriptionKey: "settings.profile.sessions.description" },
     ],

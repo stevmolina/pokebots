@@ -272,6 +272,11 @@ export const messages = {
   "agentSettings.browserProfile.manage": "Настроить",
   "agentSettings.runtime.workspaceEnforcedProcess":
     "Весь процесс {provider} работает в песочнице, поэтому запись за пределами рабочего пространства не удастся. Доступно только в macOS.",
+  "agentSettings.summary.runsOn": "Работает на",
+  "agentSettings.summary.files": "Его файлы находятся в",
+  "agentSettings.summary.access": "Может использовать",
+  "agentSettings.summary.allFiles": "Все файлы",
+  "agentSettings.summary.browser": "Браузер",
   "agentSettings.tabs.label": "Сведения об агенте",
   "agentSettings.tabs.library": "Библиотека",
   "agentSettings.groups.tools": "Инструменты",

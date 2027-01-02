@@ -25,7 +25,7 @@ import { LanguageSelect } from "@pokebots/ui/features/settings/LanguageSelect";
 import { NotificationMatrix, NotificationScopeTitle } from "@pokebots/ui/features/settings/NotificationMatrix";
 import { SendShortcutSelect } from "@pokebots/ui/features/settings/SendShortcutSelect";
 import { SettingsDialogShell, type SettingsPagePlacement } from "@pokebots/ui/features/settings/SettingsDialogShell";
-import { SettingsMachinesTab } from "@pokebots/ui/features/settings/SettingsMachinesTab";
+import { SettingsMachinesTab, type SettingsMachinesTabProps } from "@pokebots/ui/features/settings/SettingsMachinesTab";
 import type { SettingsProfileSharedRooms } from "@pokebots/ui/features/settings/SettingsProfileTab";
 import { SettingsProfileTab } from "@pokebots/ui/features/settings/SettingsProfileTab";
 import { SidebarChatOrderSelect } from "@pokebots/ui/features/settings/SidebarChatOrderSelect";
@@ -47,6 +47,7 @@ import {
   useGeminiLive,
   useGeminiLiveTimings,
 } from "../conversation/stores/gemini-live-preference";
+import { createMachineSetupStore, type MachineSetupCalls } from "../servers/machine-setup-store";
 import { ChatBackdropSetting } from "../settings/ChatBackdropSetting";
 import { MotionSwitches } from "../settings/MotionSwitches";
 import type { ShiplyCalls } from "../shiply/shiply-port";
@@ -96,6 +97,9 @@ export interface WebAccountSettingsProps {
   machines: readonly ServerSummary[];
   /** Opens the settings of one machine in this modal. */
   onOpenMachine: (serverId: string) => void;
+  /** The reads for the accounts and tools of each machine. */
+  machineSetupCalls?: MachineSetupCalls | undefined;
+  fixMachine?: SettingsMachinesTabProps["fix"];
   onSignOut: () => Promise<void>;
   sharedRooms?: SettingsProfileSharedRooms | undefined;
   /** The levels of each host and its agents, which apply on all devices of the user. */
@@ -192,6 +196,12 @@ export default function WebAccountSettings(props: WebAccountSettingsProps) {
     },
   );
 
+  const machineSetup = createMachineSetupStore(
+    () => props.machineSetupCalls,
+    () => props.machines,
+    () => props.open && activeTab() === "machines",
+  );
+
   return (
     <Tabs.Root
       value={activeTab()}
@@ -262,7 +272,12 @@ export default function WebAccountSettings(props: WebAccountSettingsProps) {
         </Tabs.Content>
 
         <Tabs.Content value="machines" class="settings-modal-tab-panel" data-tab="machines">
-          <SettingsMachinesTab machines={props.machines} onOpenMachine={props.onOpenMachine} />
+          <SettingsMachinesTab
+            machines={props.machines}
+            onOpenMachine={props.onOpenMachine}
+            setup={machineSetup}
+            fix={props.fixMachine}
+          />
         </Tabs.Content>
 
         <Tabs.Content value="preferences" class="settings-modal-tab-panel" data-tab="preferences">

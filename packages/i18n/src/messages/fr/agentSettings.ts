@@ -235,6 +235,11 @@ export const messages = {
   "agentSettings.browserProfile.manage": "Gérer",
   "agentSettings.runtime.workspaceEnforcedProcess":
     "Tout le processus {provider} s’exécute dans un bac à sable : une écriture à l’extérieur échoue donc. Disponible sur macOS uniquement.",
+  "agentSettings.summary.runsOn": "S’exécute sur",
+  "agentSettings.summary.files": "Ses fichiers sont dans",
+  "agentSettings.summary.access": "Il peut utiliser",
+  "agentSettings.summary.allFiles": "Tous les fichiers",
+  "agentSettings.summary.browser": "Navigateur",
   "agentSettings.tabs.label": "Détails de l’agent",
   "agentSettings.tabs.library": "Bibliothèque",
   "agentSettings.groups.tools": "Outils",

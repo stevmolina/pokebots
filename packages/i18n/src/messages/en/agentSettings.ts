@@ -232,6 +232,11 @@ export const messages = defineMessages("agentSettings", {
   "agentSettings.browserProfile.manage": "Manage",
   "agentSettings.runtime.workspaceEnforcedProcess":
     "The whole {provider} process runs in a sandbox, so a write outside fails. Available on macOS only.",
+  "agentSettings.summary.runsOn": "Runs on",
+  "agentSettings.summary.files": "Its files are in",
+  "agentSettings.summary.access": "It can use",
+  "agentSettings.summary.allFiles": "All files",
+  "agentSettings.summary.browser": "Browser",
   "agentSettings.tabs.label": "Agent details",
   "agentSettings.tabs.library": "Library",
   "agentSettings.groups.tools": "Tools",

@@ -365,6 +365,7 @@ export const messages = {
   "settings.sections.group.account": "חשבון",
   "settings.sections.group.thisComputer": "המחשב הזה",
   "settings.sections.label": "מדורי הגדרות",
+  "settings.search.yourIdKeywords": "מזהה משתמש, מזהה Rooms, המזהה שלי, מזהה חשבון, user ID, Rooms ID",
   "settings.panel.resize": "שינוי גודל הלוח הימני",
   "settings.preferences.loadFailed": "לא ניתן לטעון את ההגדרות שלך.",
   "settings.preferences.saveFailed": "לא ניתן לשמור את ההגדרה הזו. יש לנסות שוב.",

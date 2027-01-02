@@ -362,6 +362,7 @@ export const messages = {
   "settings.sections.group.account": "账号",
   "settings.sections.group.thisComputer": "这台电脑",
   "settings.sections.label": "设置分区",
+  "settings.search.yourIdKeywords": "用户 ID，Rooms ID，我的 ID，账户 ID，user ID",
   "settings.panel.resize": "调整右侧面板宽度",
   // A failed read or save of the app preferences on the General, Notifications, Dynamic Island and Updates tabs.
   "settings.preferences.loadFailed": "无法加载你的设置。",

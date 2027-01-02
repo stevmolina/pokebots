@@ -958,6 +958,32 @@
   font-size: var(--pokebots-text-sm);
 }
 
+.settings-machine-details {
+  display: grid;
+  min-width: 0;
+  gap: var(--pokebots-space-0-5);
+}
+
+.settings-machine-line {
+  color: var(--pokebots-text-muted);
+  font-size: var(--pokebots-text-sm);
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+
+/* A problem of the machine and its fix, under the row, on the line of the row text. */
+.settings-machine-problem {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--pokebots-space-2);
+  padding-block: 0 var(--pokebots-space-2);
+  padding-inline: calc(var(--pokebots-space-4) + var(--pokebots-control-md) + var(--pokebots-space-3))
+    var(--pokebots-space-4);
+  color: var(--pokebots-warning-text);
+  font-size: var(--pokebots-text-sm);
+}
+
 .settings-machine-dot {
   width: 7px;
   height: 7px;
