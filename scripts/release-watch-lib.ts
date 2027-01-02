@@ -148,7 +148,8 @@ const APPLE_JOBS = {
   ota: (name: string, platform: "ios" | "android") =>
     name.startsWith("Over-the-air update") &&
     (!name.includes(" / ") || new RegExp(`\\((${platform}|all),`, "u").test(name)),
-  iosBuild: (name: string) => name === "iPhone and iPad app" || name === "Record the iPhone build",
+  iosBuild: (name: string) =>
+    ["iPhone and iPad app", "Record the iPhone build", "Give the build to the beta testers"].includes(name),
   androidStart: (name: string) => name === "Start the Android APK build",
 };
 
