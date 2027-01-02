@@ -87,6 +87,11 @@ build. Both automatic and manual jobs use GitHub-hosted Macs.
   is the run number times 100 plus the attempt. It grows with each run, so keep the workflow file name.
 - The internal **Pokebots Automatic** TestFlight group gives Steven access to every processed build.
   Each device controls automatic installation in the TestFlight app.
+- The job **Give the build to the beta testers** waits until Apple processed the upload, adds the build to
+  the external **Pokebots Beta** group and submits it for beta review. Steven's iPhone and iPad install
+  from this group. An over-the-air update reaches only the newest build, so a build that is not in
+  the group leaves these devices with no updates. For a build that is already uploaded, run the
+  workflow with `testflight_build` and without `mac` and `ios`.
 
 The keys are secrets of the `apple-release` environment, which only `main` can use: `APPLE_MAC_P12`
 and `APPLE_IOS_P12` (certificates with their private keys), `APPLE_P12_PASSWORD`,
@@ -149,7 +154,7 @@ GH_TOKEN="$(gh auth token)" node scripts/release-watch.ts watch --dry-run
 | Server image | `server-image.yml` | The image is on GHCR. |
 | Mac build | `pokebots-mac-build.yml` | The workflow has the app, or an app with the same native parts. |
 | Mac UI update | `update-manifest.yml` | The workflow passed. |
-| iOS | `pokebots-apple-release.yml` | The update went over the air, or TestFlight took the upload. |
+| iOS | `pokebots-apple-release.yml` | The update went over the air, or the beta testers have the new build. |
 | Android | `pokebots-apple-release.yml`, `pokebots-android-apk.yml` | The update went over the air, or `android-latest` has an APK with the commit that needs it. |
 
 - A target with no changed file after its last publish is current. A cancelled run with a newer run
