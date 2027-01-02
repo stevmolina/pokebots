@@ -16,8 +16,8 @@ export const CLAUDE_CODE_PROVIDER: ProviderPage = {
   adds: [
     {
       icon: "laptop",
-      title: "A full desktop app on Linux",
-      text: "Anthropic's desktop app is in beta on Linux, for Ubuntu and Debian only. Pokebots runs Claude Code on x64 and arm64 Linux, as an AppImage.",
+      title: "A desktop app on Linux",
+      text: "Anthropic's desktop app is in beta on Linux, for Ubuntu and Debian only. Pokebots runs Claude Code on Debian and Ubuntu on x64, beside agents on other providers.",
     },
   ],
   vendor: "Anthropic",
@@ -58,7 +58,7 @@ export const CLAUDE_CODE_PROVIDER: ProviderPage = {
     {
       question: "Can I run Claude Code on Linux with a graphical app?",
       answer:
-        "Yes. Anthropic's desktop app is in beta on Linux, for Ubuntu 22.04 or later and Debian 12 or later. Pokebots runs Claude Code on x64 and arm64 Linux as an AppImage, on any distribution that runs an AppImage.",
+        "Yes. Anthropic's desktop app is in beta on Linux, for Ubuntu 22.04 or later and Debian 12 or later. Pokebots runs Claude Code on Debian and Ubuntu on x64, as a .deb package.",
     },
     {
       question: "Can Claude Code and Codex work together in Pokebots?",

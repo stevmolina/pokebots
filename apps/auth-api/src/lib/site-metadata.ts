@@ -4,7 +4,7 @@
 // from the root route instead of as an import here.
 
 import { faqStructuredData, type LandingQuestion } from "./landing-faq";
-import { POKEBOTS_ALTERNATE_DOWNLOAD_LINKS, POKEBOTS_DOWNLOAD_LINKS, POKEBOTS_LINKS } from "./landing-links";
+import { POKEBOTS_DOWNLOAD_LINKS, POKEBOTS_LINKS } from "./landing-links";
 
 export const POKEBOTS_SITE_URL = "https://pokebots.xyz/";
 export const POKEBOTS_SITE_TITLE = "Pokebots: Run a team of AI agents on your computer";
@@ -111,19 +111,11 @@ export function pokebotsSoftwareApplication(facts: PokebotsApplicationFacts) {
     description: POKEBOTS_SITE_DESCRIPTION,
     applicationCategory: "DeveloperApplication",
     applicationSubCategory: "AI agent app",
-    operatingSystem: [
-      "macOS 13 or later (Apple silicon or Intel)",
-      "Windows 10 or later (x64)",
-      "Linux (x64 or arm64)",
-    ],
+    operatingSystem: ["macOS 13 or later (Apple silicon)", "Windows 10 or later (x64)", "Debian or Ubuntu Linux (x64)"],
     // The installers themselves: schema.org's `downloadUrl` is the file, not a page about it.
-    downloadUrl: [
-      POKEBOTS_DOWNLOAD_LINKS.macos,
-      POKEBOTS_ALTERNATE_DOWNLOAD_LINKS.macos,
-      POKEBOTS_DOWNLOAD_LINKS.windows,
-      POKEBOTS_DOWNLOAD_LINKS.linux,
-      POKEBOTS_ALTERNATE_DOWNLOAD_LINKS.linux,
-    ].map((path) => new URL(path, POKEBOTS_SITE_URL).toString()),
+    downloadUrl: [POKEBOTS_DOWNLOAD_LINKS.macos, POKEBOTS_DOWNLOAD_LINKS.windows, POKEBOTS_DOWNLOAD_LINKS.linux].map(
+      (path) => new URL(path, POKEBOTS_SITE_URL).toString(),
+    ),
     // What people ask an assistant for. Keep it to what the released app does.
     featureList: [
       "Runs Codex, Claude Code, Gemini (Antigravity), Grok and OpenCode agents",

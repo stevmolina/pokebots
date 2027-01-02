@@ -321,7 +321,7 @@ export const messages = {
     "Obszary robocze, rozmowy, załączniki i dane przeglądarki zostają na komputerze, na którym działa Pokebots. Wybrany dostawca AI dostaje polecenia, które wysyłają mu twoi agenci, a strony otwierane przez agentów korzystają z sieci.",
   "sitePage.landing.faq.computers.question": "Na jakich komputerach działa Pokebots?",
   "sitePage.landing.faq.computers.answer":
-    "macOS 13 lub nowszy na Apple silicon lub Intelu, Windows 10 lub nowszy na x64 oraz Linux na x64 lub arm64 jako AppImage.",
+    "macOS 13 lub nowszy na Apple silicon, Windows 10 lub nowszy na x64 oraz Linux Debian lub Ubuntu na x64.",
   "sitePage.landing.faq.safety.question": "Czy pozwolenie agentom na pracę na moim komputerze jest bezpieczne?",
   "sitePage.landing.faq.safety.answer":
     "Agenci mogą czytać i zmieniać pliki, uruchamiać polecenia, korzystać z sieci i obsługiwać wbudowaną przeglądarkę bez pytania za każdym razem. Dawaj im tylko zadania, którym ufasz, i rób kopie zapasowe.",

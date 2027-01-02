@@ -18,7 +18,6 @@ import { type CollectionId, type ContentCollection, findArticle } from "./conten
 import { DOWNLOAD_PLATFORM_ORDER, type DownloadPlatform } from "./download-platforms";
 import { DPA_ROUTE } from "./dpa";
 import {
-  POKEBOTS_ALTERNATE_DOWNLOAD_LINKS,
   POKEBOTS_ANDROID_APK_LINK,
   POKEBOTS_DOWNLOAD_LINKS,
   POKEBOTS_DOWNLOAD_PAGE_LINKS,
@@ -229,8 +228,6 @@ const DOWNLOAD_PLATFORMS_BY_HREF = new Map<string, LandingDownloadPlatform>([
   [POKEBOTS_DOWNLOAD_LINKS.macos, "macos"],
   [POKEBOTS_DOWNLOAD_LINKS.windows, "windows"],
   [POKEBOTS_DOWNLOAD_LINKS.linux, "linux"],
-  [POKEBOTS_ALTERNATE_DOWNLOAD_LINKS.macos, "macos"],
-  [POKEBOTS_ALTERNATE_DOWNLOAD_LINKS.linux, "linux"],
   [MOBILE_APPS.ios.href, "ios"],
   [MOBILE_APPS.android.href, "android"],
   // The APK is the Android app too. The event has no property that separates it from Google Play.

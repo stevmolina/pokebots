@@ -67,7 +67,7 @@ export function ProviderArticlePage(props: ProviderArticlePageProps) {
           <li class="provider-step">
             <h3 class="provider-step-title">Download Pokebots</h3>
             <p class="provider-step-text">
-              For macOS 13 or later on Apple silicon or Intel, Windows 10 or later on x64, or x64 or arm64 Linux.
+              For macOS 13 or later on Apple silicon, Windows 10 or later on x64, or Debian or Ubuntu on x64.
             </p>
             <p class="provider-step-links">
               <For each={DOWNLOAD_PLATFORM_ORDER}>
