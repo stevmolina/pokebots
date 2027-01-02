@@ -18,7 +18,6 @@ import { type CollectionId, type ContentCollection, findArticle } from "./conten
 import { DOWNLOAD_PLATFORM_ORDER, type DownloadPlatform } from "./download-platforms";
 import { DPA_ROUTE } from "./dpa";
 import {
-  POKEBOTS_ALTERNATE_DOWNLOAD_LINKS,
   POKEBOTS_ANDROID_APK_LINK,
   POKEBOTS_DOWNLOAD_LINKS,
   POKEBOTS_DOWNLOAD_PAGE_LINKS,
@@ -78,7 +77,6 @@ type LandingPlacement =
   | "header"
   | "hero"
   | "download_section"
-  | "teams_section"
   | "teams_page"
   | "pricing_page"
   | "download_page"
@@ -92,7 +90,6 @@ const LANDING_PLACEMENTS = [
   "header",
   "hero",
   "download_section",
-  "teams_section",
   "teams_page",
   "pricing_page",
   "download_page",
@@ -112,10 +109,8 @@ type LandingDestination =
   | "contact"
   | "teams"
   | "pricing"
-  | "x"
   | "threads"
   | "linkedin"
-  | "reddit"
   | "instagram"
   | "tiktok"
   | "facebook"
@@ -233,8 +228,6 @@ const DOWNLOAD_PLATFORMS_BY_HREF = new Map<string, LandingDownloadPlatform>([
   [POKEBOTS_DOWNLOAD_LINKS.macos, "macos"],
   [POKEBOTS_DOWNLOAD_LINKS.windows, "windows"],
   [POKEBOTS_DOWNLOAD_LINKS.linux, "linux"],
-  [POKEBOTS_ALTERNATE_DOWNLOAD_LINKS.macos, "macos"],
-  [POKEBOTS_ALTERNATE_DOWNLOAD_LINKS.linux, "linux"],
   [MOBILE_APPS.ios.href, "ios"],
   [MOBILE_APPS.android.href, "android"],
   // The APK is the Android app too. The event has no property that separates it from Google Play.
@@ -256,10 +249,8 @@ const LINK_DESTINATIONS = new Map<string, LandingDestination>([
   [pagePaths("/contact").pt, "contact"],
   [pagePaths("/teams").pt, "teams"],
   [pagePaths("/pricing").pt, "pricing"],
-  [POKEBOTS_LINKS.x, "x"],
   [POKEBOTS_LINKS.threads, "threads"],
   [POKEBOTS_LINKS.linkedin, "linkedin"],
-  [POKEBOTS_LINKS.reddit, "reddit"],
   [POKEBOTS_LINKS.instagram, "instagram"],
   [POKEBOTS_LINKS.tiktok, "tiktok"],
   [POKEBOTS_LINKS.facebook, "facebook"],
@@ -701,7 +692,6 @@ function landingPlacement(link: HTMLAnchorElement): LandingPlacement {
   if (link.closest(".pricing-page main")) return "pricing_page";
   if (link.closest(".landing-hero")) return "hero";
   if (link.closest(".landing-download")) return "download_section";
-  if (link.closest(".landing-teams")) return "teams_section";
   if (link.closest(".landing-footer")) return "footer";
   if (link.closest(".download-page")) return "download_page";
   // Without these, every link inside an article body reports "other", which makes

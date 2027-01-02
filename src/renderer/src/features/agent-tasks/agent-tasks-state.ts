@@ -1039,12 +1039,14 @@ export function createAgentTasks(options: AgentTasksOptions) {
    */
   const startIds = retryOperationIds(() => crypto.randomUUID());
 
-  function startPlacement(runOn: string | null | undefined): string | undefined {
-    if (!runOn || !untrack(placeable)) return undefined;
+  /** What a start says about its machine. Null is a chosen home, so a host with Auto keeps it there. */
+  function startPlacement(runOn: string | null | undefined, ownAccount: boolean): string | null | undefined {
+    if (runOn === undefined || !untrack(placeable)) return undefined;
+    if (runOn === null) return !ownAccount && untrack(autoPlaceable) ? null : undefined;
     return runOn !== AUTO_MACHINE_ID || untrack(autoPlaceable) ? runOn : undefined;
   }
 
-  function rememberStartedTask(task: AgentTask, runOn: string | undefined): void {
+  function rememberStartedTask(task: AgentTask, runOn: string | null | undefined): void {
     if (!scopeIsCurrent()) return;
     rememberTask(task);
     if (runOn) void placements.refreshAfterChange(task.agentId);
@@ -1059,7 +1061,7 @@ export function createAgentTasks(options: AgentTasksOptions) {
     runOn?: string | null,
   ): Promise<AgentTask | null> {
     const start = startIds([agentId, text, attachmentDraftIds]);
-    const target = startPlacement(runOn);
+    const target = startPlacement(runOn, runtime?.providerAccountId !== undefined);
     const task = await runAction(
       () =>
         port().startTask({
@@ -1068,7 +1070,7 @@ export function createAgentTasks(options: AgentTasksOptions) {
           ...(attachmentDraftIds.length ? { attachmentDraftIds } : {}),
           // Only a server that can keep it gets it: the picker is hidden on any other.
           ...(runtime && untrack(runtimeSettable) ? { runtime } : {}),
-          ...(target ? { runOn: target } : {}),
+          ...(target !== undefined ? { runOn: target } : {}),
           clientMessageId: start.id,
         }),
       "conversation.threads.error.start",
@@ -1088,14 +1090,14 @@ export function createAgentTasks(options: AgentTasksOptions) {
     runOn?: string | null,
   ): Promise<{ task: AgentTask } | { error: string | null; reference?: string | null }> {
     const id = clientMessageId ?? crypto.randomUUID();
-    const target = startPlacement(runOn);
+    const target = startPlacement(runOn, runtime?.providerAccountId !== undefined);
     try {
       const task = await port().startTask({
         agentId,
         text,
         ...(attachmentDraftIds.length ? { attachmentDraftIds } : {}),
         ...(runtime && untrack(runtimeSettable) ? { runtime } : {}),
-        ...(target ? { runOn: target } : {}),
+        ...(target !== undefined ? { runOn: target } : {}),
         clientMessageId: id,
       });
       rememberStartedTask(task, target);

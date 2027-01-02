@@ -66,6 +66,14 @@ export async function startAgentComputerFixture() {
               live_view_url: FIXTURE_ACCOUNT_LIVE,
               updated_at: null,
             },
+            {
+              id: "account-paused-machine",
+              context: "daily-exhausted-saved",
+              status: "paused",
+              deadline_at: null,
+              live_view_url: null,
+              updated_at: null,
+            },
           ],
         });
       return json({
@@ -82,7 +90,7 @@ export async function startAgentComputerFixture() {
       });
     }
     if (path === "/api/v1/machines/start") {
-      if (account && body.context === "daily-exhausted")
+      if (account && body.context?.startsWith("daily-exhausted"))
         return json(
           {
             error: {

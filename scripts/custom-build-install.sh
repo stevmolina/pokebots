@@ -13,7 +13,8 @@
 # It uses the Bun version in `package.json` (`packageManager`) and Node 24. When the Bun on PATH is
 # another version, the script downloads the pinned one into `.openbot-build/bun-<version>` (git
 # ignores it) and uses it for this run only.
-# Before it replaces the installed app, it copies it to `~/OpenBot/backups/`. The app was
+# Before it replaces the installed app, it copies it to `~/Pokebots/backups/`, or to `~/OpenBot/backups/`
+# while the agent folder has not moved. The app was
 # `/Applications/OpenBot Custom.app` before the Pokebots name: the first run backs that copy up the
 # same way and removes it, so only one custom app is installed. After the install it opens the app
 # and checks that the process stays up, because macOS kills an ad hoc app with a bad signature at
@@ -162,9 +163,12 @@ done
 
 for installed in "$target" "$legacy_target"; do
   [[ -d "$installed" ]] || continue
-  mkdir -p "$HOME/OpenBot/backups"
+  # The official OpenBot app also uses ~/OpenBot. Once Pokebots has its own folder, backups go there.
+  backups="$HOME/OpenBot/backups"
+  [[ -f "$HOME/Pokebots/.pokebots-folder.json" ]] && backups="$HOME/Pokebots/backups"
+  mkdir -p "$backups"
   label="$(basename "$installed" .app)"
-  backup="$HOME/OpenBot/backups/${label// /-}-before-$(git rev-parse --short HEAD)-$(date -u +%Y%m%dT%H%M%SZ).app"
+  backup="$backups/${label// /-}-before-$(git rev-parse --short HEAD)-$(date -u +%Y%m%dT%H%M%SZ).app"
   ditto "$installed" "$backup"
   echo "Backed up $installed to $backup"
   rm -rf "$installed"

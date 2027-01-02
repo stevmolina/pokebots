@@ -165,7 +165,7 @@ export const HERMES_AGENT_COMPARISON: Comparison = {
     {
       title: "Data and privacy",
       pokebots:
-        "Pokebots keeps workspaces, conversations, attachments and browser data in a SQLite database on the computer that runs it. Pokebots keeps no other copy. On a hosted server, the database is on that server in the EU. An account holds only your profile, team memberships, invitations, sign-in sessions and the settings that let devices find each other.",
+        "Pokebots keeps workspaces, conversations, attachments and browser data in a SQLite database on the computer that runs it. Pokebots keeps no other copy. An account holds only your profile, team memberships, invitations, sign-in sessions and the settings that let devices find each other.",
       rival:
         "Hermes Agent keeps conversations, memory and skills in ~/.hermes on the computer that runs it, with its sessions in SQLite. Nous Research says Hermes Agent collects no telemetry, usage data or analytics, and API calls go only to the provider that you set up.",
     },
@@ -213,7 +213,7 @@ export const HERMES_AGENT_COMPARISON: Comparison = {
     {
       question: "Do agents keep working when my laptop is closed?",
       answer:
-        "Yes, with both, when they run on a computer that stays on. With Pokebots, run it on a desktop, a server or a hosted server, and connect from your laptop or phone. Hermes Agent can run on a server, or in Hermes Cloud for a daily price.",
+        "Yes, with both, when they run on a computer that stays on. With Pokebots, run it on a desktop or a server, and connect from your laptop or phone. Hermes Agent can run on a server, or in Hermes Cloud for a daily price.",
     },
     {
       question: "How much do Pokebots and Hermes Agent cost?",

@@ -2,7 +2,7 @@
 // tokens. Secrets stay in files with mode 0600, and in memory only while
 // they are used. No Electron import: scripts and tests load this file.
 import { createHash } from "node:crypto";
-import { mkdirSync, readFileSync, renameSync, unlinkSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, renameSync, unlinkSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import { isDynamicRecord, isString } from "@pokebots/contracts/runtime-values";
@@ -47,6 +47,13 @@ export function defaultRunnerDir(): string {
 
 /** The platform app data dir of a home install, for the owner CLI default. Mirrors `resources/cli`. */
 export function defaultUserDataDir(): string {
+  // As `resources/cli/openbot-cli.mjs`: the folder of a Pokebots build, when the computer has one.
+  const official = officialUserDataDir();
+  const own = join(dirname(official), "Pokebots");
+  return existsSync(own) ? own : official;
+}
+
+function officialUserDataDir(): string {
   if (process.platform === "darwin") return join(homedir(), "Library", "Application Support", "OpenBot");
   if (process.platform === "win32")
     return join(process.env.APPDATA ?? join(homedir(), "AppData", "Roaming"), "OpenBot");

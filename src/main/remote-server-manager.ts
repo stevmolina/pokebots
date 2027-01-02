@@ -3779,6 +3779,11 @@ export class RemoteServerManager extends EventEmitter<RemoteServerEvents> {
     return this.#webrtcTransport?.hasActiveTransfers() ?? false;
   }
 
+  /** Whether a request to a joined server that started in the last `maxAgeMs` still waits for its answer. */
+  hasPendingRequests(maxAgeMs: number): boolean {
+    return this.#webrtcTransport?.hasPendingRequests(maxAgeMs) ?? false;
+  }
+
   /** Deletes the copies of the pictures and chats of every server. A signed-out app keeps none. */
   forgetSavedCopies(): Effect.Effect<void> {
     // The state of each changes before the first file is deleted.

@@ -225,5 +225,6 @@ export const messages = {
   "error.team.sharedRoomGuestToolsOff":
     "אנשים אחרים כבר לא יכולים להשתמש בבוטים שלך עם כלים בחדר הזה. אפשר זאת לפני שתמשיך את המשימה.",
   "error.team.sharedRoomAliasTaken": "הכינוי הזה תפוס.",
+  "error.team.sharedRoomBotsFull": "בחדר יש מקום לעד 24 מהבוטים שלך.",
   "error.team.sharedRoomFeatureMissing": "Rooms עדיין לא יכול לעשות את זה.",
 } as const satisfies PartialTranslation<typeof source>;

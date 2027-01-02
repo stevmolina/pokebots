@@ -8,6 +8,7 @@ import { join, resolve } from "node:path";
 import {
   AGENT_PROVIDERS,
   type AgentApproval,
+  computerTimeUpEvent,
   isAgentTask,
   isAgentTasksSnapshot,
   isConversationSnapshot,
@@ -54,6 +55,7 @@ import { plugin } from "bun";
 import { Effect, Redacted } from "effect";
 import { z } from "zod";
 import type { AgentBrowserHost } from "../src/backend/agent/turn-lifecycle";
+import { COMPUTER_TIME_UP_ASK, COMPUTER_TIME_UP_CONTINUES } from "../src/backend/agent-computer/agent-computer-tools";
 import type {
   startAgentTaskToolSchema,
   startTaskToolSchema,
@@ -533,6 +535,11 @@ const codingContext = "original-coding-context";
 const codingRequests: string[] = [];
 let codingMemberId: string | undefined;
 let codingMemberAdministers = false;
+// The computer with no saved key, and the person signed in there, for the used-up daily time checks.
+let hostComputerKey: string | null = "host-fixture-key";
+let computerOwnerId: string | null = null;
+const timeUpContext = "daily-exhausted";
+const timeUpReset = "2030-01-02T00:00:00.000Z";
 const listedWith: (string | null)[] = [];
 const codingComputer = Bun.serve({
   hostname: "127.0.0.1",
@@ -550,7 +557,12 @@ const codingComputer = Bun.serve({
     }
     codingRequests.push(path);
     if (path === "/machines/start") {
-      assert.deepEqual(await request.json(), { context: codingContext });
+      const body = z.object({ context: z.string() }).parse(await request.json());
+      if (body.context === timeUpContext) {
+        const message = `Your Pokebots allowance resets at ${timeUpReset}.`;
+        return Response.json({ error: { code: "ALLOWANCE_EXHAUSTED", message } }, { status: 402 });
+      }
+      assert.deepEqual(body, { context: codingContext });
       return Response.json({
         id: codingMachineId,
         context: codingContext,
@@ -580,9 +592,10 @@ const agents = new AgentService({
   passwordVault: { connected: () => true, loginsFor: unused, secretFor: unused },
   sidebarLayout,
   preferredProvider: "codex",
-  agentComputerKey: () => "host-fixture-key",
+  agentComputerKey: () => hostComputerKey,
+  agentComputerOwnerId: () => computerOwnerId,
   agentComputerCredential: (memberId) =>
-    memberId === codingMemberId
+    memberId === codingMemberId || memberId === computerOwnerId
       ? { audience: "computer", bearer: Effect.succeed(Redacted.make("scoped-fixture")) }
       : undefined,
   homeAgentRules: homeAgentRules.preference,
@@ -1983,6 +1996,66 @@ try {
   await declined.done;
   assert.ok(!(await fixtureEntries()).some((entry) => entry.tag === "ROOM-DECLINED"));
   report.checks.declinedRoomActionNeverRuns = true;
+
+  // A cloud computer with no time left today: the chat gets a card with the reset time of the service.
+  // In the agent's own chat, the owner of this computer also gets a one-time routine that continues.
+  const sleeper = await create("Sleeper");
+  hostComputerKey = null;
+  computerOwnerId = "computer-owner";
+  const startResult = async (tag: string) => {
+    const result = (await fixtureLog(tag)).result;
+    assert.equal(result?.success, false, tag);
+    return result?.contentItems[0]?.text ?? "";
+  };
+  // As the desktop app sends it: with the person signed in on this computer as the sender.
+  const ownerSends = (tag: string) =>
+    runCauseEffect(
+      agents.sendMessage(
+        {
+          agentId: sleeper.id,
+          text: command(tag, "computer_start", { context: timeUpContext }),
+          attachmentDraftIds: [],
+        },
+        { id: "computer-owner", name: "Owner" },
+      ),
+    );
+  const timeUpCards = async () =>
+    (await runCauseEffect(agents.readConversation(sleeper.id))).messages.flatMap((message) => {
+      const event = computerTimeUpEvent(message);
+      return event ? [event] : [];
+    });
+
+  await ownerSends("TIME-UP");
+  const timeUpResult = await startResult("TIME-UP");
+  assert.ok(timeUpResult.includes(COMPUTER_TIME_UP_CONTINUES), timeUpResult);
+  const [routine] = agents.listRoutines(sleeper.id);
+  assert.ok(routine);
+  assert.equal(routine.active, true);
+  assert.equal(routine.missedPolicy, "run-once");
+  assert.equal(routine.timezone, "UTC");
+  assert.deepEqual(routine.trigger.schedule, { kind: "once", date: "2030-01-02", time: "00:01" });
+  assert.ok(routine.instruction.includes(timeUpContext));
+  assert.deepEqual(await timeUpCards(), [{ resetsAt: timeUpReset, saved: false, routineId: routine.id }]);
+  await ownerSends("TIME-UP-AGAIN");
+  assert.ok((await startResult("TIME-UP-AGAIN")).includes(COMPUTER_TIME_UP_CONTINUES));
+  assert.equal(agents.listRoutines(sleeper.id).length, 1, "one computer has one routine");
+  report.checks.usedUpTimePostsACardAndOneRoutineForTheOwner = true;
+
+  // Another person has another computer and allowance, and a routine would not use them.
+  await runCauseEffect(agents.deleteRoutine({ agentId: sleeper.id, routineId: routine.id }));
+  computerOwnerId = "someone-else";
+  codingMemberId = team.listMembers().find(({ username }) => username === member.username)?.id;
+  codingMemberAdministers = false;
+  await call(AGENT_ACCESS_ROUTES.set, 200, ownerToken, {
+    revision: revision++,
+    everyone: { [sleeper.id]: "chat" },
+    roles: [],
+  });
+  await send(sleeper.id, command("TIME-UP-MEMBER", "computer_start", { context: timeUpContext }));
+  assert.ok((await startResult("TIME-UP-MEMBER")).includes(COMPUTER_TIME_UP_ASK));
+  assert.equal(agents.listRoutines(sleeper.id).length, 0);
+  assert.equal((await timeUpCards()).at(-1)?.routineId, null);
+  report.checks.usedUpTimeForAnotherPersonPromisesNothing = true;
   report.passed = true;
 } catch (error) {
   report.error = error instanceof Error ? (error.stack ?? error.message) : String(error);

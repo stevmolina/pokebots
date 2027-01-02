@@ -641,14 +641,15 @@ export function parseStartAgentTask(value: unknown): StartAgentTaskInput {
   const { agentId, text, attachmentDraftIds, clientMessageId } = parseSendMessage(value);
   const runtime = isObject(value) && value.runtime !== undefined ? parseAgentTaskRuntime(value.runtime) : undefined;
   const pick = isObject(value) ? value.runOn : undefined;
-  const runOn = pick === AUTO_MACHINE_ID ? AUTO_MACHINE_ID : pick == null ? null : parseRunOn(pick);
+  // Null stays: it is an explicit choice of the home server, and absent is no choice.
+  const runOn = pick === AUTO_MACHINE_ID || pick === undefined || pick === null ? pick : parseRunOn(pick);
   return {
     agentId,
     text,
     ...(attachmentDraftIds ? { attachmentDraftIds } : {}),
     ...(clientMessageId ? { clientMessageId } : {}),
     ...(runtime ? { runtime } : {}),
-    ...(runOn ? { runOn } : {}),
+    ...(runOn !== undefined ? { runOn } : {}),
   };
 }
 

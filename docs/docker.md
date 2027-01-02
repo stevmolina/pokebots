@@ -24,6 +24,8 @@ docker run -d --name openbot --restart unless-stopped \
   --security-opt seccomp=seccomp.json --security-opt no-new-privileges:true \
   --shm-size 1g --stop-timeout 60 \
   -v openbot-data:/data \
+  -e OPENBOT_AUTH_API_URL=https://api.pokebots.xyz \
+  -e OPENBOT_REMOTE_SIGNAL_URL=wss://signal.pokebots.xyz/v1/signal \
   ghcr.io/stevmolina/pokebots:latest
 docker exec -it openbot openbot login
 ```
@@ -869,7 +871,7 @@ environment of Pokebots, so they can read these values.
 | `XAI_API_KEY`, `CURSOR_API_KEY`, `CLINE_API_KEY` | A provider API key. |
 | `OPENBOT_CODEX_PATH`, `OPENBOT_CLAUDE_PATH`, `OPENBOT_GROK_PATH`, `OPENBOT_OPENCODE_PATH`, `OPENBOT_CURSOR_PATH`, `OPENBOT_CLINE_PATH`, `OPENBOT_KIMI_PATH`, `OPENBOT_DEVIN_PATH`, `OPENBOT_COPILOT_PATH`, `OPENBOT_MISTRAL_PATH`, `OPENBOT_ANTIGRAVITY_PATH`, `OPENBOT_PI_PATH`, `OPENBOT_MUSE_PATH` | Another provider executable. Mount it read-only in the container. |
 | `OPENBOT_NIGHT_UPDATE_HOUR` | The hour, 0 to 23 in the time zone of the container, when the automatic install switch installs an update. The window is two hours. The default is 4. A container uses UTC when `TZ` is not set. |
-| `OPENBOT_AUTH_API_URL` | Another account server, for example a [self-hosted account service](self-hosting.md). |
+| `OPENBOT_AUTH_API_URL`, `OPENBOT_REMOTE_SIGNAL_URL` | The account server and its connection server. `docker/compose.yaml` and the `docker run` command above set the Pokebots ones. The image alone uses the original OpenBot account server, so always set both. Use other values for a [self-hosted account service](self-hosting.md). |
 | `OPENBOT_DISPLAY_SIZE` | The size of the virtual display that computer use reads, as `WIDTHxHEIGHT` from 640x480 to 2576x2576. The default is 1280x800. A value that is not valid writes a warning in `docker logs`, and the container starts with 1280x800. See [Display size](self-hosted-server.md#display-size) for when to use 1920x1080. `docker/instances/compose.yaml` does not pass it, so an instance uses 1280x800. |
 | `OPENBOT_SETUP_PAGE_PORT` | A port from 1024 to 65535 for the [setup page](umbrel.md#the-setup-page), which signs the server in from a browser. The Umbrel app sets it. Publish the port only behind a proxy that asks for a password: any client that reaches it can sign in a server that is signed out. |
 | `POKEBOTS_TEAM_UDP_PORT_RANGE` | Optional. A range of 16 to 128 UDP ports for the hidden team window, for example `20000-20031`. See [Direct team UDP ports](#direct-team-udp-ports). When it is unset or not valid, the server uses the same ports as before and still uses TURN. |

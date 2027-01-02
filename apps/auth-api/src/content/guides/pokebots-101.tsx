@@ -76,18 +76,11 @@ export function Pokebots101() {
 
       <h2>Install it, then connect a provider</h2>
       <p>
-        Pokebots runs on macOS 13 or newer on Apple silicon or Intel, Windows 10 or newer on x64, and x64 or arm64 Linux
-        as an AppImage. Grab the installer from{" "}
-        <a href={POKEBOTS_LINKS.releases} target="_blank" rel={EXTERNAL_LINK_REL}>
-          GitHub Releases
-        </a>
-        . The Windows installer is code-signed, but SmartScreen can still warn about a new release. Check the release
-        checksum before you run it. On Ubuntu 23.10 or newer and on Debian 13, the AppImage needs an AppArmor profile
-        first.{" "}
-        <a href={POKEBOTS_LINKS.documentation} target="_blank" rel={EXTERNAL_LINK_REL}>
-          The README
-        </a>{" "}
-        has the two commands that install it.
+        Pokebots runs on macOS 13 or newer on Apple silicon, Windows 10 or newer on x64, and Debian or Ubuntu on x64.
+        Get the installer from the <Link to="/download">download page</Link>. On Windows and Linux the app is a beta
+        with the name Pokebots Desktop, and you install its updates by hand. The Windows installer is not code-signed,
+        so SmartScreen can warn about it. Compare the SHA-256 checksum of the file with <code>SHA256SUMS.txt</code> from
+        the same release before you run it.
       </p>
       <p>
         Then pick a provider. In onboarding, in Settings or in the model picker, select one and press{" "}

@@ -63,6 +63,8 @@ import {
   channelAllowsBrowser,
   channelBrowserAgent,
   computerLiveViewItemType,
+  computerTimeUpEvent,
+  computerTimeUpItemType,
   type DeviceSessionEvent,
   deviceSessionItemType,
   isMessageReaction,
@@ -87,7 +89,12 @@ import { z } from "zod";
 import type { AgentApiKeys, SavedApiKey } from "../agent-api-keys";
 import type { AgentClient, AgentProvider } from "../agent-client";
 import type { AgentComputerApi } from "../agent-computer/agent-computer-api";
-import { handleAgentComputerTool, isAgentComputerTool } from "../agent-computer/agent-computer-tools";
+import {
+  type AgentComputerTimeUp,
+  type AgentComputerTimeUpCard,
+  handleAgentComputerTool,
+  isAgentComputerTool,
+} from "../agent-computer/agent-computer-tools";
 import type { AgentTables } from "../agent-data/agent-tables";
 import type { AgentDeviceHost, AgentDeviceOrigin } from "../agent-devices/device-host";
 import { handleDeviceTool, isDeviceTool } from "../agent-devices/device-tools";
@@ -3411,6 +3418,18 @@ export class PokebotsToolRouter {
       workspacePath: agent.workspacePath,
       signInMessage,
       onStarted: (machineId) => this.#postComputerLiveViewCard(agent.id, threadId, params.turnId, machineId),
+      onTimeUp: (time) =>
+        this.#postComputerTimeCard(agent.id, threadId, params.turnId, {
+          ...time,
+          // A routine run works in the agent's own chat, with the allowance of the owner of this computer
+          // and only while no key is saved here. Elsewhere it would open another person's computer.
+          continues:
+            taskId === null &&
+            creator === undefined &&
+            account !== undefined &&
+            !api.connected() &&
+            account.memberId === this.#agentComputerOwnerId(),
+        }),
       approve: (reason) =>
         this.#attention
           .awaitToolApproval(
@@ -3656,6 +3675,64 @@ export class PokebotsToolRouter {
       detail: { machineId },
     });
     return true;
+  }
+
+  /**
+   * The card for a cloud computer that did not start because today's time is used up, with the reset time
+   * of the service. With `continues`, a one-time routine also goes on with the work after the reset, and
+   * the card says so only when that routine exists. A channel or messaging thread gets no card.
+   */
+  #postComputerTimeCard(
+    agentId: string,
+    threadId: string,
+    turnId: string,
+    time: AgentComputerTimeUp & { continues: boolean },
+  ): AgentComputerTimeUpCard {
+    if (this.#channels.store.channelForThread(threadId) || this.#messaging.store.linkForThread(threadId))
+      return { card: false, continues: false };
+    const reset = Math.floor(Date.parse(time.resetsAt) / 1000);
+    const posted = this.#conversation
+      .ensureSnapshot(agentId, threadId)
+      .messages.filter((message) => message.turnId === turnId)
+      .map(computerTimeUpEvent)
+      .find((event) => event !== null && Math.floor(Date.parse(event.resetsAt) / 1000) === reset);
+    if (posted) return { card: true, continues: posted.routineId !== null };
+    const routineId = time.continues ? this.#continueComputerWorkAfter(agentId, time) : null;
+    this.#postSystemCard(agentId, threadId, turnId, {
+      itemType: computerTimeUpItemType({ resetsAt: time.resetsAt, saved: time.saved, routineId }),
+      text: sourceText("status.agent.computerTimeUp", { time: time.resetsAt.slice(0, 16).replace("T", " ") }),
+      eventType: "computer.time_up",
+      detail: {},
+    });
+    return { card: true, continues: routineId !== null };
+  }
+
+  /**
+   * The one-time routine that runs just after the reset. One computer has one, so a second stop moves
+   * it. A host that was off at that time runs it when it starts. Null when the routine cannot be saved.
+   */
+  #continueComputerWorkAfter(agentId: string, time: AgentComputerTimeUp): string | null {
+    const at = new Date(Date.parse(time.resetsAt) + 60_000).toISOString();
+    const name = sourceText("status.agent.computerTimeRoutineName", { context: time.context });
+    const routine = {
+      agentId,
+      name,
+      instruction: sourceText("status.agent.computerTimeRoutineInstruction", { context: time.context }),
+      active: true,
+      timezone: "UTC",
+      schedule: { kind: "once" as const, date: at.slice(0, 10), time: at.slice(11, 16) },
+      missedPolicy: "run-once" as const,
+    };
+    try {
+      const options = { recordConversationEvent: false };
+      const existing = this.#routines.listFor(agentId).find((candidate) => candidate.name === name);
+      return existing
+        ? this.#routines.update({ ...routine, routineId: existing.id }, options).id
+        : this.#routines.create(routine, options).id;
+    } catch (error) {
+      logger.warn("The routine that continues cloud computer work was not saved.", { error: toLogValue(error) });
+      return null;
+    }
   }
 
   /**

@@ -1,21 +1,24 @@
 import { describe, expect, it } from "vitest";
 import { articleHead } from "../src/lib/content-metadata";
 import { GUIDES_COLLECTION } from "../src/lib/guides";
+import { NEWS_COLLECTION } from "../src/lib/news";
 
-const structuredAuthor = (slug: string) => {
-  const article = GUIDES_COLLECTION.articles.find((entry) => entry.slug === slug);
-  if (!article) throw new Error(`No guide ${slug}`);
-  return JSON.stringify(articleHead(GUIDES_COLLECTION, article, "https://pokebots.xyz/"));
+const structuredAuthor = (collection: typeof GUIDES_COLLECTION | typeof NEWS_COLLECTION, slug: string) => {
+  const article = collection.articles.find((entry) => entry.slug === slug);
+  if (!article) throw new Error(`No article ${slug}`);
+  return JSON.stringify(articleHead(collection, article, "https://pokebots.xyz/"));
 };
 
 describe("author of an adapted article", () => {
   it("does not name the original author as the person who wrote the changed text", () => {
-    const head = structuredAuthor("pokebots-101");
+    const head = structuredAuthor(GUIDES_COLLECTION, "pokebots-101");
     expect(head).toContain("Pokebots, adapted from Norbert Bodziony");
     expect(head).not.toContain('"@type":"Person"');
   });
 
   it("keeps the author of an unchanged article", () => {
-    expect(structuredAuthor("openbot-hosted-servers")).toContain('{"@type":"Person","name":"Norbert Bodziony"}');
+    expect(structuredAuthor(NEWS_COLLECTION, "channels-put-agents-in-one-room")).toContain(
+      '{"@type":"Person","name":"Norbert Bodziony"}',
+    );
   });
 });

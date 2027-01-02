@@ -307,8 +307,9 @@ export interface StartAgentTaskInput {
    */
   runtime?: AgentTaskRuntime;
   /**
-   * The runner for the new thread, set before its first turn starts. Absent or null means the home
-   * server. AUTO_MACHINE_ID asks a host with agent-thread-auto-v1 to choose once.
+   * The runner for the new thread, set before its first turn starts. Null means the home server, as a
+   * person chose it. Absent means no choice: the host uses Auto (an older host uses its home).
+   * AUTO_MACHINE_ID asks a host with agent-thread-auto-v1 to choose once.
    */
   runOn?: string | null;
 }

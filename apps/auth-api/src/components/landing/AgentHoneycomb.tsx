@@ -9,7 +9,6 @@ const AgentAvatar = lazy(() =>
 );
 
 const ART_SLUGS = new Set([
-  "introducing-openbot",
   "channels-put-agents-in-one-room",
   "every-agent-gets-a-workspace",
   "one-agent-many-providers",

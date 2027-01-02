@@ -8,13 +8,14 @@ import {
   MessageSquareText,
   PanelRight,
   Pin,
+  Undo2,
 } from "@pokebots/ui";
 import { createScrollFades } from "@pokebots/ui/components/createScrollFades";
 import { sidebarMessageTime } from "@pokebots/ui/features/sidebar/sidebar-filtering";
 import { useText } from "@pokebots/ui/text";
 import type { JSX } from "@solidjs/web";
 import { createMemo, createSignal, For, onCleanup, onSettled, Show } from "solid-js";
-import { asksForUser, recentSessions, type SessionChat } from "./session-chats";
+import { asksForUser, previousChat, recentSessions, type SessionChat } from "./session-chats";
 import { ChatStateMark } from "./ThreadStatusMark";
 import { ThreadTitle } from "./ThreadTitle";
 import type { ThreadHeaderProps } from "./thread-types";
@@ -27,11 +28,19 @@ export interface ThreadSwitcherProps extends ThreadHeaderProps {
   onOpenAll: () => void;
   /** A phone shows the list as a sheet at the bottom of the screen. */
   sheet?: boolean | undefined;
+  /** The bot of the chats, for the heading of the list. */
+  agentName?: string | undefined;
+}
+
+/** Opens a chat of the switcher, and restores it first when it is archived. */
+function openChat(props: ThreadHeaderProps, chat: SessionChat) {
+  if (chat.closed) props.onRestore(chat.key);
+  else props.onOpen(chat.key);
 }
 
 /** The chats of the switcher. The list scrolls without a scrollbar, and fades at an edge with more chats. */
 function SwitcherList(props: ThreadHeaderProps & { chats: readonly SessionChat[] }) {
-  const { format } = useText();
+  const { t, format } = useText();
   const fades = createScrollFades();
   onSettled(() => fades.stop);
   return (
@@ -42,13 +51,22 @@ function SwitcherList(props: ThreadHeaderProps & { chats: readonly SessionChat[]
             class="agent-threads-menu-item"
             aria-current={chat().key === props.activeId ? "true" : undefined}
             data-state={chat().state}
-            onSelectAfterClose={() => (chat().closed ? props.onRestore(chat().key) : props.onOpen(chat().key))}
+            onSelectAfterClose={() => openChat(props, chat())}
           >
             <ThreadTitle class="agent-threads-menu-title" title={chat().session.title} />
             <ChatStateMark chat={chat()} />
-            <span class="agent-threads-menu-time ui-menu-trailing">
-              {chat().session.kind === "draft" ? "" : sidebarMessageTime(chat().session.updatedAt, format)}
-            </span>
+            <Show
+              when={chat().key === props.activeId}
+              fallback={
+                <span class="agent-threads-menu-time ui-menu-trailing">
+                  {chat().session.kind === "draft" ? "" : sidebarMessageTime(chat().session.updatedAt, format)}
+                </span>
+              }
+            >
+              <span class="agent-threads-menu-time agent-threads-menu-here ui-menu-trailing">
+                {t("conversation.chats.here")}
+              </span>
+            </Show>
           </DropdownMenu.Item>
         )}
       </For>
@@ -133,6 +151,24 @@ export function ThreadSwitcher(props: ThreadSwitcherProps) {
         {/* A heading for the eye; the menu items already name each chat. */}
         <div class="agent-threads-sheet-title" aria-hidden="true">
           {t("conversation.chats.title")}
+        </div>
+      </Show>
+      <Show when={previousChat(chats(), props.activeId, props.visits)}>
+        {(last) => (
+          <DropdownMenu.Item class="agent-threads-menu-back" onSelectAfterClose={() => openChat(props, last())}>
+            <Undo2 aria-hidden="true" />
+            <span class="agent-threads-menu-title" dir="auto">
+              {t("conversation.chats.backTo", { title: last().session.title })}
+            </span>
+          </DropdownMenu.Item>
+        )}
+      </Show>
+      {/* A heading for the eye, as the sheet title: the menu items already name each chat. */}
+      <Show when={!props.sheet}>
+        <div class="ui-menu-label agent-threads-menu-heading" aria-hidden="true">
+          {props.agentName
+            ? t("conversation.chats.recentOf", { name: props.agentName })
+            : t("conversation.chats.recent")}
         </div>
       </Show>
       <SwitcherList {...props} chats={listed()} />

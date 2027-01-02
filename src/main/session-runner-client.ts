@@ -46,7 +46,11 @@ import {
   removeRunnerAttachments,
 } from "../backend/session-runner/runner-attachments";
 import { isRunnerRequestMethod } from "../backend/session-runner/runner-requests";
-import { RUNNER_FULL_MESSAGE, RUNNER_IDLE_CLOSED_MESSAGE } from "../backend/session-runner/session-runner-port";
+import {
+  RUNNER_ACCOUNT_CHANGED_MESSAGE,
+  RUNNER_FULL_MESSAGE,
+  RUNNER_IDLE_CLOSED_MESSAGE,
+} from "../backend/session-runner/session-runner-port";
 import type { RemoteWorkflowError } from "./remote-service-effects";
 import {
   runnerMaxThreads,
@@ -134,6 +138,9 @@ type SendBody =
   | { runnerId: string };
 
 export interface SessionRunnerClientOptions {
+  /** The keyed digest of the account that this computer's CLI of `provider` uses, or null. */
+  workspaceFor?: (agentId: string) => string | null;
+  accountDigest?: (provider: AgentProvider) => string | null;
   acceptManagedAttachments?: boolean;
   servers: () => readonly SessionRunnerServer[];
   /** Turns the switch of a server off, for Stop. */
@@ -164,7 +171,8 @@ interface Session {
   readonly serverName: string;
   readonly agentName: string;
   readonly title: string;
-  readonly provider: string;
+  readonly provider: AgentProvider;
+  readonly agentId: string;
   readonly workFolder: string;
   readonly startedAt: number;
   externalThreadId: string | null;
@@ -175,6 +183,8 @@ interface Session {
   turns: number;
   /** The files that the turns of this session carried in, outside the work folder. Removed on drop. */
   readonly attachments: Set<string>;
+  /** The account digest when the provider of this session started. */
+  readonly account: string | null;
 }
 
 interface OutQueue {
@@ -906,6 +916,7 @@ export class SessionRunnerClient {
     const session: Session = {
       serverId,
       sessionKey: event.sessionKey,
+      agentId,
       client,
       serverName: server.serverName,
       agentName: isString(payload.agentName) ? payload.agentName.slice(0, 200) : "",
@@ -919,6 +930,7 @@ export class SessionRunnerClient {
       running: 0,
       turns: 0,
       attachments: new Set(),
+      account: this.#options.accountDigest?.(provider) ?? null,
     };
     const current = () => this.#find(serverId, event.sessionKey) === session;
     client.on("notification", (notification) => {
@@ -994,11 +1006,32 @@ export class SessionRunnerClient {
     // Only session methods run here: never the provider's sign-in, configuration or commands.
     if (!isRunnerRequestMethod(payload.method))
       return this.#fail(serverId, event, "refused", `${payload.method} does not run on this computer.`);
+    const startsTurn = payload.method === "turn/start";
+    // The chat chose an account. A sign-in can change after the home placed it here.
+    if (startsTurn && Array.isArray(payload.account)) {
+      const accounts: readonly unknown[] = payload.account;
+      const now = this.#options.accountDigest?.(session.provider) ?? null;
+      if (now === null || !accounts.includes(now))
+        return this.#fail(serverId, event, "refused", RUNNER_ACCOUNT_CHANGED_MESSAGE);
+      // The process started with another sign-in, which it can still use. The next one reads it again.
+      if (session.account === null || !accounts.includes(session.account)) {
+        if (session.running > 0 || session.turns > 0)
+          return this.#fail(serverId, event, "refused", RUNNER_ACCOUNT_CHANGED_MESSAGE);
+        if (this.#drop(session)) {
+          this.#stopClient(session.client);
+          this.#enqueue(serverId, {
+            kind: "exit",
+            sessionKey: session.sessionKey,
+            payload: "The provider on the computer stopped.",
+          });
+        }
+        return this.#fail(serverId, event, "stopped", "The session is not running on this computer.");
+      }
+    }
     const raw = payload.params ?? {};
     if (!isDynamicRecord(raw)) return this.#fail(serverId, event, "other", "The request parameters are not an object.");
     // Both versions hold a restart until turn/completed. Only v2 enforces the limit of the owner.
     const v2 = this.#options.servers().some((server) => server.serverId === serverId && isV2Server(server));
-    const startsTurn = payload.method === "turn/start";
     if (v2 && startsTurn && threadLimitReached(this.#activeTurns, runnerMaxThreads()))
       return this.#fail(serverId, event, "refused", RUNNER_FULL_MESSAGE);
     // Only a turn may carry files in. A carried file on any other request, or one that does not
@@ -1034,7 +1067,22 @@ export class SessionRunnerClient {
         );
       }
     }
-    const params = sanitizeRunnerRequest(payload.method, raw, session.workFolder, attachmentPaths);
+    let params = sanitizeRunnerRequest(payload.method, raw, session.workFolder, attachmentPaths);
+    if (
+      this.#options.workspaceFor &&
+      (startsTurn || payload.method === "thread/start" || payload.method === "thread/resume")
+    ) {
+      const folder = this.#options.workspaceFor(session.agentId);
+      if (!folder) return this.#fail(serverId, event, "refused", "The shared workspace is offline.");
+      if (!startsTurn && typeof params.developerInstructions === "string") {
+        params = {
+          ...params,
+          developerInstructions: params.developerInstructions
+            .replaceAll(`/data/OpenBot/Agents/${session.agentId}`, folder)
+            .replaceAll(`/data/Pokebots/Agents/${session.agentId}`, folder),
+        };
+      }
+    }
     const timeoutMs = typeof payload.timeoutMs === "number" && payload.timeoutMs > 0 ? payload.timeoutMs : undefined;
     session.running += 1;
     session.lastUsedAt = this.#now();

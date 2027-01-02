@@ -18,7 +18,6 @@ export const PAPERCLIP_COMPARISON: Comparison = {
     "You want a desktop app for macOS, Windows or Linux, with no server, Node.js or database to set up.",
     "You want iPhone and Android apps that reach your agents from anywhere, with no Tailscale, VPN or public address.",
     "You want to chat with your agents, and see them give work to each other in shared channels.",
-    "You do not want to keep a computer on, and want a hosted server that is available today.",
   ],
   rivalPlans:
     "Paperclip runs the agent tools that you install and sign in yourself, such as Claude Code, Codex, Cursor, Gemini CLI, OpenCode, Pi, Hermes Agent, Grok Build, Kimi Code and OpenClaw, or any process or HTTP service that can get a heartbeat. Paperclip itself is free under the MIT license.",
@@ -172,7 +171,7 @@ export const PAPERCLIP_COMPARISON: Comparison = {
     {
       title: "Data and privacy",
       pokebots:
-        "Pokebots keeps workspaces, conversations, attachments and browser data in a SQLite database on the computer that runs it. Pokebots keeps no other copy. On a hosted server, the database is on that server in the EU. An account holds your profile, team memberships, invitations, sign-in sessions, the settings that let devices find each other, and any agent templates that you publish. Product analytics, which never include chat content, are on by default and linked to your account when you sign in; you can turn them off in Settings.",
+        "Pokebots keeps workspaces, conversations, attachments and browser data in a SQLite database on the computer that runs it. Pokebots keeps no other copy. An account holds your profile, team memberships, invitations, sign-in sessions, the settings that let devices find each other, and any agent templates that you publish. Product analytics, which never include chat content, are on by default and linked to your account when you sign in; you can turn them off in Settings.",
       rival:
         "Paperclip keeps tasks, agents, comments and files in a Postgres database and in files on the computer that runs it, and needs no Paperclip account. Usage telemetry is on by default; its rules exclude prompts, model output, secrets and private paths. You turn it off with PAPERCLIP_TELEMETRY_DISABLED=1, DO_NOT_TRACK=1, or its config file.",
     },
@@ -201,12 +200,12 @@ export const PAPERCLIP_COMPARISON: Comparison = {
     {
       question: "Is there a Paperclip cloud?",
       answer:
-        "Paperclip Cloud has a waitlist, with no published date or price. Until then, you run Paperclip on your own computer or server. If you do not want to keep a computer on for Pokebots, a hosted server in the EU is available today, from €30 or $36 a month.",
+        "Paperclip Cloud has a waitlist, with no published date or price. Until then, you run Paperclip on your own computer or server.",
     },
     {
       question: "Do agents keep working when my laptop is closed?",
       answer:
-        "Yes, with both, when they run on a computer that stays on. With Pokebots, run it on a desktop, a server or a hosted server, and connect from your laptop or phone. With Paperclip, run the server on a computer or a cloud host that stays on.",
+        "Yes, with both, when they run on a computer that stays on. With Pokebots, run it on a desktop or a server, and connect from your laptop or phone. With Paperclip, run the server on a computer or a cloud host that stays on.",
     },
     {
       question: "How much do Pokebots and Paperclip cost?",

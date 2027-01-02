@@ -6,18 +6,13 @@
 import { ANDROID_APK_AVAILABLE } from "./android-apk";
 import { DOWNLOAD_PLATFORM_ORDER, type DownloadPlatform } from "./download-platforms";
 import { faqStructuredData, type LandingQuestion } from "./landing-faq";
-import {
-  POKEBOTS_ALTERNATE_DOWNLOAD_LINKS,
-  POKEBOTS_ANDROID_APK_LINK,
-  POKEBOTS_DOWNLOAD_LINKS,
-  POKEBOTS_DOWNLOAD_PAGE_LINKS,
-} from "./landing-links";
+import { POKEBOTS_ANDROID_APK_LINK, POKEBOTS_DOWNLOAD_LINKS, POKEBOTS_DOWNLOAD_PAGE_LINKS } from "./landing-links";
 import { MOBILE_APP_ORDER, MOBILE_APPS, type MobilePlatform } from "./mobile-apps";
 import { OPENBOT_X_HANDLE, type PageSocialImage, POKEBOTS_SITE_URL, pageSocialImageMeta } from "./site-metadata";
 import { POKEBOTS_SOFTWARE_APPLICATION } from "./software-application";
 
 /** The sitemap date of the pages. Change it when their text changes. */
-export const DOWNLOAD_PAGES_UPDATED_AT = "2026-10-15";
+export const DOWNLOAD_PAGES_UPDATED_AT = "2027-01-01";
 
 /** A system with its own page: a desktop installer or a phone app. */
 export type DownloadPagePlatform = DownloadPlatform | MobilePlatform;
@@ -47,6 +42,8 @@ interface DownloadSpec {
 export interface DownloadStep {
   text: string;
   code?: string;
+  /** A page or file that the step sends the reader to, shown under the text. */
+  link?: { label: string; href: string };
 }
 
 interface DownloadPageSection {
@@ -84,6 +81,13 @@ const CONNECT_STEP: DownloadStep = {
 const UPDATES_NOTE = "Pokebots checks for new versions and updates itself.";
 const NETWORK_NOTE = "The AI provider you choose needs an internet connection. A local model needs none.";
 const UPDATES_SPEC: DownloadSpec = { label: "Updates", value: "Automatic" };
+// Windows and Linux are the Pokebots Desktop beta, which has no update feed.
+const MANUAL_UPDATES_SPEC: DownloadSpec = { label: "Updates", value: "Manual" };
+
+/** The SHA-256 list of the release that the installer button of the system downloads. */
+function checksumsLink(platform: "windows" | "linux") {
+  return { label: "Open SHA256SUMS.txt", href: `${POKEBOTS_DOWNLOAD_LINKS[platform]}?file=checksums` };
+}
 
 const COMPUTER_STEP: DownloadStep = {
   text: "Install Pokebots on the Mac, Windows or Linux computer that runs your agents, and sign in to your Pokebots account.",
@@ -129,14 +133,13 @@ const ANDROID_APK = {
     ],
   },
   notes: [
-    "The APK is the build that Google Play has, with the same signature.",
+    "The APK is for a phone with a 64-bit ARM processor.",
     "With the APK, the app tells you when a new version is ready. Download the APK from this page again and install it over the app. You keep your sign-in.",
-    "Notifications come through Google's push service. A phone with no Google Play services gets none.",
+    "The APK build gets no push notifications.",
   ],
   question: {
     question: "Can I install Pokebots for Android without Google Play?",
-    answer:
-      "Yes. Download the APK from this page and open it on your phone. It is the build that Google Play has, and it is free.",
+    answer: "Yes. Download the APK from this page and open it on your phone. It is free.",
   },
 } satisfies {
   installer: DownloadInstaller;
@@ -158,7 +161,7 @@ export const DOWNLOAD_PAGES: Record<DownloadPagePlatform, DownloadPageContent> =
     name: "macOS",
     title: "Download Pokebots for Mac: AI agent app for macOS",
     description:
-      "Download Pokebots for macOS 13 or later on Apple silicon or Intel. A free app that runs Codex, Claude Code, Gemini and Grok agents as a team on your Mac.",
+      "Download Pokebots for macOS 13 or later on Apple silicon. A free app that runs Codex, Claude Code, Gemini and Grok agents as a team on your Mac.",
     heading: "Pokebots for Mac",
     intro:
       "Run a team of AI agents on your Mac with the ChatGPT, Claude, Gemini or Grok plan you already pay for, or with your own model. Your chats and files stay on your Mac.",
@@ -169,22 +172,16 @@ export const DOWNLOAD_PAGES: Record<DownloadPagePlatform, DownloadPageContent> =
         detail: "For a Mac with M1 or newer",
         href: POKEBOTS_DOWNLOAD_LINKS.macos,
       },
-      {
-        label: "Download for Intel Mac",
-        shortLabel: "Intel",
-        detail: "For a Mac with an Intel processor",
-        href: POKEBOTS_ALTERNATE_DOWNLOAD_LINKS.macos,
-      },
     ],
     specs: [
       { label: "System", value: "macOS 13 Ventura or later" },
-      { label: "Processor", value: "Apple silicon or Intel" },
+      { label: "Processor", value: "Apple silicon" },
       { label: "File", value: "DMG, notarized by Apple" },
       UPDATES_SPEC,
     ],
     installSteps: [
       {
-        text: "Download the DMG for your Mac. To find which one you need, open the Apple menu and choose About This Mac: a “Chip” line means Apple silicon, a “Processor” line means Intel.",
+        text: "Download the DMG. Your Mac needs Apple silicon: open the Apple menu, choose About This Mac and look for a “Chip” line. A Mac with a “Processor” line has an Intel processor, and there is no build for it.",
       },
       { text: "Open the DMG and drag Pokebots to the Applications folder." },
       {
@@ -202,21 +199,21 @@ export const DOWNLOAD_PAGES: Record<DownloadPagePlatform, DownloadPageContent> =
       { question: "Is Pokebots free on Mac?", answer: FREE_ANSWER },
       {
         question: "Does Pokebots run on an Intel Mac?",
-        answer: "Yes. Download the Intel installer. It needs macOS 13 or later, like the Apple silicon one.",
+        answer: "No. Pokebots for Mac needs Apple silicon (M1 or newer). There is no build for Intel Macs.",
       },
       providersQuestion("a Mac"),
     ],
-    operatingSystem: "macOS 13 or later (Apple silicon or Intel)",
+    operatingSystem: "macOS 13 or later (Apple silicon)",
   },
   windows: {
     platform: "windows",
     name: "Windows",
     title: "Download Pokebots for Windows: AI agent app for Windows 10 and 11",
     description:
-      "Download Pokebots for Windows 10 or 11 on x64. A free app that runs Codex, Claude Code, Gemini and Grok agents as a team on your PC.",
+      "Download Pokebots Desktop for Windows 10 or 11 on x64. A free beta app that runs Codex, Claude Code, Gemini and Grok agents as a team on your PC.",
     heading: "Pokebots for Windows",
     intro:
-      "Run a team of AI agents on your PC with the ChatGPT, Claude, Gemini or Grok plan you already pay for, or with your own model. Your chats and files stay on your PC.",
+      "Run a team of AI agents on your PC with the ChatGPT, Claude, Gemini or Grok plan you already pay for, or with your own model. Your chats and files stay on your PC. The Windows app is a beta with the name Pokebots Desktop.",
     installers: [
       {
         label: "Download for Windows",
@@ -228,30 +225,34 @@ export const DOWNLOAD_PAGES: Record<DownloadPagePlatform, DownloadPageContent> =
     specs: [
       { label: "System", value: "Windows 10 or 11" },
       { label: "Processor", value: "x64, Intel or AMD" },
-      { label: "File", value: "Installer (.exe)" },
-      UPDATES_SPEC,
+      { label: "File", value: "Installer (.exe), not code-signed" },
+      MANUAL_UPDATES_SPEC,
     ],
     installSteps: [
       { text: "Download the installer." },
       {
-        text: "Run the installer. For a new release, Windows can show “Windows protected your PC”. Select More info, make sure that the publisher is SYNTHETIFY LABS, then select Run anyway.",
+        text: "Check the file before you run it. In PowerShell, in the folder of the download, run this command and compare the result with the line for the .exe file in SHA256SUMS.txt.",
+        code: "Get-FileHash .\\Pokebots-*-win-x64.exe",
+        link: checksumsLink("windows"),
       },
-      { text: "The installer installs Pokebots for your user and opens it. Later, open it from the Start menu." },
+      {
+        text: "Run the installer. It is not code-signed, so Windows can show “Windows protected your PC”. If the checksum is the same, select More info, then Run anyway.",
+      },
+      { text: "The installer installs Pokebots Desktop for your user. Open it from the Start menu." },
       CONNECT_STEP,
     ],
     extraSections: [],
     notes: [
-      UPDATES_NOTE,
+      "Pokebots Desktop for Windows does not update itself. To update it, download the new installer from this page and run it.",
       NETWORK_NOTE,
       "There is no build for Windows on Arm yet.",
-      "To check the installer before you run it, compare its checksum with the one on the GitHub release, or check the GitHub build attestation.",
     ],
     faq: [
       { question: "Is Pokebots free on Windows?", answer: FREE_ANSWER },
       {
         question: "Why does Windows warn about the installer?",
         answer:
-          "The installer is code-signed by SYNTHETIFY LABS, but SmartScreen can warn about a new release until enough people download it. Select More info, make sure that the publisher is SYNTHETIFY LABS, then select Run anyway. The source code and every release build are public on GitHub, where you can check the checksum and the build attestation.",
+          "The installer is not code-signed, so SmartScreen does not know its publisher. Download it only from this page, and compare its SHA-256 checksum with SHA256SUMS.txt from the same release. If the two are the same, select More info, then Run anyway.",
       },
       providersQuestion("Windows"),
     ],
@@ -260,95 +261,74 @@ export const DOWNLOAD_PAGES: Record<DownloadPagePlatform, DownloadPageContent> =
   linux: {
     platform: "linux",
     name: "Linux",
-    title: "Download Pokebots for Linux: AI agent app as an AppImage",
+    title: "Download Pokebots for Linux: AI agent app for Debian and Ubuntu",
     description:
-      "Download Pokebots for Linux as an AppImage for x64 or arm64. A free app that runs Codex, Claude Code, Gemini and Grok agents as a team on your computer.",
+      "Download Pokebots Desktop for Debian or Ubuntu on x64 as a .deb package. A free beta app that runs Codex, Claude Code, Gemini and Grok agents as a team on your computer.",
     heading: "Pokebots for Linux",
     intro:
-      "Run a team of AI agents on your Linux computer with the ChatGPT, Claude, Gemini or Grok plan you already pay for, or with your own model. Your chats and files stay on your computer.",
+      "Run a team of AI agents on your Linux computer with the ChatGPT, Claude, Gemini or Grok plan you already pay for, or with your own model. Your chats and files stay on your computer. The Linux app is a beta with the name Pokebots Desktop.",
     installers: [
       {
         label: "Download for Linux x64",
-        shortLabel: "x64",
-        detail: "When uname -m shows x86_64",
+        shortLabel: "x64 .deb",
+        detail: "For Debian or Ubuntu, when uname -m shows x86_64",
         href: POKEBOTS_DOWNLOAD_LINKS.linux,
-      },
-      {
-        label: "Download for Linux arm64",
-        shortLabel: "arm64",
-        detail: "When uname -m shows aarch64",
-        href: POKEBOTS_ALTERNATE_DOWNLOAD_LINKS.linux,
       },
     ],
     specs: [
-      { label: "System", value: "Any 64-bit distribution" },
-      { label: "Processor", value: "x64 or arm64" },
-      { label: "File", value: "AppImage" },
-      UPDATES_SPEC,
+      { label: "System", value: "Debian or Ubuntu" },
+      { label: "Processor", value: "x64" },
+      { label: "File", value: ".deb package" },
+      MANUAL_UPDATES_SPEC,
     ],
     installSteps: [
       {
-        text: "Download the AppImage for your processor. To find which one you need, run this command: x86_64 means x64, and aarch64 means arm64.",
+        text: "Download the .deb file. Your computer must show x86_64 for this command. There is no arm64 build.",
         code: "uname -m",
       },
-      { text: "Make the AppImage executable.", code: "chmod +x OpenBot-*.AppImage" },
       {
-        text: "Run it. On the first start, Pokebots adds itself to your app launcher, so that openbot:// links open it.",
-        code: "./OpenBot-*.AppImage",
+        text: "Check the file. In the folder of the download, run this command and compare the result with the line for the .deb file in SHA256SUMS.txt.",
+        code: "sha256sum Pokebots-*-linux-x64.deb",
+        link: checksumsLink("linux"),
       },
+      { text: "Install the package from the same folder.", code: "sudo apt install ./Pokebots-*-linux-x64.deb" },
+      { text: "Open Pokebots Desktop from your app menu, or run this command.", code: "pokebots-desktop" },
       CONNECT_STEP,
     ],
     extraSections: [
       {
-        title: "Ubuntu 23.10 or newer, and Debian 13",
-        steps: [
-          {
-            text: "These distributions restrict the user namespaces that the Electron sandbox needs, so Pokebots exits during launch until you install its AppArmor profile. Take the profile out of the AppImage:",
-            code: "./OpenBot-*.AppImage --appimage-extract resources/linux/openbot.apparmor",
-          },
-          {
-            text: "Install the profile, then reload AppArmor:",
-            code: "sudo install -m 0644 squashfs-root/resources/linux/openbot.apparmor /etc/apparmor.d/openbot\nsudo systemctl reload apparmor",
-          },
-          {
-            text: "The profile applies to an AppImage in ~/Applications, ~/Desktop, ~/Downloads, ~/.local/bin or /opt/OpenBot. Keep it in one of these, or edit the path in the profile before you install it. Do not start OpenBot with --no-sandbox: the sandbox is the boundary between a web page and the rest of your computer.",
-          },
-        ],
-      },
-      {
         title: "A server with no screen",
         steps: [
           {
-            text: "On Ubuntu 24.04 or 26.04 with systemd, install Pokebots as an always-on server of your account, then sign in with an email code:",
-            code: "curl -fsSL https://raw.githubusercontent.com/nightly-labs/openbot/main/scripts/install-server.sh | sudo bash\nsudo openbot login",
+            text: "The .deb package is a desktop app. To run Pokebots on a server with no screen, obey our VPS guide.",
+            link: { label: "Install Pokebots on a VPS", href: "/guides/install-pokebots-vps" },
           },
-          { text: "Then use it from the desktop app, the mobile app or openbot.run/app." },
         ],
       },
     ],
     notes: [
-      "Each release is tested on Ubuntu 24.04 on x64. Pokebots also runs on Ubuntu 26.04.",
-      UPDATES_NOTE,
+      "Each release is installed and started on Ubuntu 24.04 on x64 before it is published.",
+      "The package sets up the AppArmor profile that the app sandbox needs.",
+      "Pokebots Desktop for Linux does not update itself. To update it, download the new .deb file from this page and install it in the same way.",
       NETWORK_NOTE,
-      "Remote desktop works with the x64 AppImage in an X11 session, such as Xorg or Xvfb. It does not work under Wayland, and the arm64 AppImage does not include it.",
+      "Remote desktop works in an X11 session, such as Xorg or Xvfb. It does not work under Wayland.",
     ],
     faq: [
       {
         question: "Is there an AI agent app for Linux?",
         answer:
-          "Yes. Pokebots runs on Linux as an AppImage for x64 and arm64. It runs Codex, Claude Code, Gemini, Grok and OpenCode agents as a team, with the plans you already pay for or a local model.",
+          "Yes. Pokebots Desktop runs on Debian and Ubuntu on x64. It runs Codex, Claude Code, Gemini, Grok and OpenCode agents as a team, with the plans you already pay for or a local model.",
       },
       {
-        question: "Why does Pokebots exit at once on Ubuntu?",
-        answer:
-          "Ubuntu 23.10 and newer, and Debian 13, restrict the user namespaces that the Electron sandbox needs. Install the AppArmor profile that ships in the AppImage, as the steps on this page show.",
+        question: "Which Linux distributions can install it?",
+        answer: "Debian and Ubuntu on x64, with the .deb package. There is no AppImage and no RPM package.",
       },
       {
         question: "Does Pokebots run on arm64 Linux?",
-        answer: "Yes. Download the arm64 AppImage. It has the features of the x64 AppImage except remote desktop.",
+        answer: "No. There is no arm64 build for Linux.",
       },
     ],
-    operatingSystem: "Linux (x64 or arm64)",
+    operatingSystem: "Debian or Ubuntu Linux (x64)",
   },
   ios: {
     platform: "ios",
@@ -436,7 +416,7 @@ export const DOWNLOAD_PAGES: Record<DownloadPagePlatform, DownloadPageContent> =
 export const DOWNLOAD_HUB = {
   title: "Download Pokebots for Mac, Windows and Linux",
   description:
-    "Download Pokebots, the free app that runs AI agents as a team on your computer. For macOS 13 or later, Windows 10 or later, and Linux on x64 or arm64.",
+    "Download Pokebots, the free app that runs AI agents as a team on your computer. For macOS 13 or later on Apple silicon, Windows 10 or later on x64, and Debian or Ubuntu on x64.",
   heading: "Download Pokebots",
   intro:
     "Free for Mac, Windows and Linux, with apps for iPhone and Android. Get the installer for this computer, or choose a system below for its requirements and install steps.",

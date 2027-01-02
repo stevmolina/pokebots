@@ -22,6 +22,8 @@ export const messages = {
   "server.connection.loading": "טוען את {name}",
   "server.connection.connecting": "מתחבר אל {name}",
   "server.connection.reconnecting": "מתחבר מחדש אל {name}",
+  "server.connection.offline": "{name} לא מקוון",
+  "server.connection.offlineHint": "הסוכנים שלו יענו שוב כשיחזור.",
   "server.connection.blocked": "{name} דורש את תשומת לבך",
   "server.connection.nextRetry": "הניסיון הבא בעוד {seconds} שניות.",
   "server.connection.wakeHint": "אפשר להשתמש בסביבת העבודה הזו או לבחור ניסיון חוזר כדי להפעיל את השרת.",

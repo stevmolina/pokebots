@@ -402,7 +402,7 @@ app (`/Applications/Pokebots.app`), which `electron-builder.custom.yml` builds. 
   here for joined servers before the copy and before it quits. A busy or silent app keeps the
   approval for the next check. Older apps must exit normally. The job installs the build, opens
   it and keeps the 3 newest backups in
-  `~/OpenBot/backups/` and restores the previous app if the new app fails to start.
+  `~/Pokebots/backups/` (`~/OpenBot/backups/` while the agent folder has not moved) and restores the previous app if the new app fails to start.
 - The source says "Pokebots"; no build step renames text. `scripts/custom-build-install.sh` sets
   `OPENBOT_BRAND_AUTH_API_URL` and `OPENBOT_BRAND_SIGNAL_URL` for the build, and
   `scripts/service-defaults.ts` makes the app use them when nothing else is set at start.

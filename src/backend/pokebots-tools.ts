@@ -663,13 +663,13 @@ export const POKEBOTS_TOOL_DEFINITIONS: readonly PokebotsToolDefinition[] = [
   {
     name: START_TASK_TOOL,
     description:
-      "Open a sidebar chat when the user asks for a new thread, chat or session, even from a side thread. Its progress and result stay there. Give a title and full brief. Use start_agent_task for helpers. Task limits apply. Optional provider, model and reasoningEffort from list_models apply only to the new chat.",
+      "Open a requested sidebar chat with a title and full brief. Results stay there. Use start_agent_task for helpers. Omit machine for Auto.",
     shape: startTaskToolSchema.shape,
   },
   {
     name: START_AGENT_TASK_TOOL,
     description:
-      "Start a helper in this chat (default self). Give a full brief, no history is shared. Keep working until the result arrives here. Before reporting alternate success check worker_takeover with the returned threadId. Model options from list_models apply only to this worker.",
+      "Start a helper (default self). Give the full brief. No history is shared. Keep working. Before alternate success check worker_takeover by threadId. Omit machine for Auto.",
     shape: startAgentTaskToolSchema.shape,
   },
   {

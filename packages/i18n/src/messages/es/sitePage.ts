@@ -80,14 +80,13 @@ export const messages = {
   "sitePage.report.home": "Ir a la página de inicio",
   "sitePage.pricing.title": "Precios de Pokebots",
   "sitePage.pricing.description":
-    "Servidores alojados y una licencia para equipos. Pokebots es gratis para uso personal en tu propio equipo.",
+    "Una licencia para equipos. Pokebots es gratis para uso personal en tu propio ordenador.",
   "sitePage.pricing.heading": "Precios",
   "sitePage.pricing.personal.title": "El uso personal es gratis",
   "sitePage.pricing.personal.body":
     "Todas las funciones, en tu propio equipo, con los planes de IA que ya pagas. Sin servidor y sin licencia.",
   "sitePage.pricing.enterprise.title": "Empresas",
-  "sitePage.pricing.enterprise.body":
-    "Servidores más grandes, más de {count} miembros o cualquier otra cosa que necesites. Con soporte empresarial.",
+  "sitePage.pricing.enterprise.body": "Más de {count} miembros, o cualquier otra cosa que necesites.",
   "sitePage.pricing.enterprise.contact": "Contactar con ventas",
   "sitePage.pricing.consent.statement": "Declaro que acepto {policy}, {terms}.",
   "sitePage.pricing.consent.policy": "la política de privacidad",

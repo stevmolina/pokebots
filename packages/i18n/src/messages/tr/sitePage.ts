@@ -78,14 +78,13 @@ export const messages = {
   "sitePage.report.home": "Ana sayfaya git",
   "sitePage.pricing.title": "Pokebots fiyatlandırması",
   "sitePage.pricing.description":
-    "Barındırılan sunucular ve ekipler için lisans. Pokebots, kendi bilgisayarınızda kişisel kullanım için ücretsizdir.",
+    "Ekipler için lisans. Pokebots, kendi bilgisayarında kişisel kullanım için ücretsizdir.",
   "sitePage.pricing.heading": "Fiyatlandırma",
   "sitePage.pricing.personal.title": "Kişisel kullanım ücretsizdir",
   "sitePage.pricing.personal.body":
     "Tüm özellikler, kendi bilgisayarınızda, zaten ödediğiniz yapay zekâ planlarıyla. Sunucu ve lisans gerekmez.",
   "sitePage.pricing.enterprise.title": "Kurumsal",
-  "sitePage.pricing.enterprise.body":
-    "Daha büyük sunucular, {count} üyeden fazlası veya ihtiyacınız olan her şey. Kurumsal destekle.",
+  "sitePage.pricing.enterprise.body": "{count} üyeden fazlası veya ihtiyacın olan başka her şey.",
   "sitePage.pricing.enterprise.contact": "Satış ekibine ulaşın",
   "sitePage.pricing.consent.statement": "{policy}, {terms} kabul ettiğimi beyan ederim.",
   "sitePage.pricing.consent.policy": "Gizlilik politikasını",

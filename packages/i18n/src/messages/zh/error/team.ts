@@ -217,5 +217,6 @@ export const messages = {
   "error.team.sharedRoomLeaveBeforeDelete": "请先退出此共享房间，再删除聊天。",
   "error.team.sharedRoomGuestToolsOff": "其他人在此房间中已无法使用你的机器人的工具。请先允许，再继续此任务。",
   "error.team.sharedRoomAliasTaken": "该别名已被使用。",
+  "error.team.sharedRoomBotsFull": "一个房间最多可加入你的 24 个机器人。",
   "error.team.sharedRoomFeatureMissing": "Rooms 暂时无法执行此操作。",
 } as const satisfies PartialTranslation<typeof source>;

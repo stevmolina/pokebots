@@ -22,7 +22,7 @@ import { useText } from "@pokebots/ui/text";
 import type { JSX } from "@solidjs/web";
 import { createEffect, createSignal, createUniqueId, Show } from "solid-js";
 import { addressChip, PeopleField, type PeopleFieldProps, type PersonChip } from "./PeopleField";
-import { type RoomBot, RoomBotPicker } from "./RoomBotPicker";
+import { type RoomBot, RoomBotPicker, type RoomBotsStatus } from "./RoomBotPicker";
 
 interface RoomServer {
   id: string;
@@ -196,6 +196,7 @@ type ContactsProps = Pick<PeopleFieldProps, "contacts" | "onQuery" | "handles">;
 
 interface BotProps {
   bots: RoomBot[];
+  botsStatus?: RoomBotsStatus | undefined;
   server: RoomServerChoice;
 }
 
@@ -295,7 +296,7 @@ export function CreateRoomDialogView(
         </Field>
       </Show>
       <ServerField {...props.server} />
-      <RoomBotPicker bots={props.bots} chosen={bots().chosen()} onChange={bots().setChosen} />
+      <RoomBotPicker read={props.botsStatus} bots={props.bots} chosen={bots().chosen()} onChange={bots().setChosen} />
       <Show when={joining()}>
         <Text class="shared-block" tone="muted" variant="body-sm">
           {t("sharedRooms.joinHistory")}
@@ -363,7 +364,7 @@ export function JoinRoomDialogView(
         )}
       </Show>
       <ServerField {...props.server} />
-      <RoomBotPicker bots={props.bots} chosen={bots.chosen()} onChange={bots.setChosen} />
+      <RoomBotPicker read={props.botsStatus} bots={props.bots} chosen={bots.chosen()} onChange={bots.setChosen} />
       <Text class="shared-block" tone="muted" variant="body-sm">
         {t(props.from ? "sharedRooms.joinHistory" : "sharedRooms.privacy")}
       </Text>

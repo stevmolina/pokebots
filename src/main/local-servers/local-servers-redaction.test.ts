@@ -172,6 +172,25 @@ describe("servers on this computer", () => {
     expect(log).not.toContain(secret);
   });
 
+  it("tells a published server to close its device connections and to connect again", async () => {
+    const spawned: Spawned[] = [];
+    const local = servers(
+      (input) => Effect.succeed(summary(input)),
+      () => undefined,
+      spawned,
+    );
+    await Effect.runPromise(local.load());
+    await Effect.runPromise(local.initialize());
+    await Effect.runPromise(local.create(READY.serverName, "device"));
+    local.setAway(true);
+    local.setAway(false);
+    await Effect.runPromise(local.stop());
+
+    const written = spawned[0]?.child.input.stdin.join("") ?? "";
+    expect(written.indexOf('{"type":"away","away":true}')).toBeGreaterThan(-1);
+    expect(written.indexOf('{"type":"away","away":false}')).toBeGreaterThan(written.indexOf('"away":true'));
+  });
+
   it.each(["darwin", "win32"] as const)(
     "gives the machine token only to the child's control pipe on %s",
     async (platform) => {

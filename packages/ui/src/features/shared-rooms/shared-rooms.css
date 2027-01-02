@@ -67,6 +67,12 @@
   font-size: var(--pokebots-text-sm);
   line-height: var(--pokebots-leading-sm);
 }
+.shared-bots-failed {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--pokebots-space-2);
+}
 .shared-default-permission {
   margin-bottom: var(--pokebots-space-2);
 }

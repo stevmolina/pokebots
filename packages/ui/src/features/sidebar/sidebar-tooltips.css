@@ -79,3 +79,30 @@
   color: var(--pokebots-text-muted);
   font-size: var(--pokebots-text-sm);
 }
+
+/* The machine of a bot: its mark and name, under the name of the bot. */
+.sidebar-name-tooltip-machine {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: var(--pokebots-space-1-5);
+  color: var(--pokebots-text-secondary);
+  font-size: var(--pokebots-text-sm);
+}
+
+.sidebar-name-tooltip-machine-mark {
+  display: grid;
+  width: var(--pokebots-icon-sm);
+  height: var(--pokebots-icon-sm);
+  flex: none;
+  place-items: center;
+}
+
+.sidebar-name-tooltip-machine-mark > * {
+  width: 100%;
+  height: 100%;
+}
+
+.sidebar-name-tooltip-machine-mark > .server-rail-logo.ui-machine-icon {
+  background: transparent;
+}

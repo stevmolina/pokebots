@@ -1,5 +1,6 @@
-import { AUTO_MACHINE_ID, HOME_MACHINE_ID } from "@pokebots/contracts/ipc";
+import { type AgentTaskRuntime, AUTO_MACHINE_ID, HOME_MACHINE_ID } from "@pokebots/contracts/ipc";
 import { useSyncExternalStore } from "react";
+import { runOnOf } from "../../agents/model/run-on";
 
 /**
  * The machine that a new thread of an agent starts on, when the person picked one in the Run on sheet
@@ -19,6 +20,16 @@ export function draftRunOn(serverId: string, agentId: string, localId?: string):
 export function draftMachineId(pick: string | undefined, supportsAuto: boolean): string {
   if (pick && pick !== AUTO_MACHINE_ID) return pick;
   return supportsAuto ? AUTO_MACHINE_ID : HOME_MACHINE_ID;
+}
+
+/** The placement for the first message or a live-voice reservation. Server accounts run on Home. */
+export function draftStartRunOn(
+  pick: string | undefined,
+  runtime: AgentTaskRuntime | undefined,
+  placement: { supported: boolean; auto: boolean },
+): string | null {
+  if (!placement.supported || runtime?.providerAccountId) return null;
+  return runOnOf(draftMachineId(pick, placement.auto));
 }
 
 /** A machine id, Auto, or null to clear the choice. */

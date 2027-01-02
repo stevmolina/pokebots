@@ -62,7 +62,7 @@ export function ChatMessageGesture({
   onHold,
 }: PropsWithChildren<{
   /** The side of the chat the bubble sits on. */
-  align?: "start" | "end";
+  align?: "start" | "end" | "stretch";
   /** The text is selected in the bubble: the handles get the touches, not the swipe. */
   selecting: boolean;
   onReply?: () => void;
@@ -154,7 +154,11 @@ export function ChatMessageGesture({
   }, [canReply, canHold, canRevealTime, offset, pressScale, listSwipe, timeReveal]);
 
   return (
-    <View className={align === "end" ? "max-w-full self-end" : "max-w-[92%] self-start"}>
+    <View
+      className={
+        align === "stretch" ? "self-stretch" : align === "end" ? "max-w-full self-end" : "max-w-[92%] self-start"
+      }
+    >
       {iconShown ? (
         <Animated.View pointerEvents="none" className="absolute bottom-0 top-0 left-0 justify-center" style={iconStyle}>
           <Reply color={muted} size={22} style={MIRROR_IN_RTL} />

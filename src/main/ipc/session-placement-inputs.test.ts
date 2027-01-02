@@ -55,9 +55,9 @@ describe("starting a side thread with a machine", () => {
     expect(parseStartAgentTask({ ...base, runOn: "runner-1" }).runOn).toBe("runner-1");
   });
 
-  it("leaves runOn out when it is missing or null", () => {
+  it("distinguishes no machine choice from an explicit home choice", () => {
     expect(parseStartAgentTask(base)).not.toHaveProperty("runOn");
-    expect(parseStartAgentTask({ ...base, runOn: null })).not.toHaveProperty("runOn");
+    expect(parseStartAgentTask({ ...base, runOn: null })).toHaveProperty("runOn", null);
   });
 
   it("refuses a runOn that is not a runner id", () => {

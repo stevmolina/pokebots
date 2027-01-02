@@ -23,6 +23,8 @@ export const messages = {
   "server.connection.loading": "Wczytywanie: {name}",
   "server.connection.connecting": "Łączenie z: {name}",
   "server.connection.reconnecting": "Ponowne łączenie z: {name}",
+  "server.connection.offline": "{name} jest offline",
+  "server.connection.offlineHint": "Jego agenci odpowiedzą, gdy wróci.",
   "server.connection.blocked": "{name} wymaga twojej uwagi",
   "server.connection.nextRetry": "Następna próba za {seconds} s.",
   "server.connection.wakeHint": "Użyj tego obszaru roboczego lub wybierz „Ponów”, aby uruchomić serwer.",

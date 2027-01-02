@@ -12,6 +12,7 @@ import {
   applySharedRoomSettings,
   SHARED_ROOM_AGENT_LIMIT,
   SHARED_ROOM_DEFAULT_SETTINGS,
+  type SharedRoomAgent,
   type SharedRoomConnection,
   type SharedRoomContact,
   type SharedRoomFeature,
@@ -29,6 +30,7 @@ import {
 import {
   SHARED_ROOM_GUEST_PREFIX,
   type StoredSharedRoom,
+  sharedRoomBotsElsewhere,
   sharedRoomStopped,
   sharedRoomView,
   storedSharedRoom,
@@ -60,6 +62,7 @@ const INVITATION_POLL_MS = 60_000;
 const LINK_USES = 25;
 const LINK_HOURS = 24 * 7;
 const NAME_LIMIT = 80;
+const LISTED_LIMIT = 200;
 
 type ErrorKey =
   | "error.team.roomsRequestFailed"
@@ -71,6 +74,7 @@ type ErrorKey =
   | "error.team.bridgeNotLinked"
   | "error.team.bridgeRoomLinked"
   | "error.team.sharedRoomAliasTaken"
+  | "error.team.sharedRoomBotsFull"
   | "error.team.sharedRoomFeatureMissing"
   | "error.backend.channelMemberUnavailable"
   | "error.backend.channelArchiveRunning";
@@ -98,8 +102,10 @@ export class SharedRoomsService {
   readonly #scope = Scope.makeUnsafe();
   #account: { at: number; value: Account | null } | null = null;
   #invitations: { at: number; value: SharedRoomInvitation[] } | null = null;
-  readonly #bots = new Map<string, string>();
+  /** What this server last wrote for each room: its own bots, and the list that the write made. */
+  readonly #bots = new Map<string, { signature: string; list: string }>();
   readonly #botWrites = Semaphore.makeUnsafe(1);
+  readonly #memberWrites = Semaphore.makeUnsafe(1);
   /** The accepts and opens that run now, by invitation or room. */
   readonly #opening = new Map<string, Deferred.Deferred<string, SharedRoomsError>>();
 
@@ -300,7 +306,11 @@ export class SharedRoomsService {
     return { connected: true, ...(room ? { room } : {}), ...more };
   }
 
-  /** Lists my agents of a room on the service, when it keeps such a list and it changed. */
+  /**
+   * Lists my agents of a room on the service, when it keeps such a list and it changed. The service keeps
+   * one list for my account and each write replaces it, so this server keeps the bots of my other machines
+   * in it, and puts its own back when a host with an older version replaced the list.
+   */
   readonly #publishBots = Effect.fn("SharedRoomsService.publishBots")(function* (
     this: SharedRoomsService,
     channelId: string,
@@ -311,11 +321,10 @@ export class SharedRoomsService {
     if (channel.archived || room.connection === "removed") return;
     const agents = this.options.agents();
     const previous = room.people.find((person) => person.you)?.agents ?? [];
-    const seen = new Set<string>();
     const bots = channel.members
       .flatMap((member) => agents.find((agent) => agent.id === member.agentId) ?? [])
       .map((agent) => ({ agent, name: agent.name.trim().slice(0, 60) }))
-      .filter(({ name }) => name && !seen.has(name.toLowerCase()) && seen.add(name.toLowerCase()))
+      .filter(({ name }) => name)
       .slice(0, SHARED_ROOM_AGENT_LIMIT)
       .map(({ agent, name }) => {
         const open = !room.settings.paused && sharedRoomBotGuestPermission(room.settings, agent.id) !== "off";
@@ -324,19 +333,119 @@ export class SharedRoomsService {
         return { id: agent.id, name, open, ...(look ? { look } : {}) };
       });
     const signature = JSON.stringify(bots);
-    if (this.#bots.get(channelId) === signature) return;
+    const written = this.#bots.get(channelId);
+    if (written?.signature === signature && written.list === listKey(previous)) return;
+    let list: SharedRoomAgent[] = bots;
     if (room.features.includes("bots")) {
       if (room.connection !== "ok") return;
-      const reply = yield* this.#call(`${root}/bots`, { bots }).pipe(Effect.catch(() => Effect.succeed(null)));
+      // A host from before `listed` kept no record: what it listed of its own bots is in the last list.
+      const local = new Set(agents.map((agent) => agent.id));
+      const listedBefore = room.listed ?? previous.flatMap((bot) => (bot.id && local.has(bot.id) ? [bot.id] : []));
+      const members = bots.map((bot) => ({ id: bot.id, name: bot.name }));
+      const others = yield* this.#otherBots(root, room.me.id, { listed: listedBefore }, members);
+      if (!others) return;
+      // What is listed already stays first, so two machines do not push each other out at the limit.
+      const listedNow = new Set(previous.map((bot) => bot.id));
+      list = [
+        ...others,
+        ...bots.filter((bot) => listedNow.has(bot.id)),
+        ...bots.filter((bot) => !listedNow.has(bot.id)),
+      ].slice(0, SHARED_ROOM_AGENT_LIMIT);
+      const reply = yield* this.#call(`${root}/bots`, { bots: list }).pipe(Effect.catch(() => Effect.succeed(null)));
       if (!reply || reply.status < 200 || reply.status >= 300) return;
     }
+    const listed = [...new Set([...(room.listed ?? []), ...bots.map((bot) => bot.id)])].slice(-LISTED_LIMIT);
+    this.#bots.set(channelId, { signature, list: listKey(list) });
     yield* this.sync.patch(channelId, (current, record) => ({
       ...current,
-      room: { ...record, people: record.people.map((person) => (person.you ? { ...person, agents: bots } : person)) },
+      room: {
+        ...record,
+        listed,
+        people: record.people.map((person) => (person.you ? { ...person, agents: list } : person)),
+      },
     }));
-    this.#bots.set(channelId, signature);
     if (room.features.includes("bots"))
       logger.info("The agents of a shared room were listed.", { roomId: bridge.roomId, count: bots.length });
+  });
+
+  /** The bots that my other machines listed. Null when the list cannot be read: a write then would drop them. */
+  readonly #otherBots = Effect.fn("SharedRoomsService.otherBots")(function* (
+    this: SharedRoomsService,
+    root: string,
+    personId: string,
+    record: Pick<StoredSharedRoom, "listed">,
+    members: { id: string; name: string }[],
+  ): Effect.fn.Return<SharedRoomAgent[] | null, SharedRoomsError> {
+    const detail = yield* this.#ask(decodeRoomDetail, root).pipe(Effect.catch(() => Effect.succeed(null)));
+    if (!detail) return null;
+    const mine = detail.members.find((member) => member.id === personId)?.bots ?? [];
+    return sharedRoomBotsElsewhere(
+      mine.map((bot) => ({
+        ...(bot.id ? { id: bot.id } : {}),
+        name: bot.name,
+        open: bot.open === true,
+        ...(bot.look ? { look: bot.look } : {}),
+      })),
+      record,
+      members,
+    );
+  });
+
+  /**
+   * Puts chosen bots in a chat that does not have them: one that was there already, or one that another
+   * request made while this one waited.
+   */
+  readonly #addBots = Effect.fn("SharedRoomsService.addBots")(function* (
+    this: SharedRoomsService,
+    channelId: string,
+    agentIds: string[],
+    owner: Owner,
+    guests: SharedRoomGuests,
+  ) {
+    const add = Effect.gen({ self: this }, function* () {
+      const { channel, room } = yield* this.#linked(channelId);
+      const members = channel.members.map((member) => member.agentId);
+      const added = [...new Set(agentIds)].filter((id) => !members.includes(id));
+      if (!added.length) return false;
+      // The list holds the bots of all my machines. A bot past the limit would not get in, with no word.
+      const listed = room.people.find((person) => person.you)?.agents ?? [];
+      const total = new Set([...listed.flatMap((bot) => bot.id ?? []), ...members, ...added]).size;
+      if (total > SHARED_ROOM_AGENT_LIMIT) return yield* refused("error.team.sharedRoomBotsFull");
+      // The default of the room stays. A person who asks for "only me" gets that for the new bots.
+      if (guests === "off" && room.settings.guests !== "off")
+        yield* this.sync.patch(channelId, (bridge, record) => ({
+          ...bridge,
+          room: {
+            ...record,
+            settings: applySharedRoomSettings(record.settings, {
+              botGuests: Object.fromEntries(added.map((id) => [id, "off" as const])),
+            }),
+          },
+        }));
+      yield* this.options.channels
+        .command(
+          {
+            type: "save",
+            operationId: randomUUID(),
+            channelId,
+            update: true,
+            draft: {
+              name: channel.name,
+              title: channel.title,
+              instructions: channel.instructions,
+              members: [...members, ...added].map((agentId) => ({ agentId })),
+              leadAgentId: null,
+              isolated: true,
+            },
+          },
+          owner,
+        )
+        .pipe(Effect.mapError((failure) => new SharedRoomsError({ cause: failure.cause })));
+      return true;
+    });
+    if (!(yield* this.#memberWrites.withPermit(add))) return;
+    yield* this.#botWrites.withPermit(this.#publishBots(channelId)).pipe(Effect.ignore);
+    this.options.notify();
   });
 
   /** Runs one open for each key. A second caller gets the result of the first one. */
@@ -508,7 +617,10 @@ export class SharedRoomsService {
     guests: SharedRoomGuests,
     { fresh = false, accepted = false } = {},
   ): Effect.Effect<string, SharedRoomsError> {
-    return this.#once(`room:${target.id}`, this.#makeRoom(account, owner, target, agentIds, guests, fresh, accepted));
+    return this.#once(
+      `room:${target.id}`,
+      this.#makeRoom(account, owner, target, agentIds, guests, fresh, accepted),
+    ).pipe(Effect.tap((channelId) => this.#addBots(channelId, agentIds, owner, guests)));
   }
 
   /** Invites each person. One failure leaves the others, and the room stays. */
@@ -644,6 +756,7 @@ export class SharedRoomsService {
           });
         });
         const channelId = yield* this.#once(`invite:${request.invitationId}`, accept);
+        yield* this.#addBots(channelId, request.agentIds, owner, request.guests);
         return this.#answer(channelId, { channelId });
       }
       case "decline": {
@@ -809,6 +922,11 @@ export class SharedRoomsService {
       ? Effect.void
       : Effect.fail(refused("error.backend.channelMemberUnavailable"));
   }
+}
+
+/** Which bots a list holds, and which of them others can ask. The order does not count. */
+function listKey(bots: readonly SharedRoomAgent[]): string {
+  return JSON.stringify(bots.map((bot) => `${bot.id ?? bot.name}:${bot.open}`).sort());
 }
 
 function waitingForOwner(json: unknown): boolean {

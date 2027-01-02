@@ -23,6 +23,8 @@ export const messages = {
   "server.connection.loading": "{name} を読み込んでいます",
   "server.connection.connecting": "{name} に接続しています",
   "server.connection.reconnecting": "{name} に再接続しています",
+  "server.connection.offline": "{name}はオフラインです",
+  "server.connection.offlineHint": "復帰すると、このマシンのエージェントが再び応答します。",
   "server.connection.blocked": "{name} で対応が必要です",
   "server.connection.nextRetry": "{seconds} 秒後に再試行します。",
   "server.connection.wakeHint": "このワークスペースを使用するか、「再試行」を選択してサーバーを起動してください。",

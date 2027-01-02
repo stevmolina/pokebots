@@ -30,7 +30,7 @@ export const COMPARE_COLLECTION: ContentCollection<"compare"> = {
       description:
         "Pokebots vs Paperclip: a desktop app with iPhone and Android apps and no VPN, or a Node.js server with an org chart and budgets. Setup, phones, price, license.",
       publishedAt: "2026-10-23",
-      updatedAt: "2026-10-24",
+      updatedAt: "2027-01-01",
       author: ADAPTED_AUTHOR,
     },
     {
@@ -39,7 +39,7 @@ export const COMPARE_COLLECTION: ContentCollection<"compare"> = {
       description:
         "Pokebots is a free, private Viktor alternative: run a team of AI agents on your own computer, with the AI plans you already pay for, no credits, and your data kept there.",
       publishedAt: "2026-10-23",
-      updatedAt: "2026-10-24",
+      updatedAt: "2027-01-01",
       author: ADAPTED_AUTHOR,
     },
     {
@@ -48,7 +48,7 @@ export const COMPARE_COLLECTION: ContentCollection<"compare"> = {
       description:
         "Pokebots is a free, private Instinct alternative: run a team of AI agents on your own computer, keep your data there, and approve each message before it is sent.",
       publishedAt: "2026-10-15",
-      updatedAt: "2026-10-24",
+      updatedAt: "2027-01-01",
       author: ADAPTED_AUTHOR,
     },
     {
@@ -57,7 +57,7 @@ export const COMPARE_COLLECTION: ContentCollection<"compare"> = {
       description:
         "13 AI agent apps compared: Pokebots, Claude Code, Codex, Cursor, Antigravity, Devin, Manus and more. Where they run, models, price and benchmark scores.",
       publishedAt: "2026-10-03",
-      updatedAt: "2026-10-24",
+      updatedAt: "2027-01-01",
       author: ADAPTED_AUTHOR,
     },
     {
@@ -93,7 +93,7 @@ export const COMPARE_COLLECTION: ContentCollection<"compare"> = {
       description:
         "Pokebots is a free, local ChatGPT dots alternative: run a team of AI agents on your own computer, in any country, with the ChatGPT plan you already pay for.",
       publishedAt: "2026-10-02",
-      updatedAt: "2026-10-24",
+      updatedAt: "2027-01-01",
       author: ADAPTED_AUTHOR,
     },
     {
@@ -102,7 +102,7 @@ export const COMPARE_COLLECTION: ContentCollection<"compare"> = {
       description:
         "Pokebots is a free, local Devin alternative: run Codex, Claude Code, Gemini and Grok as a coding agent team on your computer, with plans you already have.",
       publishedAt: "2026-09-27",
-      updatedAt: "2026-10-24",
+      updatedAt: "2027-01-01",
       author: ADAPTED_AUTHOR,
     },
     {
@@ -111,7 +111,7 @@ export const COMPARE_COLLECTION: ContentCollection<"compare"> = {
       description:
         "Pokebots vs Claude Cowork: run Claude Code, Codex, Gemini and Grok as a team on your own computer, with the AI plans you already pay for. Compare the two.",
       publishedAt: "2026-09-27",
-      updatedAt: "2026-10-24",
+      updatedAt: "2027-01-01",
       author: ADAPTED_AUTHOR,
     },
     {
@@ -120,7 +120,7 @@ export const COMPARE_COLLECTION: ContentCollection<"compare"> = {
       description:
         "Pokebots is a free, local Manus alternative: run a team of AI agents on your own computer with the ChatGPT, Claude, Gemini or Grok plan you already pay for.",
       publishedAt: "2026-09-27",
-      updatedAt: "2026-10-24",
+      updatedAt: "2027-01-01",
       author: ADAPTED_AUTHOR,
     },
     {
@@ -129,7 +129,7 @@ export const COMPARE_COLLECTION: ContentCollection<"compare"> = {
       description:
         "Pokebots vs OpenClaw (formerly Clawdbot and Moltbot): run Codex, Claude Code, Gemini and Grok as a team on your computer, and reach them from your phone.",
       publishedAt: "2026-09-27",
-      updatedAt: "2026-10-24",
+      updatedAt: "2027-01-01",
       author: ADAPTED_AUTHOR,
     },
     {
@@ -138,7 +138,7 @@ export const COMPARE_COLLECTION: ContentCollection<"compare"> = {
       description:
         "Pokebots vs Hermes Agent: run Codex, Claude Code, Gemini and Grok as a team on your computer, with the AI plans you already pay for. Compare the two.",
       publishedAt: "2026-09-27",
-      updatedAt: "2026-10-24",
+      updatedAt: "2027-01-01",
       author: ADAPTED_AUTHOR,
     },
     {
@@ -147,7 +147,7 @@ export const COMPARE_COLLECTION: ContentCollection<"compare"> = {
       description:
         "Pokebots is a free, local alternative to Meta's Muse: run Muse Code, Codex, Claude Code and Gemini as a team on your computer, with the plans you have.",
       publishedAt: "2026-09-27",
-      updatedAt: "2026-10-24",
+      updatedAt: "2027-01-01",
       author: ADAPTED_AUTHOR,
     },
     {
@@ -158,7 +158,7 @@ export const COMPARE_COLLECTION: ContentCollection<"compare"> = {
       description:
         "Pokebots is a free, local Grok Bot alternative: run AI agents on your computer with the ChatGPT, Claude, Gemini or Grok plan you already pay for.",
       publishedAt: "2026-09-24",
-      updatedAt: "2026-10-24",
+      updatedAt: "2027-01-01",
       author: ADAPTED_AUTHOR,
     },
   ]),

@@ -28,7 +28,7 @@ import { ChatComposer } from "@/features/chat/components/chat-composer";
 import { ChatDelegatedWork } from "@/features/chat/components/chat-delegated-work";
 import { ChatEndPullRing, useChatEndPull } from "@/features/chat/components/chat-end-pull";
 import { ChatHeader } from "@/features/chat/components/chat-header";
-import { ChatMessageList } from "@/features/chat/components/chat-message-list";
+import { ChatHistoryNotice, ChatMessageList } from "@/features/chat/components/chat-message-list";
 import type { OutboxRowStatus } from "@/features/chat/components/chat-outbox-status";
 import {
   type ChatSignIn,
@@ -72,7 +72,7 @@ import {
 import type { AgentChatTarget } from "@/features/chat/model/chat-target";
 import { useTaskComposerDraft } from "@/features/chat/model/composer-drafts";
 import { takeComposerFocus, takeComposerRequest, useComposerRequest } from "@/features/chat/model/composer-requests";
-import { draftMachineId, draftRunOn } from "@/features/chat/model/draft-run-on";
+import { draftMachineId, draftRunOn, draftStartRunOn } from "@/features/chat/model/draft-run-on";
 import { draftThreadRuntime, setDraftThreadRuntime } from "@/features/chat/model/draft-thread-runtime";
 import { createLocalSessionId, isLocalSessionId, isUnstartedSession } from "@/features/chat/model/local-session";
 import { setMainSession } from "@/features/chat/model/main-session";
@@ -272,6 +272,7 @@ function AgentTaskChat({
     canReserveLiveThread,
     reserveLiveThread,
     canAutoPlaceSession,
+    canChooseSessionMachine,
     knownServerChecks,
     canAttachThreadFiles,
     attachmentSupport,
@@ -570,7 +571,7 @@ function AgentTaskChat({
           ? null
           : conversation.isError
             ? "failed"
-            : "saved";
+            : null;
   const rowsShown = useRowsAfterOpenTransition();
   const closed = task?.state === "closed";
   const canSend =
@@ -839,9 +840,13 @@ function AgentTaskChat({
       if (!isDraft) return taskId;
       if (reserved) return reserved;
       const runtime = draftThreadRuntime(serverId, agentId, localId);
-      const runOn = draftMachineId(draftRunOn(serverId, agentId, localId), canAutoPlaceSession(serverId));
+      const runOn = draftStartRunOn(draftRunOn(serverId, agentId, localId), runtime, {
+        supported: canChooseSessionMachine(serverId),
+        auto: canAutoPlaceSession(serverId),
+      });
       const id = await reserveLiveThread(
-        { agentId, ...(runtime ? { runtime } : {}), ...(runOn ? { runOn } : {}) },
+        // The home is sent as null, so a host with Auto keeps the choice of the person.
+        { agentId, ...(runtime ? { runtime } : {}), runOn },
         serverId,
       );
       setReserved(id);
@@ -1214,22 +1219,7 @@ function AgentTaskChat({
         >
           {pullOn ? <ChatEndPullRing pull={endPull} target={target} /> : null}
           <View style={{ paddingLeft: insets.left, paddingRight: insets.right }}>
-            {savedCopy ? (
-              <Typography.Paragraph
-                type="body-xs"
-                numberOfLines={2}
-                accessibilityLiveRegion="polite"
-                className="py-1.5 text-text-secondary"
-              >
-                {t(
-                  savedCopy === "waiting"
-                    ? "mobile.chat.history.savedWaiting"
-                    : savedCopy === "failed"
-                      ? "mobile.chat.history.savedFailed"
-                      : "mobile.chat.history.saved",
-                )}
-              </Typography.Paragraph>
-            ) : null}
+            <ChatHistoryNotice state={savedCopy} retry={retryHistory} />
             <ConnectionStatus server={server} usable={canSend} />
           </View>
           {showBrowserRequests

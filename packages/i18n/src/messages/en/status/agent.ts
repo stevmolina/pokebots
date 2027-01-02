@@ -146,6 +146,10 @@ export const messages = defineMessages("status.agent", {
   "status.agent.agentComputerDestroyApproval": "Delete the cloud computer {id} and everything on it.",
   "status.agent.mcpToolCall": "Run the tool {tool} of the MCP server {name}.",
   "status.agent.mcpSignInRequested": "The MCP server {name} needs a sign-in. Sign in from Marketplace, Apps, {name}.",
+  "status.agent.computerTimeUp": "Today's cloud computer time is used up. It resets at {time} UTC.",
+  "status.agent.computerTimeRoutineName": "Continue cloud computer work ({context})",
+  "status.agent.computerTimeRoutineInstruction":
+    'The cloud computer time has reset. Call pokebots.computer_start with context "{context}" and finish the work that stopped in this chat. If it is done or no longer necessary, say so in one line.',
   "status.agent.computerLiveViewReady": "The agent started a cloud computer. Open its live view from Machines.",
   "status.agent.deviceApproval": "The agent asks for a paid device. A person must approve it under Devices.",
   "status.agent.deviceSession": "The agent started a device. Open it under Devices.",

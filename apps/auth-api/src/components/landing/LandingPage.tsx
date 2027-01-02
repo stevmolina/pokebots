@@ -18,7 +18,6 @@ import { PhoneDownloadStrip } from "./PhoneDownloadStrip";
 import { PricingSection } from "./PricingSection";
 import { SiteHeader } from "./SiteHeader";
 import { useSitePath } from "./SiteText";
-import { TeamsSection } from "./TeamsSection";
 
 /** A promise and the function that resolves it. */
 function latch(): { open: () => void; opened: Promise<void> } {
@@ -185,7 +184,6 @@ function LandingPageContent() {
         <AgentNetworkSection />
         <FeaturesSection />
         <PricingSection />
-        <TeamsSection />
         <FaqSection />
         <DownloadSection />
         <ContentCallToAction />

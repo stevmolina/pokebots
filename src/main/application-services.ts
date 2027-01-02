@@ -375,6 +375,7 @@ import {
 import { HostedServerDesktopService, withHostingDeveloperKey } from "./hosted-server-service";
 import { HostedServerStartRetry } from "./hosted-server-start-retry";
 import { HostedSiteDesktopService } from "./hosted-site-service";
+import { IDLE_RELEASE_SECONDS, type IdleReleaseWork } from "./idle-release";
 import { IdleRestart } from "./idle-restart";
 import { IndependentServer } from "./independent/server";
 import { loadIngressQueueKey } from "./ingress-queue-key";
@@ -697,6 +698,10 @@ const LOCAL_ACCESS_PREFERENCE_FILE = "pokebots-local-access-v1.json";
 const EXTERNAL_LINK_PREFERENCE_FILE = "openbot-external-link-preference-v1.json";
 const REMOTE_NETWORK_ROUTE_PREFERENCE_FILE = "openbot-remote-network-route-v1.json";
 const REMOTE_CONTROL_POLICY_FILE = "openbot-remote-control-policy-v1.json";
+/** A joined server that sent browser traffic in this time still browses through this computer. */
+const EGRESS_QUIET_MS = 2 * 60_000;
+/** A request that waits longer than this no longer keeps a computer on battery awake. */
+const RECENT_REQUEST_MS = 5 * 60_000;
 const APP_BEHAVIOR_PREFERENCE_FILE = "openbot-app-behavior-preference-v1.json";
 const DYNAMIC_ISLAND_PREFERENCE_FILE = "openbot-dynamic-island-preference-v1.json";
 const BROWSER_STATE_FILE = "openbot-browser-state-v1.json";
@@ -972,6 +977,8 @@ export interface ApplicationServices {
   describeRestartReadiness: () => RestartReadiness;
   /** As above, without the turns that `pokebots-runner` keeps over a restart into an update. */
   describeUpdateReadiness: () => RestartReadiness;
+  /** What keeps a computer on battery awake, without what the windows of this app hold. */
+  describeAwayWork: () => IdleReleaseWork;
   /** Marks that the next start continues the turns that a quit into an update stops, or takes the mark back. */
   resumeAgentsAfterRestart: (resume: boolean) => void;
   hostUpdateCoordinator: HostUpdateCoordinator;
@@ -1643,15 +1650,23 @@ export async function createApplicationServices({
   );
   await runCauseEffect(agentDefaults.load());
   // Before anything reads the agent folders. A local server gets its folder from the app that starts it,
-  // and a development build never moves the folder of the installed app.
+  // and a development build never moves the folder of the installed app. A build with its own data folder
+  // that still uses the "OpenBot" data (`own-data-folder.ts`) also leaves the folders where they are.
+  const ownDataFolderName = app.isPackaged ? readOwnDataFolderName(app.getAppPath()) : null;
+  const appData = app.getPath("appData");
   const workspaceFolder =
-    localServerChild || !app.isPackaged
+    localServerChild ||
+    !app.isPackaged ||
+    (ownDataFolderName !== null && app.getPath("userData") === join(appData, PREVIOUS_WORKSPACE_FOLDER_NAME))
       ? { root: join(homedir(), PREVIOUS_WORKSPACE_FOLDER_NAME) }
       : workspaceFolderAtStart(
           {
             home: homedir(),
             userData: app.getPath("userData"),
-            otherDataFolders: [join(app.getPath("appData"), PREVIOUS_WORKSPACE_FOLDER_NAME)],
+            otherDataFolders: [PREVIOUS_WORKSPACE_FOLDER_NAME, "Pokebots", "Pokebots Desktop"].map((name) =>
+              join(appData, name),
+            ),
+            separate: ownDataFolderName !== null,
             claudeConfigFolders: claudeConfigFolders(homedir(), app.getPath("userData"), process.env),
             executablePath: process.execPath,
           },
@@ -5612,6 +5627,8 @@ export async function createApplicationServices({
     // Removes the servers deleted while signed out. Each start registers its own server.
     Effect.runFork(localServers.accountChanged());
   }
+  // Assigned below, where the services that it reads exist. Until then this server keeps its connections.
+  let childIsQuiet = (): boolean => false;
   if (localServerChild) {
     await runCauseEffect(
       startLocalServerChild({
@@ -5622,6 +5639,7 @@ export async function createApplicationServices({
         members: localServerMembers,
         marketplace: localServerMarketplace,
         continueTurns: resumeAgentsAfterRestart,
+        quiet: () => childIsQuiet(),
         readCommands: (onLine) => {
           if (localServerControl) createInterface({ input: localServerControl }).on("line", onLine);
         },
@@ -5964,6 +5982,37 @@ export async function createApplicationServices({
   // For a restart into an update of this app, which keeps the turns that the runner holds. A Host
   // Manager and `server status` keep the full answer.
   const describeUpdateReadiness = (): RestartReadiness => restartReadiness(true);
+  const describeAwayWork = (): IdleReleaseWork => {
+    const hostBlockers = host.describeRestartBlockers();
+    const egressAt = browserEgressClient.lastTrafficAt();
+    return {
+      tasks: [
+        ...service.hasActiveWork(),
+        ...(sessionRunnerClient?.hasActiveWork() ? ["session-runner"] : []),
+        ...(workflowRuntime.working() ? ["routine-run"] : []),
+        ...(localServers && localServers.workingAgents().length > 0 ? ["agent-turn"] : []),
+        // Agents of joined servers that work on this computer or browse through it.
+        ...(remoteComputerClient && remoteComputerClient.activeSince() !== null ? ["remote-computer"] : []),
+        ...(egressAt !== null && Date.now() - egressAt < EGRESS_QUIET_MS ? ["browser-egress"] : []),
+      ],
+      live: [
+        ...(service.hasLiveVoice() ? ["call"] : []),
+        ...(remoteServers.hasActiveTransfers() || hostBlockers.includes("file-transfer") ? ["file-transfer"] : []),
+        ...(hostBlockers.includes("remote-desktop") || remoteDesktop.list().some((session) => session.phase !== "error")
+          ? ["remote-desktop"]
+          : []),
+      ],
+      recent: [
+        ...(remoteServers.hasPendingRequests(RECENT_REQUEST_MS) ? ["request"] : []),
+        // A send, a change or typing of a member. Reads and polls do not count.
+        ...(Date.now() - (host.lastClientUseAt() ?? 0) < IDLE_RELEASE_SECONDS * 1_000 ? ["device-use"] : []),
+      ],
+    };
+  };
+  childIsQuiet = () => {
+    const work = describeAwayWork();
+    return work.tasks.length === 0 && work.live.length === 0 && work.recent.length === 0;
+  };
   const hostUpdateCoordinator = new HostUpdateCoordinator({
     uid: typeof process.getuid === "function" ? process.getuid() : 0,
     pid: process.pid,
@@ -6331,6 +6380,7 @@ export async function createApplicationServices({
     idleRestart,
     requiredUpdate,
     describeRestartReadiness,
+    describeAwayWork,
     describeUpdateReadiness,
     resumeAgentsAfterRestart,
     sidebarLayout,

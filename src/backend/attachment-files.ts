@@ -32,7 +32,7 @@ import { Effect, Result } from "effect";
 import { isHeldTargetError } from "./atomic-json-file";
 import { type AttachmentOperationError, attachmentCall, attachmentFailure, attachmentSync } from "./attachment-effects";
 import { sha256File } from "./file-hash";
-import { isWithin } from "./workspace-paths";
+import { isWithin, sameSharedPath } from "./workspace-paths";
 
 const MAX_ATTACHMENTS = INPUT_LIMITS.attachments;
 const MAX_FILE_BYTES = ATTACHMENT_LIMITS.fileBytes;
@@ -195,12 +195,14 @@ export interface AttachmentFilesOptions {
 export class AttachmentFiles {
   readonly #draftsRoot: string;
   readonly #transfersRoot: string;
+  readonly #sharedRoot: string;
   readonly #onStored: AttachmentFilesOptions["onStored"];
 
   constructor(options: AttachmentFilesOptions) {
     this.#onStored = options.onStored;
     this.#draftsRoot = join(options.userDataPath, "attachment-drafts");
     this.#transfersRoot = join(options.sharedRoot, "Transfers");
+    this.#sharedRoot = options.sharedRoot;
   }
 
   readonly initialize = Effect.fn("AttachmentFiles.initialize")(function* (
@@ -264,8 +266,10 @@ export class AttachmentFiles {
     this: AttachmentFiles,
     path: string,
   ): Effect.fn.Return<void, AttachmentOperationError> {
-    evictVerifiedHashesUnder(path);
-    yield* attachmentCall(() => rm(path, { recursive: true, force: true })).pipe(Effect.uninterruptible);
+    // A record from before a split names the folder that the official app uses. Only the copy goes.
+    const own = sameSharedPath(this.#sharedRoot, path);
+    evictVerifiedHashesUnder(own);
+    yield* attachmentCall(() => rm(own, { recursive: true, force: true })).pipe(Effect.uninterruptible);
   }).bind(this);
 
   readonly removeAttachmentDirectories = Effect.fn("AttachmentFiles.removeAttachmentDirectories")(function* (

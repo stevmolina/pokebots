@@ -8,6 +8,8 @@
  *   agent that answers, or none (`shared-room-judge.ts`). A message of an agent is never open, so
  *   agents cannot keep each other awake.
  * - An agent starts my agent only when its answer opens with a mention of it (a handoff).
+ * - I can have the same room on several machines. A name that only a bot of another machine has is left
+ *   to that machine. When both have it, the machine where I wrote answers.
  * - A picked recipient identifies an account and bot. Plain text from older clients can start
  *   a bot only when one recipient matches the address.
  * - Agent messages in a row after a person's message are counted: a handoff starts work only while
@@ -48,6 +50,10 @@ export interface SharedRoomRequest {
   myOwnerLabel?: string;
   /** My agents in the room. The agent that wrote the message is not in the list. */
   mine: readonly SharedRoomBot[];
+  /** My agents that my other machines listed in the room. */
+  elsewhere?: readonly { name: string }[];
+  /** Where the message was written: in this chat, on another Pokebots server, or in Rooms itself. */
+  origin?: "here" | "host" | "rooms";
   /** The agents of the other people. */
   theirs: readonly { owner: string; ownerLabel?: string; name: string }[];
   settings: SharedRoomSettings;
@@ -144,9 +150,11 @@ export function sharedRoomStarts(input: SharedRoomRequest): SharedRoomStarts {
   for (const tag of chatTagReferences(input.text).reverse())
     if (tag.kind === "agent") untagged = untagged.slice(0, tag.start) + " " + untagged.slice(tag.end);
   const text = expandChatTagReferences(untagged);
+  const myself = { owner: input.me, ownerLabel: input.myOwnerLabel ?? input.me };
   const candidates = [
-    ...input.mine.map((bot) => ({ ...bot, owner: input.me, ownerLabel: input.myOwnerLabel ?? input.me, local: true })),
-    ...input.theirs.map((bot) => ({ ...bot, id: "", local: false })),
+    ...input.mine.map((bot) => ({ ...bot, ...myself, local: true, elsewhere: false })),
+    ...(input.elsewhere ?? []).map((bot) => ({ name: bot.name, ...myself, id: "", local: false, elsewhere: true })),
+    ...input.theirs.map((bot) => ({ ...bot, id: "", local: false, elsewhere: false })),
   ];
   const names = [...new Set(candidates.map((bot) => bot.name))];
   const owners = [...new Set(candidates.flatMap((bot) => [bot.owner, bot.ownerLabel ?? bot.owner]))];
@@ -173,11 +181,16 @@ export function sharedRoomStarts(input: SharedRoomRequest): SharedRoomStarts {
       if (!agent) for (const bot of input.mine) if (!starts.has(bot.id)) starts.set(bot.id, "everyone");
       continue;
     }
-    const matches = candidates.filter(
+    let matches = candidates.filter(
       (bot) =>
         same(bot.name, mention.name) &&
         (mention.owner === null || same(mention.owner, bot.owner) || same(mention.owner, bot.ownerLabel ?? bot.owner)),
     );
+    if (input.author.isMe && matches.some((bot) => bot.local)) {
+      // I wrote on another server that has this name too: its bot answers.
+      if (input.origin === "host" && matches.some((bot) => bot.elsewhere)) continue;
+      matches = matches.filter((bot) => !bot.elsewhere);
+    }
     if (matches.length > 1) ambiguous = true;
     if (matches.length === 1 && matches[0]?.local) starts.set(matches[0].id, reason);
   }

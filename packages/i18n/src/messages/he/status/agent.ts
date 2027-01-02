@@ -116,6 +116,10 @@ export const messages = {
   "status.agent.mcpServerRemove": "הסרת שרת MCP {name} וההתחברות שלו מכל סוכן בשרת הזה.",
   "status.agent.mcpToolCall": "הפעלת הכלי {tool} של שרת MCP {name}.",
   "status.agent.mcpSignInRequested": "שרת MCP {name} דורש התחברות. אפשר להתחבר מהחנות, אפליקציות, {name}.",
+  "status.agent.computerTimeUp": "זמן המחשב בענן להיום נגמר. הוא מתחדש ב-{time} UTC.",
+  "status.agent.computerTimeRoutineName": "המשך העבודה במחשב בענן ({context})",
+  "status.agent.computerTimeRoutineInstruction":
+    'זמן המחשב בענן התחדש. קרא ל-pokebots.computer_start עם ההקשר "{context}" וסיים את העבודה שנעצרה בצ\'אט הזה. אם היא הושלמה או כבר אינה נחוצה, אמור זאת בשורה אחת.',
   "status.agent.deviceApproval": "הסוכן מבקש מכשיר בתשלום. אדם צריך לאשר אותו תחת מכשירים.",
   "status.agent.deviceSession": "הסוכן הפעיל מכשיר. פתחו אותו תחת מכשירים.",
   "status.agent.uiBlockClosedByMessage": "נסגר בגלל הודעה חדשה",

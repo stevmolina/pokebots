@@ -42,7 +42,7 @@ class ClaudeStoredSignInFailed extends Schema.TaggedError<ClaudeStoredSignInFail
  * Variables that sign the CLI in from outside its store, send it to another API backend, or move or
  * rename the store. `auth status` reports these, so the stored sign-in alone would give a wrong answer.
  */
-const AUTH_OVERRIDE_VARIABLES = [
+export const CLAUDE_AUTH_OVERRIDE_VARIABLES = [
   "CLAUDE_CODE_OAUTH_TOKEN",
   "CLAUDE_CODE_OAUTH_TOKEN_FILE_DESCRIPTOR",
   "CLAUDE_CODE_OAUTH_REFRESH_TOKEN",
@@ -255,7 +255,7 @@ const settingsSignIn = Effect.fn("ClaudeStoredSignIn.settingsSignIn")(function* 
   const { apiKeyHelper, env } = settings.value;
   return (
     (typeof apiKeyHelper === "string" && apiKeyHelper.length > 0) ||
-    (isDynamicRecord(env) && AUTH_OVERRIDE_VARIABLES.some((name) => env[name]))
+    (isDynamicRecord(env) && CLAUDE_AUTH_OVERRIDE_VARIABLES.some((name) => env[name]))
   );
 });
 
@@ -266,7 +266,7 @@ const settingsSignIn = Effect.fn("ClaudeStoredSignIn.settingsSignIn")(function* 
  * asks the CLI. With no refresh token stored, `auth status` has no token to spend.
  */
 export const readClaudeStoredSignIn = Effect.fn("ClaudeStoredSignIn.read")(function* (environment: NodeJS.ProcessEnv) {
-  if (AUTH_OVERRIDE_VARIABLES.some((name) => environment[name])) return Option.none<DynamicRecord>();
+  if (CLAUDE_AUTH_OVERRIDE_VARIABLES.some((name) => environment[name])) return Option.none<DynamicRecord>();
   const customConfigDirectory = Boolean(environment.CLAUDE_CONFIG_DIR);
   const configDirectory = (environment.CLAUDE_CONFIG_DIR || join(homedir(), ".claude")).normalize("NFC");
   if (yield* settingsSignIn(configDirectory)) return Option.none<DynamicRecord>();

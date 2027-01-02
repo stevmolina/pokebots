@@ -10,7 +10,6 @@ import { CHANGELOG_DESCRIPTION, changelogUrl } from "../lib/changelog";
 import { CONTENT_COLLECTIONS } from "../lib/content";
 import { articleUrl, type CollectionId, collectionIndexUrl } from "../lib/content-collection";
 import {
-  POKEBOTS_ALTERNATE_DOWNLOAD_LINKS,
   POKEBOTS_ANDROID_APK_LINK,
   POKEBOTS_DOWNLOAD_LINKS,
   POKEBOTS_DOWNLOAD_PAGE_LINKS,
@@ -51,11 +50,9 @@ function llmsTxt(): string {
     "",
     `System requirements and install steps: [macOS](${absolute(POKEBOTS_DOWNLOAD_PAGE_LINKS.macos)}), [Windows](${absolute(POKEBOTS_DOWNLOAD_PAGE_LINKS.windows)}), [Linux](${absolute(POKEBOTS_DOWNLOAD_PAGE_LINKS.linux)}), [iPhone](${absolute(POKEBOTS_DOWNLOAD_PAGE_LINKS.ios)}), [Android](${absolute(POKEBOTS_DOWNLOAD_PAGE_LINKS.android)}).`,
     "",
-    `- [macOS](${absolute(POKEBOTS_DOWNLOAD_LINKS.macos)}): macOS 13 or later, Apple silicon`,
-    `- [macOS for Intel](${absolute(POKEBOTS_ALTERNATE_DOWNLOAD_LINKS.macos)}): macOS 13 or later, Intel`,
-    `- [Windows](${absolute(POKEBOTS_DOWNLOAD_LINKS.windows)}): Windows 10 or later, x64`,
-    `- [Linux](${absolute(POKEBOTS_DOWNLOAD_LINKS.linux)}): x64 AppImage`,
-    `- [Linux for arm64](${absolute(POKEBOTS_ALTERNATE_DOWNLOAD_LINKS.linux)}): arm64 AppImage`,
+    `- [macOS](${absolute(POKEBOTS_DOWNLOAD_LINKS.macos)}): macOS 13 or later, Apple silicon only`,
+    `- [Windows](${absolute(POKEBOTS_DOWNLOAD_LINKS.windows)}): Windows 10 or later, x64. Pokebots Desktop beta, not code-signed, manual updates`,
+    `- [Linux](${absolute(POKEBOTS_DOWNLOAD_LINKS.linux)}): Debian or Ubuntu, x64 .deb. Pokebots Desktop beta, manual updates`,
     ...(ANDROID_APK_AVAILABLE
       ? [
           `- [Android APK](${absolute(POKEBOTS_ANDROID_APK_LINK)}): Android 7.0 or later, for a phone with no Google Play`,

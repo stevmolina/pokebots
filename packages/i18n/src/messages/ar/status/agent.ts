@@ -121,6 +121,10 @@ export const messages = {
   "status.agent.mcpServerRemove": "إزالة خادم MCP {name} وتسجيل دخوله من كل وكيل على هذا الخادم.",
   "status.agent.mcpToolCall": "تشغيل الأداة {tool} من خادم MCP {name}.",
   "status.agent.mcpSignInRequested": "يحتاج خادم MCP {name} إلى تسجيل الدخول. سجّل الدخول من المتجر، التطبيقات، {name}.",
+  "status.agent.computerTimeUp": "انتهى وقت الكمبيوتر السحابي لهذا اليوم. يتجدد في {time} بالتوقيت العالمي (UTC).",
+  "status.agent.computerTimeRoutineName": "متابعة عمل الكمبيوتر السحابي ({context})",
+  "status.agent.computerTimeRoutineInstruction":
+    'تجدد وقت الكمبيوتر السحابي. استدعِ pokebots.computer_start مع السياق "{context}" وأكمل العمل الذي توقف في هذه المحادثة. إذا كان قد اكتمل أو لم يعد ضروريًا، فقل ذلك في سطر واحد.',
   "status.agent.deviceApproval": "يطلب الوكيل جهازًا مدفوعًا. يجب أن يوافق شخص عليه من الأجهزة.",
   "status.agent.deviceSession": "بدأ الوكيل جهازًا. افتحه من الأجهزة.",
   "status.agent.uiBlockClosedByMessage": "أُغلق برسالة جديدة",

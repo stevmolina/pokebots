@@ -1,3 +1,4 @@
+import type { SessionMachine } from "@pokebots/contracts/ipc";
 import type { SessionWorkFetched, SessionWorkPushed } from "@pokebots/contracts/team-protocol/session-runner-v1";
 import type { Effect } from "effect";
 import type { AgentProvider } from "../agent-client";
@@ -12,16 +13,25 @@ export const RUNNER_FULL_MESSAGE = "This computer runs as many threads as it all
 /** The `exit` of an idle session that a runner closed to free memory. The next turn opens it again. */
 export const RUNNER_IDLE_CLOSED_MESSAGE = "This computer closed an idle session to free memory.";
 
+/** What a runner answers to `turn/start` when its CLI is no longer signed in to the account of the chat. */
+export const RUNNER_ACCOUNT_CHANGED_MESSAGE = "This computer is not signed in to the account of this chat.";
+
 export interface AutoPlacementRequest {
   memberId: string | null;
   agentId: string;
   provider: AgentProvider;
-  /** The work needs the files, folders or account of the home. */
+  /** The work needs the files or folders of the home. */
   homeOnly: boolean;
-  homeReason?: "folders" | "attachments" | "account";
+  needsWorkspace?: boolean;
+  homeReason?: "folders" | "attachments";
+  /** The account that the chat chose (`runOnAccountKey`). Only a machine with that account takes it. */
+  account?: string | undefined;
   needsAttachments?: boolean;
   needsGitHub: boolean;
 }
+
+/** `unchecked`: the runner is not a trusted server, so the home cannot compare its accounts. */
+export type RunnerAccountState = "match" | "mismatch" | "unchecked";
 
 export type AutoPlacement =
   /** Null is the home. */
@@ -42,7 +52,12 @@ export interface SessionRunnerPort {
    * Where the first turn of an Auto chat can start now. The drain asks again for each try, so the answer
    * follows the access, the sign-ins and the load of this moment. No side effects.
    */
+  hasSharedWorkspace?(agentId: string): boolean;
   autoPlacement?(request: AutoPlacementRequest): AutoPlacement;
+  /** The member whose runners may run `agentId`, for work that no member sent. Null when no member may. */
+  memberFor?(agentId: string): string | null;
+  /** The machines that `memberId` may choose for `agentId`, this server first. */
+  machines?(memberId: string | null, agentId: string): SessionMachine[];
   /**
    * How many more turns can start on this runner now: 0 while its CPU, memory or disk is under pressure,
    * or while it runs as many turns as its owner allows. Infinity when nothing is known to limit it, so a
@@ -62,6 +77,12 @@ export interface SessionRunnerPort {
    * no longer manages the agent).
    */
   refusal(runOn: string, agentId: string): string | null;
+  /** Whether `runOn` reports that it is signed in to the account `account` (`runOnAccountKey`). */
+  accountState?(runOn: string, account: string): RunnerAccountState;
+  /** The account of the next turns of this session. Each turn asks the runner to check it again. */
+  expectAccount?(runOn: string, session: string, account: string | undefined): void;
+  /** The home's own accounts, by `runOnAccountKey`, with the private identity of each. */
+  setAccountIdentities?(read: () => ReadonlyMap<string, readonly string[]>): void;
   /** The name that the person gave this machine. */
   machineName?(runOn: string): string;
   /**

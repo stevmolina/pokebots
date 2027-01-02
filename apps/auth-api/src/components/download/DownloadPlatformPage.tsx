@@ -153,6 +153,15 @@ function DownloadSteps(props: { steps: readonly DownloadStep[] }) {
           <li>
             <p>{step.text}</p>
             <Show when={step.code}>{(code) => <CommandBlock code={code()} />}</Show>
+            <Show when={step.link}>
+              {(link) => (
+                <p>
+                  <a class="download-step-link" href={link().href}>
+                    {link().label}
+                  </a>
+                </p>
+              )}
+            </Show>
           </li>
         )}
       </For>

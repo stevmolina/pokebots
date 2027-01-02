@@ -7,7 +7,7 @@ import { lstat, mkdir, open, realpath } from "node:fs/promises";
 import { basename, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { sourceText } from "@pokebots/i18n/source";
 import { redactSecrets } from "@pokebots/logging";
-import { Effect } from "effect";
+import { Effect, Result } from "effect";
 import { z } from "zod";
 import type { DynamicToolResult } from "../protocol";
 import {
@@ -18,8 +18,8 @@ import {
   type AgentComputerFailed,
 } from "./agent-computer-api";
 
-const machineId = z.string().trim().min(1).max(200).describe("Id from computer_start or computer_list.");
-const remotePath = z.string().trim().min(1).max(4_096).describe("Absolute path on the machine.");
+const machineId = z.string().trim().min(1).max(200).describe("computer_start or computer_list ID");
+const remotePath = z.string().trim().min(1).max(4_096).describe("Absolute remote path.");
 
 const startSchema = z.strictObject({
   context: z
@@ -27,7 +27,7 @@ const startSchema = z.strictObject({
     .trim()
     .regex(AGENT_COMPUTER_CONTEXT_PATTERN)
     .describe(
-      "Machine label: a-z, 0-9 and -, up to 32. The same label resumes that machine with its files and logins; a new label makes a new machine. Labels are in other_contexts and computer_list.",
+      "Reuse a label from other_contexts or computer_list to resume files and logins. New labels create machines (1-32 lowercase letters, digits or hyphens).",
     ),
   size: z
     .enum(AGENT_COMPUTER_SIZES)
@@ -80,7 +80,7 @@ export const COMPUTER_LIVE_VIEW_ELSEWHERE =
 export const AGENT_COMPUTER_TOOL_DEFINITIONS = [
   {
     name: "computer_list",
-    description: "List this server's cloud computers: id, context, size, status, deadline_at, updated_at. Read-only.",
+    description: "List this server's cloud computers and a Pokebots account's time left (allowance). Read-only.",
     shape: {},
   },
   {
@@ -149,7 +149,31 @@ export interface AgentComputerToolRequest {
    * shows that card; false in a thread that gets no card, such as a channel or a Slack thread.
    */
   onStarted?: ((machineId: string) => boolean) | undefined;
+  /**
+   * Called when `computer_start` finds the daily time of a Pokebots account used up. `saved` says that the
+   * computer of this context exists, paused with its files. The router posts the chat card with the reset
+   * time and, where it can, sets a one-time routine that continues the work. The answer says which of the
+   * two happened, so the result tells the agent no more than the host does.
+   */
+  onTimeUp?: ((time: AgentComputerTimeUp) => AgentComputerTimeUpCard) | undefined;
 }
+
+export interface AgentComputerTimeUp {
+  context: string;
+  resetsAt: string;
+  saved: boolean;
+}
+
+export interface AgentComputerTimeUpCard {
+  card: boolean;
+  continues: boolean;
+}
+
+/** What the agent reads after the card. It is for the model, so it is not translated. */
+export const COMPUTER_TIME_UP_CONTINUES =
+  "The chat shows a card with the reset time, and a one-time routine continues this work in this chat after the reset. Say this in one line and end your turn. Do not make another routine or wait.";
+export const COMPUTER_TIME_UP_ASK =
+  "The chat shows a card with the reset time. Nothing continues this work by itself. Say this in one line, ask the user to tell you to continue after the reset, and end your turn.";
 
 /** A small text file comes back as text too, so the agent need not read it again. */
 const TEXT_PREVIEW_LIMIT = 64 * 1024;
@@ -181,7 +205,30 @@ export const handleAgentComputerTool = Effect.fn("AgentComputerTools.handle")(fu
       }
       case "computer_start": {
         const input = yield* parse(startSchema, request.arguments);
-        const started = yield* api.start(input.context, input.size, { idempotencyKey: request.idempotencyKey });
+        const attempt = yield* Effect.result(
+          api.start(input.context, input.size, { idempotencyKey: request.idempotencyKey }),
+        );
+        if (Result.isFailure(attempt)) {
+          const error = attempt.failure;
+          const report = request.onTimeUp;
+          const { resetsAt } = error;
+          if (!report || !resetsAt) return yield* Effect.fail(error);
+          // The list reads the registry and wakes no machine. A list that fails only drops "saved".
+          const saved = yield* api.list().pipe(
+            Effect.map((machines) => machines.some((machine) => machine.context === input.context)),
+            Effect.orElseSucceed(() => false),
+          );
+          const posted = yield* Effect.try(() => report({ context: input.context, resetsAt, saved })).pipe(
+            Effect.orElseSucceed(() => ({ card: false, continues: false })),
+          );
+          if (!posted.card) return yield* Effect.fail(error);
+          return failure(
+            `${error.code}: ${error.message}`,
+            error.code,
+            posted.continues ? COMPUTER_TIME_UP_CONTINUES : COMPUTER_TIME_UP_ASK,
+          );
+        }
+        const started = attempt.success;
         // The machine runs already: a chat card that cannot be posted must not hide its id from the agent.
         const card = yield* Effect.try(() => request.onStarted?.(started.id) === true).pipe(
           Effect.orElseSucceed(() => false),
@@ -301,11 +348,14 @@ function textResult(value: unknown): DynamicToolResult {
   return { success: true, contentItems: [{ type: "inputText", text: redactSecrets(JSON.stringify(value)) }] };
 }
 
-function failure(message: string, code?: string): DynamicToolResult {
+function failure(message: string, code?: string, next?: string): DynamicToolResult {
   return {
     success: false,
     contentItems: [
-      { type: "inputText", text: JSON.stringify({ error: redactSecrets(message), ...(code ? { code } : {}) }) },
+      {
+        type: "inputText",
+        text: JSON.stringify({ error: redactSecrets(message), ...(code ? { code } : {}), ...(next ? { next } : {}) }),
+      },
     ],
   };
 }

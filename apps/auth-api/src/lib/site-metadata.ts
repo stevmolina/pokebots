@@ -4,16 +4,15 @@
 // from the root route instead of as an import here.
 
 import { faqStructuredData, type LandingQuestion } from "./landing-faq";
-import { POKEBOTS_ALTERNATE_DOWNLOAD_LINKS, POKEBOTS_DOWNLOAD_LINKS, POKEBOTS_LINKS } from "./landing-links";
+import { POKEBOTS_DOWNLOAD_LINKS, POKEBOTS_LINKS } from "./landing-links";
 
 export const POKEBOTS_SITE_URL = "https://pokebots.xyz/";
 export const POKEBOTS_SITE_TITLE = "Pokebots: Run a team of AI agents on your computer";
 export const POKEBOTS_SITE_DESCRIPTION =
   "A free desktop app that runs AI agents as a team on your own computer, with the ChatGPT, Claude, Gemini or Grok plan you already pay for, or your own model.";
 export const POKEBOTS_SOCIAL_IMAGE_URL = `${POKEBOTS_SITE_URL}openbot-social.png`;
-/** The account `POKEBOTS_LINKS.x` opens, which a shared card names. */
+/** The X account that a shared card names. It is the original project's account. */
 export const OPENBOT_X_HANDLE = "@OpenBot_";
-const OPENBOT_X_URL = "https://x.com/OpenBot_";
 const POKEBOTS_REPOSITORY_URL = "https://github.com/stevmolina/pokebots";
 const OPENBOT_PRODUCT_HUNT_URL = "https://www.producthunt.com/products/openbot-3";
 const POKEBOTS_LICENSE_URL = "https://polyformproject.org/licenses/noncommercial/1.0.0/";
@@ -112,19 +111,11 @@ export function pokebotsSoftwareApplication(facts: PokebotsApplicationFacts) {
     description: POKEBOTS_SITE_DESCRIPTION,
     applicationCategory: "DeveloperApplication",
     applicationSubCategory: "AI agent app",
-    operatingSystem: [
-      "macOS 13 or later (Apple silicon or Intel)",
-      "Windows 10 or later (x64)",
-      "Linux (x64 or arm64)",
-    ],
+    operatingSystem: ["macOS 13 or later (Apple silicon)", "Windows 10 or later (x64)", "Debian or Ubuntu Linux (x64)"],
     // The installers themselves: schema.org's `downloadUrl` is the file, not a page about it.
-    downloadUrl: [
-      POKEBOTS_DOWNLOAD_LINKS.macos,
-      POKEBOTS_ALTERNATE_DOWNLOAD_LINKS.macos,
-      POKEBOTS_DOWNLOAD_LINKS.windows,
-      POKEBOTS_DOWNLOAD_LINKS.linux,
-      POKEBOTS_ALTERNATE_DOWNLOAD_LINKS.linux,
-    ].map((path) => new URL(path, POKEBOTS_SITE_URL).toString()),
+    downloadUrl: [POKEBOTS_DOWNLOAD_LINKS.macos, POKEBOTS_DOWNLOAD_LINKS.windows, POKEBOTS_DOWNLOAD_LINKS.linux].map(
+      (path) => new URL(path, POKEBOTS_SITE_URL).toString(),
+    ),
     // What people ask an assistant for. Keep it to what the released app does.
     featureList: [
       "Runs Codex, Claude Code, Gemini (Antigravity), Grok and OpenCode agents",
@@ -161,10 +152,8 @@ const POKEBOTS_ORGANIZATION = {
   logo: POKEBOTS_LOGO_URL,
   sameAs: [
     POKEBOTS_REPOSITORY_URL,
-    OPENBOT_X_URL,
     POKEBOTS_LINKS.threads,
     POKEBOTS_LINKS.linkedin,
-    POKEBOTS_LINKS.reddit,
     POKEBOTS_LINKS.instagram,
     POKEBOTS_LINKS.tiktok,
     POKEBOTS_LINKS.facebook,

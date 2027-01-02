@@ -1,55 +1,43 @@
 import { Effect, Schema } from "effect";
-import { androidApkRelease, androidApkVersion } from "../lib/android-apk";
+import { androidApkVersion, POKEBOTS_ANDROID_APK_URL } from "../lib/android-apk";
 import { POKEBOTS_LINKS } from "../lib/landing-links";
 
 export type AvailableDownloadPlatform = "linux" | "macos" | "windows";
 
 /**
- * `latest-mac.yml` lists the Apple silicon and the Intel installer, so a macOS download also names
- * its architecture. electron-builder puts `arm64` in the Apple silicon asset name and no
- * architecture suffix that contains it in the Intel one. Linux has one manifest per architecture,
- * and Windows ships x64 only.
+ * Pokebots has one installer per system: Apple silicon on macOS, x64 on Windows and Linux. A
+ * `?arch=` value that names another processor gets the releases page, never a file that cannot run.
  */
 export type DownloadArchitecture = "arm64" | "x64";
 
-interface DownloadManifestConfig {
-  /**
-   * Compared against a lowercased asset name, so it must be lowercase itself. The Linux asset is
-   * published as `.AppImage`.
-   */
-  extension: ".appimage" | ".dmg" | ".exe";
-  manifest: "latest-linux-arm64.yml" | "latest-linux.yml" | "latest-mac.yml" | "latest.yml";
-}
+/** The file to send: the installer, or the SHA-256 list of the Windows and Linux release. */
+export type DownloadFile = "checksums" | "installer";
 
-const RELEASES_BASE_URL = "https://github.com/nightly-labs/openbot/releases";
+const RELEASES_URL = POKEBOTS_LINKS.releases;
+
+// Windows and Linux are on `desktop-<version>` prereleases (.github/workflows/pokebots-desktop.yml), which
+// `releases/latest` never names. The git ref list gives every such tag and has no API rate limit.
+const DESKTOP_TAGS_URL = `${POKEBOTS_LINKS.repository}.git/git-upload-pack`;
+/** A protocol 2 `ls-refs` request for the tags that start with `desktop-`, in pkt-lines. */
+const DESKTOP_TAGS_REQUEST = "0014command=ls-refs\n00010022ref-prefix refs/tags/desktop-\n0000";
+/** A release that has both installers, for when the ref list does not answer. */
+export const FALLBACK_DESKTOP_VERSION = "1.0.2";
+
+const DESKTOP_ASSETS = {
+  linux: (version: string) => `Pokebots-${version}-linux-x64.deb`,
+  windows: (version: string) => `Pokebots-${version}-win-x64.exe`,
+} as const;
 
 const DOWNLOAD_PLATFORMS = ["linux", "macos", "windows"] as const satisfies readonly AvailableDownloadPlatform[];
-
-function downloadManifest(
-  platform: AvailableDownloadPlatform,
-  architecture: DownloadArchitecture,
-): DownloadManifestConfig {
-  if (platform === "linux")
-    return {
-      extension: ".appimage",
-      manifest: architecture === "arm64" ? "latest-linux-arm64.yml" : "latest-linux.yml",
-    };
-  if (platform === "macos") return { extension: ".dmg", manifest: "latest-mac.yml" };
-  return { extension: ".exe", manifest: "latest.yml" };
-}
 
 export function isAvailableDownloadPlatform(value: string): value is AvailableDownloadPlatform {
   return DOWNLOAD_PLATFORMS.some((platform) => platform === value);
 }
 
-/**
- * The architecture a `?arch=` value asks for. Most Macs are Apple silicon and most Linux computers
- * are x64, so anything else gets those. Windows has only the x64 installer.
- */
+/** The architecture a `?arch=` value asks for. With no value, it is the one Pokebots builds. */
 export function downloadArchitecture(platform: AvailableDownloadPlatform, arch: string | null): DownloadArchitecture {
   if (platform === "macos") return arch === "x64" ? "x64" : "arm64";
-  if (platform === "linux") return arch === "arm64" ? "arm64" : "x64";
-  return "x64";
+  return arch === "arm64" ? "arm64" : "x64";
 }
 
 function redirect(location: string): Response {
@@ -62,30 +50,22 @@ function redirect(location: string): Response {
   });
 }
 
-function findInstaller(
-  manifest: string,
-  extension: DownloadManifestConfig["extension"],
-  macArchitecture: DownloadArchitecture | undefined,
-): string | undefined {
+function findAsset(manifest: string, suffix: string): string | undefined {
   const assetLines = manifest.matchAll(/^\s*-\s+url:\s*["']?([^\s"']+)["']?\s*$/gim);
   for (const match of assetLines) {
     const asset = match[1];
-    if (!asset?.toLowerCase().endsWith(extension) || !/^[a-z0-9][a-z0-9._+-]+$/i.test(asset)) continue;
-    if (macArchitecture && asset.toLowerCase().includes("arm64") !== (macArchitecture === "arm64")) continue;
-    return asset;
+    if (asset?.toLowerCase().endsWith(suffix) && /^[a-z0-9][a-z0-9._+-]+$/i.test(asset)) return asset;
   }
   return undefined;
 }
 
 /**
- * The APK of the newest Android version on Google Play. Its place on GitHub follows from the
- * version, so this asks GitHub nothing. Not found while no version has an APK: the site shows no
- * link to it then.
+ * The Pokebots APK on the `android-latest` release (.github/workflows/pokebots-android-apk.yml). Not
+ * found while the site shows no link to it.
  */
 export function androidApkResponse(): Response {
-  const version = androidApkVersion();
-  if (version === undefined) return new Response("Not found", { status: 404 });
-  return redirect(androidApkRelease(version).url);
+  if (androidApkVersion() === undefined) return new Response("Not found", { status: 404 });
+  return redirect(POKEBOTS_ANDROID_APK_URL);
 }
 
 /**
@@ -95,43 +75,83 @@ export function androidApkResponse(): Response {
  */
 function fallbackToReleases(platform: AvailableDownloadPlatform, reason: string): Response {
   console.warn(`latest-download: serving the releases page for ${platform} (${reason})`);
-  return redirect(POKEBOTS_LINKS.releases);
+  return redirect(platform === "macos" ? `${RELEASES_URL}/latest` : RELEASES_URL);
 }
 
 class DownloadManifestError extends Schema.TaggedError<DownloadManifestError>()("DownloadManifestError", {}) {}
 
-const latestDownload = Effect.fn("LatestDownload.resolve")(function* (
-  platform: AvailableDownloadPlatform,
-  fetcher: typeof fetch,
-  architecture: DownloadArchitecture,
-) {
-  const config = downloadManifest(platform, architecture);
-  const manifestUrl = `${RELEASES_BASE_URL}/latest/download/${config.manifest}`;
-  const response = yield* Effect.tryPromise({
-    try: (signal) =>
-      fetcher(manifestUrl, {
-        headers: { accept: "text/yaml, text/plain" },
-        signal: AbortSignal.any([signal, AbortSignal.timeout(5_000)]),
-      }),
+const request = (fetcher: typeof fetch, url: string, init: RequestInit) =>
+  Effect.tryPromise({
+    try: (signal) => fetcher(url, { ...init, signal: AbortSignal.any([signal, AbortSignal.timeout(5_000)]) }),
     catch: () => new DownloadManifestError({}),
   });
-  if (!response.ok) return fallbackToReleases(platform, `manifest status ${response.status}`);
-  const manifest = yield* Effect.tryPromise({
+
+const readText = (response: Response) =>
+  Effect.tryPromise({
     try: () => response.text(),
     catch: () => new DownloadManifestError({}),
   });
-  // Only the macOS manifest lists two architectures.
-  const installer = findInstaller(manifest, config.extension, platform === "macos" ? architecture : undefined);
-  if (!installer) return fallbackToReleases(platform, `no ${config.extension} asset in the manifest`);
-  return redirect(`${RELEASES_BASE_URL}/latest/download/${encodeURIComponent(installer)}`);
+
+/** The versions of the `desktop-` tags, newest first. */
+const desktopVersions = Effect.fn("LatestDownload.desktopVersions")(function* (fetcher: typeof fetch) {
+  const response = yield* request(fetcher, DESKTOP_TAGS_URL, {
+    method: "POST",
+    headers: { "content-type": "application/x-git-upload-pack-request", "git-protocol": "version=2" },
+    body: DESKTOP_TAGS_REQUEST,
+  });
+  if (!response.ok) return [];
+  const refs = yield* readText(response);
+  return Array.from(refs.matchAll(/refs\/tags\/desktop-(\d+\.\d+\.\d+)$/gm), (match) => match[1] ?? "").sort((a, b) =>
+    b.localeCompare(a, "en", { numeric: true }),
+  );
+});
+
+const desktopDownload = Effect.fn("LatestDownload.desktop")(function* (
+  platform: "linux" | "windows",
+  fetcher: typeof fetch,
+  file: DownloadFile,
+) {
+  const tags = yield* desktopVersions(fetcher).pipe(Effect.catch(() => Effect.succeed<string[]>([])));
+  // The known release answers, but it can be old: say so in the Worker log.
+  if (tags.length === 0) console.warn(`latest-download: no desktop tags, trying ${FALLBACK_DESKTOP_VERSION}`);
+  // A tag can be there before its files, so the newest two are tried before the known release.
+  for (const version of new Set([...tags.slice(0, 2), FALLBACK_DESKTOP_VERSION])) {
+    const asset = file === "checksums" ? "SHA256SUMS.txt" : DESKTOP_ASSETS[platform](version);
+    const url = `${RELEASES_URL}/download/desktop-${version}/${asset}`;
+    const found = yield* request(fetcher, url, { method: "HEAD" });
+    if (found.ok) return redirect(url);
+  }
+  return fallbackToReleases(platform, "no desktop release has the file");
+});
+
+const macDownload = Effect.fn("LatestDownload.mac")(function* (fetcher: typeof fetch) {
+  const response = yield* request(fetcher, `${RELEASES_URL}/latest/download/latest-mac.yml`, {
+    headers: { accept: "text/yaml, text/plain" },
+  });
+  if (!response.ok) return fallbackToReleases("macos", `manifest status ${response.status}`);
+  // The macOS manifest lists only the update ZIP. The release holds the DMG with the same name, so ask
+  // for it before a visitor goes there.
+  const zip = findAsset(yield* readText(response), "-arm64.zip");
+  if (!zip) return fallbackToReleases("macos", "no arm64 asset in the manifest");
+  const dmg = `${RELEASES_URL}/latest/download/${encodeURIComponent(zip.replace(/\.zip$/i, ".dmg"))}`;
+  const found = yield* request(fetcher, dmg, { method: "HEAD" });
+  if (!found.ok) return fallbackToReleases("macos", `DMG status ${found.status}`);
+  return redirect(dmg);
 });
 
 export function latestDownloadResponse(
   platform: AvailableDownloadPlatform,
   fetcher: typeof fetch = fetch,
   architecture: DownloadArchitecture = downloadArchitecture(platform, null),
+  file: DownloadFile = "installer",
 ) {
-  return latestDownload(platform, fetcher, architecture).pipe(
-    Effect.catch(() => Effect.sync(() => fallbackToReleases(platform, "the manifest request failed"))),
+  // A file of another processor is the wrong file, so the releases page answers.
+  const built = platform === "macos" ? "arm64" : "x64";
+  if (architecture !== built) {
+    return Effect.sync(() => fallbackToReleases(platform, `no ${architecture} build`));
+  }
+  const download = platform === "macos" ? macDownload(fetcher) : desktopDownload(platform, fetcher, file);
+  return download.pipe(
+    Effect.catch(() => Effect.sync(() => fallbackToReleases(platform, "the release request failed"))),
   );
 }

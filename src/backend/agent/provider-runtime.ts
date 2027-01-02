@@ -34,11 +34,13 @@ import {
   GITHUB_CONNECTOR_MCP_SERVER_ID,
   isAgentProvider,
   isCustomProviderHarness,
+  runOnAccountKey,
   SIGN_IN_EXPIRED_PARAM,
   usageQuotaForModel,
   workspaceAccessEnforced,
 } from "@pokebots/contracts/ipc";
 import { isDynamicRecord } from "@pokebots/contracts/runtime-values";
+import { CLAUDE_API_KEY_ACCOUNT_ID } from "@pokebots/contracts/team-protocol/claude-api-key-v1";
 import { LEGACY_MCP_SERVER_PREFIX, MCP_SERVER_PREFIX } from "@pokebots/contracts/tool-names";
 import { matchingSourceKeys, sourceText } from "@pokebots/i18n/source";
 import { createPokebotsLogger, redactText } from "@pokebots/logging";
@@ -93,6 +95,7 @@ import {
   getRecord,
   getString,
 } from "./../protocol";
+import { IDENTIFIED_PROVIDERS, providerAccountIdentity } from "../provider-account-identity";
 import { ProviderSignInError, SignInExpiredError } from "../provider-client-effects";
 import {
   antigravityTemp,
@@ -3244,12 +3247,71 @@ export class ProviderRuntime implements ProviderPort {
    */
   #threadAccountRefusal(agent: AgentSummary): string | null {
     const accountId = threadAccountOf(agent);
-    if (accountId === null) return null;
-    if (sessionPlacementOf(agent)) return sourceText("error.agent.threadAccountOnRunner");
+    // A session on a runner uses the sign-in of that computer: `runnerAccountRefusal` checks it.
+    if (accountId === null || sessionPlacementOf(agent)) return null;
     const provider = providerForAgent(agent);
     return accountId === DEFAULT_PROVIDER_ACCOUNT_ID || this.hasProviderAccount(provider, accountId)
       ? null
       : sourceText("error.provider.accountNotFound", { provider: providerLabel(provider) });
+  }
+
+  /** The account that this chat chose (`runOnAccountKey`), or undefined. */
+  runOnAccountKey(agent: AgentSummary): string | undefined {
+    const provider = providerForAgent(agent);
+    // A queued change of the same provider applies before the next turn.
+    const next = agent.pendingRuntime?.provider === provider ? agent.pendingRuntime : agent;
+    return runOnAccountKey({
+      provider,
+      threadAccountId: threadAccountOf(agent),
+      agentAccountId: next.providerAccountId,
+      pinnedAccountId: agent.pinnedAccountId,
+      // The Claude API key is not in a pool.
+      pooled: this.accountPool(provider) !== null && next.providerAccountId !== CLAUDE_API_KEY_ACCOUNT_ID,
+    });
+  }
+
+  /**
+   * Why `runOn` cannot run the account that this chat chose, or null. Read at each start of a turn,
+   * because a sign-in can change. Not for a running turn, which a person can always stop.
+   */
+  runnerAccountRefusal(agent: AgentSummary, runOn: string): string | null {
+    const account = this.runOnAccountKey(agent);
+    const runners = this.#sessionRunners;
+    // An offline runner, or one that may not run this agent, gets its own sentence.
+    if (account === undefined || !runners || runners.refusal(runOn, agent.id) !== null) return null;
+    const state = runners.accountState?.(runOn, account) ?? "unchecked";
+    if (state === "match") return null;
+    if (state === "mismatch")
+      return sourceText("error.agent.runnerOtherAccount", { machine: runners.machineName?.(runOn) ?? runOn });
+    // A runner that the home cannot compare keeps its own sign-in. A thread that chose one stays out.
+    return threadAccountOf(agent) === null ? null : sourceText("error.agent.threadAccountOnRunner");
+  }
+
+  /** The private identity of the account that a CLI here is signed in to, or null when unknown. */
+  accountIdentity(provider: AgentProvider, accountId: string = DEFAULT_PROVIDER_ACCOUNT_ID): string | null {
+    const account = this.#providerAccounts?.account(provider, accountId) ?? null;
+    if (!account && (accountId !== DEFAULT_PROVIDER_ACCOUNT_ID || this.ownSignInUsesKey(provider))) return null;
+    return providerAccountIdentity(provider, {
+      ...process.env,
+      ...this.#credentials.serverEnvironment,
+      ...(account ? this.#providerAccounts?.environment(account) : {}),
+    });
+  }
+
+  /** Each account after the first, and each pool, by `runOnAccountKey`, with its private identities. */
+  #accountIdentities(): ReadonlyMap<string, readonly string[]> {
+    const identities = new Map<string, readonly string[]>();
+    const read = (provider: AgentProvider, ids: readonly string[]) =>
+      ids.flatMap((id) => this.accountIdentity(provider, id) ?? []);
+    for (const provider of IDENTIFIED_PROVIDERS) {
+      const accounts = this.#providerAccounts?.planAccounts(provider) ?? [];
+      for (const id of accounts) identities.set(`${provider}:${id}`, read(provider, [id]));
+      const pool = this.accountPool(provider);
+      if (!pool) continue;
+      const members = [DEFAULT_PROVIDER_ACCOUNT_ID, ...accounts].filter((id) => !pool.leftOut.includes(id));
+      identities.set(`${provider}:pool`, read(provider, members));
+    }
+    return identities;
   }
 
   /** The slots of the agent's own processes: its own, and one for each account that its side threads chose. */
@@ -3346,12 +3408,13 @@ export class ProviderRuntime implements ProviderPort {
     agent: AgentSummary,
     deliveryId?: string,
   ) {
+    const placement = sessionPlacementOf(agent);
     const requireThreadAccount = () => {
-      const refusal = this.#threadAccountRefusal(agent);
+      const refusal =
+        this.#threadAccountRefusal(agent) ?? (placement && this.runnerAccountRefusal(agent, placement.runOn));
       return refusal === null ? Effect.void : new ProviderOperationFailed({ cause: new Error(refusal) });
     };
     yield* requireThreadAccount();
-    const placement = sessionPlacementOf(agent);
     if (placement) return yield* this.#ensureRunnerClient(agent, placement);
     const provider = providerForAgent(agent);
     yield* this.#leaveEarlierRunner(provider);
@@ -3542,6 +3605,7 @@ export class ProviderRuntime implements ProviderPort {
   /** Sets the runners after the Team API server starts. Null removes them. */
   setSessionRunners(port: SessionRunnerPort | null): void {
     this.#sessionRunners = port;
+    port?.setAccountIdentities?.(() => this.#accountIdentities());
   }
 
   /** The open client of a session on a runner, when it runs this agent's provider. */
@@ -3574,6 +3638,7 @@ export class ProviderRuntime implements ProviderPort {
     if (agent.access === "workspace")
       return yield* new ProviderOperationFailed({ cause: new Error(sourceText("error.agent.runnerNeedsFullAccess")) });
     const provider = providerForAgent(agent);
+    runners.expectAccount?.(placement.runOn, placement.session, this.runOnAccountKey(agent));
     const open = runners.client(placement.runOn, placement.session);
     const reuse = open?.running && open.provider === provider;
     if (open && !reuse) yield* this.#stopRunnerClient(open);

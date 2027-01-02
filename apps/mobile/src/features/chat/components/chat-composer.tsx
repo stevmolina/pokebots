@@ -111,10 +111,7 @@ const CONTROL_SIZE = 40;
 const TOOLBAR_PADDING = 8;
 // Between the mic that dictates and Send, when the draft has text.
 const CONTROL_GAP = 4;
-// At rest the composer is the same bar, smaller: it hugs its placeholder with
-// only this gap to each control, and gives up this much height. The height is
-// taken off the single line the field would otherwise be, so it follows the
-// text size instead of clipping the placeholder at a large one.
+// The horizontal space between the plus and the text at rest.
 const REST_TEXT_GAP = 10;
 // The controls keep their layout box, so the touch target never shrinks with
 // the bar: only the drawing scales, and it then slides out to the bar's edge.
@@ -124,15 +121,10 @@ const REST_CONTROL_SCALE = 0.8;
 const VOICE_BUTTON_SIZE = 64;
 const CARD_RADIUS = 24;
 
-const AnimatedGlassView = Animated.createAnimatedComponent(GlassView);
 const SHAPE_EASING = cubicBezier(0.23, 1, 0.32, 1);
 // The same curve for worklet-driven values, which take Reanimated's own Easing.
 const SHAPE_EASING_FN = Easing.bezier(0.23, 1, 0.32, 1);
-// A new placeholder, such as Describe edits while text is selected, resizes the resting bar on
-// screen, so it takes the ease-in-out curve. The old words fade out and the new ones in on the
-// same time, so a longer placeholder does not cross the edge of a bar that is still narrow.
 const PLACEHOLDER_DURATION = 200;
-const PLACEHOLDER_EASING_FN = Easing.bezier(0.77, 0, 0.175, 1);
 const PLACEHOLDER_IN = FadeIn.duration(PLACEHOLDER_DURATION).easing(SHAPE_EASING_FN).reduceMotion(ReduceMotion.System);
 const PLACEHOLDER_OUT = FadeOut.duration(PLACEHOLDER_DURATION)
   .easing(SHAPE_EASING_FN)
@@ -459,11 +451,7 @@ export const ChatComposer = memo(function ChatComposer({
   // Settings can keep the composer open, and reduced motion always does.
   const resizes = useMotionPreference("composerResize");
 
-  // At rest the composer is a smaller bar: narrower, shorter, with the plus on
-  // the left, the placeholder centred and send on the right. It opens into the
-  // full field as the keyboard rises, so an interactive dismissal closes it
-  // frame by frame instead of snapping when the keyboard finally commits.
-  const [placeholderWidth, setPlaceholderWidth] = useState(0);
+  // The keyboard changes the height and control sizes, never the width.
   const placeholderText = dictating
     ? t("mobile.chat.voice.listening")
     : (placeholder ?? t("mobile.chat.composer.ask", { name: agentName }));
@@ -480,31 +468,6 @@ export const ChatComposer = memo(function ChatComposer({
   const restTextInset = (restHeight - restControlDrawn) / 2 + restControlDrawn + REST_TEXT_GAP;
   // Without the plus, the placeholder starts at the card's own inset.
   const restLeadingInset = attachments ? restTextInset : FIELD_INSET;
-  // The dictation mic takes its drawn size and gap beside the main control.
-  const restTrailingInset = restTextInset + leadControls * (CONTROL_SIZE + CONTROL_GAP) * REST_CONTROL_SCALE;
-  // Sized from the placeholder, so the bar carries no empty space. Full width
-  // until the measurement lands: a bar that starts narrow would jump open.
-  const restWidth =
-    placeholderWidth > 0 ? Math.min(cardWidth, placeholderWidth + restLeadingInset + restTrailingInset) : cardWidth;
-  // The worklets read the resting width from here, so a new placeholder tweens the bar instead of
-  // snapping it. The first measurement is taken at once, as before: the bar must not shrink in
-  // from full width when the chat opens.
-  const restWidthValue = useSharedValue(restWidth);
-  const restWidthMeasured = useRef(false);
-  useLayoutEffect(() => {
-    if (!restWidthMeasured.current) {
-      restWidthValue.set(restWidth);
-      restWidthMeasured.current = placeholderWidth > 0;
-      return;
-    }
-    restWidthValue.set(
-      withTiming(restWidth, {
-        duration: reducedMotion ? 0 : PLACEHOLDER_DURATION,
-        easing: PLACEHOLDER_EASING_FN,
-        reduceMotion: ReduceMotion.System,
-      }),
-    );
-  }, [restWidth, placeholderWidth, restWidthValue, reducedMotion]);
   // Content outlives the keyboard: a draft or an attachment has to stay
   // readable after a dismissal, so it holds the composer open on its own.
   // What the composer was when the card opened. The card is anchored to that
@@ -586,9 +549,8 @@ export const ChatComposer = memo(function ChatComposer({
   });
   const cardStyle = useAnimatedStyle(() => {
     const voiced = morph.get();
-    const width = interpolate(expansion.get(), [0, 1], [restWidthValue.get(), cardWidth]);
     return {
-      width: width + (cardWidth - width) * voiced,
+      width: cardWidth,
       borderRadius: CARD_RADIUS + (VOICE_BUTTON_SIZE / 2 - CARD_RADIUS) * voiced,
     };
   });
@@ -619,15 +581,11 @@ export const ChatComposer = memo(function ChatComposer({
   const plusStyle = useAnimatedStyle(() => {
     const progress = expansion.get();
     const voiced = morph.get();
-    const openWidth = interpolate(progress, [0, 1], [restWidthValue.get(), cardWidth]);
-    const width = openWidth + (cardWidth - openWidth) * voiced;
     return {
       // Dictation has no attachments: the plus leaves the strip's corner to Cancel.
       opacity: interpolate(voiced, [0, 0.3], [1, 0], Extrapolation.CLAMP) * (1 - dictationPresence.get()),
       transform: [
-        // The card centres while it is narrow, so follow its left edge in, and
-        // out to it by the same slack the control on the far side takes.
-        { translateX: END_X * ((cardWidth - width) / 2 - interpolate(progress, [0, 1], [restControlShift, 0])) },
+        { translateX: -END_X * interpolate(progress, [0, 1], [restControlShift, 0]) },
         { translateY: interpolate(progress, [0, 1], [restControlOffset, 0]) },
         { scale: interpolate(progress, [0, 1], [REST_CONTROL_SCALE, 1]) },
       ],
@@ -671,11 +629,8 @@ export const ChatComposer = memo(function ChatComposer({
       marginBottom: interpolate(stackedValue.get(), [0, 1], [0, TOOLBAR_HEIGHT]) * (1 - voiced),
     };
   });
-  // Centred at rest, and never further left than the plus: a placeholder wider
-  // than the smaller bar, or one not measured yet, keeps the open position and
-  // truncates instead of starting under a control.
   const openTextOffset = leadingInset - FIELD_INSET;
-  const restTextOffset = placeholderWidth > 0 ? restLeadingInset - FIELD_INSET : openTextOffset;
+  const restTextOffset = restLeadingInset - FIELD_INSET;
   // A draft that reads in the other direction than the layout, such as English in Arabic, aligns
   // to the end of the field, where the controls are. Then the field slides away from the controls,
   // not from the plus.
@@ -796,10 +751,10 @@ export const ChatComposer = memo(function ChatComposer({
       BAR_INSET +
       TOOLBAR_PADDING +
       plusInset +
-      (restingPlus ? (cardWidth - restWidth) / 2 - restControlShift : 0),
+      (restingPlus ? -restControlShift : 0),
     bottom: Math.max(bottomInset, 10) + 4 + plusInset - (restingPlus ? restControlOffset : 0),
     size: plusDrawn,
-    barStart: (END_X === 1 ? insets.left : insets.right) + BAR_INSET + (restingPlus ? (cardWidth - restWidth) / 2 : 0),
+    barStart: (END_X === 1 ? insets.left : insets.right) + BAR_INSET,
     // The card's height from the same constants that draw it. The reply row is out of flow and
     // measured, so the press adds its height from the shared value.
     barTop:
@@ -1146,39 +1101,11 @@ export const ChatComposer = memo(function ChatComposer({
           paddingBottom: composerBottomGap(bottomInset),
         }}
       >
-        {/* Measured in the bar, not the card: inside, the card's animating width
-            would clamp the reading and feed an ever narrower pill back into it. */}
-        <NativeText
-          accessible={false}
-          accessibilityElementsHidden
-          importantForAccessibility="no-hide-descendants"
-          pointerEvents="none"
-          allowFontScaling={false}
-          numberOfLines={1}
-          ellipsizeMode="tail"
-          className="font-sans"
-          style={{
-            position: "absolute",
-            left: 0,
-            top: 0,
-            opacity: 0,
-            fontSize: fieldFontSize,
-            lineHeight,
-          }}
-          onLayout={({ nativeEvent }) =>
-            setPlaceholderWidth((current) =>
-              Math.abs(current - nativeEvent.layout.width) < 1 ? current : nativeEvent.layout.width,
-            )
-          }
-        >
-          {placeholderText}
-        </NativeText>
         <GestureDetector gesture={pan}>
-          <AnimatedGlassView
-            glassEffectStyle={liquidGlassAvailable ? "regular" : "none"}
+          <Animated.View
             style={[
               {
-                backgroundColor: liquidGlassAvailable ? "transparent" : fallbackBackground,
+                backgroundColor: fallbackBackground,
                 borderCurve: "continuous",
                 borderRadius: CARD_RADIUS,
                 overflow: "hidden",
@@ -1414,7 +1341,7 @@ export const ChatComposer = memo(function ChatComposer({
                     importantForAccessibility="no-hide-descendants"
                     pointerEvents="none"
                     // Own placeholder, not TextInput's: only a separate node can
-                    // leave the centre of the resting bar for the field's inset.
+                    // follow the plus as the field opens.
                     // It renders through the native text primitive, like the
                     // measuring node, so its metrics match the field it covers.
                     style={[
@@ -1548,7 +1475,8 @@ export const ChatComposer = memo(function ChatComposer({
                         // Nothing to send reads as a bare glyph on the card, not as a
                         // filled control the user could press. The voice mode is always filled:
                         // it sets it apart from the dictation mic beside it.
-                        backgroundColor: control.primed || control.mode === "dictate" ? accentFill : "transparent",
+                        backgroundColor:
+                          control.mode === "dictate" ? foreground : control.primed ? accentFill : "transparent",
                         // The card dims as a whole when the composer is disabled.
                         // Dim only this control for a state the card does not show.
                         opacity: disabled || controlReady ? 1 : 0.45,
@@ -1577,7 +1505,7 @@ export const ChatComposer = memo(function ChatComposer({
                       ) : control.mode === "stop" ? (
                         <Square color={accentGlyph} fill={accentGlyph} size={14} strokeWidth={2} />
                       ) : control.mode === "dictate" ? (
-                        <AudioLines color={accentGlyph} size={20} strokeWidth={2} />
+                        <AudioLines color={String(fallbackBackground)} size={20} strokeWidth={2} />
                       ) : (
                         <ArrowUp color={control.primed ? accentGlyph : String(muted)} size={21} strokeWidth={2.2} />
                       )}
@@ -1595,11 +1523,9 @@ export const ChatComposer = memo(function ChatComposer({
                 accent={voiceAccent}
               />
             ) : null}
-          </AnimatedGlassView>
+          </Animated.View>
         </GestureDetector>
-        {/* Outside the glass container on purpose. A SwiftUI Menu anchored
-            inside one makes iOS morph that container into the menu, which ate
-            the whole composer whenever the card was no taller than the row. */}
+        {/* Keep the menu anchor outside the clipped composer during the voice animation. */}
         {attachments ? (
           <Animated.View
             // The plus fades out with the morph, and the voice mode has no attachments.

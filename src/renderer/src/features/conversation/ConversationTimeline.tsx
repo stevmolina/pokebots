@@ -83,6 +83,7 @@ import { cycleSpeechSpeed, speechSpeed } from "../speech/speech-speed";
 import { groupedMessageIds } from "./agent-message-timeline";
 import { ChatVisualReply, shownVisualReply } from "./ChatVisualReply";
 import { ComputerLiveViewChatCard } from "./ComputerLiveViewChatCard";
+import { ComputerTimeUpChatCard } from "./ComputerTimeUpChatCard";
 import { ConversationBrowserTakeover } from "./ConversationBrowserTakeover";
 import { ConversationQuestionPrompt } from "./ConversationQuestionPrompt";
 import { printsOwnDate } from "./chat-day-summary";
@@ -159,7 +160,8 @@ function routineMarkerAvailable(
   marker: ChatActionMarkerModel,
   availableRoutineIds: readonly string[] | undefined,
 ): boolean {
-  if (!("routineId" in marker)) return true;
+  // The time-up card reads its routine itself.
+  if (marker.kind === "computer-time-up" || !("routineId" in marker)) return true;
   if (marker.kind === "routine-lifecycle" && marker.action === "deleted") return false;
   return availableRoutineIds?.includes(marker.routineId) === true;
 }
@@ -770,6 +772,7 @@ export function ConversationTimeline() {
   const mcpSignInReplied = createMemo(() => mcpSignInRepliedIds(timelineMessages()));
   const settingLinkMarker = (marker: ChatActionMarkerModel) => (marker.kind === "setting-link" ? marker : undefined);
   const liveViewMarker = (marker: ChatActionMarkerModel) => (marker.kind === "computer-live-view" ? marker : undefined);
+  const timeUpMarker = (marker: ChatActionMarkerModel) => (marker.kind === "computer-time-up" ? marker : undefined);
   /** A device card where this client reaches Shiply. Elsewhere the row keeps the marker. */
   const deviceCard = (marker: ChatActionMarkerModel) => {
     const target = shiply();
@@ -1275,40 +1278,53 @@ export function ConversationTimeline() {
                                                               <Show
                                                                 when={deviceCard(marker())}
                                                                 fallback={
-                                                                  <ChatActionMarker
-                                                                    onOpenSkill={changeMarkerActions.onOpenSkill}
-                                                                    marker={marker()}
-                                                                    agents={props.agents}
-                                                                    announce={arrives}
-                                                                    hideTime={
-                                                                      channel?.sharedRoom?.() === true &&
-                                                                      marker().kind === "channel-change"
+                                                                  <Show
+                                                                    when={timeUpMarker(marker())}
+                                                                    fallback={
+                                                                      <ChatActionMarker
+                                                                        onOpenSkill={changeMarkerActions.onOpenSkill}
+                                                                        marker={marker()}
+                                                                        agents={props.agents}
+                                                                        announce={arrives}
+                                                                        hideTime={
+                                                                          channel?.sharedRoom?.() === true &&
+                                                                          marker().kind === "channel-change"
+                                                                        }
+                                                                        routineAvailable={routineMarkerAvailable(
+                                                                          marker(),
+                                                                          availableRoutineIds(),
+                                                                        )}
+                                                                        onSelectAgent={props.onSelectAgent}
+                                                                        onOpenRoutine={openRoutineSettings}
+                                                                        openRoutineThread={openRoutineThread}
+                                                                        routineRunFailure={routineRunFailure}
+                                                                        onOpenHostedSite={(url) =>
+                                                                          void openExternalMessageUrl(url)
+                                                                        }
+                                                                        onOpenLink={(url) =>
+                                                                          void openExternalMessageUrl(url)
+                                                                        }
+                                                                        onWithdrawFeedback={withdrawFeedback()}
+                                                                        onRequestFeedbackChange={requestFeedbackChange()}
+                                                                        onToggleRoutineRun={toggleRoutineRun}
+                                                                        onToggleAgentMessage={toggleAgentMessage}
+                                                                        onToggleDaySummary={toggleDaySummary}
+                                                                        agentMessageText={agentMessageText}
+                                                                        instructions={changeMarkerActions.instructions}
+                                                                        onOpenInstructions={
+                                                                          changeMarkerActions.onOpenInstructions
+                                                                        }
+                                                                      />
                                                                     }
-                                                                    routineAvailable={routineMarkerAvailable(
-                                                                      marker(),
-                                                                      availableRoutineIds(),
+                                                                  >
+                                                                    {(timeUp) => (
+                                                                      <ComputerTimeUpChatCard
+                                                                        resetsAt={timeUp().resetsAt}
+                                                                        saved={timeUp().saved}
+                                                                        routineId={timeUp().routineId}
+                                                                      />
                                                                     )}
-                                                                    onSelectAgent={props.onSelectAgent}
-                                                                    onOpenRoutine={openRoutineSettings}
-                                                                    openRoutineThread={openRoutineThread}
-                                                                    routineRunFailure={routineRunFailure}
-                                                                    onOpenHostedSite={(url) =>
-                                                                      void openExternalMessageUrl(url)
-                                                                    }
-                                                                    onOpenLink={(url) =>
-                                                                      void openExternalMessageUrl(url)
-                                                                    }
-                                                                    onWithdrawFeedback={withdrawFeedback()}
-                                                                    onRequestFeedbackChange={requestFeedbackChange()}
-                                                                    onToggleRoutineRun={toggleRoutineRun}
-                                                                    onToggleAgentMessage={toggleAgentMessage}
-                                                                    onToggleDaySummary={toggleDaySummary}
-                                                                    agentMessageText={agentMessageText}
-                                                                    instructions={changeMarkerActions.instructions}
-                                                                    onOpenInstructions={
-                                                                      changeMarkerActions.onOpenInstructions
-                                                                    }
-                                                                  />
+                                                                  </Show>
                                                                 }
                                                               >
                                                                 {(card) => (

@@ -232,14 +232,3 @@ export const LANDING_COMPARISON_LINKS: readonly LandingComparisonLink[] = COMPAR
       : [],
   )
   .toSorted((left, right) => landingRank(left.mark) - landingRank(right.mark));
-
-/** Each offer of Pokebots for Teams has its own colour and icon, which the section sets for this id. */
-export type LandingTeamsOfferId = "servers" | "environments" | "integrations" | "support";
-
-/** In reading order. Each offer is one card of the stack. */
-export const LANDING_TEAMS_OFFER_IDS: readonly LandingTeamsOfferId[] = [
-  "servers",
-  "environments",
-  "integrations",
-  "support",
-];

@@ -85,8 +85,8 @@ function draftPost(translate: AppTranslate): string {
  *
  * `mac-screen-recording` is not a web page. macOS opens a settings pane from a URL, and the table is
  * what keeps that address out of the renderer. It is the same pane the Computer Use panel opens, so
- * it is read from `mac-permission-urls.ts` rather than written twice. `hosted-server-contact` is a
- * `mailto:` address, which `openUrl` refuses; the web client opens the same constant.
+ * it is read from `mac-permission-urls.ts` rather than written twice. `hosted-server-contact` is the
+ * contact page of the website; the web client opens the same constant.
  */
 const EXTERNAL_DESTINATIONS: Record<ExternalDestination, string | ((translate: AppTranslate) => string)> = {
   "agent-setup": "https://github.com/nightly-labs/openbot/blob/main/docs/TROUBLESHOOTING.md",

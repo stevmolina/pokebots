@@ -1,4 +1,10 @@
-import { AUTO_MACHINE_ID, isCodexLiveVoice, type VoiceLiveEvent, type VoiceLiveSession } from "@pokebots/contracts/ipc";
+import {
+  AUTO_MACHINE_ID,
+  HOME_MACHINE_ID,
+  isCodexLiveVoice,
+  type VoiceLiveEvent,
+  type VoiceLiveSession,
+} from "@pokebots/contracts/ipc";
 import { AGENT_THREAD_ACCOUNT_CAPABILITY } from "@pokebots/contracts/team-protocol/agent-thread-account-v1";
 import {
   AGENT_THREAD_AUTO_CAPABILITY,
@@ -120,7 +126,8 @@ export async function routeLiveVoice(
     const body = await readJson(request);
     let input: ReturnType<typeof decodeVoiceDraftInput>;
     try {
-      input = decodeVoiceDraftInput(body);
+      // Older mobile clients sent the Home picker id. Omit placement, as for a typed start on Home.
+      input = decodeVoiceDraftInput(body.runOn === HOME_MACHINE_ID ? { ...body, runOn: undefined } : body);
     } catch {
       throw new HttpError(400, sourceText("error.team.requestFailed"));
     }
@@ -139,7 +146,14 @@ export async function routeLiveVoice(
       throw new HttpError(400, sourceText("error.backend.threadRemoteUnsupported"));
     if (runOn && runOn !== AUTO_MACHINE_ID && !options.canRunOn?.(member.id, agentId, runOn))
       throw new HttpError(409, sourceText("error.agent.runnerNotAllowed"));
-    return json(200, { taskId: options.liveVoice.reserveVoiceThread(input, member.id) });
+    let taskId: string;
+    try {
+      taskId = options.liveVoice.reserveVoiceThread(input, member.id);
+    } catch (error) {
+      if (error instanceof Error && isFixedSourceText(error.message)) throw new HttpError(409, error.message);
+      throw error;
+    }
+    return json(200, { taskId });
   }
   const threadStart = url.pathname === LIVE_VOICE_THREAD_ROUTES.start;
   if (

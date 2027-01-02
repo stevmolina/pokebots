@@ -4555,26 +4555,6 @@ a {
   margin-inline: auto;
 }
 
-.landing-network[data-playing="false"] :is(.landing-network-word, .landing-network-description) {
-  opacity: 0;
-}
-
-.landing-network[data-playing="true"] .landing-network-word {
-  animation: landing-network-word 640ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
-  animation-delay: calc(var(--landing-network-word) * 90ms);
-}
-
-.landing-network[data-playing="true"] .landing-network-description {
-  animation: landing-download-reveal 720ms cubic-bezier(0.22, 1, 0.36, 1) 560ms backwards;
-}
-
-/* After the rules above, so it overrides their animation shorthand. */
-@media (prefers-reduced-motion: reduce) {
-  .landing-network[data-playing="true"] :is(.landing-network-word, .landing-network-description) {
-    animation: none;
-  }
-}
-
 @keyframes landing-network-word {
   from {
     opacity: 0;
@@ -4592,260 +4572,6 @@ a {
   width: 0;
   height: 0;
   overflow: hidden;
-}
-
-/* Pokebots for Teams --------------------------------------------------------
-   The heading and the button stay on the left. One colour card for each offer
-   sticks one step below the previous card, so the label row of each card stays
-   visible. `TeamsSection` sets `--landing-teams-covered` from 0 to 1 while the
-   next card moves on top; the card then becomes a little smaller and darker. */
-
-.landing-teams {
-  /* The top edge of the stuck heading and of the first stuck card. */
-  --landing-teams-top: 96px;
-  /* The distance between two stuck cards: the height of the label row of a card. */
-  --landing-teams-step: 64px;
-}
-
-/* Each offer has one colour, from the build colours of the logo and the iOS download card. */
-.landing-teams [data-offer="servers"] {
-  --landing-teams-color: var(--pokebots-logo-production);
-}
-
-.landing-teams [data-offer="environments"] {
-  --landing-teams-color: var(--pokebots-logo-preview);
-}
-
-.landing-teams [data-offer="integrations"] {
-  --landing-teams-color: var(--pokebots-logo-dev);
-}
-
-.landing-teams [data-offer="support"] {
-  --landing-teams-color: var(--download-ios-color);
-}
-
-.landing-teams-layout {
-  display: grid;
-  grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
-  gap: clamp(40px, 6vw, 96px);
-}
-
-.landing-teams-aside {
-  position: sticky;
-  top: var(--landing-teams-top);
-  align-self: start;
-}
-
-.landing-teams-title {
-  text-wrap: balance;
-}
-
-.landing-section-heading .landing-teams-statement {
-  margin-top: 20px;
-  color: var(--pokebots-text-primary);
-  font-size: clamp(19px, 1.8vw, 22px);
-  font-weight: 500;
-  letter-spacing: -0.02em;
-}
-
-.landing-section-heading .landing-teams-description {
-  max-width: 36ch;
-  margin-top: 10px;
-}
-
-.landing-teams-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 12px;
-  margin-top: 28px;
-}
-
-/* The offers in order. The card on top of the stack has a coloured bar. */
-.landing-teams-progress {
-  display: grid;
-  margin: 48px 0 0;
-  padding: 0;
-  border-left: 1px solid var(--landing-card-border);
-  list-style: none;
-}
-
-.landing-teams-progress-item {
-  position: relative;
-  display: flex;
-  align-items: baseline;
-  gap: 14px;
-  padding: 10px 0 10px 20px;
-  color: var(--pokebots-text-muted);
-  font-size: 14px;
-  font-weight: 500;
-  transition: color var(--pokebots-duration-normal) ease;
-}
-
-.landing-teams-progress-item::before {
-  content: "";
-  position: absolute;
-  top: 8px;
-  bottom: 8px;
-  left: -1px;
-  width: 2px;
-  border-radius: var(--pokebots-radius-pill);
-  background: var(--landing-teams-color);
-  scale: 1 0;
-  transition: scale var(--pokebots-duration-normal) var(--pokebots-ease-out);
-}
-
-.landing-teams-progress-item[data-active] {
-  color: var(--pokebots-text-primary);
-}
-
-.landing-teams-progress-item[data-active]::before {
-  scale: 1 1;
-}
-
-.landing-teams-progress-number {
-  font-family: var(--pokebots-font-mono);
-  font-size: 11px;
-  font-weight: 600;
-}
-
-.landing-teams-stack {
-  display: grid;
-  gap: 24px;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.landing-teams-card {
-  position: sticky;
-  top: calc(var(--landing-teams-top) + var(--landing-teams-card) * var(--landing-teams-step));
-  isolation: isolate;
-  min-height: 380px;
-  display: grid;
-  grid-template-rows: var(--landing-teams-step) 1fr auto;
-  overflow: hidden;
-  padding: 0 clamp(26px, 3vw, 40px) clamp(26px, 3vw, 40px);
-  border: 1px solid var(--pokebots-download-card-border);
-  border-radius: 28px;
-  background: var(--landing-teams-color);
-  box-shadow: 0 -20px 40px -28px rgb(0 0 0 / 70%);
-  color: var(--pokebots-text-on-light);
-  transform-origin: top center;
-  scale: calc(1 - var(--landing-teams-covered, 0) * 0.05);
-  filter: brightness(calc(1 - var(--landing-teams-covered, 0) * 0.22));
-}
-
-/* A soft grid on the full card. It is clearest behind the icon and fades below the text. */
-.landing-teams-card::before {
-  content: "";
-  position: absolute;
-  z-index: -1;
-  inset: 0;
-  background-image:
-    linear-gradient(color-mix(in srgb, var(--pokebots-text-on-light) 7%, transparent) 1px, transparent 1px),
-    linear-gradient(90deg, color-mix(in srgb, var(--pokebots-text-on-light) 7%, transparent) 1px, transparent 1px);
-  background-position: -1px -1px;
-  background-size: 28px 28px;
-  mask-image: radial-gradient(
-    120% 100% at 85% 25%,
-    var(--pokebots-mask-solid) 15%,
-    color-mix(in srgb, var(--pokebots-mask-solid) 35%, transparent) 100%
-  );
-  pointer-events: none;
-}
-
-.landing-teams-card-top {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-}
-
-.landing-teams-card-number {
-  font-family: var(--pokebots-font-mono);
-  font-size: 12px;
-  font-weight: 600;
-  opacity: 0.6;
-}
-
-.landing-teams-card-icon {
-  position: absolute;
-  z-index: -1;
-  top: calc(var(--landing-teams-step) + 4px);
-  /* Inside the card padding, so the card edge does not cut the icon. */
-  right: clamp(26px, 3vw, 40px);
-  width: clamp(130px, 15vw, 200px);
-  height: clamp(130px, 15vw, 200px);
-  /* About 6 px at this size; the icon stroke of 2 is for 24 px. */
-  stroke-width: 0.75;
-  opacity: 0.85;
-}
-
-.landing-teams-card-copy {
-  grid-row: 3;
-}
-
-.landing-teams-card-title {
-  max-width: 12ch;
-  margin: 0;
-  font-size: clamp(34px, 4vw, 56px);
-  font-weight: 600;
-  letter-spacing: -0.055em;
-  line-height: 0.98;
-  text-wrap: balance;
-}
-
-.landing-teams-card-description {
-  max-width: 34ch;
-  margin: 16px 0 0;
-  color: var(--pokebots-download-card-muted);
-  font-size: 16px;
-  line-height: 1.5;
-  text-wrap: pretty;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .landing-teams-card {
-    scale: none;
-  }
-
-  .landing-teams-progress-item,
-  .landing-teams-progress-item::before {
-    transition: none;
-  }
-}
-
-@media (max-width: 900px) {
-  .landing-teams {
-    --landing-teams-top: 16px;
-    --landing-teams-step: 52px;
-  }
-
-  .landing-teams-layout {
-    grid-template-columns: minmax(0, 1fr);
-  }
-
-  .landing-teams-aside {
-    position: static;
-  }
-
-  .landing-teams-progress {
-    display: none;
-  }
-
-  .landing-teams-stack {
-    gap: 16px;
-  }
-
-  .landing-teams-card {
-    min-height: 320px;
-    border-radius: 24px;
-  }
-
-  .landing-teams-card-icon {
-    width: 110px;
-    height: 110px;
-    stroke-width: 0.9;
-  }
 }
 
 /* The For Teams page ------------------------------------------------------
@@ -4868,19 +4594,16 @@ a {
   padding-bottom: 0;
 }
 
-.teams-page [data-setup="local"],
 .teams-page [data-tile="0"],
 .teams-page [data-cursor="0"] {
   --teams-color: var(--pokebots-logo-production);
 }
 
-.teams-page [data-setup="managed"],
 .teams-page [data-tile="1"],
 .teams-page [data-cursor="1"] {
   --teams-color: var(--pokebots-logo-preview);
 }
 
-.teams-page [data-setup="custom"],
 .teams-page [data-tile="2"],
 .teams-page [data-cursor="2"] {
   --teams-color: var(--pokebots-logo-dev);
@@ -4929,17 +4652,6 @@ a {
 
 .teams-page .teams-heading-center p {
   margin-inline: auto;
-}
-
-.teams-page .teams-help {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: center;
-  gap: 12px 16px;
-  margin: 32px 0 0;
-  color: var(--pokebots-text-secondary);
-  font-size: 16px;
 }
 
 .teams-page .teams-section[data-revealed="false"] > * {
@@ -5097,61 +4809,6 @@ a {
   text-wrap: balance;
 }
 
-.teams-page .teams-setups {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 18px;
-  margin: clamp(48px, 6vw, 72px) 0 0;
-  padding: 0;
-  list-style: none;
-}
-
-.teams-page .teams-setup {
-  position: relative;
-  isolation: isolate;
-  min-width: 0;
-  min-height: 440px;
-  display: flex;
-  flex-direction: column;
-  overflow: hidden;
-  padding: clamp(26px, 2.6vw, 34px);
-  border: 1px solid var(--pokebots-download-card-border);
-  border-radius: 28px;
-  background: var(--teams-color);
-  color: var(--pokebots-text-on-light);
-  transition: transform var(--pokebots-duration-normal) var(--pokebots-ease-out);
-}
-
-.teams-page .teams-setup::before {
-  content: "";
-  position: absolute;
-  z-index: -1;
-  inset: 0;
-  background-image: var(--teams-soft-grid);
-  background-size: 28px 28px;
-  mask-image: radial-gradient(90% 70% at 20% 15%, var(--pokebots-mask-solid) 10%, transparent 100%);
-  pointer-events: none;
-}
-
-.teams-page .teams-setup:hover {
-  transform: translateY(-6px);
-}
-
-.teams-page .teams-setup-icon {
-  width: clamp(76px, 7vw, 96px);
-  height: clamp(76px, 7vw, 96px);
-  stroke-width: 1;
-}
-
-.teams-page .teams-setup .landing-download-card-copy h3 {
-  text-wrap: balance;
-}
-
-.teams-page .teams-setup .landing-download-card-copy p {
-  font-size: 15px;
-  text-wrap: pretty;
-}
-
 .teams-page .teams-bento {
   display: grid;
   grid-template-columns: repeat(12, minmax(0, 1fr));
@@ -5249,215 +4906,6 @@ a {
   text-wrap: pretty;
 }
 
-/* Custom timeline -------------------------------------------------------- */
-
-.teams-page .teams-timeline {
-  position: relative;
-  margin: clamp(56px, 7vw, 88px) 0 0;
-}
-
-.teams-page .teams-timeline-line {
-  position: absolute;
-  top: 27px;
-  right: 10%;
-  left: 10%;
-  height: 2px;
-  background: var(--landing-card-border-hover);
-  pointer-events: none;
-}
-
-.teams-page .teams-timeline-fill {
-  position: absolute;
-  inset: 0;
-  background: linear-gradient(
-    90deg,
-    var(--pokebots-logo-production),
-    var(--pokebots-logo-preview),
-    var(--pokebots-logo-dev),
-    var(--download-ios-color)
-  );
-  transform-origin: left;
-}
-
-/* The spark is under the nodes, so it goes out of view behind each step. */
-.teams-page .teams-timeline-spark {
-  position: absolute;
-  top: 50%;
-  left: 0;
-  width: 12px;
-  height: 12px;
-  margin: -6px 0 0 -6px;
-  border-radius: 50%;
-  background: var(--pokebots-text-primary);
-  box-shadow:
-    0 0 10px 3px color-mix(in srgb, var(--pokebots-logo-preview) 80%, transparent),
-    0 0 36px 12px color-mix(in srgb, var(--pokebots-logo-production) 45%, transparent);
-  opacity: 0;
-}
-
-.teams-page .teams-timeline-spark::before {
-  position: absolute;
-  top: 50%;
-  right: 50%;
-  width: 160px;
-  height: 2px;
-  background: linear-gradient(90deg, transparent, var(--pokebots-text-primary));
-  content: "";
-  translate: 0 -50%;
-}
-
-.teams-page .teams-timeline-track {
-  position: relative;
-  display: grid;
-  grid-template-columns: repeat(5, minmax(0, 1fr));
-  gap: 24px;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.teams-page .teams-step {
-  position: relative;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  text-align: center;
-}
-
-.teams-page .teams-step-node {
-  position: relative;
-  display: grid;
-  width: 56px;
-  height: 56px;
-  place-items: center;
-  border-radius: 50%;
-  background: var(--teams-color);
-  box-shadow:
-    0 0 0 10px var(--pokebots-bg-canvas),
-    0 0 36px 6px color-mix(in srgb, var(--teams-color) 40%, transparent);
-  color: var(--pokebots-text-on-light);
-}
-
-.teams-page .teams-step-node::after {
-  position: absolute;
-  inset: 0;
-  border: 2px solid var(--teams-color);
-  border-radius: 50%;
-  content: "";
-  opacity: 0;
-}
-
-.teams-page .teams-step-node svg {
-  width: 24px;
-  height: 24px;
-}
-
-.teams-page .teams-step-number {
-  margin: 26px 0 0;
-  color: var(--pokebots-text-muted);
-  font-family: var(--pokebots-font-mono);
-  font-size: 12px;
-  font-weight: 600;
-}
-
-.teams-page .teams-step-title {
-  max-width: 16ch;
-  margin: 10px 0 0;
-  font-size: clamp(17px, 1.6vw, 21px);
-  font-weight: 500;
-  letter-spacing: -0.025em;
-  line-height: 1.25;
-  text-wrap: balance;
-}
-
-/* Before a step lights, its node is a small grey dot, and its text is not shown. */
-.teams-page [data-play="false"] .teams-timeline-fill {
-  transform: scaleX(0);
-}
-
-.teams-page [data-play="false"] .teams-step-node {
-  background: var(--pokebots-bg-surface-raised);
-  box-shadow: 0 0 0 10px var(--pokebots-bg-canvas);
-  color: transparent;
-  transform: scale(0.5);
-}
-
-.teams-page [data-play="false"] :is(.teams-step-number, .teams-step-title) {
-  opacity: 0;
-}
-
-/* One run of the spark. Step n lights when the spark gets to it. */
-.teams-page [data-play="true"] .teams-timeline-fill {
-  animation: teams-timeline-fill 2000ms linear 200ms backwards;
-}
-
-.teams-page [data-play="true"] .teams-timeline-spark {
-  animation: teams-timeline-spark-x 2000ms linear 200ms both;
-}
-
-.teams-page [data-play="true"] .teams-step-node {
-  animation: teams-step-pop 760ms cubic-bezier(0.34, 1.56, 0.64, 1) backwards;
-  animation-delay: calc(200ms + var(--teams-index) * 500ms);
-}
-
-.teams-page [data-play="true"] .teams-step-node::after {
-  animation: teams-step-burst 900ms ease-out forwards;
-  animation-delay: calc(200ms + var(--teams-index) * 500ms);
-}
-
-.teams-page [data-play="true"] :is(.teams-step-number, .teams-step-title) {
-  animation: landing-download-reveal 720ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
-  animation-delay: calc(320ms + var(--teams-index) * 500ms);
-}
-
-@keyframes teams-timeline-fill {
-  from {
-    transform: scaleX(0);
-  }
-}
-
-@keyframes teams-timeline-spark-x {
-  from {
-    left: 0;
-    opacity: 0;
-  }
-
-  6%,
-  94% {
-    opacity: 1;
-  }
-
-  to {
-    left: 100%;
-    opacity: 0;
-  }
-}
-
-@keyframes teams-step-pop {
-  from {
-    background: var(--pokebots-bg-surface-raised);
-    box-shadow: 0 0 0 10px var(--pokebots-bg-canvas);
-    color: transparent;
-    transform: scale(0.5);
-  }
-
-  55% {
-    transform: scale(1.22);
-  }
-}
-
-@keyframes teams-step-burst {
-  from {
-    opacity: 0.9;
-    transform: scale(1);
-  }
-
-  to {
-    opacity: 0;
-    transform: scale(2.4);
-  }
-}
-
 /* Audience: marquee ---------------------------------------------------------- */
 
 .teams-page .teams-marquee {
@@ -5552,103 +5000,6 @@ a {
   }
 }
 
-.teams-page .teams-closing {
-  display: grid;
-  justify-items: center;
-  gap: 36px;
-  padding-bottom: clamp(80px, 9vw, 128px);
-  text-align: center;
-}
-
-.teams-page .teams-closing h2 {
-  position: relative;
-  z-index: 1;
-  max-width: 16ch;
-  margin: 0;
-  font-size: clamp(40px, 6vw, 84px);
-  font-weight: 500;
-  letter-spacing: -0.06em;
-  line-height: 0.98;
-  text-wrap: balance;
-}
-
-/* Closing ---------------------------------------------------------------- */
-
-/* A second grid in a setup colour, shown only in a circle under the pointer. */
-.teams-page .teams-closing-spot {
-  --pokebots-hero-grid-line: color-mix(in srgb, var(--pokebots-logo-preview) 60%, transparent);
-  mask-image: radial-gradient(
-    220px circle at var(--teams-x, -999px) var(--teams-y, -999px),
-    var(--pokebots-mask-solid),
-    var(--pokebots-transparent)
-  );
-}
-
-/* `--teams-progress` (0 to 1) follows the scroll with inertia. Each word turns on over three words' part of
-   it, so the next words start before one ends, and `--teams-ease` (smoothstep) softens each start and end.
-   The dim words keep 3:1 contrast, as large text needs. */
-.teams-page .teams-closing-word {
-  --teams-on: clamp(0, calc((var(--teams-progress, 0) * (var(--teams-count) + 3) - var(--teams-word)) / 3), 1);
-  --teams-ease: calc(var(--teams-on) * var(--teams-on) * (3 - 2 * var(--teams-on)));
-  display: inline-block;
-  opacity: calc(0.4 + var(--teams-ease) * 0.6);
-  filter: blur(calc((1 - var(--teams-ease)) * 6px));
-  transform: translateY(calc((1 - var(--teams-ease)) * 0.16em));
-}
-
-.teams-page .teams-closing-word[data-accent] {
-  background: linear-gradient(100deg, var(--pokebots-logo-production), var(--pokebots-logo-preview));
-  background-clip: text;
-  color: transparent;
-}
-
-/* The button rises into place over the last part of the scroll. It follows the same smooth value. */
-.teams-page .teams-closing-action {
-  --teams-rise: clamp(0, calc((var(--teams-progress, 0) - 0.7) / 0.3), 1);
-  position: relative;
-  z-index: 1;
-  transform: translateY(calc((1 - var(--teams-rise)) * 14px)) scale(calc(0.97 + var(--teams-rise) * 0.03));
-}
-
-/* A soft glow behind the button. It fades in when the title is complete, then breathes slowly. */
-.teams-page .teams-closing-action::before {
-  position: absolute;
-  inset: -8px -14px;
-  z-index: -1;
-  border-radius: var(--pokebots-radius-pill);
-  background: linear-gradient(
-    100deg,
-    var(--pokebots-logo-production),
-    var(--pokebots-logo-preview) 50%,
-    var(--pokebots-logo-dev)
-  );
-  content: "";
-  filter: blur(18px);
-  opacity: 0;
-  scale: 0.85;
-  transition:
-    opacity 1200ms var(--pokebots-ease-out),
-    scale 1200ms var(--pokebots-ease-out);
-}
-
-.teams-page .teams-closing[data-done="true"] .teams-closing-action::before {
-  opacity: 0.5;
-  scale: 1;
-  animation: teams-closing-breathe 4.8s ease-in-out 1200ms infinite alternate;
-}
-
-@keyframes teams-closing-breathe {
-  from {
-    opacity: 0.5;
-    scale: 1;
-  }
-
-  to {
-    opacity: 0.22;
-    scale: 1.08;
-  }
-}
-
 /* Hero: the agents in the title ----------------------------------------- */
 
 /* The selector outranks the generic `.agent-avatar` size rule, which loads after this stylesheet. */
@@ -5738,15 +5089,6 @@ a {
 /* Phone ------------------------------------------------------------------ */
 
 @media (max-width: 900px) {
-  .teams-page .teams-setups {
-    grid-template-columns: minmax(0, 1fr);
-  }
-
-  .teams-page .teams-setup {
-    min-height: 320px;
-    border-radius: 24px;
-  }
-
   .teams-page .teams-tile[data-tile] {
     grid-column: 1 / -1;
   }
@@ -5761,108 +5103,8 @@ a {
     height: 38px;
   }
 
-  .teams-page .teams-timeline-track {
-    grid-template-columns: minmax(0, 1fr);
-    gap: 28px;
-  }
-
-  .teams-page .teams-timeline-line {
-    top: 28px;
-    right: auto;
-    bottom: 28px;
-    left: 27px;
-    width: 2px;
-    height: auto;
-  }
-
-  .teams-page .teams-timeline-fill {
-    background: linear-gradient(
-      180deg,
-      var(--pokebots-logo-production),
-      var(--pokebots-logo-preview),
-      var(--pokebots-logo-dev),
-      var(--download-ios-color)
-    );
-    transform-origin: top;
-  }
-
-  .teams-page [data-play="false"] .teams-timeline-fill {
-    transform: scaleY(0);
-  }
-
-  .teams-page .teams-timeline-spark {
-    top: 0;
-    left: 50%;
-    margin: -6px 0 0 -6px;
-  }
-
-  .teams-page .teams-timeline-spark::before {
-    top: auto;
-    right: auto;
-    bottom: 50%;
-    left: 50%;
-    width: 2px;
-    height: 120px;
-    background: linear-gradient(180deg, transparent, var(--pokebots-text-primary));
-    translate: -50% 0;
-  }
-
-  .teams-page [data-play="true"] .teams-timeline-fill {
-    animation-name: teams-timeline-fill-y;
-  }
-
-  .teams-page [data-play="true"] .teams-timeline-spark {
-    animation-name: teams-timeline-spark-y;
-  }
-
-  .teams-page .teams-step {
-    display: grid;
-    grid-template-columns: 56px minmax(0, 1fr);
-    align-items: center;
-    column-gap: 20px;
-    text-align: left;
-  }
-
-  .teams-page .teams-step-node {
-    grid-row: 1 / 3;
-  }
-
-  .teams-page .teams-step-number {
-    align-self: end;
-    margin: 0;
-  }
-
-  .teams-page .teams-step-title {
-    align-self: start;
-    max-width: none;
-    margin: 4px 0 0;
-  }
-
   .teams-page .teams-cursors {
     display: none;
-  }
-}
-
-@keyframes teams-timeline-fill-y {
-  from {
-    transform: scaleY(0);
-  }
-}
-
-@keyframes teams-timeline-spark-y {
-  from {
-    top: 0;
-    opacity: 0;
-  }
-
-  6%,
-  94% {
-    opacity: 1;
-  }
-
-  to {
-    top: 100%;
-    opacity: 0;
   }
 }
 
@@ -5871,24 +5113,15 @@ a {
   .teams-page .teams-pill::after,
   .teams-page .teams-pill-dots span,
   .teams-page .teams-pill-label,
-  .teams-page .teams-section[data-revealed="true"] > *,
-  .teams-page .teams-timeline *,
-  .teams-page .teams-timeline *::after {
+  .teams-page .teams-section[data-revealed="true"] > * {
     animation: none;
   }
 
-  .teams-page .teams-setup,
-  .teams-page .teams-tile-art svg,
-  .teams-page .teams-timeline * {
+  .teams-page .teams-tile-art svg {
     transition: none;
   }
 
-  .teams-page .teams-closing-action::before {
-    transition: none;
-  }
-
-  .teams-page [data-revealed="true"] .teams-marquee-row,
-  .teams-page .teams-closing[data-done="true"] .teams-closing-action::before {
+  .teams-page [data-revealed="true"] .teams-marquee-row {
     animation: none;
   }
 
@@ -5909,11 +5142,7 @@ a {
   }
 
   .teams-page .teams-marquee-group + .teams-marquee-group,
-  .teams-page .teams-marquee-group > :nth-child(n + 4) {
-    display: none;
-  }
-
-  .teams-page .teams-marquee-row[data-row="1"] .teams-marquee-group > :nth-child(n + 3) {
+  .teams-page .teams-marquee-group > :nth-child(n + 3) {
     display: none;
   }
 
@@ -11486,6 +10715,12 @@ a {
 .download-resources a {
   text-decoration: underline;
   text-decoration-color: var(--pokebots-border-strong);
+  text-underline-offset: 3px;
+}
+
+/* A link in the steps is part of the instructions, so its line must show. */
+.download-steps a {
+  text-decoration: underline;
   text-underline-offset: 3px;
 }
 

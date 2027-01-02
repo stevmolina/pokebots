@@ -21,6 +21,7 @@ import {
   type RunnerMachineKind,
   runnerSessionId,
   SESSION_RUNNER_NO_THREAD_LIMIT,
+  type SessionRunnerAccounts,
   type SessionRunnerLoad,
   type SessionRunnerReadiness,
 } from "@pokebots/contracts/team-protocol/session-runner-v2";
@@ -32,11 +33,14 @@ import { providerLabel } from "../backend/agent/thread-items";
 import { type AgentProvider, ProviderStoppedError } from "../backend/agent-client";
 import { SignInExpiredError } from "../backend/provider-client-effects";
 import { RemoteSessionClient, SessionRunnerCallFailed } from "../backend/session-runner/remote-session-client";
-import type {
-  AutoPlacement,
-  AutoPlacementRequest,
-  SessionRunnerPort,
+import {
+  type AutoPlacement,
+  type AutoPlacementRequest,
+  RUNNER_ACCOUNT_CHANGED_MESSAGE,
+  type RunnerAccountState,
+  type SessionRunnerPort,
 } from "../backend/session-runner/session-runner-port";
+import { accountDigest } from "./session-runner-account";
 import {
   hasRunnerLoad,
   isResourcePressured,
@@ -150,6 +154,8 @@ export interface SessionRunnerState {
   load?: SessionRunnerLoad;
   readiness?: SessionRunnerReadiness;
   busy?: boolean;
+  sharedWorkspaces?: boolean;
+  accounts?: SessionRunnerAccounts;
 }
 
 function sameMetrics(a: SessionRunnerState, b: SessionRunnerState): boolean {
@@ -157,7 +163,9 @@ function sameMetrics(a: SessionRunnerState, b: SessionRunnerState): boolean {
     a.kind === b.kind &&
     JSON.stringify(a.load ?? null) === JSON.stringify(b.load ?? null) &&
     JSON.stringify(a.readiness ?? null) === JSON.stringify(b.readiness ?? null) &&
-    (a.busy ?? false) === (b.busy ?? false)
+    a.sharedWorkspaces === b.sharedWorkspaces &&
+    (a.busy ?? false) === (b.busy ?? false) &&
+    JSON.stringify(a.accounts ?? null) === JSON.stringify(b.accounts ?? null)
   );
 }
 
@@ -326,6 +334,9 @@ export class SessionRunnerHost implements SessionRunnerPort {
   readonly #refusedUntil = new Map<string, number>();
   #countLocalActiveTurns: (runOn?: string | null) => number = () => 0;
   #link: SessionRunnerHostLink | null = null;
+  #accountIdentities: () => ReadonlyMap<string, readonly string[]> = () => new Map();
+  /** By `runnerId \n session`: the account that the turns of the session must run on. */
+  readonly #expectedAccounts = new Map<string, string>();
   #sweep: ReturnType<typeof setInterval> | null = null;
   #saving: Promise<void> = Promise.resolve();
 
@@ -345,6 +356,38 @@ export class SessionRunnerHost implements SessionRunnerPort {
       ? { store: openRunnerPairingStore(pairingDir, this.#now), dialOut: new RunnerDialOut() }
       : null;
     this.#load();
+  }
+
+  setAccountIdentities(read: () => ReadonlyMap<string, readonly string[]>): void {
+    this.#accountIdentities = read;
+  }
+
+  expectAccount(runOn: string, session: string, account: string | undefined): void {
+    const key = `${runOn}\n${session}`;
+    if (account === undefined) this.#expectedAccounts.delete(key);
+    else this.#expectedAccounts.set(key, account);
+  }
+
+  accountState(runOn: string, account: string): RunnerAccountState {
+    const record = this.#pairing?.store.listPairedRunners().find((runner) => runner.runnerId === runOn);
+    if (record?.trust !== "owner-server" || record.kind !== "server") return "unchecked";
+    const reported = this.#reportedDigest(runOn, account);
+    return reported !== undefined && this.#accountDigests(runOn, account).includes(reported) ? "match" : "mismatch";
+  }
+
+  /** What the runner says that its CLI of this account's provider is signed in to now. */
+  #reportedDigest(runOn: string, account: string): string | undefined {
+    const accounts = this.#live.get(runOn)?.state.accounts;
+    const provider = account.slice(0, account.indexOf(":"));
+    return provider === "claude" ? accounts?.claude : provider === "codex" ? accounts?.codex : undefined;
+  }
+
+  /** The digests that this runner can send for the home's account, or for each account of its pool. */
+  #accountDigests(runOn: string, account: string, identities = this.#accountIdentities()): string[] {
+    const key = this.#pairing?.store.accountDigestKey(runOn);
+    if (!key) return [];
+    const provider = account.slice(0, account.indexOf(":"));
+    return (identities.get(account) ?? []).map((identity) => accountDigest(key, provider, identity));
   }
 
   /** The pairing store and the dial-out queue, or null when pairing is off (tests). */
@@ -553,6 +596,16 @@ export class SessionRunnerHost implements SessionRunnerPort {
     return true;
   }
 
+  /**
+   * The member whose runners may run `agentId`, or null. Only the one enabled member can have any, so at
+   * most one member answers.
+   */
+  memberFor(agentId: string): string | null {
+    const members = new Set([...this.#known.values()].map((runner) => runner.memberId));
+    for (const memberId of members) if (this.#link?.agentsOnlyFor(memberId).includes(agentId)) return memberId;
+    return null;
+  }
+
   /** The machines that `memberId` may choose for `agentId`: this server, and that member's runners. */
   machines(memberId: string | null, agentId: string): SessionMachine[] {
     const name = this.#options.autoHomeServer ? (this.#options.autoHomeName?.().slice(0, 64) ?? "") : "";
@@ -564,6 +617,10 @@ export class SessionRunnerHost implements SessionRunnerPort {
       Object.assign(home, this.#metrics.snapshot(this.#countLocalActiveTurns(), runnerMaxThreads()));
     }
     const paired = this.#pairing?.store.listPairedRunners() ?? [];
+    // Read only when a runner sent digests to compare them with.
+    const identities = [...this.#live.values()].some((live) => live.state.accounts)
+      ? this.#accountIdentities()
+      : new Map<string, readonly string[]>();
     const runners = [...this.#known.values()]
       .filter((runner) => {
         if (this.#pairing?.store.isRevoked(runner.runnerId)) {
@@ -588,6 +645,13 @@ export class SessionRunnerHost implements SessionRunnerPort {
         if (state?.load) machine.load = state.load;
         if (state?.readiness) machine.readiness = state.readiness;
         if (state?.busy !== undefined) machine.busy = state.busy;
+        if (live && record?.trust === "owner-server" && record.kind === "server")
+          machine.sameAccounts = [...identities.keys()].filter((account) => {
+            const reported = this.#reportedDigest(runner.runnerId, account);
+            return (
+              reported !== undefined && this.#accountDigests(runner.runnerId, account, identities).includes(reported)
+            );
+          });
         return machine;
       });
     const all = [home, ...runners];
@@ -595,12 +659,24 @@ export class SessionRunnerHost implements SessionRunnerPort {
     return all;
   }
 
+  hasSharedWorkspace(agentId: string): boolean {
+    return this.machines(this.memberFor(agentId), agentId).some(
+      (machine) =>
+        machine.kind === "computer" &&
+        machine.machineKind === "server" &&
+        machine.trust === "owner-server" &&
+        this.#live.get(machine.id)?.state.sharedWorkspaces === true,
+    );
+  }
+
   autoPlacement({
     memberId,
     agentId,
     provider,
     homeOnly,
+    needsWorkspace,
     homeReason,
+    account,
     needsAttachments,
     needsGitHub,
   }: AutoPlacementRequest): AutoPlacement {
@@ -641,11 +717,17 @@ export class SessionRunnerHost implements SessionRunnerPort {
       if (machine.machineKind !== "server" || machine.trust !== "owner-server") record(machine.id, "manual-only");
       else if (!remote) record(machine.id, homeOnly ? (homeReason ?? "home-only") : "provider-tools");
     }
+    // A server that is online with another account takes no part. An offline one can still come back.
     const servers = remote
-      ? machines.filter(
-          (machine) =>
-            machine.kind === "computer" && machine.machineKind === "server" && machine.trust === "owner-server",
-        )
+      ? machines.filter((machine) => {
+          if (machine.kind !== "computer" || machine.machineKind !== "server" || machine.trust !== "owner-server")
+            return false;
+          if (needsWorkspace && !this.#live.get(machine.id)?.state.sharedWorkspaces) return false;
+          if (!account || !this.#live.has(machine.id) || this.accountState(machine.id, account) === "match")
+            return true;
+          record(machine.id, "account");
+          return false;
+        })
       : [];
     /** A null score is a machine under pressure. `known` is false while it has no complete reading. */
     const eligible: { runOn: string | null; score: number | null; known: boolean; facts: Partial<PlacementReading> }[] =
@@ -985,9 +1067,28 @@ export class SessionRunnerHost implements SessionRunnerPort {
         runner?.state.kind === "server" &&
         runner.state.readiness?.managedAttachments === true,
       transport: {
-        call: (operation, payload, timeoutMs) => {
+        call: async (operation, payload, timeoutMs) => {
           if (this.#notAllowed(runOn, input.agentId)) end();
-          return this.#call(runOn, input.agentId, sessionKey, operation, payload, timeoutMs);
+          const expected = this.#expectedAccounts.get(key);
+          // The sign-in of the runner can change after the last heartbeat, so the runner checks it again.
+          const checked =
+            expected !== undefined &&
+            operation === "request" &&
+            isDynamicRecord(payload) &&
+            payload.method === "turn/start" &&
+            this.accountState(runOn, expected) !== "unchecked"
+              ? { ...payload, account: this.#accountDigests(runOn, expected) }
+              : payload;
+          try {
+            return await this.#call(runOn, input.agentId, sessionKey, operation, checked, timeoutMs);
+          } catch (error) {
+            if (error instanceof SessionRunnerCallFailed && error.failure.message === RUNNER_ACCOUNT_CHANGED_MESSAGE)
+              throw failure(
+                "refused",
+                sourceText("error.agent.runnerOtherAccount", { machine: this.machineName(runOn) }),
+              );
+            throw error;
+          }
         },
         post: (operation, payload) => {
           if (operation !== "close" && this.#notAllowed(runOn, input.agentId)) return end();

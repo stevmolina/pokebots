@@ -44,7 +44,7 @@ export const DOWNLOAD_PLATFORMS: Record<DownloadPlatform, DownloadPlatformDetail
     id: "linux",
     label: "Linux",
     status: "Available",
-    description: "x64 · AppImage",
+    description: "Debian/Ubuntu · x64",
     action: "Download for Linux",
     available: true,
     href: POKEBOTS_DOWNLOAD_LINKS.linux,

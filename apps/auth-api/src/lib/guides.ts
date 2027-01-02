@@ -5,7 +5,7 @@
 // instructions for adding a guide live in CONTRIBUTING.md instead.
 
 import { type ContentCollection, publishedFirst } from "./content-collection";
-import { ADAPTED_AUTHOR, NEWS_AUTHOR } from "./news";
+import { ADAPTED_AUTHOR } from "./news";
 
 export const GUIDES_COLLECTION: ContentCollection<"guides"> = {
   id: "guides",
@@ -49,11 +49,12 @@ export const GUIDES_COLLECTION: ContentCollection<"guides"> = {
       author: ADAPTED_AUTHOR,
     },
     {
-      slug: "install-openbot-vps",
-      title: "How to Install OpenBot on a VPS: Ubuntu and Docker Guide",
+      slug: "install-pokebots-vps",
+      title: "How to Install Pokebots on a VPS",
       description:
-        "Install OpenBot on a VPS with Ubuntu or Docker. Connect the server to your account, set up an AI provider, and manage updates, logs and backups.",
+        "Install Pokebots on a VPS with Docker. Connect the server to your account, set up an AI provider, and manage updates, logs and backups.",
       publishedAt: "2026-10-30",
+      updatedAt: "2027-01-01",
       author: ADAPTED_AUTHOR,
     },
     {
@@ -97,14 +98,6 @@ export const GUIDES_COLLECTION: ContentCollection<"guides"> = {
       author: ADAPTED_AUTHOR,
     },
     {
-      slug: "openbot-hosted-servers",
-      title: "OpenBot Hosted Servers: Plans, Pricing, and How They Work",
-      description:
-        "Compare OpenBot hosted server plans, pricing, storage, and team limits. Learn how to set one up and when self-hosting may suit you better.",
-      publishedAt: "2026-10-07",
-      author: NEWS_AUTHOR,
-    },
-    {
       slug: "pokebots-marketplace",
       title: "How to Use the Pokebots Marketplace: Agents, Skills, and Plugins",
       description:
@@ -126,6 +119,7 @@ export const GUIDES_COLLECTION: ContentCollection<"guides"> = {
       description:
         "What Pokebots is, what an agent keeps between runs, and how to get one doing real work on your computer. Start here if you have not opened the app yet.",
       publishedAt: "2026-09-12",
+      updatedAt: "2027-01-01",
       author: ADAPTED_AUTHOR,
     },
     {

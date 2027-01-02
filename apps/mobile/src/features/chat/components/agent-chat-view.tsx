@@ -34,6 +34,7 @@ import {
   keptIdSet,
   latestReadBoundaryMessage,
   projectChatMessages,
+  type RoutineMarker,
   withFailureReasons,
   withQuestionContext,
   withSignInFailures,
@@ -340,7 +341,7 @@ export function MobileChatView({
             ? null
             : historyLoadFailed
               ? "failed"
-              : "saved";
+              : null;
   // A message in the store that the chat shows no row for, such as a thinking step. The NEW line
   // moves to the next row that has one, and the list opens at the latest message when none has.
   const focusRowMissing = focus?.loaded === true && !focus.unread && chatRowIndex(messages, focus.messageId) < 0;
@@ -519,13 +520,13 @@ export function MobileChatView({
   const working = Boolean(conversation?.activeTurnId);
   // One element while its inputs stay, so a new render of this screen does not draw the list again.
   // The active side sessions show as one quiet tray row above the composer, as on the desktop.
-  const activityAccessory = useMemo(
-    () => (
+  const activityAccessory = useCallback(
+    (routine: RoutineMarker | null) => (
       <>
         {workChannel && workActivity ? (
           <ChatChannelWorkRow channel={workChannel} activity={workActivity} serverId={agent.serverId} />
         ) : null}
-        <ChatSessionsTray agent={agent} />
+        <ChatSessionsTray agent={agent} routine={routine} />
         <QueueWaitLine serverId={agent.serverId} agentId={agent.id} working={working} />
         <SteerWaitLine serverId={agent.serverId} agentId={agent.id} />
       </>

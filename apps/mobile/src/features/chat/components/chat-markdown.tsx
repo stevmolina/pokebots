@@ -839,7 +839,12 @@ function MarkdownTable({ token, presentation }: { token: Tokens.Table; presentat
   );
   // The rows are inset by `TABLE_INSET` on each side.
   const contentTotal = contentWidths.reduce((total, width) => total + width, 0);
-  const grow = Math.max(1, (frameWidth - TABLE_INSET * 2) / Math.max(1, contentTotal));
+  const available = frameWidth - TABLE_INSET * 2;
+  const grow = Math.max(1, available / Math.max(1, contentTotal));
+  // A pair of columns fits the card. Leave room for a short value and its icon,
+  // and wrap long labels. Wider tables keep their horizontal scroll.
+  const pair = contentWidths.length === 2 && available >= 2 * TABLE_COLUMN_MIN_WIDTH;
+  const valueWidth = Math.min(available / 2, Math.max(available / 3, contentWidths[1] ?? 0));
   // The columns run in the direction of the header, so an English table in an Arabic chat keeps
   // its first column at the left. Each cell reads in the direction of its own text.
   const tableDirection = textDirection(token.header.map((cell) => cell.text).join(" "), presentation.direction);
@@ -850,7 +855,13 @@ function MarkdownTable({ token, presentation }: { token: Tokens.Table; presentat
     <View
       key={offset}
       className={rowPresentation === header ? "px-3 py-2" : "px-3 py-3"}
-      style={{ width: (contentWidths[column] ?? TABLE_COLUMN_MIN_WIDTH) * grow }}
+      style={{
+        width: pair
+          ? column === 1
+            ? valueWidth
+            : available - valueWidth
+          : (contentWidths[column] ?? TABLE_COLUMN_MIN_WIDTH) * grow,
+      }}
     >
       <Text
         selectable={presentation.selectable}
@@ -859,7 +870,7 @@ function MarkdownTable({ token, presentation }: { token: Tokens.Table; presentat
           textContainerStyle(item.text, rowPresentation),
           {
             writingDirection: textDirection(item.text, tableDirection),
-            textAlign: cellAlignment(item.align, tableDirection),
+            textAlign: !item.align && pair && column === 1 ? "right" : cellAlignment(item.align, tableDirection),
           },
           { fontWeight: rowPresentation === header ? "500" : "400" },
         ]}

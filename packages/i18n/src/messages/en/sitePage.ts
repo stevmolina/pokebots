@@ -87,8 +87,7 @@ export const messages = defineMessages("sitePage", {
   "sitePage.report.sentBody": "Thanks. We received your report.",
   "sitePage.report.home": "Go to the home page",
   "sitePage.pricing.title": "Pokebots pricing",
-  "sitePage.pricing.description":
-    "Hosted servers and a license for teams. Pokebots is free for personal use on your own computer.",
+  "sitePage.pricing.description": "A license for teams. Pokebots is free for personal use on your own computer.",
   "sitePage.pricing.imageAlt": "Small team. Bright ideas. Three Pokebots agents under a glass dome",
   "sitePage.pricing.heading": "Pricing",
   // The first block of the pricing page, above the order form.
@@ -97,8 +96,7 @@ export const messages = defineMessages("sitePage", {
     "Every feature, on your own computer, with the AI plans you already pay for. No server and no license.",
   "sitePage.pricing.enterprise.title": "Enterprise",
   // {count} is the largest number of members that the page sells, such as 25.
-  "sitePage.pricing.enterprise.body":
-    "Larger servers, more than {count} members, or anything else you need. With enterprise support.",
+  "sitePage.pricing.enterprise.body": "More than {count} members, or anything else you need.",
   "sitePage.pricing.enterprise.contact": "Contact sales",
   // A checkbox above the buy button. {policy} links to the privacy policy, and {terms} links to the Terms,
   // which include the consumer right of withdrawal. The buyer ticks it before Checkout.
@@ -110,29 +108,14 @@ export const messages = defineMessages("sitePage", {
   // The /teams page for companies.
   "sitePage.teams.title": "Pokebots for Teams",
   "sitePage.teams.description":
-    "Run Pokebots on managed infrastructure or let us design a custom deployment around your team, workflows and existing systems.",
+    "Run Pokebots on your own computers or your own server, so your team and its agents work in one place.",
   // The text of the social image is English. Keep it as it is.
   "sitePage.teams.imageAlt": "Big plans. Better together. Two Pokebots agents joined by a paper bridge",
   // {team} is a row of agent avatars. The word before {team} stays on one line with the avatars.
   "sitePage.teams.hero.heading": "Bring a team of {team} AI coworkers into your company",
-  "sitePage.teams.setups.heading": "Choose the setup that fits your team",
-  "sitePage.teams.setups.question": "Not sure which setup you need?",
-  "sitePage.teams.setups.action": "Talk to us",
-  "sitePage.teams.setups.local.label": "Local",
-  "sitePage.teams.setups.local.title": "Run it locally",
-  "sitePage.teams.setups.local.description":
-    "Best for individual users who want to run Pokebots directly on their own infrastructure.",
-  "sitePage.teams.setups.managed.label": "Managed server",
-  "sitePage.teams.setups.managed.title": "Use a managed server",
-  "sitePage.teams.setups.managed.description":
-    "Keep Pokebots available without relying on a personal computer. We provide and maintain the server, so you can focus on your agents and workflows.",
-  "sitePage.teams.setups.custom.label": "Custom deployment",
-  "sitePage.teams.setups.custom.title": "Build a company-wide setup",
-  "sitePage.teams.setups.custom.description":
-    "We help configure your environments, agents, permissions and integrations around the way your organization already works.",
   "sitePage.teams.benefits.alwaysOn.title": "Your agents work 24/7",
   "sitePage.teams.benefits.alwaysOn.description":
-    "Run Pokebots on managed infrastructure and give your team a shared environment where people, agents and automations work together.",
+    "Run Pokebots on your own server, and your agents continue to work when your laptops are closed.",
   "sitePage.teams.benefits.automations.title": "Automations that never stop",
   "sitePage.teams.benefits.automations.description":
     "Run scheduled routines and recurring workflows 24/7 – even at night, on weekends or when your team is offline.",
@@ -142,31 +125,16 @@ export const messages = defineMessages("sitePage", {
   "sitePage.teams.benefits.anywhere.title": "Access from anywhere",
   "sitePage.teams.benefits.anywhere.description":
     "Connect to your Pokebots environment remotely and continue working from supported desktop or mobile devices.",
-  "sitePage.teams.custom.heading": "Pokebots, adapted to your business",
-  "sitePage.teams.custom.intro":
-    "Getting a server is only the beginning. If your company needs a complete solution, we can help design and implement Pokebots around your actual processes.",
-  // The five steps of a custom project, in order.
-  "sitePage.teams.custom.infrastructure": "Infrastructure setup and configuration",
-  "sitePage.teams.custom.agents": "Initial agent configuration",
-  "sitePage.teams.custom.integrations": "Integration with existing tools and internal systems",
-  "sitePage.teams.custom.features": "Custom features and workflows",
-  "sitePage.teams.custom.support": "Ongoing maintenance and development support",
   "sitePage.teams.audience.heading": "Built for teams ready to unlock the full potential of AI",
   // The page shows the first word of each audience item in bold.
   "sitePage.teams.audience.companies": "Companies introducing AI agents across multiple departments.",
   "sitePage.teams.audience.agencies": "Agencies deploying agent environments for their clients.",
   "sitePage.teams.audience.allDay": "Teams that need agents available around the clock.",
   "sitePage.teams.audience.integrations": "Organizations that need integrations with internal tools.",
-  "sitePage.teams.audience.support":
-    "Businesses that want implementation support instead of building everything themselves.",
-  // {accent} is the accent key. The page shows its words in colour.
-  "sitePage.teams.closing.heading": "Tell us what you want your {accent} to accomplish",
-  "sitePage.teams.closing.accent": "AI coworkers",
-  "sitePage.teams.closing.action": "Discuss your setup",
   // The /contact page and its form.
   "sitePage.contact.title": "Contact the Pokebots team",
   "sitePage.contact.description":
-    "Send the Pokebots team a message about a custom setup, a partnership or the press. A person reads each message.",
+    "Write to the Pokebots team about a partnership, the press or anything else. A person reads each message.",
   // The text of the social image is English. Keep it as it is.
   "sitePage.contact.imageAlt": "Small team. Always on it. Pokebots agents around a paper planet",
   "sitePage.contact.heading": "Talk to the team",
@@ -174,7 +142,6 @@ export const messages = defineMessages("sitePage", {
   // The other ways to reach the team. Discord, GitHub and X are names.
   "sitePage.contact.channel.discord": "Community and help",
   "sitePage.contact.channel.github": "Bugs and source code",
-  "sitePage.contact.channel.x": "News",
   "sitePage.contact.name": "Name",
   "sitePage.contact.email": "Email",
   "sitePage.contact.company": "Company",
@@ -185,7 +152,6 @@ export const messages = defineMessages("sitePage", {
   "sitePage.contact.placeholder": "How can we help?",
   "sitePage.contact.emailInvalid": "Enter a valid email",
   "sitePage.contact.messageEmpty": "Write a message",
-  "sitePage.contact.topic.setup": "Custom setup",
   "sitePage.contact.topic.partnership": "Partnership",
   "sitePage.contact.topic.press": "Press",
   "sitePage.contact.topic.other": "Something else",
@@ -195,9 +161,9 @@ export const messages = defineMessages("sitePage", {
   // A link to the privacy policy, after the privacy key.
   "sitePage.contact.privacyLink": "Privacy",
   // {email} is the team's email address, as a link.
-  "sitePage.contact.limited": "Too many messages. Try again later, or write to {email}.",
+  "sitePage.contact.limited": "Too many messages. Try again later.",
   // {email} is the team's email address, as a link.
-  "sitePage.contact.failed": "Could not send. Try again, or write to {email}.",
+  "sitePage.contact.failed": "Could not send. Try again.",
   "sitePage.contact.sentTitle": "Message sent",
   // {email} is the address that the visitor entered.
   "sitePage.contact.sentBody": "We will answer at {email}.",
@@ -391,23 +357,6 @@ export const messages = defineMessages("sitePage", {
   "sitePage.landing.pricing.yourPlans": "Uses the AI plans you already pay for",
   "sitePage.landing.pricing.download": "Download",
   "sitePage.landing.pricing.license": "License for work",
-  "sitePage.landing.teams.title": "Pokebots for Teams",
-  "sitePage.landing.teams.statement": "AI coworkers for your whole company.",
-  "sitePage.landing.teams.description": "We run Pokebots on managed servers and set it up around your team and tools.",
-  "sitePage.landing.teams.contact": "Contact us",
-  "sitePage.landing.teams.learn": "Learn about Teams",
-  "sitePage.landing.teams.servers.label": "Managed servers",
-  "sitePage.landing.teams.servers.title": "Always on",
-  "sitePage.landing.teams.servers.description": "Agents run on managed servers, not on someone’s laptop.",
-  "sitePage.landing.teams.environments.label": "Team environments",
-  "sitePage.landing.teams.environments.title": "Shared or personal",
-  "sitePage.landing.teams.environments.description": "One company server, one per employee, or both.",
-  "sitePage.landing.teams.integrations.label": "Custom integrations",
-  "sitePage.landing.teams.integrations.title": "Your tools",
-  "sitePage.landing.teams.integrations.description": "We connect Pokebots to your systems, APIs and workflows.",
-  "sitePage.landing.teams.support.label": "Implementation and support",
-  "sitePage.landing.teams.support.title": "We launch it with you",
-  "sitePage.landing.teams.support.description": "Setup, testing, onboarding and ongoing support.",
   "sitePage.landing.faq.title": "Questions",
   "sitePage.landing.faq.description": "Short answers about price, setup, providers and your data.",
   "sitePage.landing.faq.contact": "Ask us something else",
@@ -435,7 +384,7 @@ export const messages = defineMessages("sitePage", {
     "Workspaces, conversations, attachments and browser data stay on the computer that runs Pokebots. The AI provider you choose receives the prompts that your agents send to it, and the pages that agents open use the network.",
   "sitePage.landing.faq.computers.question": "Which computers can run Pokebots?",
   "sitePage.landing.faq.computers.answer":
-    "macOS 13 or newer on Apple silicon or Intel, Windows 10 or newer on x64, and Linux on x64 or arm64 as an AppImage.",
+    "macOS 13 or newer on Apple silicon, Windows 10 or newer on x64, and Debian or Ubuntu Linux on x64.",
   "sitePage.landing.faq.safety.question": "Is it safe to let agents work on my computer?",
   "sitePage.landing.faq.safety.answer":
     "Agents can read and change files, run commands, use the network and control the built-in browser without asking each time. Give them only tasks you trust, and keep backups.",

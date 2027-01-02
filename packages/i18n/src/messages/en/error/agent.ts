@@ -161,6 +161,7 @@ export const messages = defineMessages("error.agent", {
     "Local scripts ran this agent's routines {limit} times in the last hour. Try again later.",
   "error.agent.threadAccountOnRunner":
     "This chat uses its own provider account, which only this server has. Choose “Use the agent’s model” first, or keep the chat on this server.",
+  "error.agent.runnerOtherAccount": "{machine} is not signed in to the account of this chat.",
   "error.agent.threadProviderNeedsMoreAccess":
     "A thread of an agent with Workspace only access cannot use another provider. Choose Full access in the agent settings first.",
   "error.agent.workspaceOnlyMacOnly":
@@ -214,6 +215,10 @@ export const messages = defineMessages("error.agent", {
     "This computer cannot run sessions of this bot. Only the member who owns the computer can choose it, on a server where that member is the only member.",
   "error.agent.runnerNeedsFullAccess":
     "A bot with Workspace only access runs only on its server. Choose Full access in the bot settings first.",
+  "error.agent.machineUnknown":
+    'There is no machine "{machine}". Choose one of: {choices}. Or leave the machine out for Auto.',
+  "error.agent.machineManualOnly":
+    "Only a person can choose {machine}, in the Run on menu. Name a server or home, or leave the machine out for Auto.",
   "error.agent.autoUnavailable":
     "No machine can run this with Auto. Check that the provider is signed in, or choose a machine. Local files stay on their original machine.",
   "error.agent.runnerUnknown": "This server does not know that machine.",

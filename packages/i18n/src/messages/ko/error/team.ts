@@ -224,5 +224,6 @@ export const messages = {
   "error.team.sharedRoomGuestToolsOff":
     "이 방에서 다른 사람은 더 이상 내 봇의 도구를 사용할 수 없습니다. 이 작업을 계속하려면 먼저 허용하세요.",
   "error.team.sharedRoomAliasTaken": "이미 사용 중인 별칭입니다.",
+  "error.team.sharedRoomBotsFull": "방에는 내 봇을 최대 24개까지 넣을 수 있습니다.",
   "error.team.sharedRoomFeatureMissing": "Rooms에서는 아직 할 수 없습니다.",
 } as const satisfies PartialTranslation<typeof source>;

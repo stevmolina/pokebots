@@ -1032,6 +1032,7 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
     serverWorkspacePhase({
       hostedSleep: workspace.state.hostedSleep,
       updating: hostUpdating(),
+      offline: workspace.state.hostOffline === true,
       blocked: workspace.state.recovery?.phase === "suspended",
       loading: workspace.state.status === "connecting",
       hasContent: workspace.state.workspaceLoaded && !frameFirstLoad(),
@@ -3976,6 +3977,7 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
           ),
           agentMoods: sidebarAgentMoods(),
           layout: workspace.state.sidebarLayout,
+          offline: workspace.state.hostOffline === true,
         };
       }
       const liveAgents = workspace.state.hostAgents[srv.id];
@@ -3998,6 +4000,8 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
           backgroundWork: workspace.state.hostBackgroundWork[srv.id],
         }),
         reconnecting: machineState === "connecting" || machineState === "reconnecting",
+        // Only a host that reported itself as offline: `hostMachineState` also says so without a status connection.
+        offline: workspace.state.hostStates[srv.id] === "offline",
         layout: liveLayout ?? frame?.sidebarLayout ?? null,
       };
     });
@@ -5177,7 +5181,7 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
                       setBillingOpen(false);
                       selectServer(serverId);
                     }}
-                    onContactUs={() => window.location.assign(HOSTED_SERVER_CONTACT_URL)}
+                    onContactUs={() => window.open(HOSTED_SERVER_CONTACT_URL, "_blank", "noopener")}
                     onJoinWithInvite={() => {
                       hostedServers.closeAddServer();
                       setJoinOpen(true);
@@ -5275,7 +5279,7 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
                         license={licenseCalls}
                         // Company sign-in setup waits for a loopback listener, so only the desktop app has it.
                         onDownloadDesktopApp={() => void window.open("/download", "_blank", "noopener")}
-                        onContactUs={() => window.location.assign(HOSTED_SERVER_CONTACT_URL)}
+                        onContactUs={() => window.open(HOSTED_SERVER_CONTACT_URL, "_blank", "noopener")}
                         onUpdateMember={serverSettings.updateMember}
                         onRemoveMember={serverSettings.removeMember}
                         onRevokeInvite={serverSettings.revokeInvite}
@@ -5385,7 +5389,9 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
                       <LicenseSection
                         store={license}
                         onManagePayment={() => void billing.openPortal({ flow: "manage" })}
-                        onContactUs={licenseContactUs(() => window.location.assign(HOSTED_SERVER_CONTACT_URL))}
+                        onContactUs={licenseContactUs(() =>
+                          window.open(HOSTED_SERVER_CONTACT_URL, "_blank", "noopener"),
+                        )}
                         startBuying={licenseStart() !== null}
                         startOrder={licenseStart()?.order ?? undefined}
                         billingDetails={billingCalls}

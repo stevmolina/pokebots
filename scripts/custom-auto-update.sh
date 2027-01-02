@@ -819,12 +819,12 @@ install_app() {
   # Clear the offer only after exit. A deferred run keeps the same approval.
   rm -f "$state/staged-commit" "$state/approved-commit"
   write_status installing "$commit" "Installing $(describe "$commit")."
-  mkdir -p "$HOME/OpenBot/backups"
+  mkdir -p "$(backups_folder)"
   previous=""
   backup=""
   restore_target="$target"
   if [[ -d "$legacy_target" ]]; then
-    legacy_backup="$HOME/OpenBot/backups/OpenBot-Custom-before-$(short "$commit")-$(date -u +%Y%m%dT%H%M%SZ).app"
+    legacy_backup="$(backups_folder)/OpenBot-Custom-before-$(short "$commit")-$(date -u +%Y%m%dT%H%M%SZ).app"
     backup="$legacy_backup"
     restore_target="$legacy_target"
     if ditto "$legacy_target" "$legacy_backup"; then
@@ -840,7 +840,7 @@ install_app() {
   fi
   if [[ -d "$target" ]]; then
     previous="$target_dir/.Pokebots.previous.$$"
-    backup="$HOME/OpenBot/backups/Pokebots-before-$(short "$commit")-$(date -u +%Y%m%dT%H%M%SZ).app"
+    backup="$(backups_folder)/Pokebots-before-$(short "$commit")-$(date -u +%Y%m%dT%H%M%SZ).app"
     restore_target="$target"
     rm -rf "$previous"
     if ! mv "$target" "$previous"; then
@@ -930,9 +930,18 @@ wait_for_start() {
   say "The new app wrote no start marker in $limit seconds. It runs, so it counts as installed."
 }
 
+# The official OpenBot app also uses ~/OpenBot. Once Pokebots has its own folder, backups go there.
+backups_folder() {
+  if [[ -f "$HOME/Pokebots/.pokebots-folder.json" ]]; then
+    echo "$HOME/Pokebots/backups"
+  else
+    echo "$HOME/OpenBot/backups"
+  fi
+}
+
 prune_backups() {
   # The names end in a UTC time stamp, so the newest sort last.
-  find "$HOME/OpenBot/backups" -maxdepth 1 \( -name 'Pokebots-before-*.app' -o -name 'OpenBot-Custom-before-*.app' \) -type d |
+  find "$(backups_folder)" -maxdepth 1 \( -name 'Pokebots-before-*.app' -o -name 'OpenBot-Custom-before-*.app' \) -type d |
     awk -F- '{ print $NF "\t" $0 }' | sort | cut -f2- |
     awk '{ line[NR] = $0 } END { for (i = 1; i <= NR - 3; i++) print line[i] }' |
     while IFS= read -r old; do rm -rf "$old"; done
