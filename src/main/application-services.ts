@@ -2714,6 +2714,7 @@ export async function createApplicationServices({
           ? join(process.resourcesPath, "runner.js")
           : resolve(__dirname, "../../.openbot-build/runner.js"),
         ownRevision: buildIdentity().commit ?? process.env.OPENBOT_IMAGE_REVISION,
+        automatic: process.env.POKEBOTS_RUNNER_AUTO_UPDATE !== "0",
       })
     : null;
   /*

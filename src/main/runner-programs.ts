@@ -1,9 +1,10 @@
 // The home side of runner updates (`host-runners-v1`): which program each paired runner runs, compared with
-// the runner program that this app ships, and the update that an admin asked for.
+// the runner program that this app ships, and the update that brings the runner to it.
 //
-// The home offers only the `runner.js` of its own package, and only to a runner that an admin named. The
-// offer waits in memory for the next poll of that runner. After a restart of the home there is no offer:
-// the admin asks again.
+// The home offers only the `runner.js` of its own package. It does so by itself when a heartbeat shows
+// another program, so a runner follows each update of its home, also one that was off. An admin can ask
+// too. The offer waits in memory for the next poll of that runner. After a restart of the home, the next
+// heartbeat makes a new one.
 //
 // No Electron import: scripts load this file.
 import { createHash, randomUUID } from "node:crypto";
@@ -26,6 +27,9 @@ const logger = createPokebotsLogger("runner-programs");
 const NO_ANSWER_MS = 3 * 60_000;
 /** An offer that the runner did not confirm goes out again with a later poll. */
 const OFFER_AGAIN_MS = 20_000;
+/** An automatic update that failed goes out again after this time, this many times for one program. */
+const AUTOMATIC_RETRY_MS = 10 * 60_000;
+const AUTOMATIC_TRIES = 3;
 
 interface PackagedProgram {
   readonly modifiedAt: number;
@@ -43,6 +47,13 @@ interface UpdateRequest {
   failure: string | null;
 }
 
+/** The automatic offers of one program to one runner. */
+interface AutomaticTries {
+  readonly revision: string;
+  readonly count: number;
+  readonly at: number;
+}
+
 export interface RunnerProgramsOptions {
   pairing: { store: Pick<RunnerPairingStore, "listPairedRunners">; dialOut: Pick<RunnerDialOut, "wake"> };
   isOnline: (runnerId: string) => boolean;
@@ -50,6 +61,8 @@ export interface RunnerProgramsOptions {
   programPath: string;
   /** The commit of this app, also a short one. Used when the package has no runner program. */
   ownRevision: string | undefined;
+  /** False: a runner updates only when an admin asks. */
+  automatic: boolean;
   now?: () => number;
 }
 
@@ -61,6 +74,7 @@ export class RunnerPrograms {
   readonly #now: () => number;
   readonly #reports = new Map<string, SessionRunnerProgram>();
   readonly #requests = new Map<string, UpdateRequest>();
+  readonly #tries = new Map<string, AutomaticTries>();
   #packaged: PackagedProgram | null = null;
 
   constructor(options: RunnerProgramsOptions) {
@@ -70,6 +84,11 @@ export class RunnerPrograms {
 
   /** A heartbeat arrived. `program` is absent from a runner of before the field. */
   report(runnerId: string, program: SessionRunnerProgram | undefined, available: boolean): void {
+    this.#record(runnerId, program, available);
+    if (available && this.#options.automatic) void this.#updateAutomatically(runnerId);
+  }
+
+  #record(runnerId: string, program: SessionRunnerProgram | undefined, available: boolean): void {
     if (program) this.#reports.set(runnerId, program);
     else this.#reports.delete(runnerId);
     const request = this.#requests.get(runnerId);
@@ -82,7 +101,12 @@ export class RunnerPrograms {
       return;
     }
     if (!available) return;
-    if (program?.revision === request.offer.revision) this.#requests.delete(runnerId);
+    if (program?.revision === request.offer.revision) {
+      this.#requests.delete(runnerId);
+      // It took this program. If it shows another one later, something else put it there, such as a
+      // second home. Two homes must not replace the program of each other again and again.
+      this.#tries.set(runnerId, { revision: request.offer.revision, count: AUTOMATIC_TRIES, at: this.#now() });
+    }
     // It worked on the update and now knows nothing of it: the restart gave the previous program.
     else if (request.seen) request.failure ??= "start";
   }
@@ -116,30 +140,45 @@ export class RunnerPrograms {
     const ids = new Set(paired.map(({ runnerId }) => runnerId));
     for (const id of this.#reports.keys()) if (!ids.has(id)) this.#reports.delete(id);
     for (const id of this.#requests.keys()) if (!ids.has(id)) this.#requests.delete(id);
+    for (const id of this.#tries.keys()) if (!ids.has(id)) this.#tries.delete(id);
     return { runners: paired.map(({ runnerId, name }) => this.#runner(runnerId, name, packaged, own)) };
   }
 
   /** Offers this home's program. A runner that cannot take it now stays as it is, and the list says why. */
   async update(runnerId: string): Promise<HostRunners> {
-    const before = await this.list();
-    const packaged = this.#packaged;
-    if (packaged && before.runners.find(({ id }) => id === runnerId)?.canUpdate) {
-      this.#requests.set(runnerId, {
-        offer: {
-          id: randomUUID(),
-          revision: packaged.revision,
-          sha256: packaged.sha256,
-          bytes: packaged.bytes,
-        },
-        at: this.#now(),
-        sentAt: null,
-        seen: false,
-        failure: null,
-      });
-      logger.info("An admin asked for a runner update.", { runnerId, revision: packaged.revision });
-      this.#options.pairing.dialOut.wake(runnerId);
-    }
+    const packaged = await this.#offerable(runnerId);
+    if (packaged) this.#offer(runnerId, packaged, "admin");
     return this.list();
+  }
+
+  /** After the last try, the row keeps its failure and its button until the home has another program. */
+  async #updateAutomatically(runnerId: string): Promise<void> {
+    const packaged = await this.#offerable(runnerId);
+    if (!packaged) return;
+    const last = this.#tries.get(runnerId);
+    const count = last?.revision === packaged.revision ? last.count : 0;
+    if (count >= AUTOMATIC_TRIES) return;
+    if (last && count > 0 && this.#now() - last.at < AUTOMATIC_RETRY_MS) return;
+    this.#tries.set(runnerId, { revision: packaged.revision, count: count + 1, at: this.#now() });
+    this.#offer(runnerId, packaged, "automatic");
+  }
+
+  /** The program for a runner that can take it now, or null. */
+  async #offerable(runnerId: string): Promise<PackagedProgram | null> {
+    const { runners } = await this.list();
+    return runners.find(({ id }) => id === runnerId)?.canUpdate ? this.#packaged : null;
+  }
+
+  #offer(runnerId: string, { revision, sha256, bytes }: PackagedProgram, by: "admin" | "automatic"): void {
+    this.#requests.set(runnerId, {
+      offer: { id: randomUUID(), revision, sha256, bytes },
+      at: this.#now(),
+      sentAt: null,
+      seen: false,
+      failure: null,
+    });
+    logger.info("A runner gets the program of this home.", { runnerId, revision, by });
+    this.#options.pairing.dialOut.wake(runnerId);
   }
 
   #runner(id: string, name: string, packaged: PackagedProgram | null, own: string | null): HostRunner {

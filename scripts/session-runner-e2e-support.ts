@@ -16,7 +16,7 @@
 // - small helpers: waits, failure text, the report file.
 import assert from "node:assert/strict";
 import { EventEmitter } from "node:events";
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
@@ -667,6 +667,8 @@ export async function createAgent(h: Home, name: string): Promise<{ id: string; 
 }
 
 export const releaseTurn = () => writeFileSync(releaseFile, "go");
+/** Turns wait again, until the next `releaseTurn`. */
+export const holdTurns = () => rmSync(releaseFile, { force: true });
 
 // ---- the report ----
 
