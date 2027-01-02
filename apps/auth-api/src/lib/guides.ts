@@ -119,6 +119,7 @@ export const GUIDES_COLLECTION: ContentCollection<"guides"> = {
       description:
         "What Pokebots is, what an agent keeps between runs, and how to get one doing real work on your computer. Start here if you have not opened the app yet.",
       publishedAt: "2026-09-12",
+      updatedAt: "2027-01-01",
       author: ADAPTED_AUTHOR,
     },
     {

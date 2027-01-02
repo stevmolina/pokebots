@@ -9,12 +9,6 @@ export const POKEBOTS_DOWNLOAD_LINKS = {
   linux: "/download/linux/latest",
 } as const;
 
-/** The other installer of a platform that ships two architectures. Windows ships x64 only. */
-export const POKEBOTS_ALTERNATE_DOWNLOAD_LINKS = {
-  macos: "/download/macos/latest?arch=x64",
-  linux: "/download/linux/latest?arch=arm64",
-} as const;
-
 /**
  * The Android app as an APK, for a phone with no Google Play. It answers only while a version has
  * an APK (`ANDROID_APK_AVAILABLE` in ./android-apk.ts), so show the link only then.
@@ -46,7 +40,7 @@ export const POKEBOTS_LINKS = {
   guides: "/guides",
   marketplace: "/marketplace",
   changelog: "/changelog",
-  releases: "https://github.com/nightly-labs/openbot/releases",
+  releases: "https://github.com/stevmolina/pokebots/releases",
   repository: "https://github.com/stevmolina/pokebots",
   license: "https://github.com/stevmolina/pokebots/blob/main/LICENSE",
   privacy: "https://github.com/nightly-labs/openbot/blob/main/PRIVACY.md",

@@ -314,7 +314,7 @@ export const messages = {
     "סביבות עבודה, שיחות, קבצים מצורפים ונתוני דפדפן נשארים במחשב שמריץ את Pokebots. ספק ה-AI שבחרתם מקבל את ההנחיות שהסוכנים שלכם שולחים אליו, והדפים שהסוכנים פותחים משתמשים ברשת.",
   "sitePage.landing.faq.computers.question": "אילו מחשבים יכולים להריץ את Pokebots?",
   "sitePage.landing.faq.computers.answer":
-    "macOS 13 ומעלה על Apple silicon או Intel, Windows 10 ומעלה על x64, ו-Linux על x64 או arm64 כ-AppImage.",
+    "macOS 13 ומעלה על Apple silicon, Windows 10 ומעלה על x64, ו-Debian או Ubuntu Linux על x64.",
   "sitePage.landing.faq.safety.question": "האם בטוח לתת לסוכנים לעבוד על המחשב שלי?",
   "sitePage.landing.faq.safety.answer":
     "סוכנים יכולים לקרוא ולשנות קבצים, להריץ פקודות, להשתמש ברשת ולשלוט בדפדפן המובנה בלי לשאול בכל פעם. יש לתת להם רק משימות שאתם סומכים עליהן, ולשמור גיבויים.",

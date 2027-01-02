@@ -10718,6 +10718,12 @@ a {
   text-underline-offset: 3px;
 }
 
+/* A link in the steps is part of the instructions, so its line must show. */
+.download-steps a {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
 /* Hub ------------------------------------------------------------------- */
 
 .download-hub-hero {

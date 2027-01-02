@@ -17,7 +17,7 @@ export const CODEX_PROVIDER: ProviderPage = {
     {
       icon: "devices",
       title: "The same app on every desktop",
-      text: "Pokebots runs Codex on macOS on Apple silicon and Intel, on Windows 10 or later, and on x64 or arm64 Linux, on any distribution that runs an AppImage.",
+      text: "Pokebots runs Codex on macOS on Apple silicon, on Windows 10 or later on x64, and on Debian or Ubuntu on x64.",
     },
   ],
   vendor: "OpenAI",

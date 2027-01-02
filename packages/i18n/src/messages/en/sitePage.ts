@@ -384,7 +384,7 @@ export const messages = defineMessages("sitePage", {
     "Workspaces, conversations, attachments and browser data stay on the computer that runs Pokebots. The AI provider you choose receives the prompts that your agents send to it, and the pages that agents open use the network.",
   "sitePage.landing.faq.computers.question": "Which computers can run Pokebots?",
   "sitePage.landing.faq.computers.answer":
-    "macOS 13 or newer on Apple silicon or Intel, Windows 10 or newer on x64, and Linux on x64 or arm64 as an AppImage.",
+    "macOS 13 or newer on Apple silicon, Windows 10 or newer on x64, and Debian or Ubuntu Linux on x64.",
   "sitePage.landing.faq.safety.question": "Is it safe to let agents work on my computer?",
   "sitePage.landing.faq.safety.answer":
     "Agents can read and change files, run commands, use the network and control the built-in browser without asking each time. Give them only tasks you trust, and keep backups.",

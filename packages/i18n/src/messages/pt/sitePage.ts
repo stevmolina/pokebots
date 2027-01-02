@@ -325,7 +325,7 @@ export const messages = {
     "Espaços de trabalho, conversas, anexos e dados do navegador ficam no computador que executa o Pokebots. O provedor de IA que você escolhe recebe os prompts que seus agentes enviam a ele, e as páginas que os agentes abrem usam a rede.",
   "sitePage.landing.faq.computers.question": "Quais computadores podem executar o Pokebots?",
   "sitePage.landing.faq.computers.answer":
-    "macOS 13 ou mais recente em Apple silicon ou Intel, Windows 10 ou mais recente em x64, e Linux em x64 ou arm64 como AppImage.",
+    "macOS 13 ou mais recente em Apple silicon, Windows 10 ou mais recente em x64, e Linux Debian ou Ubuntu em x64.",
   "sitePage.landing.faq.safety.question": "É seguro deixar agentes trabalharem no meu computador?",
   "sitePage.landing.faq.safety.answer":
     "Os agentes podem ler e alterar arquivos, executar comandos, usar a rede e controlar o navegador integrado sem perguntar a cada vez. Dê a eles só tarefas em que você confia e mantenha backups.",
