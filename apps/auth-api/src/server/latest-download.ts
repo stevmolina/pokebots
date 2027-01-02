@@ -112,6 +112,8 @@ const desktopDownload = Effect.fn("LatestDownload.desktop")(function* (
   file: DownloadFile,
 ) {
   const tags = yield* desktopVersions(fetcher).pipe(Effect.catch(() => Effect.succeed<string[]>([])));
+  // The known release answers, but it can be old: say so in the Worker log.
+  if (tags.length === 0) console.warn(`latest-download: no desktop tags, trying ${FALLBACK_DESKTOP_VERSION}`);
   // A tag can be there before its files, so the newest two are tried before the known release.
   for (const version of new Set([...tags.slice(0, 2), FALLBACK_DESKTOP_VERSION])) {
     const asset = file === "checksums" ? "SHA256SUMS.txt" : DESKTOP_ASSETS[platform](version);
