@@ -46,7 +46,7 @@ export const POKEBOTS_LINKS = {
   guides: "/guides",
   marketplace: "/marketplace",
   changelog: "/changelog",
-  releases: "https://github.com/nightly-labs/openbot/releases",
+  releases: "https://github.com/stevmolina/pokebots/releases",
   repository: "https://github.com/stevmolina/pokebots",
   license: "https://github.com/stevmolina/pokebots/blob/main/LICENSE",
   privacy: "https://github.com/nightly-labs/openbot/blob/main/PRIVACY.md",

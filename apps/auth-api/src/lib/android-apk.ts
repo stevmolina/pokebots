@@ -20,6 +20,9 @@ export interface AndroidApkRelease {
 
 const VERSION_PATTERN = /^\d+\.\d+\.\d+$/u;
 
+/** The Pokebots APK that the site links to (.github/workflows/pokebots-android-apk.yml). */
+export const POKEBOTS_ANDROID_APK_URL = `${POKEBOTS_LINKS.releases}/download/android-latest/Pokebots.apk`;
+
 /**
  * Where the APK of the store version `version` is. scripts/android-apk-release.ts publishes with
  * these names, so the site link and the release cannot differ.
