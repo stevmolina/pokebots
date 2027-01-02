@@ -100,7 +100,9 @@ and `APPLE_IOS_P12` (certificates with their private keys), `APPLE_P12_PASSWORD`
 (profile of `xyz.pokebots.mobile.widgets`).
 Each extension profile needs the app group `group.xyz.pokebots.mobile`. The app profile also needs
 production push and communication notifications. `APPLE_API_KEY_P8`, `APPLE_API_KEY_ID` and
-`APPLE_API_ISSUER` are the App Store Connect key. The build steps get no key. They
+`APPLE_API_ISSUER` are the App Store Connect key, with Developer access. `APPLE_TESTFLIGHT_KEY_P8` and
+`APPLE_TESTFLIGHT_KEY_ID` are a second key with App Manager access, because Apple lets no Developer key
+change a tester group. Only the job that gives the build to the beta testers uses it. The build steps get no key. They
 do share the machine with the later signing steps, so a harmful dependency could still reach a key.
 Signing stops when a profile is missing, expired, or does not match the embedded extension.
 

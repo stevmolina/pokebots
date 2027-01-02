@@ -373,9 +373,10 @@ jobs:
           package-manager-cache: false
 
       - name: Add the build to Pokebots Beta
+        # Apple lets only an App Manager key change a tester group. The build job must not get this key.
         env:
-          APPLE_API_KEY_P8: ${{ secrets.APPLE_API_KEY_P8 }}
-          APPLE_API_KEY_ID: ${{ secrets.APPLE_API_KEY_ID }}
+          APPLE_API_KEY_P8: ${{ secrets.APPLE_TESTFLIGHT_KEY_P8 }}
+          APPLE_API_KEY_ID: ${{ secrets.APPLE_TESTFLIGHT_KEY_ID }}
           APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
           BUILD: ${{ needs.ios.outputs.number || inputs.testflight_build }}
         run: |
