@@ -2901,6 +2901,7 @@ const runnerPrograms = new RunnerPrograms({
   isOnline: () => true,
   programPath: runnerProgramFile,
   ownRevision: undefined,
+  automatic: false,
 });
 const providerUpdates = new RequestedUpdate({
   updater: idleUpdater,

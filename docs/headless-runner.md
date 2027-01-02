@@ -34,12 +34,14 @@ Use a user service with `ExecStart=/usr/local/bin/openbot runner run`. For a sou
 
 ## Update a runner
 
-An owner or admin sees each runner of a server in the **Updates** list, below its server. The row says if the runner is online and if its program is the one of the server. Select **Update** to send the program of the server to the runner. The desktop app and the web client show the same rows. Keep the server up to date first: the runner always gets the program of its server.
+An owner or admin sees each runner of a server in the **Updates** list, below its server. The row says if the runner is online and if its program is the one of the server. The desktop app and the web client show the same rows.
+
+A runner follows its server with no click. When the server has a new version, it sends its runner program to each runner that is out of date. A runner that was off gets it when it connects again. An update that fails goes out again after 10 minutes, at most three times for one version. Then the row shows the reason, and **Update** tries again. To update only with the button, set `POKEBOTS_RUNNER_AUTO_UPDATE=0` in the environment of the server.
 
 The runner does these steps:
 
 1. It downloads the program through its own connection to the home, with its own token, and checks the size and the SHA-256 value.
-2. It takes no new work and waits until its running turns end.
+2. It waits until no work runs. Running turns and new messages continue until then.
 3. It stops. Its parent process starts the new program from a file next to the old one.
 4. When the new program reaches the home, the parent replaces the program file. The old file stays as `<file>.previous`.
 5. When the new program ends or does not reach the home in 90 seconds, the parent starts the old program again. The list then says that the new version did not start.

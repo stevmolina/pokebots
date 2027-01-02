@@ -4,7 +4,8 @@
 // It checks: what the home says of a current, an out-of-date, an old and a container runner; an update of an
 // idle runner; an update while a turn runs, with a message that waits for the restart; a download with a bad
 // checksum; a new file that breaks the private database and does not start; a new runner on an old home; the
-// signals and exit codes of the supervisor; and, where a user systemd runs, that `Restart=on-failure` sees no
+// signals and exit codes of the supervisor; automatic updates of a runner that is online, busy, off or on a
+// home that restarts, and their limit with a program that does not start; and, where a user systemd runs, that `Restart=on-failure` sees no
 // restart. `--slow` adds a new file that starts and never reaches the home (100 s).
 //
 // `RUNNER_UPDATE_E2E_OLD=<runner.js of an earlier release>` also runs that program as the old runner.
@@ -15,6 +16,7 @@ import { chmodSync, copyFileSync, mkdirSync, readdirSync, readFileSync, writeFil
 import { createServer } from "node:http";
 import { join, resolve } from "node:path";
 import type { HostRunner } from "@pokebots/contracts/team-protocol/host-runners-v1";
+import { SESSION_RUNNER_STATE_INTERVAL_MS } from "@pokebots/contracts/team-protocol/session-runner-v1";
 import { runnerIdFromSessionId, SESSION_RUNNER_V2_ROUTES } from "@pokebots/contracts/team-protocol/session-runner-v2";
 import {
   claudeExecutable,
@@ -76,12 +78,17 @@ h.host.attach({
 const pairing = h.host.runnerPairing();
 assert.ok(pairing);
 let offered = newProgram;
+let automatic = false;
+/** Moves the clock of the home, for the pause between two automatic tries. */
+let skewMs = 0;
 const newPrograms = () =>
   new RunnerPrograms({
     pairing,
     isOnline: (id) => h.host.isOnline(id),
     programPath: offered,
     ownRevision: undefined,
+    automatic,
+    now: () => Date.now() + skewMs,
   });
 let programs = newPrograms();
 let corrupt = false;
@@ -420,6 +427,68 @@ try {
   await stopRunner(i);
   oldHome = false;
   pass("a new runner works on a home that knows no versions");
+
+  // ---- with no click ----
+  offered = oldProgram;
+  automatic = true;
+  programs = newPrograms();
+  const k = await startRunner("Kilo", oldProgram);
+  const l = await startRunner("Lima", oldProgram);
+  const auto = await createAgent(h, "Automatic Bot");
+  await runCauseEffect(h.service.updateSessionPlacement({ agentId: auto.id, taskId: null, runOn: l.id }));
+  const receipt = await runCauseEffect(h.service.sendMessage({ agentId: auto.id, text: "[turn:auto][wait] Work." }));
+  const working = receipt.deliveries[0]?.id;
+  assert.ok(working);
+  await waitFor("the turn on Lima", () => turnLog().some(({ tag }) => tag === "auto"));
+  const m = await startRunner("Mike", oldProgram);
+  await stopRunner(m);
+  // The home updates and restarts: it has the new program and remembers no offer.
+  offered = newProgram;
+  programs = newPrograms();
+  await until(k.id, ({ online, version }) => online && version === "current", 60_000);
+  await waitFor("the new program file", () => same(k.file, newProgram));
+  pass("a home with a new version updates an idle runner with no click");
+  await until(l.id, ({ step }) => step === "waiting", 60_000);
+  assert.ok(same(l.file, oldProgram));
+  assert.equal(h.mailbox.getDelivery(working)?.delivery.status, "running");
+  releaseTurn();
+  await waitFor("the turn to end", () => h.mailbox.getDelivery(working)?.delivery.status === "completed");
+  await until(l.id, ({ online, version }) => online && version === "current", 60_000);
+  await waitFor("the new program file", () => same(l.file, newProgram));
+  await stopRunner(l);
+  pass("an automatic update waits for the turn of a busy runner, and the turn completes");
+  launch(m);
+  await until(m.id, ({ online, version }) => online && version === "current", 60_000);
+  await waitFor("the new program file", () => same(m.file, newProgram));
+  for (const runner of running) if (runner.id === m.id) await stopRunner(runner);
+  pass("a runner that was off gets the update when it connects again");
+
+  offered = brokenProgram;
+  programs = newPrograms();
+  const failedOnce = async () => {
+    const failing = await until(
+      k.id,
+      ({ online, failure, step }) => online && failure !== null && step === null,
+      60_000,
+    );
+    assert.deepEqual([failing.failure, failing.canUpdate], ["start", true]);
+    assert.ok(same(k.file, newProgram), "The program that works stays.");
+  };
+  const tries = () => k.output().split("The new runner program did not reach the home").length - 1;
+  for (let attempt = 1; attempt <= 3; attempt += 1) {
+    await waitFor(`automatic try ${attempt}`, () => tries() === attempt, 60_000);
+    await failedOnce();
+    skewMs += 11 * 60_000;
+  }
+  await settle(SESSION_RUNNER_STATE_INTERVAL_MS + 5_000);
+  assert.equal(tries(), 3, "No fourth try.");
+  await failedOnce();
+  await worksOn(k.id, "kilo");
+  pass("a version that does not start is tried three times, the list says so, and the runner works");
+  await stopRunner(k);
+  offered = newProgram;
+  automatic = false;
+  programs = newPrograms();
 
   // ---- the service manager ----
   const systemd = (() => {

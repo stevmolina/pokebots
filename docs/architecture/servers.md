@@ -995,8 +995,9 @@ and session handoff. A runner token grants no member access.
 
 The state has an optional `program` field: the commit of the runner program and how that program can
 update. `RunnerPrograms` (`src/main/runner-programs.ts`) compares the commit with the `runner.js` in the
-package of the home. An owner or admin can ask for an update (`host-runners-v1`). Then the next poll
-answer carries an offer (id, commit, size, SHA-256), and only that runner can read the file from
+package of the home. A heartbeat with another commit starts an update, at most three times for one commit
+(`POKEBOTS_RUNNER_AUTO_UPDATE=0` stops this). An owner or admin can also ask for it (`host-runners-v1`). Then
+the next poll answer carries an offer (id, commit, size, SHA-256), and only that runner can read the file from
 `/v1/runner/program`. `RunnerUpdater` checks the file and waits until no session works. The parent process
 (`src/main/runner-supervisor.ts`) tries it beside the old file, and puts it in place when it reaches the
 home. Else the old program starts again. A runner or a home without these fields works as before. See
