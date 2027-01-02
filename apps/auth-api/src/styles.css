@@ -10712,10 +10712,15 @@ a {
   font-size: 14px;
 }
 
-.download-resources a,
-.download-steps a {
+.download-resources a {
   text-decoration: underline;
   text-decoration-color: var(--pokebots-border-strong);
+  text-underline-offset: 3px;
+}
+
+/* A link in the steps is part of the instructions, so its line must show. */
+.download-steps a {
+  text-decoration: underline;
   text-underline-offset: 3px;
 }
 
