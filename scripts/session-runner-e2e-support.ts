@@ -667,6 +667,8 @@ export async function createAgent(h: Home, name: string): Promise<{ id: string; 
 }
 
 export const releaseTurn = () => writeFileSync(releaseFile, "go");
+/** Turns wait again, until the next `releaseTurn`. */
+export const holdTurns = () => rmSync(releaseFile, { force: true });
 
 // ---- the report ----
 

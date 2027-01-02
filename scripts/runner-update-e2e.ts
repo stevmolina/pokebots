@@ -23,6 +23,7 @@ import {
   createAgent,
   createHome,
   finish,
+  holdTurns,
   home as homeFolder,
   installStandIn,
   isAlive,
@@ -435,6 +436,7 @@ try {
   const k = await startRunner("Kilo", oldProgram);
   const l = await startRunner("Lima", oldProgram);
   const auto = await createAgent(h, "Automatic Bot");
+  holdTurns();
   await runCauseEffect(h.service.updateSessionPlacement({ agentId: auto.id, taskId: null, runOn: l.id }));
   const receipt = await runCauseEffect(h.service.sendMessage({ agentId: auto.id, text: "[turn:auto][wait] Work." }));
   const working = receipt.deliveries[0]?.id;
